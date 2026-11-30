@@ -12,6 +12,7 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { giornoMostrato } from '@/components/campoGiornoDiProva';
 
 vi.mock('@/composables/permissions', () => ({ usePermission: () => ({ generateRoute: (n: string) => n, hasPermission: () => true }) }));
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({ ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -46,7 +47,7 @@ describe('la delega nella finestra del punto', () => {
         expect(gruppo.textContent).toContain('In bacheca e nella convocazione affissa va la riga neutra: «Delega all\'amministratore per gli accordi con i fornitori.»');
         expect(q<HTMLInputElement>('[data-testid="delega-tetto"]')!.value).toBe('2.000,00');
         expect(q('[data-testid="delega-ambito"]')!.getAttribute('data-valore')).toBe('accordi_fornitori');
-        expect((q('[data-testid="delega-fino-al"]')!.textContent ?? '').trim()).toContain('31/12/2027');
+        expect(giornoMostrato(q('[data-testid="delega-fino-al"]')!)).toContain('31/12/2027');
         expect(q('[data-testid="delega-senza-tetto"]')).toBeNull();
         // Le scritte del gruppo non vanno sotto i 12 pixel.
         expect(gruppo.innerHTML).not.toMatch(/text-\[(10|11)px\]/);

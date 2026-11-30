@@ -74,14 +74,14 @@ describe('i moduli «Nuova» e «Modifica» anagrafica', () => {
             expect(t).toContain('Esempio: Mario Rossi ti ha dato per scritto la sua PEC il 02/03/2026: scegli PEC e scrivi quella data.');
             expect(t).toContain('PEC comunicata dalla persona il');
             expect(pagina.find('input[type="date"]').exists()).toBe(false);
-            expect(giornoMostrato(pagina.get('button#pec_comunicata_il'))).toBe('gg/mm/aaaa');
+            expect(giornoMostrato(pagina.get('#pec_comunicata_il'))).toBe('gg/mm/aaaa');
         }
     });
 
     test('il modulo di modifica manda il mezzo e il giorno della PEC comunicata', () => {
         const spia = vi.spyOn(router, 'put').mockImplementation(() => undefined as never);
         const pagina = monta(AnagraficheEdit, { anagrafica: mario({ mezzo_convocazione: 'pec', pec_comunicata_il: '2026-03-02' }), condomini: [] });
-        expect(giornoMostrato(pagina.get('button#pec_comunicata_il'))).toBe('02/03/2026');
+        expect(giornoMostrato(pagina.get('#pec_comunicata_il'))).toBe('02/03/2026');
         (pagina.vm as unknown as { $: { setupState: { submit: () => void } } }).$.setupState.submit();
         const corpo = spia.mock.calls.at(-1)![1] as Record<string, unknown>;
         spia.mockRestore();
@@ -100,12 +100,12 @@ describe('i moduli «Nuova» e «Modifica» anagrafica', () => {
 
             return spia.mock.calls.at(-1)![1] as Record<string, unknown>;
         };
-        await scegliIlGiorno(pagina.get('button#pec_comunicata_il'), '2026-03-05');
-        expect(giornoMostrato(pagina.get('button#pec_comunicata_il'))).toBe('05/03/2026');
+        await scegliIlGiorno(pagina.get('#pec_comunicata_il'), '2026-03-05');
+        expect(giornoMostrato(pagina.get('#pec_comunicata_il'))).toBe('05/03/2026');
         expect(invia().pec_comunicata_il).toBe('2026-03-05');
         await pagina.get('[aria-label="Togli il giorno"]').trigger('click');
         await flushPromises();
-        expect(giornoMostrato(pagina.get('button#pec_comunicata_il'))).toBe('gg/mm/aaaa');
+        expect(giornoMostrato(pagina.get('#pec_comunicata_il'))).toBe('gg/mm/aaaa');
         expect(invia().pec_comunicata_il).toBeNull();
         spia.mockRestore();
         pagina.unmount();
