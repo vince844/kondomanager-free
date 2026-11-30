@@ -55,6 +55,7 @@ class PianoRate extends Model
         'applica_saldi',
         'saldi_config',
         'numero_rate',
+        'regole_rate',
         'giorno_scadenza',
         'data_prima_scadenza',
         'attivo',
@@ -77,6 +78,7 @@ class PianoRate extends Model
     ];
 
     protected $casts = [
+        'regole_rate' => 'array',
         'stato'                   => StatoPianoRate::class,
         // NULL = «parte dall'inizio della gestione», che è il comportamento di sempre.
         'data_prima_scadenza'     => 'date',

@@ -564,7 +564,10 @@ class CreatePianoRateRequest extends FormRequest
             ],
             'descrizione'          => ['nullable', 'string'],
             'metodo_distribuzione' => ['required', 'in:prima_rata,tutte_rate,rata_zero'],
-            'numero_rate'          => ['required', 'integer'],
+            'numero_rate'          => ['required', 'integer', 'min:1'],
+            'distribuzione_rate'   => ['nullable', 'in:percentuali,importi'],
+            'pesi_rate'            => ['required_with:distribuzione_rate', 'array', 'list'],
+            'pesi_rate.*'          => ['required', 'integer', 'min:1', 'max:9007199254740991'],
             'giorno_scadenza'      => ['nullable', 'integer'],
             // Assente o vuota significa «parte dall'inizio della gestione»: è una scelta, non
             // un dato mancante, e per questo è `nullable` e non `required`.

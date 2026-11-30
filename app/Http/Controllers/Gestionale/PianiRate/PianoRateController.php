@@ -145,6 +145,35 @@ class PianoRateController extends Controller
             ->map(fn (PianoRate $p) => (int) $p->id)->values()->all();
     }
 
+    public function anteprimaScadenze(Request $request, Condominio $condominio, Esercizio $esercizio): \Illuminate\Http\JsonResponse
+    {
+        $dati = $request->validate([
+            'gestione_id' => ['required', 'integer'],
+            'numero_rate' => ['required', 'integer', 'min:1', 'max:366'],
+            'giorno_scadenza' => ['nullable', 'integer', 'between:1,31'],
+            'data_prima_scadenza' => ['nullable', 'date_format:Y-m-d'],
+            'recurrence_frequency' => ['required', 'in:WEEKLY,MONTHLY,DAILY,YEARLY'],
+            'recurrence_interval' => ['required', 'integer', 'between:1,366'],
+            'recurrence_by_day' => ['nullable', 'array', 'max:7'],
+            'recurrence_by_day.*' => ['in:MO,TU,WE,TH,FR,SA,SU'],
+        ]);
+
+        $gestione = Gestione::where('condominio_id', $condominio->id)
+            ->whereHas('esercizi', fn ($query) => $query->whereKey($esercizio->id))
+            ->findOrFail($dati['gestione_id']);
+        $piano = new PianoRate([
+            'numero_rate' => $dati['numero_rate'],
+            'giorno_scadenza' => $dati['giorno_scadenza'] ?? PianoRateCreatorService::GIORNO_SCADENZA_PREDEFINITO,
+            'data_prima_scadenza' => $dati['data_prima_scadenza'] ?? null,
+        ]);
+        $piano->setRelation('gestione', $gestione);
+        $piano->setRelation('ricorrenza', $this->pianoRateCreatorService->preparaRicorrenza($piano, $dati));
+
+        $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($piano, $gestione);
+
+        return response()->json(['date' => array_map(fn ($data) => $data->toDateString(), $date)]);
+    }
+
     /**
      * Mostra la pagina di creazione per un nuovo Piano Rate.
      * Recupera e prepara tutte le dipendenze necessarie (gestioni attive, saldi pregressi vuoti e anagrafiche) per alimentare il form frontend.
@@ -628,6 +657,34 @@ class PianoRateController extends Controller
             // 5. Ricorrenza
             if (!empty($validated['recurrence_enabled'])) {
                 $this->pianoRateCreatorService->creaRicorrenza($pianoRate, $validated);
+            }
+
+            if (isset($validated['distribuzione_rate'])) {
+                $modo = $validated['distribuzione_rate'];
+                $pesi = array_map('intval', $validated['pesi_rate']);
+                $totali = $this->pianoRateQuoteService->totaliPerSegnoCents($pianoRate);
+                $preventivo = $totali['spese'] - $totali['entrate'];
+                $obiettivo = $modo === 'percentuali' ? 10000 : $preventivo;
+                $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($pianoRate, $gestione);
+
+                if (empty($validated['recurrence_enabled']) || count($date) !== (int) $pianoRate->numero_rate || count($pesi) !== count($date)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'pesi_rate' => 'Inserisci un valore per ogni scadenza del piano.',
+                    ]);
+                }
+                if (array_sum($pesi) !== $obiettivo) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'pesi_rate' => $modo === 'percentuali'
+                            ? 'Il totale delle percentuali deve essere 100,00%.'
+                            : 'La somma degli importi deve coincidere con il preventivo da distribuire.',
+                    ]);
+                }
+
+                $pianoRate->regole_rate = [
+                    'modalita' => $modo,
+                    'rate' => array_map(fn (int $peso) => ['peso' => $peso], $pesi),
+                ];
+                $pianoRate->save();
             }
 
             // Conversioni saldi in centesimi (Invariato)

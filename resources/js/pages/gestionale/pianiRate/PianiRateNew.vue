@@ -249,6 +249,8 @@ const form = useForm({
   data_prima_scadenza: null as string | null,
   note: '',
   genera_subito: true,
+  distribuzione_rate: null as 'percentuali' | 'importi' | null,
+  pesi_rate: [] as number[],
   recurrence_enabled: false,
   recurrence_frequency: 'MONTHLY',
   recurrence_interval: 1,
@@ -1006,6 +1008,102 @@ const totaleStraordinarioSelezionatoFormatted = computed(() => {
   return euro(tot);
 });
 
+const scadenze = ref<string[]>([]);
+const attesaScadenze = ref(false);
+const erroreScadenze = ref('');
+const valoriRate = ref<string[]>([]);
+const distribuzioniRate = [
+  { label: 'Rate uguali', value: '' },
+  { label: 'Percentuali', value: 'percentuali' },
+  { label: 'Importi in euro', value: 'importi' },
+] as const;
+const totaleDaDistribuire = computed(() => form.tipo === 'straordinario'
+  ? fattureStraordinarie.value.filter(f => f.selezionata)
+    .reduce((somma, fattura) => somma + Math.round(parseMoney(fattura.importo_suggerito) * 100), 0)
+  : totaliDaImportiInEuro(capitoliDettaglio.value).daRipartire);
+
+const valoreInCentesimi = (valore: string) => {
+  const testo = valore.trim().replace(',', '.');
+  return /^\d{1,13}(\.\d{1,2})?$/.test(testo) ? Math.round(Number(testo) * 100) : 0;
+};
+const pesiRate = computed(() => valoriRate.value.map(valoreInCentesimi));
+const sommaPesi = computed(() => pesiRate.value.reduce((somma, peso) => somma + peso, 0));
+const obiettivoPesi = computed(() => form.distribuzione_rate === 'percentuali' ? 10000 : totaleDaDistribuire.value);
+const centesimiInEuro = (centesimi: number) => euro(centesimi, { fromCents: true });
+const percentuale = (centesimi: number) => (centesimi / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const testoValore = (centesimi: number) => (centesimi / 100).toFixed(2).replace('.', ',');
+const quotaUguale = (totale: number, indice: number) => {
+  const numero = scadenze.value.length;
+  return numero ? Math.trunc(totale / numero) + (indice < Math.abs(totale % numero) ? Math.sign(totale) : 0) : 0;
+};
+const cambiaDistribuzione = (modo: typeof form.distribuzione_rate) => {
+  form.clearErrors('pesi_rate');
+  form.distribuzione_rate = modo;
+  valoriRate.value = modo ? scadenze.value.map((_, indice) => testoValore(quotaUguale(obiettivoPesi.value, indice))) : [];
+};
+const modificaPercentualeUguale = (indice: number, evento: Event) => {
+  cambiaDistribuzione('percentuali');
+  valoriRate.value[indice] = (evento.target as HTMLInputElement).value;
+};
+const erroreDistribuzione = computed(() => {
+  if (!form.distribuzione_rate) return '';
+  if (attesaScadenze.value || erroreScadenze.value || scadenze.value.length !== Number(form.numero_rate)) {
+    return 'Attendi un’anteprima valida per tutte le rate.';
+  }
+  if (pesiRate.value.length !== scadenze.value.length || pesiRate.value.some(peso => peso <= 0)) {
+    return 'Inserisci un valore positivo con al massimo due decimali per ogni rata.';
+  }
+  const differenza = obiettivoPesi.value - sommaPesi.value;
+  if (differenza === 0) return '';
+  if (form.distribuzione_rate === 'percentuali') {
+    return differenza > 0
+      ? 'Mancano ' + percentuale(differenza) + ' punti percentuali per arrivare al 100,00%.'
+      : 'Il totale supera il 100,00% di ' + percentuale(-differenza) + ' punti percentuali.';
+  }
+  return differenza > 0 ? 'Mancano ' + centesimiInEuro(differenza) + ' da distribuire.'
+    : 'Gli importi superano il preventivo di ' + centesimiInEuro(-differenza) + '.';
+});
+
+watch(() => ({
+  attiva: form.recurrence_enabled,
+  gestione_id: form.gestione_id,
+  numero_rate: form.numero_rate,
+  giorno_scadenza: form.giorno_scadenza,
+  data_prima_scadenza: form.data_prima_scadenza,
+  recurrence_frequency: form.recurrence_frequency,
+  recurrence_interval: form.recurrence_interval,
+  recurrence_by_day: [...form.recurrence_by_day],
+}), ({ attiva, ...params }, _, onCleanup) => {
+  scadenze.value = [];
+  erroreScadenze.value = '';
+  attesaScadenze.value = false;
+  if (!attiva || !params.gestione_id) return;
+
+  attesaScadenze.value = true;
+  const richiesta = new AbortController();
+  const timer = setTimeout(async () => {
+    try {
+      const risposta = await axios.get<{ date: string[] }>(route(...generateRoute(
+        'gestionale.esercizi.piani-rate.anteprima-scadenze',
+        { condominio: props.condominio.id, esercizio: props.esercizio.id }
+      )), { params, signal: richiesta.signal });
+      if (richiesta.signal.aborted) return;
+      scadenze.value = risposta.data.date;
+      if (form.distribuzione_rate && valoriRate.value.length !== scadenze.value.length) {
+        valoriRate.value = scadenze.value.map((_, indice) => valoriRate.value[indice] ?? '');
+      }
+    } catch {
+      if (!richiesta.signal.aborted) erroreScadenze.value = 'Impossibile calcolare le scadenze. Controlla i dati della ricorrenza.';
+    } finally {
+      if (!richiesta.signal.aborted) attesaScadenze.value = false;
+    }
+  }, 250);
+  onCleanup(() => {
+    clearTimeout(timer);
+    richiesta.abort();
+  });
+}, { immediate: true });
+
 const handleProcedi = (nota: string) => {
   form.accetta_scoperti = true
   form.nota_scoperti    = nota
@@ -1022,7 +1120,7 @@ const handleProcediDestinatari = (nota: string) => {
 
 const submit = () => {
   // Coda 686 (b): senza una fattura scelta la richiesta sarebbe rifiutata; il pulsante lo dice già, e qui non parte.
-  if (senzaFattureScelte.value) return;
+  if (senzaFattureScelte.value || (form.recurrence_enabled && erroreDistribuzione.value)) return;
 
   // 1. Prepariamo i capitoli solo se siamo in ordinario
   // Il piano dei saldi non manda voci.
@@ -1066,7 +1164,11 @@ const submit = () => {
       : { saldo_id: s.id, alla_data: s.alla_data });
 
   // 4. Invio. Coda 688: il giorno dei lavori viaggia solo con «Urgenza», sulle due schede (il campo resta com'è, per un secondo invio).
-  form.transform((dati) => ({ ...dati, ...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? '') })).post(route(...generateRoute(
+  form.transform((dati) => ({
+    ...dati,
+    distribuzione_rate: form.recurrence_enabled && !props.precompilato ? form.distribuzione_rate : null,
+    pesi_rate: form.recurrence_enabled && !props.precompilato && form.distribuzione_rate ? pesiRate.value : [],
+    ...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? '') })).post(route(...generateRoute(
     'gestionale.esercizi.piani-rate.store',
     { condominio: props.condominio.id, esercizio: props.esercizio.id }
   )), {
@@ -2156,6 +2258,49 @@ const submit = () => {
                     <Input v-model="form.recurrence_interval" class="mt-1 bg-white" />
                   </div>
                 </div>
+                <div v-if="!props.precompilato" class="space-y-3">
+                  <Label for="distribuzione_rate">Distribuzione delle rate</Label>
+                  <v-select input-id="distribuzione_rate" class="bg-background text-sm"
+                    :options="distribuzioniRate" :reduce="opzione => opzione.value"
+                    :model-value="form.distribuzione_rate ?? ''" :clearable="false" :searchable="false"
+                    @update:model-value="cambiaDistribuzione($event || null)" />
+                  <p v-if="attesaScadenze" role="status">Calcolo delle scadenze…</p>
+                  <p v-else-if="erroreScadenze" role="alert">{{ erroreScadenze }}</p>
+                  <template v-else-if="scadenze.length">
+                    <p class="text-sm">Preventivo da distribuire {{ centesimiInEuro(totaleDaDistribuire) }}</p>
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left text-sm">
+                        <caption class="sr-only">Anteprima delle scadenze</caption>
+                        <thead><tr><th scope="col">Rata</th><th scope="col">Scadenza</th><th scope="col">Percentuale</th><th scope="col">Importo indicativo</th></tr></thead>
+                        <tbody>
+                          <tr v-for="(data, indice) in scadenze" :key="indice" class="border-t">
+                            <th scope="row">{{ indice + 1 }}</th>
+                            <td>{{ data.split('-').reverse().join('/') }}</td>
+                            <td>
+                              <Input v-if="form.distribuzione_rate === 'percentuali'" v-model="valoriRate[indice]"
+                                inputmode="decimal" :aria-label="'Percentuale rata ' + (indice + 1)" />
+                              <Input v-else-if="!form.distribuzione_rate" :value="testoValore(quotaUguale(10000, indice))"
+                                inputmode="decimal" :aria-label="'Percentuale indicativa rata ' + (indice + 1)" @input="modificaPercentualeUguale(indice, $event)" />
+                              <span v-else>{{ sommaPesi ? percentuale(Math.round(pesiRate[indice] / sommaPesi * 10000)) : '0,00' }}%</span>
+                            </td>
+                            <td>
+                              <Input v-if="form.distribuzione_rate === 'importi'" v-model="valoriRate[indice]"
+                                inputmode="decimal" :aria-label="'Importo in euro rata ' + (indice + 1)" />
+                              <span v-else>{{ centesimiInEuro(form.distribuzione_rate
+                                ? Math.round(totaleDaDistribuire * (pesiRate[indice] ?? 0) / 10000)
+                                : quotaUguale(totaleDaDistribuire, indice)) }}</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <p v-if="!form.distribuzione_rate" class="text-sm">Le percentuali sono indicative. Modificando un valore si passa a Percentuali.</p>
+                    <p v-else class="text-sm">Totale {{ form.distribuzione_rate === 'percentuali' ? percentuale(sommaPesi) + '%' : centesimiInEuro(sommaPesi) }}</p>
+                    <p v-if="form.distribuzione_rate === 'importi'" class="text-sm">Se il preventivo cambia dopo il salvataggio, il ricalcolo mantiene le proporzioni inserite.</p>
+                  </template>
+                  <p v-if="erroreDistribuzione" class="text-sm text-destructive" aria-live="polite">{{ erroreDistribuzione }}</p>
+                  <InputError :message="form.errors.pesi_rate" />
+                </div>
                 <div>
                   <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 block">Forza in giorni specifici</Label>
                   <div class="flex flex-wrap gap-2">
@@ -2209,7 +2354,7 @@ const submit = () => {
           <!-- Coda 686 (b): senza una fattura scelta il pulsante non manda una richiesta destinata al rifiuto, e la scritta dice perché (non è un pulsante
                spento muto: resta raggiungibile da tastiera, e chi lo legge sa che cosa manca). P9 della Fase 1-bis della beta.12: la frase a dimensione
                normale e con la maiuscola solo all'inizio; «Salva piano rate» resta nella forma dei pulsanti di salvataggio del gestionale. -->
-          <Button type="submit" :disabled="form.processing || competenzeConErrori"
+          <Button type="submit" :disabled="form.processing || competenzeConErrori || Boolean(form.recurrence_enabled && erroreDistribuzione)"
                   :aria-disabled="senzaFattureScelte ? 'true' : undefined" data-pulsante="salva"
                   class="h-9 px-8 shadow-md gap-2"
                   :class="senzaFattureScelte

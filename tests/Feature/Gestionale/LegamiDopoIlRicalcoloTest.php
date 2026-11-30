@@ -52,7 +52,7 @@ beforeEach(function () {
     $this->user->assignRole($ruolo);
 });
 
-function lgmScenario(string $metodo = 'prima_rata', int $saldoUgo = 0, bool $conBox = false): array
+function lgmScenario(string $metodo = 'prima_rata', int $saldoUgo = 0, bool $conBox = false, array $percentualiBp = []): array
 {
     static $seq = 0;
     $seq++;
@@ -93,7 +93,10 @@ function lgmScenario(string $metodo = 'prima_rata', int $saldoUgo = 0, bool $con
     }
     $piano = PianoRate::create([
         'gestione_id' => $g->id, 'condominio_id' => $c->id, 'esercizio_id' => $e->id, 'nome' => 'Preventivo 2026', 'stato' => 'approvato', 'tipo' => 'ordinario',
-        'numero_rate' => 12, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05', 'metodo_distribuzione' => $metodo, 'applica_saldi' => true,
+        'numero_rate' => count($percentualiBp) ?: 12, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05', 'metodo_distribuzione' => $metodo, 'applica_saldi' => true,
+        'regole_rate' => $percentualiBp === [] ? null : [
+            'modalita' => 'percentuali', 'rate' => array_map(fn (int $peso) => ['peso' => $peso], $percentualiBp),
+        ],
     ]);
     foreach ($voci as $conto) {
         $piano->capitoli()->attach($conto->id, ['importo' => 60000, 'note' => 'Inclusione automatica orfani']);
@@ -202,6 +205,61 @@ function lgmFamiglia(int $id): array
 
     return $ids;
 }
+
+it('mantiene il versamento del venditore e ripartisce le quote dopo la vendita in un piano 50/25/25', function () {
+    $this->travelTo('2026-01-05 10:00:00');
+    $s = lgmScenario(percentualiBp: [5000, 2500, 2500]);
+    lgmEmetti($this, $s, [1], '2026-01-05')->assertSessionHasNoErrors();
+    $this->travelTo('2026-01-10 10:00:00');
+    $incasso = lgmIncassa($this, $s, [lgmQuota($s, 1) => 60000], '2026-01-10');
+
+    $this->travelTo('2026-02-01 10:00:00');
+    $this->actingAs($this->user)->post(route('admin.gestionale.immobili.passaggi.store', [$s['c'], $s['unita']]), [
+        'tipo' => 'vendita', 'riga_uscente_id' => $s['rigaV'], 'anagrafica_entrante_id' => $s['a']->id,
+        'decorrenza' => '2026-02-01', 'quota' => 100, 'tipologia' => 'proprietario',
+        'copia_autentica' => true, 'copia_autentica_il' => '2026-02-01', 'estremi_titolo' => 'Rep. 123',
+        'pertinenze' => [], 'ho_letto' => true, 'nota_cancello' => 'Letto il conguaglio del preventivo.',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $quote = DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
+        ->where('rate.piano_rate_id', $s['piano']->id)->orderBy('rate.numero_rata')
+        ->get(['rate.numero_rata', 'rate_quote.anagrafica_id', 'rate_quote.importo', 'rate_quote.importo_pagato'])
+        ->map(fn ($q) => [(int) $q->numero_rata, (int) $q->anagrafica_id, (int) $q->importo, (int) $q->importo_pagato])->all();
+    expect($quote)->toBe([
+        [1, $s['v']->id, 60000, 60000], [2, $s['a']->id, 30000, 0], [3, $s['a']->id, 30000, 0],
+    ])->and(lgmPivot($s, [$incasso]))->toBe([[1, 'I', 60000, 60000]]);
+
+    $this->travelTo('2026-03-05 10:00:00');
+    lgmEmetti($this, $s, [2, 3], '2026-03-05')->assertSessionHasNoErrors();
+    // Venditore: 31/365 di € 1.200 = € 101,92, meno € 600 pagati. Acquirente: i restanti 334 giorni.
+    $estratto = app(\App\Services\Gestionale\EstrattoContoDellaPersona::class);
+    expect($estratto->ledger($s['c'], $s['e'], $s['v'])[1]['saldo_raw'])->toBe(-49808)
+        ->and($estratto->ledger($s['c'], $s['e'], $s['a'])[1]['saldo_raw'])->toBe(109808);
+});
+
+it('blocca il ricalcolo con un incasso attivo e riaggancia incasso e storno alla nuova rata al 50%', function () {
+    $s = lgmScenario(percentualiBp: [5000, 2500, 2500]);
+    lgmEmetti($this, $s, [1], '2026-01-05')->assertSessionHasNoErrors();
+    $quotaPrima = lgmQuota($s, 1);
+    $incasso = lgmIncassa($this, $s, [$quotaPrima => 40000], '2026-01-10');
+    $this->actingAs($this->user)->post(route('admin.gestionale.esercizi.piani-rate.regenerate', [$s['c'], $s['e'], $s['piano']]))
+        ->assertSessionHas('message.message', fn ($messaggio) => str_contains($messaggio, 'incassi registrati'));
+    $residuo = fn (int $id) => (int) DB::table('rate_quote')->where('id', $id)->selectRaw('importo - importo_pagato as residuo')->sole()->residuo;
+    expect(lgmQuota($s, 1))->toBe($quotaPrima)->and($residuo($quotaPrima))->toBe(20000)
+        ->and(lgmPivot($s, [$incasso]))->toBe([[1, 'I', 60000, 40000]]);
+
+    lgmStorna($this, $s, $incasso);
+    lgmAnnullaEmissione($this, $s, 1);
+    $scritture = lgmFamiglia($incasso);
+    $righePrima = lgmRigheSenzaRata($scritture);
+    lgmRicalcola($this, $s);
+
+    $quotaDopo = lgmQuota($s, 1);
+    expect($quotaDopo)->not->toBe($quotaPrima)->and($residuo($quotaDopo))->toBe(60000)
+        ->and(lgmPivot($s, $scritture))->toBe([[1, 'I', 60000, 40000], [1, 'I', 60000, -40000]])
+        ->and(lgmRateDelleRighe($scritture))->toBe([1, 1])
+        ->and(lgmRigheSenzaRata($scritture))->toBe($righePrima);
+});
 
 it('P7/D1 — il ricalcolo dopo un incasso stornato e un\'emissione annullata tiene il legame fra l\'incasso, la rettifica e la quota della rata 1', function () {
     $s = lgmScenario();

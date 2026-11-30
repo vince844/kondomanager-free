@@ -71,6 +71,11 @@ class PianoRateCreatorService
 
     public function creaRicorrenza(PianoRate $pianoRate, array $data): void
     {
+        $pianoRate->ricorrenza()->save($this->preparaRicorrenza($pianoRate, $data));
+    }
+
+    public function preparaRicorrenza(PianoRate $pianoRate, array $data): \App\Models\Gestionale\RicorrenzaRata
+    {
         $gestione = $pianoRate->gestione;
 
         // Terzo e ultimo punto in cui la partenza era cablata sull'inizio della gestione.
@@ -131,7 +136,7 @@ class PianoRateCreatorService
             $rule->setUntil($until);
         }
 
-        $pianoRate->ricorrenza()->create([
+        return $pianoRate->ricorrenza()->make([
             'frequency'     => strtolower($frequency),
             'interval'      => $interval,
             'by_day'        => !empty($byDay) ? $byDay : null,
