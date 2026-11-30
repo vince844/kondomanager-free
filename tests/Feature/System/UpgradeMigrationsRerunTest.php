@@ -65,6 +65,7 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
         ->toEqual($indiciPrima)
         ->and($chiavi())->toEqual($chiaviPrima);
 })->with([
+    '2026_11_28_120000_add_regole_rate_to_piani_rate',
     // Aggiunta nella beta.43: era l'unica migrazione del percorso 1.9.1 → 1.10 rimasta fuori
     // dal dataset. È un `MODIFY` su un ENUM, quindi intrinsecamente rieseguibile — passa senza
     // toccare niente. Il punto non è che potesse rompersi: è che una migrazione non presidiata

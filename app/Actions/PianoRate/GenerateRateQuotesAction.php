@@ -50,6 +50,29 @@ class GenerateRateQuotesAction
         return $rataAttuale <= abs($resto) ? $base + ($totale < 0 ? -1 : 1) : $base;
     }
 
+    /** @param list<int> $pesi */
+    public static function ripartisci(int $totale, array $pesi): array
+    {
+        $somma = array_sum($pesi);
+        $assoluto = abs($totale);
+        $quote = [];
+        $resti = [];
+
+        foreach ($pesi as $indice => $peso) {
+            $prodotto = bcmul((string) $assoluto, (string) $peso, 0);
+            $quote[$indice] = (int) bcdiv($prodotto, (string) $somma, 0);
+            $resti[$indice] = (int) bcmod($prodotto, (string) $somma, 0);
+        }
+
+        // L'ordinamento mantiene l'ordine cronologico in caso di parità.
+        arsort($resti, SORT_NUMERIC);
+        foreach (array_slice(array_keys($resti), 0, $assoluto - array_sum($quote)) as $indice) {
+            $quote[$indice]++;
+        }
+
+        return $totale < 0 ? array_map(fn (int $quota) => -$quota, $quote) : $quote;
+    }
+
     public function execute(
         PianoRate $pianoRate,
         array $totaliPerImmobile,
@@ -60,6 +83,22 @@ class GenerateRateQuotesAction
         array $eccedenze = []
     ): array {
         $numeroRate = count($dateRate);
+        $pesi = array_column($pianoRate->regole_rate['rate'] ?? [], 'peso');
+        if ($pesi !== [] && count($pesi) !== $numeroRate) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'pesi_rate' => 'Il numero di scadenze generate deve coincidere con il numero di rate configurate.',
+            ]);
+        }
+        $riparti = [];
+        $ripartisciQuota = static function (int $totale, int $rata) use ($pesi, $numeroRate, &$riparti): int {
+            if ($pesi === []) {
+                return self::fettina($totale, $numeroRate, $rata);
+            }
+
+            $riparti[$totale] ??= self::ripartisci($totale, $pesi);
+
+            return $riparti[$totale][$rata - 1];
+        };
         $rateCreate = 0;
         $quoteCreate = 0;
         $importoTotaleGenerato = 0;
@@ -248,7 +287,8 @@ class GenerateRateQuotesAction
                         $datiSaldo = $saldiDaDistribuire[$aid][$iid] ?? null;
 
                         // 1. Quota Pura (Spalmata precisamente)
-                        $quotaOrdinariaRata = $calcolaFettina($totaleOrdinario, $numeroRate, $numeroRata);
+                        $quotaOrdinariaRata = $ripartisciQuota((int) $totaleOrdinario, $numeroRata);
+                        $quotaPersonale = $ripartisciQuota($adPersonam[$aid][$iid] ?? 0, $numeroRata);
 
                         // 2. Quota Saldo
                         $quotaSaldoRata = 0;
@@ -294,12 +334,13 @@ class GenerateRateQuotesAction
                         // rata: sarebbe rumore senza aggiungere informazione.
                         $chiaveSoggetto = $aid.'|'.$iid;
                         $daDocumentare = $eZero
+                            && ($pesi === [] || $totaleOrdinario == 0)
                             && $numeroRata === 1
                             && array_key_exists($aid, $totaliPerImmobile)
                             && array_key_exists($iid, $totaliPerImmobile[$aid])
                             && !isset($soggettiQuotaZeroDocumentati[$chiaveSoggetto]);
 
-                        if ($eZero && !$daDocumentare) {
+                        if ($eZero && !$daDocumentare && ($pesi === [] || $quotaPersonale === 0)) {
                             continue; // Ignora se tutto è a zero e già documentato (o non documentabile)
                         }
 
@@ -343,8 +384,11 @@ class GenerateRateQuotesAction
                         // Coda 313: la fettina della parte ad personam, solo per i soggetti che ne hanno una (le altre quote restano
                         // identiche). È il fatto della generazione, con il suo segno; quanta parte chiude l'anticipazione lo dice
                         // `RataQuote::partiAdPersonam`, che non la porta mai sotto zero.
-                        if (($adPersonam[$aid][$iid] ?? 0) !== 0) {
-                            $snapshot['importi']['addebito_diretto'] = $calcolaFettina($adPersonam[$aid][$iid], $numeroRate, $numeroRata);
+                        if ($pesi !== [] || ($adPersonam[$aid][$iid] ?? 0) !== 0) {
+                            $snapshot['importi']['addebito_diretto'] = $quotaPersonale;
+                        }
+                        if ($pesi !== []) {
+                            $snapshot['parametri']['peso_rata'] = $pesi[$numeroRata - 1];
                         }
 
                         // --- INIZIO NUOVA LOGICA EURISTICA ---
