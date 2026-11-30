@@ -46,7 +46,8 @@ final class VoceNelloStorno
 
     /**
      * Le righe di costo senza voce degli storni di una regolazione immediata o di un incasso da terzi dell'esercizio, il cui originale sta in un altro
-     * esercizio: fuori dalle «Spese bancarie» di sistema (lì stanno le commissioni). Una riga dell'originale che era già senza voce c'è anche lei.
+     * esercizio. Anche sulle «Spese bancarie» di sistema (una voce ancorata a quel conto): è lo storno di una registrazione, non una commissione, e il tipo
+     * di movimento basta a tenere fuori le commissioni e i loro storni. Una riga dell'originale che era già senza voce c'è anche lei.
      */
     public static function righeSenzaVoce(int $esercizioId): Builder
     {
@@ -56,9 +57,14 @@ final class VoceNelloStorno
             ->join('scritture_contabili as originale', 'originale.id', '=', 'sc.scrittura_padre_id')
             ->where('sc.esercizio_id', $esercizioId)
             ->whereColumn('originale.esercizio_id', '<>', 'sc.esercizio_id')
-            ->whereIn('sc.tipo_movimento', [TipoMovimentoContabile::STORNO_REGOLAZIONE_IMMEDIATA->value, TipoMovimentoContabile::STORNO_INCASSO_DIVERSO->value])
+            ->whereIn('sc.tipo_movimento', self::tipiDegliStorni())
             ->whereNull('rs.voce_spesa_id')
-            ->where('cc.tipo', 'costo')
-            ->where(fn ($q) => $q->whereNull('cc.ruolo')->orWhere('cc.ruolo', '<>', 'spese_bancarie'));
+            ->where('cc.tipo', 'costo');
+    }
+
+    /** I tipi di movimento degli storni di una registrazione (la regolazione immediata, l'incasso da terzi). */
+    public static function tipiDegliStorni(): array
+    {
+        return [TipoMovimentoContabile::STORNO_REGOLAZIONE_IMMEDIATA->value, TipoMovimentoContabile::STORNO_INCASSO_DIVERSO->value];
     }
 }

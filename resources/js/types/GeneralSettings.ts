@@ -30,5 +30,23 @@ export interface GeneralSettings extends PageProps {
   comunicazioni_registra_aperture?: boolean
   errori_avviso_dalla_pagina?: boolean
   due_fattori_obbligatoria_pannello?: boolean
+  portale_condomini?: boolean
+  pianificatore_interno?: boolean
+  /** `interruttore` dove lo sceglie lo studio; `contenitore` fermo, con la frase; `installazione` non si mostra. */
+  pianificatore_interno_modo?: ModoDelPianificatoreInterno
+  /** L'ultimo giro del pianificatore, in ISO; `null` se non ha girato negli ultimi 10 minuti. */
+  ultimo_giro_del_pianificatore?: string | null
+  lavori_in_attesa?: { quanti: number; arretrato: boolean; gira?: boolean }
+  per_andare_online?: ControlloPerAndareOnline[]
   aperture_registrate?: number
+}
+
+export type ModoDelPianificatoreInterno = 'interruttore' | 'contenitore' | 'installazione'
+
+/** Un controllo «per andare online» col portale dei condòmini acceso: a posto o da sistemare, la frase e l'azione che lo sistema. */
+export interface ControlloPerAndareOnline {
+  chiave: string
+  a_posto: boolean
+  frase: string
+  azione: { etichetta: string; url: string } | null
 }

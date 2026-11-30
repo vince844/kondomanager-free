@@ -18,12 +18,11 @@ class CheckHasAnagrafica
 
     /**
      * Le pagine del portale leggono i palazzi dall'anagrafica collegata all'account: senza, gli elenchi
-     * e la dashboard andavano in errore 500 (decisione 134.4). Chi non ce l'ha non arriva alle pagine, e
-     * una frase dice perché:
+     * e la dashboard andavano in errore 500 (decisione 134.4). Chi non ce l'ha non arriva alle pagine:
      * - chi ha il pannello (l'amministratore, il collaboratore, un ruolo su misura con l'accesso) va alla
-     *   dashboard del pannello, la sua casa, che non chiede un'anagrafica;
+     *   dashboard del pannello, la sua casa, che non chiede un'anagrafica, senza avvisi (decisione 838);
      * - gli altri vanno alla pagina dove completano i loro dati, la stessa dove li manda l'accesso
-     *   (`RedirectHelper::userHomeRoute`).
+     *   (`RedirectHelper::userHomeRoute`), e una frase dice perché.
      * Chi ha il pannello **e** un'anagrafica passa come chiunque abbia un'anagrafica.
      *
      * «Ha il pannello» è la stessa domanda che sceglie il prefisso degli indirizzi e dei pulsanti delle
@@ -39,9 +38,7 @@ class CheckHasAnagrafica
         }
 
         if (RouteHelper::getRoutePrefixForUser($user) === 'admin') {
-            return redirect()->route('admin.dashboard')->with(
-                $this->flashWarning(__('anagrafiche.panel_without_anagrafica'))
-            );
+            return redirect()->route('admin.dashboard');
         }
 
         return redirect()->route('user.anagrafiche.create')->with(

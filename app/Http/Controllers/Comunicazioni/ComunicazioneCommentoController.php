@@ -42,7 +42,7 @@ class ComunicazioneCommentoController extends Controller
         );
 
         $messaggio = $commento->eInAttesa()
-            ? 'Commento inviato. Sarà visibile dopo l\'approvazione di un amministratore.'
+            ? 'Commento inviato. Sarà visibile quando lo studio lo approva.'
             : 'Commento pubblicato con successo.';
 
         return back()->with($this->flashSuccess($messaggio));

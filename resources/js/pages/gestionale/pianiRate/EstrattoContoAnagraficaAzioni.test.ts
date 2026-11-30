@@ -8,7 +8,7 @@
  *
  * - «Azioni»: un menu solo al posto di «Lettere» e «Stampe», con tre gruppi e le loro etichette (Lettere, Addebiti, Stampe) e cinque voci a due righe; i
  *   `data-testid` delle voci di prima restano. Ogni voce apre la cosa giusta: la finestra delle lettere, l'elenco «Rate scadute» con questa persona,
- *   le due finestre degli addebiti, il PDF.
+ *   le due finestre degli addebiti, la finestra di stampa (che poi apre il PDF).
  * - «Guida» nell'intestazione apre la guida nel cassetto di lato; le tre card della guida in alto restano.
  * - Sei card: la sesta, «Addebiti personali», ha il totale e quanti sono, dalla stessa lista dell'elenco, e due pulsanti che aprono le finestre giuste;
  *   «Totale addebiti» dice che dentro ci sono anche gli addebiti.
@@ -29,6 +29,7 @@ import AddebitaSpesaDialog from '@/components/gestionale/addebiti/AddebitaSpesaD
 import AddebitiDellaPersona from '@/components/gestionale/addebiti/AddebitiDellaPersona.vue';
 import LettereDialog from '@/components/gestionale/lettere/LettereDialog.vue';
 import EstrattoContoGuide from '@/components/guides/EstrattoContoGuide.vue';
+import FinestraStampaEstratto from '@/components/gestionale/pianiRate/FinestraStampaEstratto.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -110,7 +111,7 @@ describe('il menu «Azioni» dell\'intestazione', () => {
             'stampa-estratto-conto']);
     });
 
-    test('ogni voce apre la cosa giusta: la lettera, l\'elenco con questa persona, le due finestre degli addebiti, il PDF in un\'altra scheda', async () => {
+    test('ogni voce apre la cosa giusta: la lettera, l\'elenco con questa persona, le due finestre degli addebiti, la finestra di stampa', async () => {
         const apri = vi.spyOn(window, 'open').mockImplementation(() => null);
         const pagina = monta();
         expect(aperte(pagina)).toEqual({ addebito: false, spese: false, lettera: false });
@@ -128,7 +129,11 @@ describe('il menu «Azioni» dell\'intestazione', () => {
         expect(pagina.findComponent(AddebitaSpesaDialog).props('open')).toBe(true);
         expect(pagina.findComponent(AddebitaSpesaDialog).props('persone')).toEqual([7]);
 
+        expect(pagina.findComponent(FinestraStampaEstratto).props('open')).toBe(false);
         await pagina.get('[data-testid="stampa-estratto-conto"]').trigger('click');
+        expect(pagina.findComponent(FinestraStampaEstratto).props('open')).toBe(true);
+        expect(apri).not.toHaveBeenCalled();
+        pagina.findComponent(FinestraStampaEstratto).vm.$emit('stampa', [5]);
         expect(apri).toHaveBeenCalledWith('/admin.gestionale.anagrafiche.estratto-conto.print?condominio=28&anagrafica=7', '_blank');
     });
 });
@@ -150,16 +155,27 @@ describe('«Guida» nell\'intestazione', () => {
 describe('le sei card', () => {
     test('sei, in quest\'ordine; la sesta con il totale e quanti sono; «Totale addebiti» dice che dentro ci sono gli addebiti', () => {
         const pagina = monta();
-        expect(pagina.get('[data-testid="le-card"]').findAll('h3').map((h) => h.text())).toEqual(['Saldo iniziale', 'Totale addebiti', 'Totale Versato', 'Saldo Finale',
+        expect(pagina.get('[data-testid="le-card"]').findAll('h3').map((h) => h.text())).toEqual(['Saldo iniziale', 'Totale addebiti', 'Totale versato', 'Saldo Finale',
             'Credito disponibile', 'Addebiti personali']);
         expect(pulito(pagina.get('[data-testid="card-totale-addebiti"] p').text())).toBe('Rate emesse e addebiti');
         const card = pagina.get('[data-testid="card-addebiti-personali"]');
         expect(card.get('[data-testid="totale-addebiti-personali"]').text()).toBe('€ 75,96');
-        expect(card.get('[data-testid="quanti-addebiti-personali"]').text()).toBe('2 addebiti · nel totale addebiti');
+        expect(card.get('[data-testid="quanti-addebiti-personali"]').text()).toBe('2 addebiti · nel saldo');
         expect(card.findAll('button').map((b) => pulito(b.text()))).toEqual(['Nuovo', 'Spese del ritardo']);
         // Le etichette e i pulsanti piccoli sono a rettangolo arrotondato, come `Badge`: niente pillole, né qui né nella card «Lettere».
         expect(card.html()).not.toContain('rounded-full');
         expect(pagina.get('[data-testid="ultima-lettera-in-testa"]').html()).not.toContain('rounded-full');
+    });
+
+    test('sotto i due totali le righe del server, con la parte di compensazioni (Coda 422)', () => {
+        const pagina = monta({ stats: { totale_addebiti: '€ 1.600,00', totale_versamenti: '€ 900,00', saldo_finale: '€ 700,00', saldo_raw: 70000,
+            saldo_iniziale: '€ 0,00', saldo_iniziale_raw: 0, credito_disponibile: '€ 0,00', credito_disponibile_raw: 0, credito_per_gestione: [], compensabile: '€ 0,00',
+            compensabile_raw: 0, compensabile_frase: '', compensabile_rata_id: null, addebiti_frase: 'Rate emesse e addebiti, con € 600,00 di compensazioni',
+            versato_frase: 'Incassi e compensazioni (€ 600,00)' } });
+        const card = pagina.get('[data-testid="le-card"]');
+        expect(pulito(card.get('[data-testid="card-totale-addebiti"] p').text())).toBe('Rate emesse e addebiti, con € 600,00 di compensazioni');
+        expect(pulito(card.text())).toContain('Incassi e compensazioni (€ 600,00)');
+        expect(pulito(card.text())).not.toContain('Incassi registrati');
     });
 
     test('i due pulsanti della card aprono le finestre giuste, per questa persona', async () => {
@@ -202,7 +218,7 @@ describe('le finestre degli addebiti, una volta sola', () => {
         for (const origine of [pagina.findComponent(NuovoAddebitoDialog), pagina.findComponent(AddebitaSpesaDialog), elenco]) {
             ricarica.mockClear();
             origine.vm.$emit('fatto');
-            expect(ricarica).toHaveBeenCalledWith({ only: ['addebiti', 'timeline', 'stats'] });
+            expect(ricarica).toHaveBeenCalledWith({ only: ['addebiti', 'timeline', 'stats', 'blocchi'] });
         }
     });
 });

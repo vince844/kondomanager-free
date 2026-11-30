@@ -19,9 +19,11 @@ use App\Services\Restore\Exceptions\ImportInterruptedException;
 use App\Services\Restore\Exceptions\RestoreInProgressException;
 use App\Services\Restore\Exceptions\SafetyBackupFailedException;
 use App\Services\System\SystemFinalizer;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
@@ -318,7 +320,7 @@ class RestoreManager
             try {
                 $backup = $this->backupManager->start(
                     $uuid ? null : User::find($state['created_by'] ?? null),
-                    ['type' => $safetyType]
+                    ['type' => $safetyType, 'description' => $this->descrizioneDelBackupDiSicurezza($state)]
                 );
             } catch (Throwable $e) {
                 throw $this->backupDiSicurezzaNonRiuscito(null, $e);
@@ -346,6 +348,32 @@ class RestoreManager
         }
 
         return $this->transition($state, RestoreStatus::EXTRACTING);
+    }
+
+    /**
+     * «Prima del ripristino del backup del 28/12/2025 alle 18:04» (Coda 836): il giorno e l'ora della copia che si
+     * ripristina, dal suo manifest, nella lingua di chi ha avviato il ripristino. Senza l'ora, nessuna descrizione.
+     */
+    private function descrizioneDelBackupDiSicurezza(array $state): ?string
+    {
+        $creata = $state['manifest']['created_at'] ?? null;
+
+        if (! is_string($creata) || $creata === '') {
+            return null;
+        }
+
+        try {
+            $quando = Carbon::parse($creata)->setTimezone((string) config('app.user_timezone', 'Europe/Rome'));
+        } catch (Throwable) {
+            return null;
+        }
+
+        $lingua = is_string($state['locale'] ?? null) ? $state['locale'] : null;
+        $data = (string) __('impostazioni.backup_description.date_time', [
+            'giorno' => $quando->format('d/m/Y'), 'ora' => $quando->format('H:i'),
+        ], $lingua);
+
+        return (string) __('impostazioni.backup_description.before_restore', ['data' => $data], $lingua);
     }
 
     private function backupDiSicurezzaNonRiuscito(?string $backup, ?Throwable $precedente = null): SafetyBackupFailedException
@@ -412,6 +440,13 @@ class RestoreManager
                 }
             }
 
+            // Le descrizioni dei backup stanno nella tabella `backups`, che l'import toglie (Coda 836): si mettono da
+            // parte adesso, una volta sola (un azzeramento fermo a metà e ripreso troverebbe la tabella già vuota), e
+            // le righe ri-registrate in finalizzazione le riprendono.
+            if (! array_key_exists('descrizioni', $state['checkpoint'] ?? [])) {
+                $state = $this->patchCheckpoint($state, ['descrizioni' => $this->descrizioniDeiBackup()]);
+            }
+
             $this->importer->wipe();
             $state = $this->patchCheckpoint($state, ['wiped' => true, 'import' => ['offset' => 0, 'delimiter' => ';']]);
         }
@@ -441,6 +476,22 @@ class RestoreManager
         }
 
         return $state;
+    }
+
+    /**
+     * La descrizione di ogni archivio che la tabella conosce, per nome del file: anche quelle vuote, così una descrizione
+     * tolta dopo il backup non torna dal manifest.
+     *
+     * @return array<string, string|null>
+     */
+    private function descrizioniDeiBackup(): array
+    {
+        try {
+            return Backup::query()->whereNotNull('filename')->pluck('description', 'filename')->all();
+        } catch (Throwable) {
+            // Il database di adesso può non avere la tabella o la colonna (un ripristino su un database vuoto).
+            return [];
+        }
     }
 
     private function advanceRestoringFiles(array $state, StepBudget $budget): array
@@ -499,8 +550,12 @@ class RestoreManager
                 $state = $this->patchCheckpoint($state, ['app_key_adopted' => true]);
             }
 
-            // b) Finalizzazione di sistema: migrazioni + versione DB + cache + storage link
-            $this->finalizer->finalize();
+            // b) Finalizzazione di sistema: migrazioni + versione DB + cache + storage link. I passi che non riescono senza
+            //    fermare (permessi, comuni, ATECO) vanno nell'esito.
+            $saltati = $this->finalizer->finalize() ?? [];
+            if ($saltati !== []) {
+                $outcome['passi_saltati'] = SystemFinalizer::descrivi($saltati);
+            }
 
             // c) Sonda di decifratura: se l'APP_KEY non decifra i dati importati,
             //    azzera 2FA e password SMTP (altrimenti login in 500 / mail rotta)
@@ -514,7 +569,7 @@ class RestoreManager
 
             // e) Ri-registra gli archivi presenti su disco (la tabella backups è
             //    stata importata come sola struttura: nessun record di backup)
-            $outcome['reregistered_backups'] = $this->reregisterOrphanBackups();
+            $outcome['reregistered_backups'] = $this->reregisterOrphanBackups((array) ($state['checkpoint']['descrizioni'] ?? []));
 
             $state = $this->state->merge(['outcome' => $outcome]);
             $state = $this->patchCheckpoint($state, ['sistema_finalizzato' => true]);
@@ -669,13 +724,27 @@ class RestoreManager
         // sessions/cache + code (jobs/job_batches/failed_jobs): stato volatile
         // che nel dump di un backup finisce coi suoi dati. Reimportarlo farebbe
         // rieseguire job stantii e lascerebbe failed_jobs vecchi: va azzerato.
-        foreach (['sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens'] as $table) {
+        $tabelle = ['sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens'];
+
+        // Le email trattenute seguono la coda: dopo un ripristino non restano quelle di un altro momento.
+        if (Schema::hasTable('email_ferme')) {
+            $tabelle[] = 'email_ferme';
+        }
+
+        foreach ($tabelle as $table) {
             try {
                 DB::table($table)->truncate();
             } catch (Throwable) {
                 // La tabella potrebbe non esistere (driver di sessione/cache/coda
                 // diverso da database): non è un errore per il ripristino.
             }
+        }
+
+        // I compiti delle email ferme e le righe del registro degli invii rimaste «in coda»: il loro lavoro non c'è più, e la pagina lo dice.
+        try {
+            \App\Services\Coda\EmailFerme::dopoIlRipristino();
+        } catch (Throwable) {
+            // Le tabelle di una versione vecchia: non è un errore per il ripristino.
         }
 
         try {
@@ -690,8 +759,14 @@ class RestoreManager
      * record per ogni archivio presente, leggendone il manifest. È la stessa
      * tecnica usata per recuperare i record cancellati per errore, promossa a
      * funzione: dopo un ripristino la lista backup non deve restare vuota.
+     *
+     * La descrizione è quella salvata prima dell'import (`descrizioniDeiBackup`), che ha anche le modifiche fatte dopo il
+     * backup e copre gli archivi cifrati, di cui il manifest non si legge. Per un archivio che la tabella non conosceva,
+     * per esempio copiato da un'altra installazione, quella del manifest.
+     *
+     * @param  array<string, string|null>  $descrizioni
      */
-    private function reregisterOrphanBackups(): int
+    private function reregisterOrphanBackups(array $descrizioni = []): int
     {
         $disk = config('backup.disk', 'backups');
         $root = config('filesystems.disks.'.$disk.'.root', storage_path('app/backups'));
@@ -704,11 +779,17 @@ class RestoreManager
 
         $registered = 0;
         $archives = glob(rtrim($root, '/').'/*.zip') ?: [];
+        $conDescrizione = DB::getSchemaBuilder()->hasColumn('backups', 'description');
 
         foreach ($archives as $archivePath) {
             $filename = basename($archivePath);
 
             if (Backup::where('filename', $filename)->exists()) {
+                // La riga veniva già con il dump (i backup fino alla beta.11 ne portavano i dati): vale la descrizione di adesso.
+                if ($conDescrizione && array_key_exists($filename, $descrizioni)) {
+                    Backup::where('filename', $filename)->update(['description' => $descrizioni[$filename]]);
+                }
+
                 continue;
             }
 
@@ -732,21 +813,25 @@ class RestoreManager
             // al file su disco (per cui il controllo per filename qui sopra non
             // l'ha intercettata). In quel caso la riconciliamo ai valori reali
             // dell'archivio invece di duplicarla.
-            Backup::updateOrCreate(
-                ['uuid' => $uuid],
-                [
-                    'filename' => $filename,
-                    'disk' => $disk,
-                    'status' => BackupStatus::COMPLETED,
-                    'type' => $manifest['contents'] ?? Backup::TYPE_FULL,
-                    'encrypted' => $manifest === null ? true : (bool) ($manifest['encrypted'] ?? false),
-                    'manifest' => $manifest,
-                    'size' => filesize($archivePath) ?: null,
-                    'checksum' => hash_file('sha256', $archivePath) ?: null,
-                    'progress' => ['percent' => 100, 'phase' => 'completed', 'detail' => null],
-                    'completed_at' => now(),
-                ]
-            );
+            $valori = [
+                'filename' => $filename,
+                'disk' => $disk,
+                'status' => BackupStatus::COMPLETED,
+                'type' => $manifest['contents'] ?? Backup::TYPE_FULL,
+                'encrypted' => $manifest === null ? true : (bool) ($manifest['encrypted'] ?? false),
+                'manifest' => $manifest,
+                'size' => filesize($archivePath) ?: null,
+                'checksum' => hash_file('sha256', $archivePath) ?: null,
+                'progress' => ['percent' => 100, 'phase' => 'completed', 'detail' => null],
+                'completed_at' => now(),
+            ];
+
+            if ($conDescrizione) {
+                $descrizione = array_key_exists($filename, $descrizioni) ? $descrizioni[$filename] : ($manifest['description'] ?? null);
+                $valori['description'] = is_string($descrizione) && $descrizione !== '' ? mb_substr($descrizione, 0, 200) : null;
+            }
+
+            Backup::updateOrCreate(['uuid' => $uuid], $valori);
 
             $registered++;
         }

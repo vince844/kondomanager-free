@@ -21,6 +21,7 @@ use App\Models\Immobile;
 use App\Models\Saldo;
 use App\Models\TitolaritaImmobile;
 use App\Services\Gestionale\PianiCheCambiano;
+use App\Services\Riparto\RisolutoreTitolari;
 use App\Services\Subentro\GuardieTitolarita;
 use App\Services\Subentro\StoricoTitolarita;
 use App\Traits\HandleFlashMessages;
@@ -117,8 +118,18 @@ class ImmobileAnagraficaController extends Controller
         $immobile->anagrafiche->each(fn ($a) => $a->pivot->setAttribute('agganciata_a_passaggio',
             isset($agganciate[(int) $a->pivot->id]) || ($a->pivot->data_inizio !== null && isset($triple[$a->pivot->tipologia . '|' . $a->pivot->data_inizio->toDateString()]))));
 
+        // Chi conta dalla sua data al posto di chi è uscito senza un passaggio, quando le righe entrate dopo valgono più della sua quota: forse è un
+        // comproprietario da prima con la data sbagliata (`RisolutoreTitolari::entratiAlPostoDiChiEUscito`).
+        $righeUnita = DB::table('anagrafica_immobile')->where('immobile_id', $immobile->id)->get();
+        $nomi = Anagrafica::whereIn('id', $righeUnita->pluck('anagrafica_id'))->pluck('nome', 'id');
+        $avvisiBuco = collect(app(RisolutoreTitolari::class)->entratiAlPostoDiChiEUscito($righeUnita))
+            ->map(fn ($a) => ['nome' => (string) ($nomi[$a['riga']->anagrafica_id] ?? ''), 'dal' => substr((string) $a['riga']->data_inizio, 0, 10),
+                'al_posto_di' => (string) ($nomi[$a['uscita']->anagrafica_id] ?? '')])
+            ->values()->all();
+
         return Inertia::render('gestionale/immobili/anagrafiche/AnagraficheList', [
             'condominio' => $condominio,
+            'avvisi_buco' => $avvisiBuco,
             'esercizio'  => $esercizio,
             'immobile'   => new ImmobileResource($immobile),
             'anagraficheConQuoteEmesse' => $anagraficheConQuoteEmesse,
@@ -131,8 +142,9 @@ class ImmobileAnagraficaController extends Controller
             'prospettoOneri' => DB::table('anagrafica_immobile')->where('immobile_id', $immobile->id)->where('tipologia', 'inquilino')->exists()
                 ? [
                     'url' => route('admin.gestionale.immobili.prospetto-oneri', [$condominio, $immobile]),
-                    'esercizi' => $condominio->esercizi()->orderByDesc('data_inizio')->get(['id', 'nome', 'data_inizio'])
-                        ->map(fn ($e) => ['id' => (int) $e->id, 'nome' => $e->nome])->values(),
+                    // `con_spesa`: senza spese registrate il menu mette per primo il preventivo.
+                    'esercizi' => $condominio->esercizi()->orderByDesc('data_inizio')->get()
+                        ->map(fn ($e) => ['id' => (int) $e->id, 'nome' => $e->nome, 'con_spesa' => app(\App\Services\Gestionale\SpesaPerVoceService::class)->perEsercizio($e) !== []])->values(),
                     'corrente' => $esercizio?->id,
                 ]
                 : null,
@@ -259,14 +271,6 @@ class ImmobileAnagraficaController extends Controller
                 'immobile'   => $immobile->id,
             ])->with($this->flashError(__('gestionale.error_attach_anagrafica')));
         }
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        // Not implemented. Could return a detailed view.
     }
 
     /**

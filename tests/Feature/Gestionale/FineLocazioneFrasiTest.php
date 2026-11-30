@@ -553,7 +553,9 @@ it('perimetro, controllo — Ines inquilina di A e di B nello stesso condominio 
     $anteprima = flfAnteprima($this, $s);
     $frasi = implode(' ', $anteprima['obbligati']['frasi']);
     $motivi = implode(' | ', $anteprima['cancello']['motivi']);
-    $json = json_encode($anteprima, JSON_UNESCAPED_UNICODE);
+    // La casella «Togli … dal condominio» dice apposta che cosa resta a chi esce (come nella vendita): le altre unità stanno solo lì.
+    expect($anteprima['esce_dal_condominio'][0]['resta'] ?? null)->toBe(['Interno B']);
+    $json = json_encode(\Illuminate\Support\Arr::except($anteprima, ['esce_dal_condominio']), JSON_UNESCAPED_UNICODE);
     $deiPiani = array_values(array_filter($anteprima['obbligati']['frasi'], fn (string $f) => str_starts_with($f, 'Nel piano «')));
 
     expect($deiPiani)->toHaveCount(1)

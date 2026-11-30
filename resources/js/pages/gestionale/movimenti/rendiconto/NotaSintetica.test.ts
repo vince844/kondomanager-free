@@ -39,7 +39,7 @@ const fatto = (chiave: string, parte: string, frase: string, extra: Record<strin
 });
 const vuoto = () => ({
     parti: { criteri: { testo: '' }, gestione: { testo: '' }, rapporti: { testo: '' }, questioni: { testo: '' }, altre: { testo: '' } }, fatti: {}, cause: {}, spiegazioni: {},
-    contratti: [], dipendenti: { stato: null, testo: '' }, debiti_certi: [],
+    questioni: { tracce: { legali: '', sinistri: '', liti: '' } }, contratti: [], dipendenti: { stato: null, testo: '' }, debiti_certi: [],
     dichiarazione: { liti: { stato: null, testo: '' }, impugnazioni: { stato: null, testo: '' }, sinistri: { stato: null, testo: '' } }, da_decidere: [],
 });
 const G1 = `Le spese dell'esercizio sono €${NB}4.200,00 e le quote chieste ai condòmini con le rate sono €${NB}4.000,00: le spese superano le quote di €${NB}200,00 (disavanzo).`;
@@ -49,13 +49,13 @@ const G2 = fatto('G2', 'gestione', 'Le voci che si sono scostate da quanto l\'as
 });
 const nota = (contenuto = vuoto(), extra: Record<string, unknown> = {}) => ({
     parti: [
-        { chiave: 'criteri', titolo: '1. I criteri del rendiconto', testo: '', fatti: [fatto('K1', 'criteri', 'Il registro di contabilità è per cassa.')] },
-        { chiave: 'gestione', titolo: '2. La gestione dell\'anno', testo: '', fatti: [fatto('G1', 'gestione', G1, { voto: null }), G2,
+        { chiave: 'gestione', titolo: '1. La gestione dell\'anno', testo: '', fatti: [fatto('G1', 'gestione', G1, { voto: null }), G2,
             fatto('G9:R8', 'gestione', 'Il controllo «Vincoli e casse fondo» è da leggere.', { spiegazione: true, controllo: 'R8', scheda: 'controlli' }),
             fatto('G7', 'gestione', 'La proposta di conguaglio …', { voto: `La proposta di conguaglio: €${NB}280,00 in tutto.` })] },
-        { chiave: 'rapporti', titolo: '3. I rapporti in corso', testo: '', fatti: [] },
-        { chiave: 'questioni', titolo: '4. Le questioni pendenti', testo: '', fatti: [] },
-        { chiave: 'altre', titolo: '5. Altre informazioni', testo: '', fatti: [] },
+        { chiave: 'rapporti', titolo: '2. I rapporti in corso', testo: '', fatti: [] },
+        { chiave: 'questioni', titolo: '3. Le questioni pendenti', testo: '', fatti: [] },
+        { chiave: 'altre', titolo: '4. Altre informazioni', testo: '', fatti: [] },
+        { chiave: 'criteri', titolo: '5. I criteri del rendiconto', testo: '', fatti: [fatto('K1', 'criteri', 'Il registro di contabilità è per cassa.')] },
     ],
     non_proposti: [{ chiave: 'G3', perche: 'È il primo esercizio nel programma.' }], spariti: [], contenuto,
     fornitori: [{ categoria: 'Servizi di pulizia', fornitore: 'Pulizie Lucenti' }], mancanze: ['La dichiarazione sulle liti, le impugnazioni e i sinistri non è fatta.'],
@@ -66,6 +66,7 @@ const proprieta = (n = nota(), extra: Record<string, unknown> = {}) => ({
     anno_prima: { id: 8, nome: 'Esercizio 2025' }, altri: [{ esercizio_id: 21, esercizio: 'Esercizio 2026', condominio_id: 5, condominio: 'Via Gialli' }],
     testi_studio: [{ id: 1, tipo: 'altre', nome: 'Documenti in studio', testo: 'I documenti si vedono in studio.', per_tutti: true }], puo_salvare_testi: true,
     tipi_contratto: { contratto: 'Contratto', polizza: 'Polizza', verifica: 'Verifica periodica' },
+    tracce: { legali: 'Azioni legali', sinistri: 'Sinistri', liti: 'Liti' }, contraddice: { legali: 'liti', sinistri: 'sinistri', liti: 'liti' },
     dichiarazione: { liti: { domanda: 'Cause in corso', nessuna: 'non ci sono cause', ci_sono: 'Cause in corso' },
         impugnazioni: { domanda: 'Delibere impugnate', nessuna: 'nessuna delibera', ci_sono: 'Delibere impugnate' },
         sinistri: { domanda: 'Sinistri aperti', nessuna: 'non ci sono sinistri', ci_sono: 'Sinistri aperti' } },
@@ -133,7 +134,7 @@ describe('la scheda «Nota sintetica»', () => {
         const c = vuoto();
         (c.fatti as any).G1 = { stato: 'tenuto', riscritto: 'La mia frase.', proposto: 'La frase di allora.', il: '2027-02-10' };
         const n = nota(c);
-        n.parti[1].fatti[0] = { ...n.parti[1].fatti[0], cambiato: true, testo_di_oggi: 'La frase di oggi.' } as any;
+        n.parti[0].fatti[0] = { ...n.parti[0].fatti[0], cambiato: true, testo_di_oggi: 'La frase di oggi.' } as any;
         monta(proprieta(n));
         expect(w!.find('[data-fatto="G1"] [data-test="cambiato"]').text()).toBe('Hai riscritto questo fatto il 10/02/2027; oggi il programma direbbe: «La frase di oggi.»');
     });
@@ -183,6 +184,52 @@ describe('la scheda «Nota sintetica»', () => {
         expect(contenutoSalvato().fatti).toEqual({ G1: { stato: 'tenuto' } });
     });
 
+    test('nelle questioni pendenti le tre righe, sotto i fatti, con «Nessuna: la riga non si stampa»; vanno nel contenuto e contano nelle parole', async () => {
+        const c = vuoto();
+        c.questioni.tracce.sinistri = 'Un\'infiltrazione dal tetto.';
+        monta(proprieta(nota(c)));
+        const riquadro = w!.find('[data-parte="questioni"] [data-test="tracce"]');
+        expect(riquadro.exists()).toBe(true);
+        expect(w!.findAll('[data-test="tracce"]')).toHaveLength(1);
+        expect(riquadro.findAll('label').map((l) => l.find('span').text())).toEqual(['Azioni legali', 'Sinistri', 'Liti']);
+        const campi = riquadro.findAll('input');
+        expect(campi.map((i) => i.attributes('placeholder'))).toEqual(Array(3).fill('Nessuna: la riga non si stampa'));
+        expect(campi.every((i) => i.attributes('maxlength') === '500')).toBe(true);
+        expect((campi[1].element as HTMLInputElement).value).toBe('Un\'infiltrazione dal tetto.');
+        // Le parole della nota che si stamperebbe contano la riga scritta, con il suo titolo.
+        expect(w!.find('[data-test="parole"]').text()).toContain('circa 4 parole');
+        await riquadro.find('[data-traccia="legali"] input').setValue('Un decreto ingiuntivo.');
+        expect(w!.find('[data-test="parole"]').text()).toContain('Non ancora salvata.');
+        await w!.find('[data-test="salva-nota"]').trigger('click');
+        expect(contenutoSalvato().questioni.tracce).toEqual({ legali: 'Un decreto ingiuntivo.', sinistri: 'Un\'infiltrazione dal tetto.', liti: '' });
+    });
+
+    test('accanto a una riga scritta: la risposta «nessuna» che la contraddice non si stamperà', async () => {
+        const c = vuoto();
+        (c.dichiarazione as any).liti = { stato: 'nessuna', testo: '', da_confermare: false };
+        (c.dichiarazione as any).sinistri = { stato: 'ci_sono', testo: '', da_confermare: false };
+        monta(proprieta(nota(c), { dichiarazione: {
+            liti: { domanda: 'Cause in corso', nessuna: 'non ci sono cause in corso, né del condominio né contro il condominio', ci_sono: 'Ci sono cause in corso' },
+            impugnazioni: { domanda: 'Delibere impugnate', nessuna: 'nessuna delibera è stata impugnata', ci_sono: 'Ci sono delibere impugnate' },
+            sinistri: { domanda: 'Sinistri aperti', nessuna: 'non ci sono sinistri aperti', ci_sono: 'Ci sono sinistri aperti' } } }));
+        const avviso = (k: string) => w!.find(`[data-traccia="${k}"] [data-test="non-si-stampa"]`);
+        const scrivi = (k: string, t: string) => w!.find(`[data-traccia="${k}"] input`).setValue(t);
+        expect(w!.findAll('[data-test="non-si-stampa"]')).toHaveLength(0);
+        const cause = 'La dichiarazione «non ci sono cause in corso» non si stamperà.';
+        await scrivi('legali', 'Un decreto ingiuntivo');
+        expect(avviso('legali').text()).toBe(cause);
+        await scrivi('liti', 'Una lite sul tetto');
+        expect(avviso('liti').text()).toBe(cause);
+        // Chi ha risposto «Ci sono» non si contraddice; con «Non ce ne sono» l'avviso compare, e se ne va con la riga.
+        await scrivi('sinistri', 'Un\'infiltrazione');
+        expect(avviso('sinistri').exists()).toBe(false);
+        await w!.find('[data-domanda="sinistri"] input[value="nessuna"]').setValue(true);
+        expect(avviso('sinistri').text()).toBe('La dichiarazione «non ci sono sinistri aperti» non si stamperà.');
+        await scrivi('legali', '   ');
+        expect(avviso('legali').exists()).toBe(false);
+        expect(avviso('liti').exists()).toBe(true);
+    });
+
     test('il saldo secondo la banca: la riga che lo spiega, il saldo registrato accanto, «Coincidono» o la differenza con il verso, la spiegazione; si salva in euro', async () => {
         const banche = [{ cassa_id: 4, cassa: 'Banca principale', data: '2026-12-31', estratto: null, contabilita: 465000, differenza: null, esito: 'non_calcolato', spiegazione: '' }];
         monta(proprieta(nota(vuoto(), { banche })));
@@ -223,7 +270,7 @@ describe('la scheda «Nota sintetica»', () => {
         const c = vuoto();
         (c as any).banca = { 4: { data: '2026-12-31', saldo: 465000, spiegazione: '' } };
         const n = nota(c, { banche: [{ cassa_id: 4, cassa: 'Banca principale', data: '2026-12-31', estratto: 465000, contabilita: 465000, differenza: 0, esito: 'quadra', spiegazione: '' }] });
-        n.parti[1].fatti.push(fatto('G6B:4', 'gestione', `Il conto «Banca principale» al 31/12/2026: secondo la banca (dal suo estratto conto) €${NB}4.650,00, secondo la contabilità €${NB}4.650,00: coincidono.`, { banca: '4', scheda: 'situazione' }) as any);
+        n.parti[0].fatti.push(fatto('G6B:4', 'gestione', `Il conto «Banca principale» al 31/12/2026: secondo la banca (dal suo estratto conto) €${NB}4.650,00, secondo la contabilità €${NB}4.650,00: coincidono.`, { banca: '4', scheda: 'situazione' }) as any);
         monta(proprieta(n));
         expect(w!.find('[data-fatto="G6B:4"] [data-test="stato-fatto"]').text()).toBe('Si stampa: hai scritto il saldo. «Togli» per non stamparlo');
         expect(w!.find('[data-fatto="G9:R8"] [data-test="stato-fatto"]').text()).toBe('Proposto: non si stampa finché non lo tieni');

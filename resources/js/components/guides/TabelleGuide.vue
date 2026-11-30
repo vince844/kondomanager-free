@@ -36,13 +36,13 @@ defineEmits(['update:open']);
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">La filosofia delle tabelle</h3>
             <p class="mb-3">
-              In Kondomanager, la tabella millesimale è il cuore pulsante di ogni ripartizione contabile. Ogni spesa viene associata ad una o più tabelle, determinando così come distribuire l'importo tra i vari condòmini.
+              In KondoManager, la tabella millesimale è il cuore pulsante di ogni ripartizione contabile. Ogni spesa viene associata ad una o più tabelle, determinando così come distribuire l'importo tra i vari condòmini.
             </p>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <ul class="space-y-2">
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span>Kondomanager è progettato per operare in <strong>modalità advisory</strong>: per le tabelle generiche non impone alcun criterio obbligato, lasciando a te il controllo completo.</span>
+                  <span>KondoManager è progettato per operare in <strong>modalità advisory</strong>: per le tabelle generiche non impone alcun criterio obbligato, lasciando a te il controllo completo.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -56,7 +56,7 @@ defineEmits(['update:open']);
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Scegliere l'unità di misura</h3>
             <p class="mb-4">
-              La flessibilità del motore di Kondomanager ti permette di usare varie unità di misura, ognuna con un significato matematico preciso:
+              La flessibilità del motore di KondoManager ti permette di usare varie unità di misura, ognuna con un significato matematico preciso:
             </p>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900/50">
@@ -99,9 +99,14 @@ defineEmits(['update:open']);
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Ascensore e Scale (Art. 1124)</h4>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  La legge prevede che l'ascensore sia ripartito per il 50% in base ai millesimi di proprietà e per il 50% in base all'altezza del piano. In Kondomanager <strong>non applichiamo questa complessa miscelazione automaticamente</strong>. Devi calcolare le frazioni risultanti (es. col tuo geometra) ed inserirle come "Quote" proporzionali. Ecco perché selezionando "Ascensore", il sistema preseleziona la voce Quote per comodità. Lo stesso articolo governa le <strong>scale</strong>, che hanno un tipo dedicato: sceglilo per tenerle distinte dalla tabella generale di proprietà.
-                </p>
+                <div class="space-y-2 text-[13px] text-slate-600 dark:text-slate-400">
+                  <p>La legge prevede che l'ascensore sia ripartito per il 50% in base ai millesimi di proprietà e per il 50% in base all'altezza del piano. In KondoManager <strong>non applichiamo questa complessa miscelazione automaticamente</strong>.</p>
+                  <ul class="list-disc space-y-1 pl-4">
+                    <li>Devi calcolare le frazioni risultanti (es. col tuo geometra) ed inserirle come "Quote" proporzionali.</li>
+                    <li>Ecco perché selezionando "Ascensore", il sistema preseleziona la voce Quote per comodità.</li>
+                    <li>Lo stesso articolo governa le <strong>scale</strong>, che hanno un tipo dedicato: sceglilo per tenerle distinte dalla tabella generale di proprietà.</li>
+                  </ul>
+                </div>
               </div>
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">

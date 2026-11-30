@@ -35,21 +35,55 @@ class EstrattoContoAnagraficaController extends Controller
     public function show(Request $request, Condominio $condominio, Anagrafica $anagrafica)
     {
         $this->personaDelCondominio($condominio, $anagrafica);
-        $esercizio = $this->getEsercizioCorrente($condominio);
+        [$scelti, $diOggi, $aperto] = $this->eserciziDellaPagina($request, $condominio);
+        // L'esercizio in testa: il più recente fra quelli scelti.
+        $letto = $diOggi !== null ? app(EstrattoContoDellaPersona::class)->perEsercizi($condominio, $scelti, $diOggi, $anagrafica) : null;
+        $esercizio = $letto !== null ? $scelti->firstWhere('id', $letto['esercizi_scelti'][0]) : null;
 
         $anagrafica->load(['immobili' => function($q) use ($condominio) {
             $q->where('condominio_id', $condominio->id);
         }]);
 
-        [$timeline, $stats] = $this->buildLedger($condominio, $esercizio, $anagrafica);
+        [$timeline, $stats] = $letto !== null ? [$letto['timeline'], $letto['stats']] : [[], $this->statsSenzaEsercizio($condominio, $anagrafica)];
+        // Il rimborso si registra nell'esercizio aperto (`RimborsoCreditoController`): quando in testa c'è un altro esercizio il modulo non c'è, e la pagina lo dice.
+        $altroEsercizio = $aperto === null || $esercizio === null || (int) $esercizio->id !== (int) $aperto->id;
+
+        // Gli addebiti a questa persona sola: di un esercizio chiuso in testa solo quelli fino a lui, come il suo libro.
+        $addebiti = app(\App\Services\Gestionale\Addebiti\AddebitiIndividuali::class)->dellaPersona((int) $condominio->id, (int) $anagrafica->id);
+        if (($letto['fascia_chiuso'] ?? null) !== null) {
+            $addebiti = app(EstrattoContoDellaPersona::class)->addebitiFinoA($condominio, $anagrafica, $esercizio, $addebiti);
+        }
 
         return Inertia::render('gestionale/pianiRate/EstrattoContoAnagrafica', [
             'condominio' => $condominio,
             'esercizio'  => $esercizio,
+            // Il menu degli esercizi nell'intestazione: tutti gli esercizi del condominio, dal più recente, con l'anno e lo stato.
+            'esercizi'   => Esercizio::where('condominio_id', $condominio->id)->orderByDesc('data_inizio')->orderByDesc('id')
+                ->get(['id', 'nome', 'stato', 'data_inizio', 'data_fine'])
+                ->map(fn (Esercizio $e) => ['id' => (int) $e->id, 'nome' => $e->nome, 'stato' => $e->stato, 'anno' => EstrattoContoDellaPersona::anno($e)])->values()->all(),
+            'esercizio_aperto_id' => $aperto?->id === null ? null : (int) $aperto->id,
+            // Gli esercizi scelti nel menu, dal più recente, e quello che la pagina legge di serie.
+            'esercizi_scelti' => $letto['esercizi_scelti'] ?? [],
+            'esercizio_di_oggi_id' => $diOggi?->id === null ? null : (int) $diOggi->id,
+            // Un blocco per esercizio scelto, con la sua apertura e la sua chiusura (`EstrattoContoDellaPersona::perEsercizi`).
+            'blocchi' => $letto['blocchi'] ?? [],
+            // L'esercizio chiuso in testa: si legge com'era alla sua fine, e la fascia dice la cifra di oggi.
+            'fascia_chiuso' => $letto['fascia_chiuso'] ?? null,
+            // Movimenti in un esercizio dopo quello di oggi non scelto nel menu: la riga sotto il menu.
+            'avviso_dopo' => $letto['avviso_dopo'] ?? null,
+            // La finestra di stampa: le chiusure degli esercizi che la pagina non mostra, calcolate solo quando la finestra le chiede.
+            'saldi_per_stampa' => Inertia::optional(fn () => $this->saldiPerLaStampa($condominio, $anagrafica, $scelti, $diOggi)),
+            'avviso_esercizio' => match (true) {
+                $esercizio === null => 'Il condominio non ha ancora un esercizio: l\'estratto conto si legge dentro un esercizio.',
+                $aperto === null    => sprintf('Il condominio non ha un esercizio aperto: stai leggendo «%s», chiuso.', $diOggi->nome),
+                default             => null,
+            },
             'anagrafica' => $anagrafica,
             'timeline'   => $timeline,
             'stats'      => $stats,
-            'rimborso'   => $this->datiRimborso($condominio, $anagrafica),
+            'rimborso'   => $altroEsercizio
+                ? ['quote' => [], 'casse' => [], 'credito_in_saldi' => 0, 'rate_da_pagare' => 0, 'in_attesa_cents' => 0, 'altro_esercizio' => true]
+                : $this->datiRimborso($condominio, $anagrafica) + ['altro_esercizio' => false],
             // B2, S7: la solidarietà dell'art. 63 co. 4 verso chi è entrato — una nota, non una quota.
             'solidarieta' => app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica),
             // Coda 167, beta.40: i versamenti fatti per il debito di un altro — un riquadro, non righe del libro.
@@ -65,10 +99,82 @@ class EstrattoContoAnagraficaController extends Controller
             // Gli accordi di rientro della persona in questo condominio, anche chiusi o riusciti, con il segno e i versati oltre il capitale.
             'accordi_rientro' => $this->accordiRientro($condominio, $anagrafica),
             // Gli addebiti a questa persona sola in questo condominio, con quello che si può ancora annullare; «Nuovo addebito» parte da qui.
-            'addebiti' => app(\App\Services\Gestionale\Addebiti\AddebitiIndividuali::class)->dellaPersona((int) $condominio->id, (int) $anagrafica->id),
+            'addebiti' => $addebiti,
             // I fascicoli per il legale preparati per questa persona, con l'indice e il prospetto di quel giorno.
             'fascicoli' => \App\Services\Gestionale\Debiti\FascicoloLegale::preparati($condominio, $anagrafica),
         ]);
+    }
+
+    /**
+     * Gli esercizi che la pagina legge, quello di oggi e quello aperto. Con `?esercizi=12,11` gli esercizi scelti nel menu, tutti di questo condominio
+     * (uno di un altro, o un valore che non è un elenco di numeri, risponde 404: la persona è già legata al condominio da `personaDelCondominio`, gli
+     * esercizi li si lega qui); senza, il solo esercizio di oggi. L'esercizio di oggi è quello aperto più recente; senza un esercizio aperto, l'ultimo
+     * del condominio. Nessun esercizio: un elenco vuoto e null, e la pagina lo dice.
+     *
+     * @return array{0: \Illuminate\Support\Collection<int, Esercizio>, 1: ?Esercizio, 2: ?Esercizio}
+     */
+    private function eserciziDellaPagina(Request $request, Condominio $condominio): array
+    {
+        $aperto = $this->getEsercizioCorrente($condominio);
+        $diOggi = $aperto ?? Esercizio::where('condominio_id', $condominio->id)->orderByDesc('data_inizio')->orderByDesc('id')->first();
+
+        // `has` e non il valore: `?esercizi=` vuoto arriva come null, ed è un valore che non vale.
+        if ($request->query->has('esercizi')) {
+            $valore = $request->query('esercizi');
+            abort_unless(is_string($valore) && preg_match('/^\d+(,\d+)*$/', $valore) === 1, 404);
+            $ids = array_values(array_unique(array_map('intval', explode(',', $valore))));
+            $scelti = Esercizio::where('condominio_id', $condominio->id)->whereKey($ids)->get();
+            abort_unless($scelti->count() === count($ids), 404);
+
+            return [$scelti, $diOggi, $aperto];
+        }
+
+        return [$diOggi === null ? collect() : collect([$diOggi]), $diOggi, $aperto];
+    }
+
+    /**
+     * Le chiusure degli esercizi del condominio che la pagina non mostra, dal più recente, per la finestra di stampa: ognuna è quella del blocco di
+     * quell'esercizio ({@see EstrattoContoDellaPersona::perEsercizi()}), cioè l'esercizio letto da solo.
+     *
+     * @param \Illuminate\Support\Collection<int, Esercizio> $aVideo
+     * @return list<array{id: int, di_oggi: bool, fine: ?string, chiusura_raw: int, chiusura: string}>
+     */
+    private function saldiPerLaStampa(Condominio $condominio, Anagrafica $anagrafica, \Illuminate\Support\Collection $aVideo, ?Esercizio $diOggi): array
+    {
+        $altri = Esercizio::where('condominio_id', $condominio->id)->whereNotIn('id', $aVideo->pluck('id')->all())->get();
+        if ($diOggi === null || $altri->isEmpty()) {
+            return [];
+        }
+
+        return array_map(fn (array $b) => ['id' => $b['esercizio']['id'], 'di_oggi' => $b['di_oggi'], 'fine' => $b['esercizio']['fine'],
+            'chiusura_raw' => $b['chiusura_raw'], 'chiusura' => $b['chiusura']], app(EstrattoContoDellaPersona::class)->perEsercizi($condominio, $altri, $diOggi, $anagrafica)['blocchi']);
+    }
+
+    /**
+     * Le cifre delle schede quando il condominio non ha nessun esercizio: niente righe, saldo zero; il credito della persona, che non è per
+     * esercizio, com'è oggi.
+     *
+     * @return array<string, mixed>
+     */
+    private function statsSenzaEsercizio(Condominio $condominio, Anagrafica $anagrafica): array
+    {
+        $credito = app(CreditoService::class)->nettoDellaPersona((int) $condominio->id, (int) $anagrafica->id);
+        $zero = MoneyHelper::format(0);
+
+        return [
+            'totale_addebiti' => $zero, 'totale_versamenti' => $zero, 'saldo_finale' => $zero, 'saldo_raw' => 0, 'saldo_iniziale' => $zero, 'saldo_iniziale_raw' => 0,
+            'credito_disponibile' => MoneyHelper::format($credito['netto_cents']), 'credito_disponibile_raw' => $credito['netto_cents'],
+            'credito_da_versare' => MoneyHelper::format($credito['da_versare_cents']), 'credito_da_versare_raw' => $credito['da_versare_cents'],
+            'credito_lordo' => MoneyHelper::format($credito['lordo_cents']), 'credito_lordo_raw' => $credito['lordo_cents'],
+            'credito_scontato' => MoneyHelper::format($credito['scontato_cents']), 'credito_scontato_raw' => $credito['scontato_cents'],
+            'credito_per_gestione' => $credito['netto_per_gestione'],
+            'compensabile' => $credito['compensabile']['importo_formatted'], 'compensabile_raw' => $credito['compensabile']['importo_cents'],
+            'compensabile_frase' => $credito['compensabile']['frase'], 'compensabile_rata_id' => $credito['compensabile']['rate_coperte'][0]['rata_id'] ?? null,
+            'compensabile_rate' => count($credito['compensabile']['rate_coperte']),
+            'credito_conguaglio_raw' => (int) $credito['conguaglio_cents'], 'credito_conguaglio' => null,
+            'versato_su_bozze_raw' => 0, 'versato_su_bozze_frase' => null,
+            'compensazioni_cents' => 0, 'compensazioni_addebiti_cents' => 0, 'rimborsi_cents' => 0, 'addebiti_frase' => 'Rate emesse e addebiti', 'versato_frase' => 'Incassi registrati',
+        ];
     }
 
     /**
@@ -108,17 +214,23 @@ class EstrattoContoAnagraficaController extends Controller
      * casse da cui il denaro può uscire, col saldo. Finché nessun piano ha assorbito la coppia del
      * passaggio, il credito di chi esce vive in `saldi` e qui non c'è una quota: il box lo dice.
      *
-     * @return array{quote: list<array<string,mixed>>, casse: list<array<string,mixed>>, credito_in_saldi: int, rate_da_pagare: int}
+     * @return array{quote: list<array<string,mixed>>, casse: list<array<string,mixed>>, credito_in_saldi: int, rate_da_pagare: int, in_attesa_cents: int}
      */
     private function datiRimborso(Condominio $condominio, Anagrafica $anagrafica): array
     {
         $contoPassate = \App\Models\Gestionale\ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', 'passate_gestioni')->whereNull('deleted_at')->value('id');
-        $quote = RataQuote::whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id))
+        $contoPassate = $contoPassate === null ? null : (int) $contoPassate;
+        $aCredito = RataQuote::whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id))
             ->where('anagrafica_id', $anagrafica->id)
             ->where(fn ($q) => $q->whereRaw('importo_pagato > importo')->orWhere('importo', '<', 0))
             ->with(['rata.pianoRate.gestione:id,nome', 'immobile:id,nome,interno'])
             ->get()
-            ->filter(fn (RataQuote $q) => $q->credito_disponibile > 0)
+            ->filter(fn (RataQuote $q) => $q->credito_disponibile > 0);
+        // Si rimborsa ciò che è già nei conti (`RataQuote::creditoRimborsabile`): le entrate dell'anno di una quota non ancora a giornale
+        // aspettano l'emissione della rata. Una quota che oggi non rimborsa niente non si offre; quanto aspetta si somma e il riquadro lo dice.
+        $inAttesa = (int) $aCredito->sum(fn (RataQuote $q) => (int) $q->credito_disponibile - $q->creditoRimborsabile($contoPassate));
+        $quote = $aCredito
+            ->filter(fn (RataQuote $q) => $q->creditoRimborsabile($contoPassate) > 0)
             ->map(fn (RataQuote $q) => [
                 'id'                   => $q->id,
                 'rata'                 => $q->rata?->numero_rata,
@@ -133,13 +245,16 @@ class EstrattoContoAnagraficaController extends Controller
                 // bozza, o una quota rimasta fuori dall'emissione) sta fra le «Passate gestioni»; quello già a giornale con la sua
                 // quota, quello delle entrate e l'eccedenza fra i crediti verso condomini (`RataQuote::creditoSuPassate`). Con una
                 // quota mista, «passate_gestioni» finché ne resta una parte lì.
-                'conto'                => $q->creditoSuPassate($contoPassate === null ? null : (int) $contoPassate) > 0 ? 'passate_gestioni' : 'crediti_condomini',
+                'conto'                => $q->creditoSuPassate($contoPassate) > 0 ? 'passate_gestioni' : 'crediti_condomini',
                 'a_giornale'           => $q->scrittura_contabile_id !== null,
-                'credito_cents'        => (int) $q->credito_disponibile,
-                'credito_formattato'   => MoneyHelper::format((int) $q->credito_disponibile),
+                'credito_cents'        => $q->creditoRimborsabile($contoPassate),
+                'credito_formattato'   => MoneyHelper::format($q->creditoRimborsabile($contoPassate)),
                 // Come stringa italiana: è il valore che il campo importo propone, e la conversione in
                 // centesimi avviene una volta sola, nella Request.
-                'credito_euro'         => number_format($q->credito_disponibile / 100, 2, ',', '.'),
+                'credito_euro'         => number_format($q->creditoRimborsabile($contoPassate) / 100, 2, ',', '.'),
+                // La parte della quota che aspetta l'emissione della rata (le entrate dell'anno), con la riga che il modulo mostra.
+                'in_attesa_cents'      => $attesa = (int) $q->credito_disponibile - $q->creditoRimborsabile($contoPassate),
+                'frase_in_attesa'      => $attesa > 0 ? sprintf('%s delle entrate dell\'anno sulla rata %d si potranno rimborsare quando la rata sarà emessa.', MoneyHelper::format($attesa), (int) $q->rata?->numero_rata) : null,
             ])->values()->all();
 
         $saldoCassa = app(SaldoCassaService::class);
@@ -188,7 +303,7 @@ class EstrattoContoAnagraficaController extends Controller
         $rateDaPagare = (int) collect(app(\App\Services\Gestionale\Debiti\LetturaDebiti::class)->perPersona((int) $condominio->id, (int) $anagrafica->id)['rate'])
             ->sum(fn ($r) => max(0, (int) $r['residuo']));
 
-        return ['quote' => $quote, 'casse' => $casse, 'credito_in_saldi' => abs($creditoInSaldi), 'rate_da_pagare' => $rateDaPagare];
+        return ['quote' => $quote, 'casse' => $casse, 'credito_in_saldi' => abs($creditoInSaldi), 'rate_da_pagare' => $rateDaPagare, 'in_attesa_cents' => $inAttesa];
     }
 
     /** @return 'saldi'|'entrate'|'misto'|'eccedenza' */
@@ -207,23 +322,25 @@ class EstrattoContoAnagraficaController extends Controller
     }
 
     /**
-     * Genera il PDF dell'Estratto Conto di una singola Anagrafica, per l'esercizio corrente: la stampa del servizio ({@see EstrattoContoDellaPersona::pdf()}),
-     * la stessa che il fascicolo per il legale mette nell'archivio per gli esercizi dei piani delle sue rate.
+     * Genera il PDF dell'Estratto Conto di una singola Anagrafica, per gli esercizi della pagina: la stampa del servizio ({@see EstrattoContoDellaPersona::pdfPerEsercizi()}),
+     * con i blocchi della pagina. Il fascicolo per il legale stampa invece il libro di un esercizio ({@see EstrattoContoDellaPersona::pdf()}), com'era.
      * Aperto in una nuova scheda dal frontend tramite window.open().
      */
     public function print(Request $request, Condominio $condominio, Anagrafica $anagrafica, EstrattoContoDellaPersona $estratto)
     {
         $this->personaDelCondominio($condominio, $anagrafica);
-        $esercizio = $this->getEsercizioCorrente($condominio);
+        // Gli stessi esercizi della pagina (`?esercizi=12,11`, o il solo esercizio di oggi); senza nessun esercizio non c'è niente da stampare.
+        [$scelti, $diOggi] = $this->eserciziDellaPagina($request, $condominio);
+        abort_if($diOggi === null, 404);
 
         // ⚠️ `Output(..., 'I')` scrive il PDF sull'output buffer e torna vuota: mPDF mandava da sé,
         // con `header()` ed `echo`, intestazioni e corpo, e nella risposta Laravel non passava nulla —
         // nessun test la guardava (beta.28, Coda 151; stessa cura del Libro Giornale e delle stampe
-        // del piano rate): il servizio rende il contenuto. Il nome era «EC_Nome_Cognome_Esercizio anno 2026.pdf», spazi compresi;
-        // ora ha la forma della casa: libro, condominio, anno, e l'anagrafica in coda.
-        $nomeFile = PdfService::nomeFile('estratto-conto', $condominio->nome, $esercizio->data_inizio?->format('Y'), Str::slug($anagrafica->nome));
+        // del piano rate): il servizio rende il contenuto. Il nome ha la forma della casa: libro, condominio, gli anni dal più recente, e l'anagrafica in coda.
+        $anni = $scelti->sortByDesc(fn (Esercizio $e) => [$e->data_inizio?->format('Y-m-d'), (int) $e->id])->map(fn (Esercizio $e) => $e->data_inizio?->format('Y'))->unique()->implode('-');
+        $nomeFile = PdfService::nomeFile('estratto-conto', $condominio->nome, $anni, Str::slug($anagrafica->nome));
 
-        return response($estratto->pdf($condominio, $esercizio, $anagrafica))
+        return response($estratto->pdfPerEsercizi($condominio, $scelti, $diOggi, $anagrafica))
             ->header('Content-Type', 'application/pdf')
             ->header('Content-Disposition', 'inline; filename="'.$nomeFile.'"');
     }

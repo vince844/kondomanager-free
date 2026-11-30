@@ -66,6 +66,19 @@ final class RiepilogoPerCompetenza
     /** L'asterisco delle voci che il piano non ha fissato (D3 della decisione 240). La stampa ha la sua variante. */
     public const FRASE_DELIBERATO_DIVISO = '* Divisa fra le voci con gli importi di oggi: il piano ha fissato il capitolo, o nessuna voce, e non quanto chiedeva ogni voce.';
 
+    /**
+     * Un piano approvato di cui le rate non sono ancora state generate (Coda 572): non è un piano «di prima», e il deliberato non c'è solo finché
+     * non ci sono le rate. La frase si compone con i nomi dei piani ({@see frasePianiSenzaRate}); le code sono costanti perché la stampa le dice con le sue
+     * parole. La promessa («ci sarà quando…») si dice solo se nella stessa gestione non c'è un altro motivo che lo tiene via.
+     */
+    public const CODA_PIANO_SENZA_RATE = ' è approvato ma non ha ancora le rate: il deliberato con le rate ci sarà quando le avrà.';
+
+    public const CODA_PIANI_SENZA_RATE = ' sono approvati ma non hanno ancora le rate: il deliberato con le rate ci sarà quando le avranno.';
+
+    public const CODA_PIANO_SENZA_RATE_SOLA = ' è approvato ma non ha ancora le rate.';
+
+    public const CODA_PIANI_SENZA_RATE_SOLA = ' sono approvati ma non hanno ancora le rate.';
+
     /** Gli stati del deliberato che hanno una cifra. */
     private const CON_CIFRA = ['conservato', 'ricostruito'];
 
@@ -243,6 +256,9 @@ final class RiepilogoPerCompetenza
                 'deliberato_stato' => $deliberato[$gestioneId]['stato'] ?? 'nessun_piano',
                 // «Non disponibile» anche perché un piano di prima è cambiato con «Sposta spesa»: la stampa lo dice sotto la tabella della gestione.
                 'deliberato_spostato' => ($deliberato[$gestioneId]['spostati'] ?? []) !== [],
+                // Coda 572: il «non disponibile» di un piano di prima, e quello di un piano ancora senza rate, sono due motivi e due frasi.
+                'deliberato_di_prima' => self::diPrima($deliberato[$gestioneId] ?? []),
+                'deliberato_senza_rate' => self::frasePianiSenzaRate($deliberato[$gestioneId]['senza_rate'] ?? [], ! self::diPrima($deliberato[$gestioneId] ?? [])),
                 'spese' => $spese,
                 // Le spese per singole unità chieste con le rate: non sono di nessuna voce, e il deliberato per voce non le conta. Null: non disponibile.
                 'spese_personali' => $delibPersonali,
@@ -296,8 +312,7 @@ final class RiepilogoPerCompetenza
                 'anno_prima' => $prima ? null : 'primo esercizio nel programma',
                 // Una frase sola, quando almeno una gestione ha un piano approvato senza le righe del riparto; con un piano cambiato con «Sposta spesa», il
                 // perché dopo.
-                'deliberato' => $this->fraseDelDeliberato($gestioni, $deliberato, 'non_conservato', self::FRASE_DELIBERATO_NON_DISPONIBILE
-                    .($gestioni->contains(fn ($g) => ($deliberato[(int) $g->id]['spostati'] ?? []) !== []) ? ' '.self::FRASE_DELIBERATO_SPOSTATO : '')),
+                'deliberato' => $this->avvertenzaDelDeliberato($gestioni, $deliberato),
                 // Per la pagina, non per la stampa: quali piani non si rifanno, e perché (cambiati con «Sposta spesa», o rifatti con i dati di oggi non tornano).
                 'deliberato_piani' => $gestioni->flatMap(fn ($g) => [
                     ...array_map(fn (string $nome) => "Il piano «{$nome}» ha una spesa spostata da una voce a un'altra con «Sposta spesa».",
@@ -396,7 +411,7 @@ final class RiepilogoPerCompetenza
 
     /**
      * Le tre righe fuori dai capitoli: le fatture contestate (le righe con la voce delle scritture legate a una contestata), le commissioni senza voce
-     * (sulle «Spese bancarie» di sistema), i costi non classificati (ogni altra riga di costo senza voce). Consuntivo, pagato alla data, da pagare.
+     * (sulle «Spese bancarie» di sistema, fuori dagli storni di una registrazione), i costi non classificati (ogni altra riga di costo senza voce). Consuntivo, pagato alla data, da pagare.
      *
      * @return array{contestate: array<string,int>, commissioni_senza_voce: array<string,int>, non_classificati: array<string,int>}
      */
@@ -429,11 +444,18 @@ final class RiepilogoPerCompetenza
         }
         $contestate = ['consuntivo' => (int) $c->consuntivo, 'pagato' => $pagatoContestate + (int) $c->pagato_movimenti, 'numero' => $numeroContestate];
 
-        $s = $leggi($base()->whereNull('rs.voce_spesa_id')->where('cc.ruolo', 'spese_bancarie'));
+        // Le commissioni senza voce: le righe sulle «Spese bancarie» di sistema, fuori dagli storni di una registrazione. Lo storno di una regolazione
+        // immediata o di un incasso da terzi su quel conto (la voce di allora era ancorata lì) è uno storno, non una commissione: sta fra i non
+        // classificati, dove gli storni senza voce lo spiegano ({@see VoceNelloStorno::righeSenzaVoce()}). Stessa riga, altra colonna: la somma fuori dai
+        // capitoli non cambia.
+        $storni = VoceNelloStorno::tipiDegliStorni();
+        $commissioniSenzaVoce = fn () => $base()->whereNull('rs.voce_spesa_id')->where('cc.ruolo', 'spese_bancarie')->whereNotIn('sc.tipo_movimento', $storni);
+        $s = $leggi($commissioniSenzaVoce());
         $commissioni = ['consuntivo' => (int) $s->consuntivo, 'pagato' => $pagatoSenzaVoce[PagatoAllaData::COMMISSIONE_SENZA_VOCE] + (int) $s->pagato_movimenti,
-            'numero' => (int) $base()->whereNull('rs.voce_spesa_id')->where('cc.ruolo', 'spese_bancarie')->where('rs.tipo_riga', 'dare')->count()];
+            'numero' => (int) $commissioniSenzaVoce()->where('rs.tipo_riga', 'dare')->count()];
 
-        $n = $leggi($base()->whereNull('rs.voce_spesa_id')->where('cc.tipo', 'costo')->where(fn ($q) => $q->whereNull('cc.ruolo')->orWhere('cc.ruolo', '<>', 'spese_bancarie')));
+        $n = $leggi($base()->whereNull('rs.voce_spesa_id')->where('cc.tipo', 'costo')
+            ->where(fn ($q) => $q->whereNull('cc.ruolo')->orWhere('cc.ruolo', '<>', 'spese_bancarie')->orWhereIn('sc.tipo_movimento', $storni)));
         $nonClassificati = ['consuntivo' => (int) $n->consuntivo, 'pagato' => $pagatoSenzaVoce[PagatoAllaData::COSTO_SENZA_VOCE] + (int) $n->pagato_movimenti, 'numero' => (int) $n->scritture];
 
         $con = fn (array $r) => $r + ['da_pagare' => $r['consuntivo'] - $r['pagato']];
@@ -469,11 +491,12 @@ final class RiepilogoPerCompetenza
      * {@see FRASE_DELIBERATO_NON_DISPONIBILE} dice perché; `non_tornano` sono i nomi dei piani che, rifatti, non tornano (la pagina li nomina). Un piano
      * senza righe con spostamenti di «Sposta spesa» che non si compensano non si rifà (decisione 253, D5: {@see DeliberatoRicostruito::spostato()}): la
      * gestione è `non_conservato` allo stesso modo, e `spostati` sono i nomi di quei piani. «Nessun piano» se la gestione non ne ha uno approvato.
+     * Un piano approvato senza quote (le rate non generate) tiene la gestione «non disponibile», e `senza_rate` sono i suoi nomi (Coda 572).
      *
      * Le righe delle spese per singole unità (`ad_personam`) non stanno nel deliberato per voce, nemmeno quelle con la voce (di prima che la fattura la
      * togliesse): la loro somma è `personali`.
      *
-     * @return array<int, array{stato:string, per_voce: array<int,int>, personali: ?int, divise_oggi: array<int,true>, non_tornano: list<string>, spostati: list<string>}>
+     * @return array<int, array{stato:string, per_voce: array<int,int>, personali: ?int, divise_oggi: array<int,true>, non_tornano: list<string>, spostati: list<string>, senza_rate: list<string>}>
      */
     private function deliberato($piani): array
     {
@@ -491,7 +514,13 @@ final class RiepilogoPerCompetenza
             $stato = 'conservato';
             $nonTornano = [];
             $spostati = [];
+            $senzaRate = [];
             foreach ($pianiG->reject(fn ($p) => in_array((int) $p->id, $conRighe, true)) as $piano) {
+                // Coda 572: senza quote non c'è niente da ricostruire, e non è un piano di prima: le rate non ci sono ancora.
+                if (! DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')->where('rate.piano_rate_id', $piano->id)->exists()) {
+                    $senzaRate[] = (string) $piano->nome;
+                    continue;
+                }
                 if ($this->ricostruito->spostato($piano)) {
                     $spostati[] = (string) $piano->nome;
                     continue;
@@ -509,12 +538,61 @@ final class RiepilogoPerCompetenza
                 $personali += $ricostruito['personali'];
                 $divise += $ricostruito['divise_oggi'];
             }
-            $esito[(int) $gestioneId] = $nonTornano !== [] || $spostati !== []
-                ? ['stato' => 'non_conservato', 'per_voce' => [], 'personali' => null, 'divise_oggi' => [], 'non_tornano' => $nonTornano, 'spostati' => $spostati]
-                : ['stato' => $stato, 'per_voce' => $perVoce, 'personali' => $personali, 'divise_oggi' => $divise, 'non_tornano' => [], 'spostati' => []];
+            $esito[(int) $gestioneId] = $nonTornano !== [] || $spostati !== [] || $senzaRate !== []
+                ? ['stato' => 'non_conservato', 'per_voce' => [], 'personali' => null, 'divise_oggi' => [], 'non_tornano' => $nonTornano, 'spostati' => $spostati, 'senza_rate' => $senzaRate]
+                : ['stato' => $stato, 'per_voce' => $perVoce, 'personali' => $personali, 'divise_oggi' => $divise, 'non_tornano' => [], 'spostati' => [], 'senza_rate' => []];
         }
 
         return $esito;
+    }
+
+    /** Il deliberato di una gestione manca per un piano di prima (non torna, o è cambiato con «Sposta spesa»), non solo per un piano senza rate. */
+    private static function diPrima(array $delib): bool
+    {
+        return ($delib['non_tornano'] ?? []) !== [] || ($delib['spostati'] ?? []) !== [];
+    }
+
+    /**
+     * La frase dei piani approvati senza rate, con i loro nomi; null senza. La promessa che il deliberato arriverà con le rate si dice solo se
+     * `$promessa`: in una gestione con anche un piano di prima non arriverebbe.
+     *
+     * @param  list<string>  $nomi
+     */
+    private static function frasePianiSenzaRate(array $nomi, bool $promessa): ?string
+    {
+        if ($nomi === []) {
+            return null;
+        }
+        $chi = array_map(fn (string $n) => '«'.$n.'»', $nomi);
+        if (count($chi) === 1) {
+            return 'Il piano '.$chi[0].($promessa ? self::CODA_PIANO_SENZA_RATE : self::CODA_PIANO_SENZA_RATE_SOLA);
+        }
+        $ultimo = array_pop($chi);
+
+        return 'I piani '.implode(', ', $chi).' e '.$ultimo.($promessa ? self::CODA_PIANI_SENZA_RATE : self::CODA_PIANI_SENZA_RATE_SOLA);
+    }
+
+    /**
+     * La riga del «non disponibile» in testa alla pagina, nella Sintesi e nel frontespizio: la frase dei piani di prima, se ce ne sono, e quella dei piani
+     * ancora senza rate (Coda 572). Una gestione ferma solo per i piani senza rate non entra nella frase dei piani di prima.
+     */
+    private function avvertenzaDelDeliberato($gestioni, array $deliberato): ?string
+    {
+        $perPrima = array_map(fn (array $d) => $d['stato'] === 'non_conservato' && ! self::diPrima($d) ? ['stato' => 'senza_rate'] + $d : $d, $deliberato);
+        $spostato = $gestioni->contains(fn ($g) => ($deliberato[(int) $g->id]['spostati'] ?? []) !== []);
+        $vecchi = $this->fraseDelDeliberato($gestioni, $perPrima, 'non_conservato', self::FRASE_DELIBERATO_NON_DISPONIBILE.($spostato ? ' '.self::FRASE_DELIBERATO_SPOSTATO : ''));
+        $nomi = [];
+        $promessa = true;
+        foreach ($gestioni as $g) {
+            $d = $deliberato[(int) $g->id] ?? [];
+            if (($d['senza_rate'] ?? []) !== []) {
+                $nomi = [...$nomi, ...$d['senza_rate']];
+                $promessa = $promessa && ! self::diPrima($d);
+            }
+        }
+        $frasi = array_filter([$vecchi, self::frasePianiSenzaRate($nomi, $promessa)]);
+
+        return $frasi === [] ? null : implode(' ', $frasi);
     }
 
     /**

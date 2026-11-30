@@ -239,6 +239,7 @@ return [
         'edit_document'      => 'Modifica',
         'delete_document'    => 'Elimina',
         'save_document'      => 'Salva',
+        'approve'            => 'Approva',
         'list_documents'     => 'Elenco',
         'cancel'             => 'Annulla',
         'back'               => 'Indietro',
@@ -344,7 +345,8 @@ return [
     'publication' => [
         'draft'     => 'Bozza',
         'published' => 'Pubblicato',
-        'needs_approval' => 'È in attesa di approvazione: scegliere «Pubblicato» non basta a mostrarlo ai condòmini. Lo vedranno quando sarà approvato, con lo scudo accanto al nome nell\'elenco dei documenti.',
+        'pending'   => 'Da approvare',
+        'needs_approval' => 'È in attesa di approvazione: i condòmini lo vedranno quando sarà approvato, con «Approva» in alto.',
         'waiting_approver' => 'È in attesa di approvazione: scegliere «Pubblicato» non basta a mostrarlo ai condòmini. Lo vedranno quando sarà approvato da chi approva i documenti.',
     ],
 ];

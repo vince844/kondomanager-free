@@ -132,3 +132,65 @@ it('l\'incasso con il compito collegato chiude solo un bonifico segnalato: una s
         ->and($compiti[2]->fresh()->is_completed)->toBeFalse()
         ->and($compiti[3]->fresh()->is_completed)->toBeTrue();
 });
+
+it('dopo «Ricordamelo» la verifica degli incassi chiusa dall\'incasso e riaperta dallo storno torna subito nell\'Inbox, e la riga dice perché', function () {
+    $this->travelTo('2026-01-02 10:00:00');
+    $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'prima_rata');
+    lcdEmetti($this, $s, [1], '2026-01-02');
+    $this->travelTo(Carbon::parse('2026-01-10 10:00', 'Europe/Rome')->utc());
+    $incassi = InboxService::createTask(tipo: EventoTipo::CONTROLLO_INCASSI, title: 'Verifica incassi - Rata 1 (Aurora)', description: 'Rata 1', scadenza: now()->subDay(),
+        createdByUserId: $this->admin->id, condominioId: $s['c']->id, context: ['rata_id' => lcdRata($s, 1)]);
+    icsRispondi($this, $incassi, ['tipo' => 'ricordamelo', 'giorno' => '2026-02-10'])->assertSessionHasNoErrors();
+    expect(icsCasella($this))->not->toContain('Verifica incassi - Rata 1 (Aurora)');
+
+    $quota = lcdQuota($s, 'ugo', 1);
+    $incasso = lcdIncassa($this, $s, 'ugo', [$quota => (int) \Illuminate\Support\Facades\DB::table('rate_quote')->where('id', $quota)->value('importo')], '2026-01-10');
+    expect($incassi->fresh()->is_completed)->toBeTrue();
+
+    $this->travelTo(Carbon::parse('2026-01-12 10:00', 'Europe/Rome')->utc());
+    lcdStorna($this, $s, $incasso);
+
+    expect($incassi->fresh()->is_completed)->toBeFalse()
+        ->and(icsCasella($this))->toContain('Verifica incassi - Rata 1 (Aurora)');
+    $riga = collect($this->actingAs($this->admin)->get(route('admin.inbox'))->viewData('page')['props']['tasks']['data'])->firstWhere('id', $incassi->id);
+    expect($riga['risposta']['tornato'])->toBe('Il programma l\'ha riaperto dopo il tuo «Ricordamelo»: il compito è tornato.');
+});
+
+it('dopo «Ricordamelo» la segnalazione chiusa e riaperta dalla scheda fa tornare il suo compito nell\'Inbox', function () {
+    $segnalazione = Segnalazione::create(['subject' => 'Perdita in cantina', 'description' => 'Acqua sul pavimento.', 'created_by' => $this->admin->id,
+        'condominio_id' => $this->condominio->id, 'stato' => 'aperta']);
+    $compito = app(\App\Services\Gestionale\Inbox\CompitoDellaSegnalazione::class)->compito($segnalazione);
+    expect($compito)->not->toBeNull();
+    icsRispondi($this, $compito, ['tipo' => 'ricordamelo', 'giorno' => now()->addMonth()->format('Y-m-d')])->assertSessionHasNoErrors();
+    expect(icsCasella($this))->not->toContain($compito->fresh()->title);
+
+    $this->travel(1)->minutes();
+    $segnalazione->update(['stato' => 'chiusa']);
+    expect($compito->fresh()->is_completed)->toBeTrue();
+    $this->travel(1)->minutes();
+    $segnalazione->update(['stato' => 'aperta']);
+
+    expect($compito->fresh()->is_completed)->toBeFalse()
+        ->and(icsCasella($this))->toContain($compito->fresh()->title);
+});
+
+it('un «Ricordamelo» scritto prima, senza il giorno dell\'ultimo aggiornamento: la migrazione glielo scrive, e il compito riaperto dal programma torna', function () {
+    $f24 = icsCompito($this, 'versamento_ritenuta', ['context' => ['pagamento_id' => 7]], 'F24 Ritenuta — Ditta Bianchi');
+    icsRispondi($this, $f24, ['tipo' => 'ricordamelo', 'giorno' => now()->addMonth()->format('Y-m-d')])->assertSessionHasNoErrors();
+    // Com'era scritto fino a oggi per un compito che non è un commento né un allegato.
+    $r = icdRisposta($f24);
+    $r->forceFill(['dati' => array_merge($r->dati, ['aggiornato_il' => null])])->save();
+
+    $migrazione = require database_path('migrations/2026_11_29_170000_scrivi_aggiornato_il_nei_ricordamelo_dei_compiti.php');
+    $migrazione->up();
+    $scritto = icdRisposta($f24)->dati['aggiornato_il'];
+    expect($scritto)->not->toBeNull();
+    // Rieseguita non cambia niente.
+    $migrazione->up();
+    expect(icdRisposta($f24)->dati['aggiornato_il'])->toBe($scritto);
+
+    $this->travel(1)->minutes();
+    $f24->fresh()->update(['is_completed' => true, 'completed_at' => now()]);
+    $f24->fresh()->update(['is_completed' => false, 'completed_at' => null]);
+    expect(icsCasella($this))->toContain('F24 Ritenuta — Ditta Bianchi');
+});

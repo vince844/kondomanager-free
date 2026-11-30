@@ -7,10 +7,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 import { computed, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
-import { Link, usePage } from '@inertiajs/vue3'
+import { usePage } from '@inertiajs/vue3'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { CircleCheck, CircleX, Settings, ShieldCheck, ShieldOff, UserPlus, X } from 'lucide-vue-next';
+import { CircleCheck, CircleX, ShieldCheck, ShieldOff, UserPlus, X } from 'lucide-vue-next';
 import DataTableFacetedFilter from '@/components/users/DataTableFacetedFilter.vue';
 import { usePermission } from "@/composables/permissions";
 import { useTabellaServer } from '@/composables/useTabellaServer';

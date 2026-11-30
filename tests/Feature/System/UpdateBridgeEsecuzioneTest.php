@@ -375,7 +375,7 @@ it('la pagina aperta senza invio non offre un modulo di avvio e rimanda al gesti
 
     // Con il file di scambio al suo posto la pagina risponde 200 con l'avviso della versione, non con il 503 del file mancante.
     expect($esito['codice'])->toBe('200')
-        ->and($esito['pagina'])->toContain('<div class="update-alert">Versione target: v9.9.9</div>')
+        ->and($esito['pagina'])->toContain('<div class="update-alert">Versione di arrivo: v9.9.9</div>')
         ->and($esito['pagina'])->not->toContain('File mancante')
         ->and($esito['pagina'])->not->toContain('<form')
         ->and($esito['pagina'])->not->toContain('name="token"')

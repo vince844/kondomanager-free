@@ -30,7 +30,6 @@ const { generateRoute, hasPermission } = usePermission();
 const puoModificare = hasPermission([Permission.EDIT_CONDOMINI]);
 
 // Filters
-const nameFilter = ref('')
 
 /**
  * Il filtro sulle pertinenze.
@@ -60,9 +59,12 @@ const pertinenzeFilter = ref(page2.props.filters?.pertinenze ?? 'tutte')
  *
  * I filtri svuotati vanno passati come `null` — «togli» — e non omessi: si riparte da ciò che c'è.
  */
-const { filtra } = useTabellaServer(() =>
+const { filtra, filtroIniziale } = useTabellaServer(() =>
   route(generateRoute('gestionale.immobili.index'), { condominio: page.props.condominio.id }),
 )
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('nome'))
 
 watchDebounced(
   [nameFilter, pertinenzeFilter],

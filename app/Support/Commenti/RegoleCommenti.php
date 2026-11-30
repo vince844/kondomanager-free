@@ -483,9 +483,13 @@ final class RegoleCommenti
         return self::puoModerare($user, $elemento);
     }
 
+    /**
+     * «Nascondi»: su un pubblicato lo toglie a chi lo leggeva; su uno in attesa lo rifiuta senza eliminarlo (Coda 588, punto 4): chi ha
+     * «Approva» e non «Elimina» non lo può solo lasciare in attesa.
+     */
     public static function puoNascondere(User $user, Commento $commento): bool
     {
-        if ($commento->stato !== 'pubblicato') {
+        if (! in_array($commento->stato, ['pubblicato', 'in_attesa'], true)) {
             return false;
         }
 
@@ -627,7 +631,7 @@ final class RegoleCommenti
     {
         $visibili = self::discussioniVisibili($user, $comunicazione, $porta);
 
-        return $visibili->map(function (array $d) use ($user, $comunicazione, $porta) {
+        $diAdesso = $visibili->map(function (array $d) use ($user, $comunicazione, $porta) {
             // La discussione unica dei palazzi non ha titolo, né nel pannello né nel portale (decisione 458).
             $titolo = match (true) {
                 $d['tipo'] === 'tutti' => '',
@@ -643,6 +647,88 @@ final class RegoleCommenti
                 'commenti'     => self::commentiInDiscussione($user, $comunicazione, $d, $porta),
             ];
         })->values()->all();
+
+        // Dopo le discussioni di adesso, per lo studio, quelle scritte prima di cambiare i destinatari.
+        if ($porta !== 'admin'
+            || ! self::haPermesso($user, self::permesso($comunicazione, 'visualizza'))
+            || ! self::apreSchedaPannello($user, $comunicazione)) {
+            return $diAdesso;
+        }
+
+        return array_merge($diAdesso, self::discussioniDiPrima($user, $comunicazione, $visibili->pluck('chiave')->all()));
+    }
+
+    /**
+     * I commenti scritti prima di cambiare i destinatari (decisione 833): quelli che non stanno in nessuna discussione di adesso,
+     * cioè senza persona su una comunicazione che ora va a persone (o è privata, o non va più a palazzi), o con una persona che non è
+     * più destinataria. Li legge solo lo studio, in sola lettura (nessuna azione, nessun modulo per scrivere), con le regole di chi
+     * modera e chi no; i condòmini non li ricevono. Un palazzo tolto dalla discussione unica resta com'era (decisione 459): quei
+     * commenti non passano di qui, perché la loro discussione c'è ancora.
+     *
+     * @param  array<int, string>  $chiaviDiAdesso  Le discussioni che la comunicazione ha adesso.
+     */
+    private static function discussioniDiPrima(User $user, Comunicazione $comunicazione, array $chiaviDiAdesso): array
+    {
+        $query = Commento::query()
+            ->where('commentable_type', $comunicazione->getMorphClass())
+            ->where('commentable_id', $comunicazione->id)
+            ->with(['autore.anagrafica']);
+
+        if (self::puoModerare($user, $comunicazione)) {
+            $query->whereIn('stato', ['pubblicato', 'in_attesa', 'nascosto']);
+        } else {
+            self::soloQuelliCheLeggeChiNonModera($query, $user);
+        }
+
+        $gruppi = $query->orderBy('id')->get()
+            ->groupBy(fn (Commento $commento) => self::chiaveDelCommento($commento, $comunicazione))
+            ->reject(fn (Collection $commenti, string $chiave) => in_array($chiave, $chiaviDiAdesso, true));
+
+        if ($gruppi->isEmpty()) {
+            return [];
+        }
+
+        $nomi = User::query()
+            ->whereIn('id', $gruppi->flatten()->pluck('discussione_user_id')->filter()->unique()->all())
+            ->pluck('name', 'id');
+        $nessunaAzione = ['modifica' => false, 'elimina' => false, 'approva' => false, 'nascondi' => false, 'mostra' => false];
+
+        return $gruppi->map(function (Collection $commenti, string $chiave) use ($nomi, $nessunaAzione) {
+            $persona = $commenti->first()->discussione_user_id;
+            $nome = $persona !== null ? ($nomi[$persona] ?? null) : null;
+            $titolo = __('commenti.prima_del_cambio') . ($nome !== null ? ' · ' . $nome : '');
+
+            return [
+                'chiave'       => 'prima:' . $chiave,
+                'tipo'         => 'prima',
+                'titolo'       => $titolo,
+                'puo_scrivere' => false,
+                'commenti'     => $commenti->map(fn (Commento $commento) => self::riga($commento, $nessunaAzione))->values()->all(),
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Un commento come lo riceve la scheda della comunicazione.
+     *
+     * @param  array{modifica: bool, elimina: bool, approva: bool, nascondi: bool, mostra: bool}  $azioni
+     */
+    private static function riga(Commento $commento, array $azioni): array
+    {
+        return [
+            'id'         => $commento->id,
+            'corpo'      => $commento->corpo,
+            'stato'      => $commento->stato,
+            'autore'     => [
+                'id'   => $commento->autore?->id,
+                'nome' => $commento->autore?->anagrafica?->nome ?? $commento->autore?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO,
+                'name' => $commento->autore?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO,
+            ],
+            'created_at' => $commento->created_at?->toISOString(),
+            'modificato' => $commento->modificato_at !== null,
+            'modificato_at' => $commento->modificato_at?->toISOString(),
+            'azioni'     => $azioni,
+        ];
     }
 
     /**
@@ -660,6 +746,26 @@ final class RegoleCommenti
                   $q2->where('commenti.stato', 'in_attesa')->where('commenti.user_id', $user->id);
               });
         });
+    }
+
+    /**
+     * Che cosa la scheda di una segnalazione carica oltre ai pubblicati, nella porta data: nel pannello chi modera riceve tutti gli in
+     * attesa e i nascosti; chi non modera, e chiunque dal portale, solo i propri in attesa ({@see soloQuelliCheLeggeChiNonModera()}).
+     *
+     * @return array<int|string, mixed> Le relazioni da passare a `with()` o a `load()`.
+     */
+    public static function inAttesaInScheda(User $user, Segnalazione $segnalazione, string $porta): array
+    {
+        if ($porta === 'admin' && self::puoModerare($user, $segnalazione)) {
+            return ['commentiInAttesa.autore.anagrafica', 'commentiNascosti.autore.anagrafica'];
+        }
+
+        return [
+            'commentiInAttesa' => function ($commenti) use ($user) {
+                self::soloQuelliCheLeggeChiNonModera($commenti, $user);
+                $commenti->with('autore.anagrafica');
+            },
+        ];
     }
 
     /**
@@ -815,27 +921,17 @@ final class RegoleCommenti
             $commenti = $commenti->filter(fn (Commento $commento) => self::restaFraIDestinatari($commento, $comunicazione, $destinatari));
         }
 
-        return $commenti->map(function (Commento $commento) use ($user, $conCondominio, $destinatari) {
-            $riga = [
-                'id'         => $commento->id,
-                'corpo'      => $commento->corpo,
-                'stato'      => $commento->stato,
-                'autore'     => [
-                    'id'   => $commento->autore?->id,
-                    'nome' => $commento->autore?->anagrafica?->nome ?? $commento->autore?->name ?? 'Utente sconosciuto',
-                    'name' => $commento->autore?->name ?? 'Utente sconosciuto',
-                ],
-                'created_at' => $commento->created_at?->toISOString(),
-                'modificato' => $commento->modificato_at !== null,
-                'modificato_at' => $commento->modificato_at?->toISOString(),
-                'azioni'     => [
-                    'modifica' => self::puoModificare($user, $commento),
-                    'elimina'  => self::puoEliminare($user, $commento),
-                    'approva'  => self::puoApprovare($user, $commento),
-                    'nascondi' => self::puoNascondere($user, $commento),
-                    'mostra'   => self::puoMostrareDiNuovo($user, $commento),
-                ],
-            ];
+        // Nel portale «Approva», «Nascondi» e «Mostra di nuovo» non si offrono: non hanno una rotta lì.
+        $moderaDaQui = $porta === 'admin';
+
+        return $commenti->map(function (Commento $commento) use ($user, $conCondominio, $destinatari, $moderaDaQui) {
+            $riga = self::riga($commento, [
+                'modifica' => self::puoModificare($user, $commento),
+                'elimina'  => self::puoEliminare($user, $commento),
+                'approva'  => $moderaDaQui && self::puoApprovare($user, $commento),
+                'nascondi' => $moderaDaQui && self::puoNascondere($user, $commento),
+                'mostra'   => $moderaDaQui && self::puoMostrareDiNuovo($user, $commento),
+            ]);
 
             if ($conCondominio) {
                 $riga['condomini'] = self::condominiDiChiScrive($commento, $destinatari);

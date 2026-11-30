@@ -31,7 +31,7 @@ describe('le guide del passaggio e del piano rate, tappa 2 della beta.14', () =>
     });
 
     test('709 — con l\'arretrato a nome del defunto, dopo il decesso nessuno conta interessi su quel debito', () => {
-        expect(testo(PassaggioProprietaGuide)).toContain('conta i giorni fino al giorno prima del decesso: dopo il decesso nessuno conta interessi su questo debito');
+        expect(testo(PassaggioProprietaGuide)).toContain('conta i giorni fino al giorno prima del decesso. Dopo il decesso, con l\'arretrato a nome del defunto nessuno conta interessi su questo debito; con l\'arretrato agli eredi li contano gli eredi');
     });
 
     test('484 — il defunto che è anche erede di un altro defunto, anche con la successione registrata su un\'altra unità, in tutte e due le guide', () => {

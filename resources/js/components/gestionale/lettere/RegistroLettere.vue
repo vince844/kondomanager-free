@@ -42,6 +42,8 @@ import {
     FRASE_NIENTE, TIPI_DEI_FILTRI, filtraCorrispondenza, fraseDelVuoto, paginaDi, testoCifreDelDocumento, testoDocumento, testoRigaDelDocumento,
     vociDellaCorrispondenza, type DocumentoInviato,
 } from '@/lib/gestionale/lettere/corrispondenza';
+import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
+import { testoDellaRigaFerma, type FermaNelRegistro as FermaDelRegistro } from '@/lib/coda/emailFerme';
 
 export interface LetteraDelRegistro {
     lettera: string; tipo: string; emessa_il: string; ora: string; emesso_da: string | null; totale: number; residuo_oggi: number; alla: string | null;
@@ -67,6 +69,8 @@ export interface StatoDellaPec {
 export interface RigaDelRegistro {
     id: number; canale: string; formato: string | null; destinatario: string | null; stato: string; quando: string; errore: string | null;
     spedizione: Record<string, string> | null; spedibile: boolean; rimandabile: boolean; pec?: StatoDellaPec | null;
+    /** Ferma da più di 3 giorni: decide chi lavora, nell'Action inbox. */
+    ferma?: FermaDelRegistro | null;
 }
 
 const props = withDefaults(defineProps<{
@@ -292,6 +296,7 @@ const eventoTesto = (e: LetteraDelRegistro['eventi'][number]) => {
                             : r.stato === 'non_partita' || r.pec.mancata_consegna ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
                                 : 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300'">{{ r.pec.badge }}</span>
                     <span>{{ testoRigaDelRegistro(r) }}</span>
+                    <span v-if="r.ferma" class="text-amber-800 dark:text-amber-300" :data-testid="`ferma-${r.id}`"><FermaNelRegistro :prima="testoDellaRigaFerma(r.ferma)" :url="r.ferma.url" /></span>
                     <Button v-if="r.pec?.ripetibile" size="sm" variant="outline" class="h-7 text-xs" :data-testid="`pec-di-nuovo-${r.id}`" @click="pecDiNuovo(r.id)">
                         Manda di nuovo per PEC, con le cifre di oggi
                     </Button>

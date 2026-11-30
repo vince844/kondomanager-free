@@ -5,6 +5,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use App\Traits\RegistraLeModifiche;
@@ -63,6 +64,21 @@ class Saldo extends Model
         'origine'        => 'string',
         'origine_dichiarata_il' => 'datetime',
     ];
+
+    /**
+     * Le righe che occupano il posto di un saldo: uno per persona (o uno solidale, senza persona), gestione, unità ed esercizio. Le righe
+     * del conguaglio di un passaggio (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`) non lo occupano: dopo un passaggio
+     * chi entra deve poter avere il suo pregresso sulla stessa gestione. La usano la scheda dei saldi e l'importazione.
+     */
+    public function scopePostoOccupato(Builder $query, int $esercizioId, ?int $gestioneId, int $immobileId, ?int $anagraficaId): Builder
+    {
+        return $query->where('esercizio_id', $esercizioId)
+            ->where('gestione_id', $gestioneId)
+            ->where('immobile_id', $immobileId)
+            ->where('anagrafica_id', $anagraficaId)
+            ->whereNull('subentro_id')
+            ->whereNull('passaggio_id');
+    }
 
     // --- RELAZIONI ---
 

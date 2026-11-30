@@ -118,3 +118,206 @@ it('il pregresso della rata 0 (un saldo iniziale, un riporto) sta nella riga del
         ->and($righe['Lavori straordinari']['frase'])->toBe('€ 150,00 da versare')
         ->and($righe[$s['g']->nome]['frase'])->toBe('€ 120,00 di credito');
 });
+
+// Coda 848 (3): di una rata non ancora emessa conta la sola parte già nei conti, il riporto da un esercizio passato: a credito è quello che «Rimborsa»
+// offre, a debito è quello che il saldo dell'estratto conta già.
+
+/** Una quota su una rata ancora in bozza (la 2) del piano di una gestione nuova: `$spesa` è la spesa dell'anno, il resto dell'importo è il riporto. */
+function ecpg848Bozza(array $s, string $gestione, int $importo, int $spesa, int $pagato = 0): RataQuote
+{
+    $g = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => $gestione, 'tipo' => 'straordinaria', 'data_inizio' => '2026-01-01']);
+    $g->esercizi()->attach($s['e']->id, ['attiva' => true]);
+    $p = PianoRate::forceCreate(['condominio_id' => $s['c']->id, 'gestione_id' => $g->id, 'nome' => 'Piano '.$gestione, 'numero_rate' => 2]);
+    $r = Rata::create(['piano_rate_id' => $p->id, 'numero_rata' => 2, 'data_scadenza' => '2026-06-05', 'importo_totale' => $importo, 'stato' => 'bozza']);
+
+    return RataQuote::create(['rata_id' => $r->id, 'anagrafica_id' => $s['mario']->id, 'immobile_id' => $s['unita']->id, 'importo' => $importo,
+        'importo_pagato' => $pagato, 'stato' => $importo < 0 ? 'credito' : 'da_pagare', 'data_scadenza' => '2026-06-05',
+        'regole_calcolo' => ['importi' => ['quota_pura_gestione' => $spesa]]]);
+}
+
+function ecpg848Netto(array $s): array
+{
+    return app(CreditoService::class)->nettoDellaPersona((int) $s['c']->id, (int) $s['mario']->id);
+}
+
+it('848: il riporto a credito su una rata in bozza sta nella scheda come in «Rimborsa», in pagina e nel PDF', function () {
+    $s = ecpgScenario($this);
+    $quota = ecpg848Bozza($s, 'Riscaldamento', -5000, 0);
+
+    expect($quota->fresh()->creditoRimborsabile(null))->toBe(5000)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(17000);
+
+    $stats = ecpgStats($this, $s);
+    expect($stats['credito_disponibile_raw'])->toBe(17000)
+        ->and(collect($stats['credito_per_gestione'])->firstWhere('gestione_nome', 'Riscaldamento')['frase'])->toBe('€ 50,00 di credito')
+        ->and(b59ePdf($s)['testo'])->toContain('Riscaldamento: € 50,00 di credito');
+});
+
+it('848: le entrate dell\'anno della stessa quota aspettano l\'emissione, conta il solo riporto', function () {
+    $s = b59eScenario($this);
+    // € 30,00 di riporto e € 20,00 di entrate dell'anno (la spesa dell'anno è −€ 20,00).
+    ecpg848Bozza($s, 'Riscaldamento', -5000, -2000);
+
+    expect(ecpg848Netto($s)['netto_cents'])->toBe(3000);
+});
+
+it('848: il riporto a debito su una rata in bozza è «da versare», la spesa dell\'anno no; quello già versato si toglie', function () {
+    $s = b59eScenario($this);
+    // Rata in bozza da € 550,00: € 500,00 di spesa dell'anno e € 50,00 di riporto.
+    ecpg848Bozza($s, 'Riscaldamento', 55000, 50000);
+    expect(ecpg848Netto($s)['da_versare_cents'])->toBe(5000)->and(ecpg848Netto($s)['netto_cents'])->toBe(0);
+
+    // Con € 20,00 già versati sulla rata non emessa, il riporto che resta è di € 30,00.
+    $t = b59eScenario($this);
+    ecpg848Bozza($t, 'Riscaldamento', 55000, 50000, 2000);
+    expect(ecpg848Netto($t)['da_versare_cents'])->toBe(3000);
+});
+
+it('848: il saldo iniziale distribuito sulle rate in bozza dà lo stesso «da versare» del saldo dell\'estratto, e lo stesso «di credito» di «Rimborsa»', function () {
+    $debito = b59eScenario($this, 60000);
+    expect(ecpg848Netto($debito)['da_versare_cents'])->toBe(60000)
+        ->and(ecpgStats($this, $debito)['saldo_raw'])->toBe(60000);
+
+    $credito = b59eScenario($this, -900000);
+    $rimborsabile = RataQuote::where('anagrafica_id', $credito['mario']->id)->get()->sum(fn (RataQuote $q) => $q->creditoRimborsabile(
+        \App\Models\Gestionale\ContoContabile::where('condominio_id', $credito['c']->id)->where('ruolo', 'passate_gestioni')->value('id')));
+    expect($rimborsabile)->toBe(300000)
+        ->and(ecpg848Netto($credito)['netto_cents'])->toBe(300000);
+});
+
+it('848: il versato in più su una rata in bozza è nella scheda come in «Rimborsa», in pagina e nel PDF', function () {
+    $s = ecpgScenario($this);
+    // Rata in bozza da € 100,00, versati € 150,00: € 50,00 di credito, quello che «Rimborsa» offre. Con i € 120,00 dell'ordinaria sono € 170,00.
+    $quota = ecpg848Bozza($s, 'Riscaldamento', 10000, 10000, 15000);
+
+    expect($quota->fresh()->creditoRimborsabile(null))->toBe(5000)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(17000)
+        ->and(ecpg848Netto($s)['da_versare_cents'])->toBe(20000);
+
+    $stats = ecpgStats($this, $s);
+    expect($stats['credito_disponibile_raw'])->toBe(17000)
+        ->and(collect($stats['credito_per_gestione'])->firstWhere('gestione_nome', 'Riscaldamento')['frase'])->toBe('€ 50,00 di credito')
+        ->and(b59ePdf($s)['testo'])->toContain('Riscaldamento: € 50,00 di credito');
+});
+
+it('848: il riporto a debito resta «da versare» anche con le entrate dell\'anno, qualunque sia il segno della quota', function (int $importo, int $spesa) {
+    $s = b59eScenario($this);
+    // € 5,00 di riporto a debito; le entrate dell'anno (spesa negativa) aspettano l'emissione.
+    ecpg848Bozza($s, 'Riscaldamento', $importo, $spesa);
+
+    expect(ecpg848Netto($s)['da_versare_cents'])->toBe(500)->and(ecpg848Netto($s)['netto_cents'])->toBe(0);
+})->with(['quota negativa' => [-1500, -2000], 'quota a zero' => [0, -500], 'quota più piccola del riporto' => [300, -200]]);
+
+it('848: dalle pagine, con il saldo iniziale e una voce di entrata, «da versare» è il saldo dell\'estratto', function (string $entrata) {
+    $s = b59eScenario($this, 60000);
+    $this->actingAs($s['admin'])->put(route('admin.gestionale.piani-rate.update-stato', [$s['c'], $s['e'], $s['piano']]), ['approvato' => false])->assertSessionHasNoErrors();
+    $this->actingAs($s['admin'])->delete(route('admin.gestionale.esercizi.piani-rate.destroy', [$s['c'], $s['e'], $s['piano']]))->assertRedirect();
+    $this->actingAs($s['admin'])->post(route('admin.gestionale.esercizi.piani-conti.conti.store', [$s['c'], $s['e'], $s['pc']]), [
+        'nome' => 'Affitto antenna', 'codice' => '', 'default_fornitore_id' => null, 'tipo_spesa' => 'standard', 'tipo' => 'entrata', 'importo' => $entrata,
+        'descrizione' => '', 'note' => '', 'parent_id' => null, 'tabella_millesimale_id' => $s['tabella']->id, 'percentuale_proprietario' => 100,
+        'percentuale_inquilino' => 0, 'percentuale_usufruttuario' => 0, 'isCapitolo' => false, 'isSottoConto' => false, 'richiedeGiaVersato' => false,
+    ])->assertSessionHasNoErrors();
+    $this->actingAs($s['admin'])->post(route('admin.gestionale.esercizi.piani-rate.store', [$s['c'], $s['e']]), [
+        'tipo' => 'ordinario', 'gestione_id' => $s['g']->id, 'nome' => 'Con l\'entrata', 'metodo_distribuzione' => 'tutte_rate', 'numero_rate' => 12,
+        'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05', 'genera_subito' => 1,
+    ])->assertSessionHasNoErrors();
+
+    expect(ecpgStats($this, $s)['saldo_raw'])->toBe(60000)
+        ->and(ecpg848Netto($s)['da_versare_cents'])->toBe(60000)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(0);
+})->with(['quote negative' => ['8.400,00'], 'quote a zero' => ['6.600,00'], 'quote più piccole del riporto' => ['6.240,00'], 'quote a debito' => ['5.400,00']]);
+
+it('798 (1): un versamento oltre una quota ridotta dalle entrate non rende rimborsabili le entrate, che aspettano l\'emissione', function () {
+    $s = b59eScenario($this);
+    // € 5,00 di riporto a debito e € 2,00 di entrate: la quota è € 3,00. Versati € 5,00, quelli già nei conti: niente da rimborsare.
+    $quota = ecpg848Bozza($s, 'Riscaldamento', 300, -200, 500);
+    expect($quota->fresh()->creditoRimborsabile(null))->toBe(0)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(0)
+        ->and(ecpg848Netto($s)['da_versare_cents'])->toBe(0);
+
+    // Versati € 6,00: € 1,00 oltre ciò che è nei conti.
+    $quota->fresh()->update(['importo_pagato' => 600]);
+    expect($quota->fresh()->creditoRimborsabile(null))->toBe(100)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(100);
+});
+
+/**
+ * Mario con l'Interno A e un secondo box, un saldo iniziale su ciascuno (centesimi, positivo = debito) nella gestione ordinaria, e il piano in 12 rate
+ * che li distribuisce: tutto dalle pagine. Il piano dell'Interno A dello scenario si toglie e si rifà con il box.
+ */
+function ecpgDueUnita($test, int $saldoA, int $saldoBox, string $metodo): array
+{
+    $s = b59eScenario($test);
+    $admin = $s['admin'];
+    $test->actingAs($admin)->put(route('admin.gestionale.piani-rate.update-stato', [$s['c'], $s['e'], $s['piano']]), ['approvato' => false])->assertSessionHasNoErrors();
+    $test->actingAs($admin)->delete(route('admin.gestionale.esercizi.piani-rate.destroy', [$s['c'], $s['e'], $s['piano']]))->assertRedirect();
+
+    $box = \App\Models\Immobile::create(['condominio_id' => $s['c']->id, 'tipo' => 'box', 'codice_immobile' => "ECPG-{$s['seq']}-B", 'nome' => 'Box B', 'interno' => 'B']);
+    DB::table('quote_tabella')->insert(['tabella_id' => $s['tabella']->id, 'immobile_id' => $box->id, 'valore' => 1000, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $s['mario']->id, 'immobile_id' => $box->id, 'tipologia' => 'proprietario', 'quota' => 100,
+        'attivo' => true, 'data_inizio' => '2019-01-01', 'data_fine' => null, 'created_at' => now(), 'updated_at' => now()]);
+    foreach ([[$s['unita']->id, $saldoA], [$box->id, $saldoBox]] as [$unita, $saldo]) {
+        $test->actingAs($admin)->post(route('admin.gestionale.saldi.store', [$s['c']]), ['anagrafica_id' => $s['mario']->id, 'immobile_id' => $unita,
+            'gestione_id' => $s['g']->id, 'saldo_iniziale' => $saldo])->assertSessionHasNoErrors();
+    }
+    $test->actingAs($admin)->post(route('admin.gestionale.esercizi.piani-rate.store', [$s['c'], $s['e']]), ['tipo' => 'ordinario', 'gestione_id' => $s['g']->id,
+        'nome' => 'Preventivo con il box', 'metodo_distribuzione' => $metodo, 'numero_rate' => 12, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05',
+        'genera_subito' => 1])->assertSessionHasNoErrors();
+    $s['piano'] = PianoRate::where('condominio_id', $s['c']->id)->where('nome', 'Preventivo con il box')->firstOrFail();
+    $test->actingAs($admin)->put(route('admin.gestionale.piani-rate.update-stato', [$s['c'], $s['e'], $s['piano']]), ['approvato' => true, 'data_delibera_assemblea' => '2026-01-02'])
+        ->assertSessionHasNoErrors();
+
+    return $s;
+}
+
+// La stessa persona con un riporto a debito su un'unità e uno a credito sull'altra, nella stessa gestione: il credito sta dentro quote a debito, e si
+// compensano rata per rata. La scheda deve dire quello che dice il saldo dell'estratto, senza le entrate o le spese dell'anno delle rate non emesse.
+it('848: due unità con saldi iniziali opposti, in bozza e con la prima rata emessa, «da versare» torna col saldo', function (int $saldoA, int $saldoBox, string $metodo, int $inBozza, int $emessa) {
+    $s = ecpgDueUnita($this, $saldoA, $saldoBox, $metodo);
+
+    expect(ecpgStats($this, $s)['saldo_raw'])->toBe($inBozza)
+        ->and(ecpg848Netto($s)['da_versare_cents'])->toBe($inBozza)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(0);
+
+    b59eEmetti($s, [1], '2026-10-30');
+    expect(ecpgStats($this, $s)['saldo_raw'])->toBe($emessa)
+        ->and(ecpg848Netto($s)['da_versare_cents'])->toBe($emessa)
+        ->and(ecpg848Netto($s)['netto_cents'])->toBe(0);
+})->with([
+    // € 600,00 a debito e € 600,00 a credito: niente da versare; con la rata 1 (€ 300,00 + € 200,00) € 500,00.
+    'pari, su tutte le rate' => [60000, -60000, 'tutte_rate', 0, 50000],
+    'pari, sulla prima rata' => [60000, -60000, 'prima_rata', 0, 50000],
+    // € 600,00 a debito e € 400,00 a credito: € 200,00; con la rata 1 € 700,00.
+    'debito più del credito' => [60000, -40000, 'tutte_rate', 20000, 70000],
+]);
+
+it('848: il credito scontato dentro le quote di una gestione non toglie dal «da versare» di un\'altra', function () {
+    $s = b59eScenario($this);
+    // € 50,00 di riporto a debito sul riscaldamento; € 50,00 di riporto a credito dentro una quota a debito dei lavori.
+    ecpg848Bozza($s, 'Riscaldamento', 55000, 50000);
+    ecpg848Bozza($s, 'Lavori', 44900, 49900);
+
+    expect(ecpg848Netto($s)['da_versare_cents'])->toBe(5000)
+        ->and(collect(ecpg848Netto($s)['netto_per_gestione'])->pluck('gestione_nome')->all())->toBe(['Riscaldamento']);
+});
+
+it('848: un rimborso scritto su una rata in bozza (il versato negativo su una quota di spesa) consuma il credito, come nel saldo', function () {
+    $s = ecpgScenario($this);
+    $credito = ecpg848Bozza($s, 'Riscaldamento', -5000, 0);
+    $prima = ecpg848Netto($s)['netto_cents'];
+    // Nella stessa gestione, € 10,00 usciti e scritti sulla quota di spesa di un'altra rata non emessa: il credito scende di € 10,00 anche se la rata aspetta.
+    $r = Rata::create(['piano_rate_id' => $credito->rata->piano_rate_id, 'numero_rata' => 3, 'data_scadenza' => '2026-07-05', 'importo_totale' => 2000, 'stato' => 'bozza']);
+    RataQuote::create(['rata_id' => $r->id, 'anagrafica_id' => $s['mario']->id, 'immobile_id' => $s['unita']->id, 'importo' => 2000, 'importo_pagato' => -1000,
+        'stato' => 'da_pagare', 'data_scadenza' => '2026-07-05', 'regole_calcolo' => ['importi' => ['quota_pura_gestione' => 2000]]]);
+
+    expect($prima - ecpg848Netto($s)['netto_cents'])->toBe(1000);
+});
+
+it('848: il credito che le rate non emesse hanno già scontato non è disponibile, e la scheda lo riceve (decisione 870)', function () {
+    $s = ecpgScenario($this);
+    // La spesa dell'anno € 500,00 meno € 50,00 di credito riportato: la quota in bozza è di € 450,00.
+    ecpg848Bozza($s, 'Riscaldamento', 45000, 50000);
+
+    expect(ecpg848Netto($s)['scontato_cents'])->toBe(5000)
+        ->and(ecpgStats($this, $s)['credito_scontato_raw'])->toBe(5000);
+});

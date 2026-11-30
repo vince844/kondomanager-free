@@ -82,6 +82,12 @@ class RestorePreflight
             ]));
         }
 
+        // Il backup di un'installazione SQLite porta il file del database (`db/database.sqlite`), che il ripristino
+        // guidato non sa importare: si dice adesso, prima di entrare in modalità ripristino (Coda 760).
+        if (str_ends_with((string) ($manifest['database']['dump_file'] ?? ''), '.sqlite')) {
+            throw new IncompatibleBackupException(MessaggiDelRipristino::di('sqlite_manual'));
+        }
+
         $free = @disk_free_space(storage_path('app/backups'));
         $free = $free === false ? null : (int) $free;
 

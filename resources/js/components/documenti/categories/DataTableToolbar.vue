@@ -22,14 +22,16 @@ import type { Table } from '@tanstack/vue-table';
 import type { Categoria } from '@/types/categorie';
 
 const { generateRoute, hasPermission } = usePermission();
-const nameFilter = ref('')
 const isNewCategorySheetOpen = ref(false)
 
 const { table } = defineProps<{
   table: Table<Categoria>
 }>()
 
-const { filtra } = useTabellaServer(() => route(generateRoute('categorie.index')));
+const { filtra, filtroIniziale } = useTabellaServer(() => route(generateRoute('categorie.index')));
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('name'))
 
 const form = useForm({
   name: '',

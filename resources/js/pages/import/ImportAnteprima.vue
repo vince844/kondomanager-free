@@ -22,6 +22,7 @@ import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import ImportGuide from '@/components/guides/ImportGuide.vue';
 import { guideImport } from '@/pages/import/intestazione';
 import BadgeStato from '@/components/import/BadgeStato.vue';
+import SaldiDaAssegnare, { type SaldoDaAssegnare } from '@/components/import/SaldiDaAssegnare.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -85,6 +86,8 @@ const props = defineProps<{
   };
   /** Coda 646, decisione 707 (4): gli esercizi che resteranno aperti dopo la conferma, quando sono più d'uno. */
   esercizi_aperti: null | { nomi: string[]; piu_recente: string; titolo: string; testo: string };
+  /** I saldi il cui numero corrisponde a più unità: l'amministratore sceglie l'unità di ognuno (il consiglio è solo indicato). */
+  saldi_da_assegnare?: SaldoDaAssegnare[];
 }>();
 
 const page = usePage<{ flash: { message?: Flash } }>();
@@ -97,6 +100,12 @@ const headerBreadcrumbs = [{ title: 'Importa dati', href: route('import.index') 
 function decidi(chiave: string, scelta: string) {
   router.put(route('import.decisione', props.lotto.uuid), { chiave, scelta }, { preserveScroll: true });
 }
+
+// La scelta dell'unità di un saldo passa dalla stessa rotta delle altre decisioni; «Usa i consigli» ha la sua chiave, e il server sceglie
+// le consigliate dei saldi ancora senza unità.
+const saldiDaAssegnare = computed(() => props.saldi_da_assegnare ?? []);
+const saldiSenzaUnita = computed(() => saldiDaAssegnare.value.filter((s) => !s.scelta).length);
+const USA_I_CONSIGLI = 'saldi:consigli';
 
 // La conferma parte una volta sola: mentre la richiesta è in corso i due pulsanti sono spenti. Un doppio clic mandava due conferme, e la
 // seconda, su un'importazione appena entrata, la riportava a metà (il server ora la rimanda all'esito, e due conferme dello stesso lotto
@@ -195,12 +204,15 @@ const sottotitoloConferma = computed(() => {
 });
 
 const puoConfermare = computed(
-  () => props.confermabile && decisioniAperte.value === 0 && collisioniAperte.value === 0,
+  () => props.confermabile && decisioniAperte.value === 0 && collisioniAperte.value === 0 && saldiSenzaUnita.value === 0,
 );
 
 // Il pulsante principale è spento per i saldi (Coda 759): il motivo sta accanto, e «Importa senza i saldi» si può premere quando
 // le altre decisioni sono prese, come il pulsante principale.
 const fermoPerISaldi = computed(() => !props.confermabile && props.senza_saldi.motivi.length > 0);
+// La scelta dell'unità dei saldi non si corregge nel file: il suo motivo sta nel riquadro dei saldi da assegnare, non in quello rosso.
+const DA_SCEGLIERE = 'saldi.unita_da_scegliere';
+const motiviDelFile = computed(() => props.senza_saldi.motivi.filter((m) => m.codice !== DA_SCEGLIERE));
 const puoConfermareSenzaSaldi = computed(
   () => props.senza_saldi.possibile && decisioniAperte.value === 0 && collisioniAperte.value === 0,
 );
@@ -383,6 +395,15 @@ const puoConfermareSenzaSaldi = computed(
         </CardContent>
       </Card>
 
+      <!-- ══ I saldi con un numero che corrisponde a più unità: si sceglie l'unità di ognuno ══ -->
+      <SaldiDaAssegnare
+        v-if="saldiDaAssegnare.length"
+        :saldi="saldiDaAssegnare"
+        :inviando="inviando"
+        @scegli="(chiave: string, unita: string) => decidi(chiave, unita)"
+        @usa-consigli="decidi(USA_I_CONSIGLI, 'usa')"
+      />
+
       <!-- ══ I saldi, con la riga della quadratura ══ -->
       <Card v-if="props.anteprima.saldi">
         <CardHeader class="flex-row items-start justify-between space-y-0">
@@ -471,13 +492,13 @@ const puoConfermareSenzaSaldi = computed(
             spento, e accanto c'è «Importa senza i saldi» (decisione 707 (2)).
           -->
           <div
-            v-if="props.senza_saldi.motivi.length"
+            v-if="motiviDelFile.length"
             class="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
             data-saldi-motivo
           >
             <CircleAlert class="mt-0.5 h-4 w-4 shrink-0" />
             <div class="space-y-1">
-              <p v-for="m in props.senza_saldi.motivi" :key="m.codice">
+              <p v-for="m in motiviDelFile" :key="m.codice">
                 <strong>I saldi non entrano.</strong> {{ m.motivo }} {{ m.strada }}
               </p>
               <p v-if="props.senza_saldi.possibile">Oppure importa tutto il resto senza i saldi, con il pulsante qui sotto.</p>
@@ -653,8 +674,7 @@ const puoConfermareSenzaSaldi = computed(
                   qui sopra.
                 </template>
                 <template v-else-if="decisioniAperte">
-                  Restano {{ decisioniAperte }}
-                  {{ decisioniAperte === 1 ? 'decisione da prendere' : 'decisioni da prendere' }}.
+                  {{ decisioniAperte === 1 ? 'Resta 1 decisione da prendere' : `Restano ${decisioniAperte} decisioni da prendere` }}.
                 </template>
                 <!-- Coda 759: il pulsante principale spento per i saldi, con il motivo accanto. -->
                 <template v-else-if="fermoPerISaldi">
@@ -671,7 +691,7 @@ const puoConfermareSenzaSaldi = computed(
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <Link v-if="fermoPerISaldi" :href="route('import.index')">
+              <Link v-if="fermoPerISaldi && motiviDelFile.length" :href="route('import.index')">
                 <Button variant="outline">Ricarica i file</Button>
               </Link>
               <Link v-else :href="route('import.verifica', props.lotto.uuid)">

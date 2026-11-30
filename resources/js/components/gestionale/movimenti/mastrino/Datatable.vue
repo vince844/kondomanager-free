@@ -92,10 +92,10 @@ const formatData = (iso: string) => {
       <DataTableToolbar />
     </div>
 
-    <div class="rounded-md border bg-white overflow-x-auto">
+    <div class="rounded-md border bg-white dark:bg-slate-950 overflow-x-auto">
       <Table class="table-fixed w-full min-w-[1000px] text-[13px]">
         <TableHeader>
-          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50">
+          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50 dark:bg-slate-900/50">
             <TableHead class="w-6 pl-2 pr-0" />
             <TableHead
               v-for="header in headerGroup.headers"
@@ -115,16 +115,16 @@ const formatData = (iso: string) => {
           <!-- La riga di riporto sta in testa alla PRIMA pagina soltanto: è il punto da cui il
                saldo parte, non un movimento, e non ha numero. Sulle pagine successive il saldo
                della prima riga mostrata porta già dentro tutto ciò che precede. -->
-          <TableRow v-if="meta.current_page === 1" class="bg-slate-50/70 hover:bg-slate-50/70 italic text-slate-500">
+          <TableRow v-if="meta.current_page === 1" class="bg-slate-50/70 dark:bg-slate-900/70 hover:bg-slate-50/70 dark:hover:bg-slate-900/70 italic text-slate-500 dark:text-slate-400">
             <TableCell class="w-6 pl-2 pr-0 py-2.5" />
             <TableCell class="px-4 py-2.5" />
             <TableCell class="px-4 py-2.5 tabular-nums">{{ formatData(giornoPrima) }}</TableCell>
             <TableCell class="px-4 py-2.5" colspan="4">{{ periodo.stato === 'futuro' ? 'Riporto — saldo del conto a oggi: l\'esercizio non è ancora cominciato' : 'Riporto — saldo del conto all\'inizio del periodo' }}</TableCell>
-            <TableCell class="px-4 py-2.5 text-right tabular-nums font-bold not-italic" :class="riporto < 0 ? 'text-rose-600' : 'text-slate-700'">{{ euro(riporto) }}</TableCell>
+            <TableCell class="px-4 py-2.5 text-right tabular-nums font-bold not-italic" :class="riporto < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'">{{ euro(riporto) }}</TableCell>
           </TableRow>
           <template v-for="row in table.getRowModel().rows" :key="row.id">
             <TableRow
-              class="hover:bg-gray-50/50 transition-colors cursor-pointer"
+              class="hover:bg-gray-50/50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
               @click="toggleExpanded(row.original.id)"
             >
               <TableCell class="w-6 pl-2 pr-0 py-3">
@@ -136,7 +136,7 @@ const formatData = (iso: string) => {
                   @click.stop="toggleExpanded(row.original.id)"
                 >
                   <ChevronRight
-                    class="w-4 h-4 text-slate-400 transition-transform"
+                    class="w-4 h-4 text-slate-400 dark:text-slate-400 transition-transform"
                     :class="{ 'rotate-90': isExpanded(row.original.id) }"
                   />
                 </button>
@@ -150,7 +150,7 @@ const formatData = (iso: string) => {
                 <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
               </TableCell>
             </TableRow>
-            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 hover:bg-slate-50/40">
+            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 dark:bg-slate-900/40 hover:bg-slate-50/40 dark:hover:bg-slate-900/40">
               <TableCell :colspan="row.getVisibleCells().length + 1" class="px-4 py-3">
                 <RigaEspansa :riga="row.original" />
               </TableCell>
@@ -159,7 +159,7 @@ const formatData = (iso: string) => {
         </TableBody>
       </Table>
 
-      <Empty v-if="table.getRowModel().rows?.length === 0" class="py-10 bg-slate-50/50 border-t">
+      <Empty v-if="table.getRowModel().rows?.length === 0" class="py-10 bg-slate-50/50 dark:bg-slate-900/50 border-t">
         <EmptyHeader class="max-w-4xl">
           <EmptyMedia variant="icon" class="bg-violet-50/50 dark:bg-violet-900/20 text-violet-500">
             <BookOpen class="w-8 h-8" />

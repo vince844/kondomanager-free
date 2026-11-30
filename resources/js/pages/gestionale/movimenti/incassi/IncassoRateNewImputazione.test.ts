@@ -12,7 +12,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 const server = vi.hoisted(() => ({ rate: [] as any[], ordine: [] as Array<() => Promise<any>>, chiamate: [] as any[] }));
 
@@ -36,6 +36,9 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 }));
 
 import IncassoRateNew from './IncassoRateNew.vue';
+
+// Ogni modulo si smonta alla fine del suo caso: smontandosi toglie l'attesa della richiesta dell'ordine (vedi in fondo al file).
+enableAutoUnmount(afterEach);
 
 (globalThis as any).route = (name: string) => `/${name}`;
 const mocks = { route: (name: string) => `/${name}` };
@@ -288,5 +291,24 @@ describe('alla conferma', () => {
 
         expect(inviati.length).toBe(1);
         expect(w.text()).toContain('Non è stato possibile verificare l\'ordine delle scadenze');
+    });
+});
+
+// Coda 719: ogni modulo montato mette in attesa di 400 ms la richiesta dell'ordine delle scadenze. Se resta montato dopo il suo caso,
+// sotto carico l'attesa scade dentro il caso dopo e fa una chiamata in più al server finto («expected 2 to be 1»).
+describe('fra un caso e l\'altro', () => {
+    test('il caso prima lascia in attesa la verifica dell\'ordine', async () => {
+        const w = await apri();
+        await pagaLaRata2(w);
+
+        expect(vm(w).form.dettaglio_pagamenti).toEqual([{ rata_id: 602, importo: 100 }]);
+    });
+
+    test('un modulo del caso prima non chiama il server in questo', async () => {
+        // Più dei 400 ms di attesa del modulo.
+        await new Promise((r) => setTimeout(r, 450));
+        await flushPromises();
+
+        expect(server.chiamate).toEqual([]);
     });
 });

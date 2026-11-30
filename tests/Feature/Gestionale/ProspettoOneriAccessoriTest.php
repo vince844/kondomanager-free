@@ -6,8 +6,8 @@
 /**
  * B3a (1.11.0-beta.34) — il prospetto degli oneri accessori, per unità e per esercizio.
  *
- * Non è un riparto e non è una richiesta del condominio: verso il condominio risponde il proprietario (D11, Cass.
- * 19650/2006). È il documento con cui il proprietario regola le spese col conduttore — l'«indicazione specifica delle
+ * Non è un riparto e non è una richiesta del condominio: verso il condominio risponde il proprietario (D11).
+ * È il documento con cui il proprietario regola le spese col conduttore — l'«indicazione specifica delle
  * spese con la menzione dei criteri di ripartizione» dell'art. 9 co. 3 L. 392/1978 — e lo fa sui numeri del piano
  * rate, cioè sul **preventivo** (decisione di Vincenzo del 26/09/2026: il consuntivo arriva con il rendiconto 1.12).
  *
@@ -438,3 +438,10 @@ it('R15 e R19 — il comodatario si chiama per nome, e due contratti con un vuot
         ->and($c['tratti'])->toBe([['dal' => '2026-01-01', 'al' => '2026-03-31'], ['dal' => '2026-07-01', 'al' => '2026-12-31']]);
 });
 
+
+it('l\'intestazione non cita sentenze (Coda 886): restano gli articoli di legge', function () {
+    $s = poScenario([['nome' => 'Ivo Primo', 'dal' => '2020-01-01', 'al' => null]]);
+    $testo = implode(' ', app(ProspettoOneriAccessori::class)->calcola($s['unita'], $s['e'])['intestazione']);
+
+    expect($testo)->toContain('un pagamento diretto, che non lo rende debitore del condominio')->not->toContain('Cass.')->toContain('anche quando le rate sono intestate a lui (artt. 1123 c.c. e 63 disp. att. c.c.).');
+});

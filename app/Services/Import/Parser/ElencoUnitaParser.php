@@ -6,13 +6,13 @@
 namespace App\Services\Import\Parser;
 
 use App\Enums\RuoloAnagraficaImmobile;
-use App\Helpers\MoneyHelper;
 use App\Services\Import\Canonical\CanonicalImmobile;
 use App\Services\Import\Canonical\CanonicalSoggetto;
 use App\Services\Import\Canonical\CanonicalTitolarita;
 use App\Services\Import\EsitoVerifica;
 use App\Services\Import\Foglio;
 use App\Services\Import\HeaderDetector;
+use App\Services\Import\NumeriConIlPunto;
 use App\Services\Import\Rilievo;
 
 /**
@@ -340,7 +340,7 @@ final class ElencoUnitaParser
             return null;
         }
 
-        return -MoneyHelper::toCents($grezzo);
+        return -NumeriConIlPunto::centesimi($riga[$mappa['saldo prec']]);
     }
 
     /**

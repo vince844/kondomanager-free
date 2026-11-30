@@ -736,9 +736,10 @@ it('antiriciclaggio: contanti 4999€ passano (sotto soglia)', function () {
         $condominio->id
     );
 
-    // Deve passare senza eccezione
+    // Deve passare senza eccezione: sotto la soglia il pagamento in contanti chiede il motivo scritto.
     $pagamento = $service->registraPagamento(datiPagamento($ctx, $fattura, [
         'metodo_pagamento' => MetodoPagamento::CONTANTI->value,
+        'motivo_contanti' => 'Il fornitore chiede i contanti',
         'allocazioni' => [[
             'fattura_id' => $fattura->id,
             'tipo' => TipoAllocazioneFattura::PAGAMENTO->value,
@@ -989,8 +990,10 @@ it('aggiorna pagamento riscrivendo record bancario', function () {
     expect($pagamentoAggiornato->note_override)->toBe('Nota modificata');
     expect($pagamentoAggiornato->data_pagamento->toDateString())->toBe(now()->addDay()->toDateString());
 
+    // La data del fatto cambia; la data di registrazione resta il giorno in cui il pagamento è stato annotato.
     $scrittura = $pagamentoAggiornato->scrittura;
-    expect($scrittura->data_registrazione->toDateString())->toBe(now()->addDay()->toDateString());
+    expect($scrittura->data_competenza->toDateString())->toBe(now()->addDay()->toDateString())
+        ->and($scrittura->data_registrazione->toDateString())->toBe(\App\Helpers\DateHelper::oggiUtente());
 });
 
 it('aggiorna pagamento con commissioni bancarie: ricrea la riga della commissione sulla sua voce e mantiene la quadratura', function () {

@@ -5,7 +5,11 @@
 
 namespace App\Services\System;
 
+use App\Console\Commands\AggiornaAtecoCommand;
+use App\Models\CodiceAteco;
+use App\Models\Comune;
 use App\Services\UpdateService;
+use Carbon\Carbon;
 use Database\Seeders\AtecoSeeder;
 use Database\Seeders\ComuniSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -13,7 +17,9 @@ use Exception;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Allinea l'installazione al codice corrente: migrazioni, versione nel
@@ -31,11 +37,40 @@ use Illuminate\Support\Facades\Log;
 class SystemFinalizer
 {
     /**
+     * I passi che non fermano l'aggiornamento quando non riescono, con il nome che si mostra e ciò che manca finché non riescono.
+     * Migrazioni e versione non ci sono: se non riescono, l'aggiornamento fallisce.
+     */
+    public const PASSI_CHE_SI_SALTANO = [
+        'ruoli_e_permessi' => [
+            'nome' => 'Ruoli e permessi',
+            'conseguenza' => 'chi lavora con te può non avere ancora i permessi nuovi di questa versione',
+        ],
+        'comuni' => [
+            'nome' => 'Elenco dei comuni',
+            'conseguenza' => 'la ricerca del Comune accanto ai campi può essere vuota o ferma alla versione di prima',
+        ],
+        'ateco' => [
+            'nome' => 'Classificazione ATECO',
+            'conseguenza' => 'la ricerca del codice ATECO può essere vuota o ferma alla versione di prima',
+        ],
+    ];
+
+    /** Sotto queste righe l'elenco dei comuni o la classificazione ATECO sono incompleti: le soglie dei loro seeder. */
+    private const COMUNI_MINIMI = 7000;
+
+    private const CODICI_ATECO_MINIMI = 3000;
+
+    /**
      * Esegue l'intera finalizzazione. Idempotente: rieseguirla su
      * un'installazione già allineata non fa danni (migrate senza migrazioni
      * pendenti è un no-op, la versione viene semplicemente riscritta).
+     *
+     * Restituisce i passi saltati (chiavi di `PASSI_CHE_SI_SALTANO`), vuoto se è
+     * riuscito tutto, e li ricorda per la pagina delle novità.
+     *
+     * @return list<string>
      */
-    public function finalize(): void
+    public function finalize()
     {
         // Artisan::call gira nello stesso processo PHP della richiesta HTTP
         // e ne eredita il max_execution_time (60s tipici su hosting
@@ -45,11 +80,19 @@ class SystemFinalizer
             @ini_set('max_execution_time', '0');
         }
 
-        foreach ($this->passiDatabase() as $passo) {
-            $passo();
+        $migrazioniDiPrima = $this->migrazioniNelRegistro();
+        $saltati = [];
+
+        foreach ($this->passiDatabase() as $nome => $passo) {
+            if ($passo() === false) {
+                $saltati[] = $nome;
+            }
         }
         $this->clearSystemCaches();
         $this->ensureStorageLink();
+        $this->ricordaPassiSaltati($saltati, $this->migrazioniApplicate($migrazioniDiPrima));
+
+        return $saltati;
     }
 
     /**
@@ -62,8 +105,10 @@ class SystemFinalizer
      *
      * Le chiavi sono i nomi che il comando stampa; `AggiornaCommandTest` pretende che siano
      * esattamente questi, così un passo nuovo non può entrare senza che il test lo veda.
+     * Un passo che restituisce `false` è stato saltato (`PASSI_CHE_SI_SALTANO`); ogni altro
+     * valore vuol dire fatto.
      *
-     * @return array<string, callable(): void>
+     * @return array<string, callable(): mixed>
      */
     public function passiDatabase(): array
     {
@@ -96,7 +141,8 @@ class SystemFinalizer
                 $attempts++;
 
                 if ($attempts >= $maxAttempts) {
-                    throw new Exception("Migration failed after {$maxAttempts} attempts: ".$e->getMessage());
+                    // L'eccezione originale resta attaccata: dice quale migrazione e in che riga (Coda 238).
+                    throw new Exception("Migration failed after {$maxAttempts} attempts: ".$e->getMessage(), 0, $e);
                 }
 
                 Log::warning("Migration attempt {$attempts} failed, retrying...", [
@@ -123,9 +169,10 @@ class SystemFinalizer
      * l'amministratore ha cancellato di proposito.
      *
      * Non solleva: un aggiornamento non deve fallire perché i permessi non si sono riallineati.
-     * Il difetto che ne resta è quello di prima, non uno nuovo.
+     * Il difetto che ne resta è quello di prima, non uno nuovo; restituisce `false`, perché chi
+     * aggiorna lo sappia.
      */
-    public function sincronizzaRuoliEPermessi(): void
+    public function sincronizzaRuoliEPermessi(): bool
     {
         try {
             Artisan::call('db:seed', [
@@ -134,8 +181,12 @@ class SystemFinalizer
             ]);
 
             Log::info('Roles and permissions synchronised');
+
+            return true;
         } catch (Exception $e) {
             Log::warning('Roles and permissions sync failed', ['error' => $e->getMessage()]);
+
+            return false;
         }
     }
 
@@ -154,8 +205,10 @@ class SystemFinalizer
      *
      * Non solleva: un aggiornamento non deve fallire perché un aiuto alla compilazione non si è
      * popolato. Il difetto che resterebbe è un campo da riempire a mano, cioè come si faceva prima.
+     * Restituisce `false` se non è riuscito: il seeder, quando il caricamento fallisce, scrive un
+     * avviso e ritorna senza sollevare, quindi dopo si guarda se la tabella è davvero completa.
      */
-    public function caricaElencoComuni(): void
+    public function caricaElencoComuni(): bool
     {
         try {
             Artisan::call('db:seed', [
@@ -163,9 +216,19 @@ class SystemFinalizer
                 '--force' => true,
             ]);
 
+            if (! $this->elencoComuniCompleto()) {
+                Log::warning('Caricamento elenco comuni fallito', ['error' => 'la tabella non ha l\'elenco spedito col programma']);
+
+                return false;
+            }
+
             Log::info('Elenco comuni allineato');
+
+            return true;
         } catch (Exception $e) {
             Log::warning('Caricamento elenco comuni fallito', ['error' => $e->getMessage()]);
+
+            return false;
         }
     }
 
@@ -185,8 +248,9 @@ class SystemFinalizer
      *
      * Non solleva: un aggiornamento non deve fallire perché un aiuto alla compilazione non si è
      * popolato. Il difetto che resterebbe è un campo da riempire a mano, cioè come si faceva prima.
+     * Restituisce `false` se non è riuscito, anche quando il seeder ritorna senza sollevare.
      */
-    public function caricaClassificazioneAteco(): void
+    public function caricaClassificazioneAteco(): bool
     {
         try {
             Artisan::call('db:seed', [
@@ -194,10 +258,187 @@ class SystemFinalizer
                 '--force' => true,
             ]);
 
+            if (! $this->classificazioneAtecoCompleta()) {
+                Log::warning('Caricamento classificazione ATECO fallito', ['error' => 'la tabella non ha la revisione spedita col programma']);
+
+                return false;
+            }
+
             Log::info('Classificazione ATECO allineata');
+
+            return true;
         } catch (Exception $e) {
             Log::warning('Caricamento classificazione ATECO fallito', ['error' => $e->getMessage()]);
+
+            return false;
         }
+    }
+
+    /** Lo stesso criterio di «già completo» del seeder dei comuni: abbastanza righe, alla data del file spedito col programma. */
+    private function elencoComuniCompleto(): bool
+    {
+        $spedita = $this->datoDelFile(resource_path('data/comuni/comuni-italiani.json'), 'aggiornato_al');
+
+        if ($spedita === null || ! Schema::hasTable('comuni') || Comune::count() < self::COMUNI_MINIMI) {
+            return false;
+        }
+
+        $inTabella = Comune::max('fonte_al');
+
+        return $inTabella !== null && Carbon::parse($inTabella)->toDateString() >= $spedita;
+    }
+
+    /** Lo stesso criterio del seeder ATECO: la revisione spedita col programma, con abbastanza righe. */
+    private function classificazioneAtecoCompleta(): bool
+    {
+        $spedita = $this->datoDelFile(base_path(AggiornaAtecoCommand::ELENCO), 'versione');
+
+        return $spedita !== null
+            && Schema::hasTable('codici_ateco')
+            && CodiceAteco::where('versione_fonte', $spedita)->count() >= self::CODICI_ATECO_MINIMI;
+    }
+
+    private function datoDelFile(string $percorso, string $chiave): ?string
+    {
+        $doc = is_file($percorso) ? json_decode((string) file_get_contents($percorso), true) : null;
+
+        return is_array($doc) && isset($doc[$chiave]) ? (string) $doc[$chiave] : null;
+    }
+
+    /* ------------------------------------------------------------------
+     | I passi saltati: il file che li ricorda, per la pagina delle novità
+     | ------------------------------------------------------------------ */
+
+    /**
+     * Un file e non la cache, che l'aggiornamento stesso svuota; in `storage/app`, che git ignora
+     * e che il volume dell'immagine conserva.
+     */
+    public static function fileDeiPassiSaltati(): string
+    {
+        return storage_path('app/aggiornamento_passi_saltati.json');
+    }
+
+    /**
+     * Ricorda i passi saltati, o toglie il file se sono riusciti tutti. Non solleva: un aggiornamento non
+     * fallisce perché l'elenco non si è potuto scrivere (il motivo di ogni passo è già nel registro).
+     *
+     * @param  list<string>  $saltati
+     */
+    public function ricordaPassiSaltati(array $saltati, ?int $migrazioniApplicate = null): void
+    {
+        try {
+            File::delete(self::fileDeiPassiSaltati());
+
+            if ($saltati !== []) {
+                File::put(self::fileDeiPassiSaltati(), json_encode([
+                    'saltati' => array_values($saltati),
+                    'migrazioni_applicate' => $migrazioniApplicate,
+                    'fatto_il' => now()->toIso8601String(),
+                ]));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Elenco dei passi saltati non scritto', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /** @return list<string> le chiavi dei passi saltati dall'ultimo aggiornamento */
+    public function passiSaltati(): array
+    {
+        return $this->leggiPassiSaltati()['saltati'] ?? [];
+    }
+
+    /**
+     * Per la pagina delle novità: i passi saltati con nome e conseguenza, e quante migrazioni ha applicato l'aggiornamento.
+     *
+     * @return array{saltati: list<array{chiave: string, nome: string, conseguenza: string}>, migrazioni_applicate: ?int, fatto_il: ?string}|null
+     */
+    public function esitoPerLaPagina(): ?array
+    {
+        $ricordato = $this->leggiPassiSaltati();
+
+        if ($ricordato === null) {
+            return null;
+        }
+
+        return [
+            'saltati' => self::descrivi($ricordato['saltati']),
+            'migrazioni_applicate' => $ricordato['migrazioni_applicate'],
+            'fatto_il' => $ricordato['fatto_il'],
+        ];
+    }
+
+    /**
+     * Rilancia soltanto i passi saltati, e ricorda quelli che non riescono ancora.
+     *
+     * @return list<string> i passi ancora saltati
+     */
+    public function riprovaPassiSaltati(): array
+    {
+        $ricordato = $this->leggiPassiSaltati();
+
+        if ($ricordato === null) {
+            return [];
+        }
+
+        \App\Support\LimiteDiTempo::alza(0);
+
+        $passi = $this->passiDatabase();
+        $rimasti = array_values(array_filter($ricordato['saltati'], fn (string $nome) => $passi[$nome]() === false));
+
+        $this->ricordaPassiSaltati($rimasti, $ricordato['migrazioni_applicate']);
+
+        return $rimasti;
+    }
+
+    /**
+     * @param  list<string>  $chiavi
+     * @return list<array{chiave: string, nome: string, conseguenza: string}>
+     */
+    public static function descrivi(array $chiavi): array
+    {
+        return array_values(array_map(
+            fn (string $chiave) => ['chiave' => $chiave] + self::PASSI_CHE_SI_SALTANO[$chiave],
+            array_intersect($chiavi, array_keys(self::PASSI_CHE_SI_SALTANO))
+        ));
+    }
+
+    /** Solo le chiavi che possono saltare: dal file non si lancia nient'altro. */
+    private function leggiPassiSaltati(): ?array
+    {
+        $file = self::fileDeiPassiSaltati();
+        $dati = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $saltati = array_values(array_intersect(
+            array_keys(self::PASSI_CHE_SI_SALTANO),
+            is_array($dati['saltati'] ?? null) ? $dati['saltati'] : []
+        ));
+
+        if ($saltati === []) {
+            return null;
+        }
+
+        return [
+            'saltati' => $saltati,
+            'migrazioni_applicate' => isset($dati['migrazioni_applicate']) ? (int) $dati['migrazioni_applicate'] : null,
+            'fatto_il' => isset($dati['fatto_il']) ? (string) $dati['fatto_il'] : null,
+        ];
+    }
+
+    /** Quante migrazioni risultano applicate, o null se non si può leggere (database non ancora installato). */
+    public function migrazioniNelRegistro(): ?int
+    {
+        try {
+            return Schema::hasTable('migrations') ? DB::table('migrations')->count() : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** Quante migrazioni ha aggiunto l'aggiornamento rispetto al conteggio di prima. */
+    public function migrazioniApplicate(?int $diPrima): ?int
+    {
+        $adesso = $this->migrazioniNelRegistro();
+
+        return $diPrima === null || $adesso === null ? null : max(0, $adesso - $diPrima);
     }
 
     /**
@@ -215,6 +456,8 @@ class SystemFinalizer
 
     public function clearSystemCaches(): void
     {
+        // I segni del recupero dei lavori saltati stanno in cache: si tengono, o il giro dopo l'aggiornamento non recupererebbe niente.
+        $segni = \App\Support\Pianificatore\LavoriRecuperabili::segni();
         Artisan::call('optimize:clear');
         Artisan::call('view:clear');
         Artisan::call('route:clear');
@@ -222,6 +465,8 @@ class SystemFinalizer
         // Invalida il check del middleware CheckForPendingUpdates e la
         // cache del servizio aggiornamenti.
         Cache::forget('system.needs_upgrade');
+        \App\Support\Pianificatore\AggiornamentoNonFinito::dimentica();
+        \App\Support\Pianificatore\LavoriRecuperabili::rimetti($segni);
         app(UpdateService::class)->clearUpdateCache();
     }
 

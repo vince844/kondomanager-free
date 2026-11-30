@@ -240,8 +240,6 @@ class EventoController extends Controller
         }
     }
 
-    public function show(string $id) {}
-
     public function edit(Evento $evento, Request $request): Response
     {
         Gate::authorize('update', $evento);

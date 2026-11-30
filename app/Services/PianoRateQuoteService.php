@@ -388,16 +388,10 @@ class PianoRateQuoteService
         return abs($scarto - $spiegato) <= count($conCifra) ? $scarto : null;
     }
 
-    /** Il già versato di un'unità su una voce che il piano toglie, con la quota del preventivo che il piano chiede (`QuotaDellaChiamata::giaVersatoApplicato`). */
+    /** Il già versato di un'unità su una voce che il piano toglie: quello che resta dopo gli altri piani, con la quota del piano (`QuotaDellaChiamata::giaVersatoApplicatoPerUnita`). */
     private function giaVersatoSullUnita(int $pianoRateId, int $contoId, int $immobileId): int
     {
-        $parti = ContributoVersato::perImmobileESoggetto(Conto::class, $contoId, QuotaDellaChiamata::esercizioDelPiano($pianoRateId))[$immobileId] ?? [];
-        if (array_sum($parti) <= 0) {
-            return 0;
-        }
-        $quota = QuotaDellaChiamata::perConto($pianoRateId, $contoId) ?? 1.0;
-
-        return array_sum(array_map(fn ($v) => $v > 0 ? QuotaDellaChiamata::applica((int) $v, $quota) : 0, $parti));
+        return QuotaDellaChiamata::giaVersatoApplicatoPerUnita($pianoRateId, $contoId)[$immobileId] ?? 0;
     }
 
     public function quotePerAnagrafica(PianoRate $pianoRate): Collection

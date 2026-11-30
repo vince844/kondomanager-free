@@ -8,6 +8,7 @@ namespace App\Http\Requests\Gestionale\PianoConto\Conto;
 use App\Helpers\MoneyHelper;
 use App\Models\Gestionale\Conto;
 use App\Services\Gestionale\BloccoDellaVoce;
+use App\Services\Gestionale\CodiceDellaVoce;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -151,13 +152,13 @@ class UpdateContoRequest extends FormRequest
                         'parent_id',
                         match (true) {
                             $padreInvariato && $tengono !== [] => BloccoDellaVoce::frase(
-                                'Questa voce si trova al terzo livello, che il piano dei conti non prevede: è un residuo delle versioni precedenti, e '
+                                'Questa voce è sotto un sottoconto, che il piano dei conti non prevede: è un residuo delle versioni precedenti, e '
                                 . BloccoDellaVoce::COSA_NON_SI_CAMBIA . ' della voce non si cambiano finché ' . BloccoDellaVoce::chi($tengono) . ' ' . BloccoDellaVoce::nelPiano($tengono),
                                 $tengono,
                                 'scegli come capitolo padre una voce di primo livello',
                                 'la voce resta com\'è',
                             ),
-                            $padreInvariato => 'Questa voce si trova al terzo livello, che il piano dei conti non prevede: '
+                            $padreInvariato => 'Questa voce è sotto un sottoconto, che il piano dei conti non prevede: '
                                 . 'è un residuo delle versioni precedenti. Per salvare, scegli come capitolo padre una '
                                 . 'voce di primo livello.',
                             default => 'Il padre selezionato è un sotto-conto: come capitolo padre puoi scegliere solo una voce di primo livello',
@@ -179,6 +180,25 @@ class UpdateContoRequest extends FormRequest
                     'isCapitolo',
                     'Non è possibile trasformare un capitolo con sottoconti in una voce di spesa normale'
                 );
+            }
+
+            // Un capitolo non cambia tipo finché ha sotto voci del suo tipo: finirebbero sotto un capitolo dell'altro tipo. È la regola con cui la creazione
+            // propone di cambiarlo (`CreateContoRequest`). Se un piano approvato lo tiene, lo rifiuta il controller con la strada della bozza.
+            if ($conto && is_string($this->input('tipo'))
+                && Conto::segnoDelTipo($this->input('tipo')) !== Conto::segnoDelTipo((string) $conto->tipo)) {
+                $delSuoTipo = $conto->sottoconti->filter(fn (Conto $f) => Conto::segnoDelTipo((string) $f->tipo) === Conto::segnoDelTipo((string) $conto->tipo));
+
+                if ($delSuoTipo->isNotEmpty() && (Conto::pianiCheBloccanoLaVoce([(int) $conto->id])[(int) $conto->id] ?? []) === []) {
+                    $validator->errors()->add('tipo', self::rifiutoDelTipoConVoci((string) $conto->nome, (string) $this->input('tipo'), $delSuoTipo->pluck('nome')->all()));
+                }
+            }
+
+            // Il codice è unico dentro il piano (`CodiceDellaVoce`), ma si controlla solo quando cambia: una voce che ha già un doppione si salva se il
+            // codice non si tocca, perché la finestra lo rimanda sempre. Il rifiuto nomina la voce che lo usa.
+            if ($conto && is_string($this->input('codice'))
+                && CodiceDellaVoce::normalizza($this->input('codice')) !== CodiceDellaVoce::normalizza($conto->codice)
+                && ($usataDa = CodiceDellaVoce::usatoDa((int) $this->route('pianoConto')?->id, $this->input('codice'), (int) $conto->id)) !== null) {
+                $validator->errors()->add('codice', CodiceDellaVoce::rifiuto($usataDa));
             }
 
             // Si rifiuta solo un importo cambiato in negativo: una voce già negativa (dato delle versioni precedenti) si rinomina e si porta
@@ -210,6 +230,21 @@ class UpdateContoRequest extends FormRequest
                 }
             }
         });
+    }
+
+    /**
+     * Il rifiuto del cambio di tipo di un capitolo che ha sotto voci del tipo di oggi: nomina il capitolo e le voci (al più cinque), e la strada.
+     *
+     * @param  list<string>  $voci
+     */
+    private static function rifiutoDelTipoConVoci(string $capitolo, string $tipoNuovo, array $voci): string
+    {
+        [$etichetta, $delle] = Conto::segnoDelTipo($tipoNuovo) === 1 ? ['Spesa (uscita)', 'entrata'] : ['Entrata', 'spesa'];
+        $nomi = implode(', ', array_slice($voci, 0, 5)) . (count($voci) > 5 ? ' e altre ' . (count($voci) - 5) : '');
+
+        return count($voci) === 1
+            ? "«{$capitolo}» non può diventare «{$etichetta}»: sotto c'è una voce di {$delle} ({$nomi}). Spostala prima fuori dal capitolo, poi cambia il tipo."
+            : "«{$capitolo}» non può diventare «{$etichetta}»: sotto ci sono voci di {$delle} ({$nomi}). Spostale prima fuori dal capitolo, poi cambia il tipo.";
     }
 
     /**

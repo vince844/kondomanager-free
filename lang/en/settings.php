@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Proceed with caution, this action is irreversible.',
         'button' => 'Delete Account',
         'confirm_title' => 'Are you sure you want to delete your account?',
-        'confirm_description' => 'Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.',
+        'confirm_description' => 'Your reports and notices stay, with the author «deleted user». Enter your password to confirm.',
         'password' => 'Password',
         'password_placeholder' => 'Password',
         'cancel' => 'Cancel',
@@ -170,7 +170,7 @@ return [
         ],
         'new_comment' => [
             'label' => 'New comment (tickets)',
-            'description' => 'Receive a notification when a comment is added to a report you are participating in',
+            'description' => 'Receive a notification when a comment is added to a report you are participating in, or that you can open from the dashboard',
         ],
         'comment_approved' => [
             'label' => 'Comment approved (tickets)',
@@ -186,7 +186,7 @@ return [
         ],
         'new_communication_comment' => [
             'label' => 'New comment (communications)',
-            'description' => 'Receive a notification when a comment is added to an announcement you receive',
+            'description' => 'Receive a notification when a comment is added to an announcement you receive, or that you can open from the dashboard',
         ],
         'communication_comment_approved' => [
             'label' => 'Comment approved (communications)',

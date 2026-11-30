@@ -83,10 +83,22 @@ describe('le lettere nell\'elenco', () => {
         expect(t).toContain('poi: Diffida in coda dal 18/03/2026');
         expect(pulito(w!.get('[data-testid="lettere-da-riprovare"]').text())).toContain('2 lettere per email non sono partite.');
         expect(pulito(w!.get('[data-testid="lettere-in-coda"]').text())).toBe('1 lettera per email è in coda da più di un\'ora: non è ancora partita. Di solito vuol '
-            + 'dire che sul server non gira il servizio che manda le email in coda: chi gestisce l\'installazione controlla che sia attivo (SCHEDULE_QUEUE_WORKER nel '
-            + 'file .env, o un processo queue:work).');
+            + 'dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare. Dopo 3 giorni non partono più da sole: si fermano e decidi tu nell\'Action inbox.');
+        expect(w!.find('[data-testid="lettere-ferme"]').exists()).toBe(false);
+        // Le email partono mentre la pagina aspetta: il pianificatore non c'entra.
+        expect(pulito(monta({ email_subito: true }).get('[data-testid="lettere-in-coda"]').text())).toBe('1 lettera per email è in coda da più di un\'ora: non è ancora '
+            + 'partita. Questa installazione manda le email mentre la pagina aspetta: un invio rimasto in coda vuol dire che la pagina si è interrotta a metà. '
+            + 'Non parte da solo: se serve, mandalo di nuovo.');
         expect(pulito(monta({ righe: { data: [riga({ ultima_lettera: null, lettera_in_sospeso: null })], meta: proprieta().righe.meta } }).get('[data-testid="ultima-lettera"]').text()))
             .toContain('Nessuna lettera');
+    });
+
+    test('le lettere ferme da più di 3 giorni: da quando, e il collegamento all\'Action inbox dove si decide', () => {
+        monta({ lettere_in_coda_da_tempo: 0, lettere_ferme: { quante: 2, dal: '2026-11-30', url: '/admin/inbox?condominio_id=3&email_ferme=3' } });
+        expect(w!.find('[data-testid="lettere-in-coda"]').exists()).toBe(false);
+        const ferme = w!.get('[data-testid="lettere-ferme"]');
+        expect(pulito(ferme.text())).toBe('2 lettere per email sono ferme dal 30/11: decidi nell\'Action inbox');
+        expect(ferme.get('a').attributes('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
     });
 
     test('Coda 533: «Vedi la corrispondenza» (dal menu della riga) porta all\'estratto conto della persona con la scheda «Corrispondenza»; senza lettere non c\'è', async () => {

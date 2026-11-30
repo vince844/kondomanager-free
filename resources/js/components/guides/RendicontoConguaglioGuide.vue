@@ -10,7 +10,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * conguaglio nelle altre schede. Ogni frase dice ciò che la pagina e il server fanno oggi.
  */
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { ChevronRight, Layers, Mail, Rows3, Scale, Waypoints } from 'lucide-vue-next';
+import { ChevronRight, Layers, Mail, Rows3, Scale, UserRound, Waypoints } from 'lucide-vue-next';
 
 defineProps<{ open: boolean }>();
 defineEmits(['update:open']);
@@ -39,7 +39,8 @@ defineEmits(['update:open']);
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per persona e unità, in ogni gestione: le spese dell'esercizio che le toccano, più le spese personali non ancora chieste, meno le quote dei piani.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>È una proposta, da approvare dall'assemblea: il programma la calcola e la stampa, non la registra.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per l'esercizio aperto è a oggi, e cambia a ogni registrazione; per uno finito è alla fine dell'esercizio. La riga in testa dice anche quando è stato calcolato.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per l'esercizio aperto è a oggi, e cambia a ogni registrazione; per uno finito è alla fine dell'esercizio. La riga in testa dice anche quando è stato calcolato; al passaggio del mouse, quanto ha chiesto la lettura.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Sono i dati di tutti i condòmini. «Come si legge», sotto la data, apre questa guida.</span></li>
                             </ul>
                         </div>
                     </section>
@@ -62,10 +63,32 @@ defineEmits(['update:open']);
                     </section>
 
                     <section>
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><UserRound class="w-4 h-4" /> L'inquilino senza rate</h3>
+                        <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                            <ul class="space-y-2">
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Quando:</strong> un inquilino senza rate a suo nome (entrato dopo il piano).</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Dove:</strong> la riga «(senza rate)», sotto chi ha la cifra. «Cambia» apre la finestra.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Rimborsa:</strong> la chiede il condominio a chi ha le rate; l'inquilino gliela rimborsa con il prospetto.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Al condominio:</strong> la chiede il condominio all'inquilino, nel suo conguaglio.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Non rimborsa:</strong> la chiede a chi ha le rate; fra loro nessun rimborso.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Due importi:</strong> all'inquilino l'importo scritto, il resto a chi ha le rate, che se lo fa rimborsare. Se la parte è a credito, anche l'importo lo è.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Perché:</strong> facoltativo, resta nel registro delle modifiche.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Proposta:</strong> finché non salvi, l'ultima scelta salvata in questo condominio; la prima volta «Rimborsa». Se salvando cambia quella di altri, la finestra lo dice.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Invio dei fogli:</strong> se non hai ancora scelto, «Invia i fogli per email» elenca la riga e chiede di confermarla: confermata, si salva e i fogli partono. In un esercizio chiuso la conferma non si salva.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Prospetto:</strong> nella pagina dell'unità, il prospetto sul consuntivo segue la scelta.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Foglio e stampa per persona:</strong> sotto chi ha le rate una riga dice che comprende la parte dell'inquilino e che la rimborsa con il prospetto (con «Non rimborsa»: regolati fra voi; con «Al condominio» niente). Il perché non si stampa.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Più persone con le rate:</strong> la parte va ai giorni in cui ognuna era titolare insieme all'inquilino.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Esercizio chiuso:</strong> la scelta si legge, non si cambia.</span></li>
+                            </ul>
+                        </div>
+                    </section>
+
+                    <section>
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Layers class="w-4 h-4" /> Le gestioni e le uscite che nessuno paga</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Le righe sono divise per gestione. Per un'opera straordinaria ancora in corso la riga dice lo speso e il chiesto: il conguaglio si propone quando l'opera è finita, e senza la data di fine c'è «Scrivi la data di fine». Un'opera finita in un esercizio prima ha il conguaglio nel suo rendiconto; se qui ha spese scritte dopo la fine, c'è «Apri la gestione».</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Le righe sono divise per gestione. Per un'opera straordinaria ancora in corso la riga dice lo speso e il chiesto: il conguaglio si propone quando l'opera è finita, e senza la data di fine c'è «Scrivi la data di fine».</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un'opera finita in un esercizio prima ha il conguaglio nel suo rendiconto; se qui ha spese scritte dopo la fine, c'è «Apri la gestione».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Le uscite che nessuno paga»</strong>: le spese che il programma non ha potuto dividere, voce per voce, con il perché e che cosa fare. Il nome della voce apre il suo piano dei conti; «Apri il riepilogo» apre il riepilogo finanziario. Ci sono anche le spese fuori dai capitoli.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Le spese di giorni senza un titolare si possono addebitare a una persona: «Addebita a una persona» apre la finestra dell'addebito con quello che resta. Il programma propone la persona, l'importo e la causale; scegli tu e registri. Gli addebiti già fatti sono scritti accanto, con a chi e quanto.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Sotto la tabella, una riga dice che cosa diventano i crediti e i debiti verso i condòmini se l'assemblea approva e il conguaglio si registra.</span></li>

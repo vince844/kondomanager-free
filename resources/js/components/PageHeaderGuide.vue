@@ -9,6 +9,7 @@ import { Building2, PlayCircle, Calendar, ChevronRight, ChevronDown, CornerLeftU
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuPortal } from '@/components/ui/dropdown-menu';
 import { usePermission } from "@/composables/permissions";
+import { indirizzoNellAltroCondominio } from "@/composables/useCondominioDropdown";
 import SceltaCondominio from '@/components/SceltaCondominio.vue';
 import PulsanteGuida from '@/components/PulsanteGuida.vue';
 import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
@@ -197,18 +198,10 @@ const page = usePage<{ condominio: Building; condomini: (Building & { esercizio_
 
 function selectCondominio(id: string | number) {
   if (!props.condomini || !props.condominio) return;
-  const currentUrl = page.url;
-  const segments = currentUrl.split('/');
-  const selected = props.condomini.find((c) => String(c.id) === String(id));
-  const condIndex = segments.findIndex((s) => s === props.condominio!.id.toString());
-  if (condIndex !== -1) segments[condIndex] = id.toString();
+  const selected = props.condomini.find((c) => String(c.id) === String(id)) ?? { id };
 
-  // Se l'URL corrente contiene un id esercizio, aggiorniamolo a quello aperto del nuovo condominio
-  const esercizioIndex = segments.findIndex((s, i) => segments[i - 1] === 'esercizi');
-  if (esercizioIndex !== -1 && selected?.esercizio_aperto?.id) {
-    segments[esercizioIndex] = selected.esercizio_aperto.id.toString();
-  }
-  router.visit(segments.join('/'), { preserveState: false, preserveScroll: true });
+  // La regola sta nel composable, una sola per tutti i menu dei condomìni (Coda 747).
+  router.visit(indirizzoNellAltroCondominio(page.url, props.condominio.id, selected), { preserveState: false, preserveScroll: true });
 }
 
 // --- Logica Esercizio ---
@@ -240,13 +233,13 @@ function selectEsercizio(esercizioId: number | string) {
             v-if="hasBreadcrumbs"
             ref="navDelPercorso"
             class="flex flex-nowrap items-center py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm max-w-full overflow-x-auto"
-            :class="unaFilaColPercorso ? 'px-3 gap-1.5' : 'px-4 gap-2'"
+            :class="unaFilaColPercorso ? 'px-2 gap-1' : 'px-4 gap-2'"
           >
             <template v-for="(item, index) in breadcrumbs" :key="index">
-              <Link v-if="item.href && index < breadcrumbs!.length - 1" :href="item.href" :title="unaFilaColPercorso ? item.title : undefined" :class="classiNelPercorso(item, true)" class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 hover:text-primary transition-colors whitespace-nowrap">
+              <Link v-if="item.href && index < breadcrumbs!.length - 1" :href="item.href" :title="unaFilaColPercorso ? item.title : undefined" :class="classiNelPercorso(item, true)" class="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500 hover:text-primary transition-colors whitespace-nowrap">
                 {{ item.title }}
               </Link>
-              <span v-else :class="classiNelPercorso(item, false)" class="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500 whitespace-nowrap">
+              <span v-else :class="classiNelPercorso(item, false)" class="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500 whitespace-nowrap">
                 {{ item.title }}
               </span>
               <ChevronRight v-if="index < breadcrumbs!.length - 1" class="w-3 h-3 shrink-0 text-slate-300 dark:text-slate-700" />
@@ -271,7 +264,9 @@ function selectEsercizio(esercizioId: number | string) {
         </div>
       </div>
 
-      <div class="flex flex-col md:items-end gap-2 shrink-0 w-full md:w-auto mt-2 md:mt-0" :class="unaFilaColPercorso ? 'md:max-w-full' : ''">
+      <!-- La colonna non è mai più larga della riga, così i pulsanti vanno a capo dentro la pagina (Coda 339: a 1024 px l'ultimo usciva dallo schermo).
+           Con `una-fila` resta com'era: quelle pagine scelgono da sé quando andare a capo. -->
+      <div class="flex flex-col md:items-end gap-2 shrink-0 w-full md:w-auto mt-2 md:mt-0" :class="unaFilaColPercorso ? 'md:max-w-full' : (unaFila ? '' : 'md:max-w-full min-w-0')">
         <!-- Pulsante Menu Mobile -->
         <button
           @click="isMobileMenuOpen = !isMobileMenuOpen"
@@ -316,6 +311,8 @@ function selectEsercizio(esercizioId: number | string) {
             <span data-testid="nome-condominio" class="text-slate-700 dark:text-slate-300" :class="classiDelNome" :title="unaFila ? condominio.nome : undefined">{{ condominio.nome }}</span>
           </div>
 
+          <!-- Una pagina che sceglie l'esercizio da sé mette il suo menu qui, al posto di quello di serie. -->
+          <slot name="esercizio">
           <template v-if="esercizio">
             <DropdownMenu v-if="showEsercizioDropdown">
               <DropdownMenuTrigger
@@ -338,6 +335,7 @@ function selectEsercizio(esercizioId: number | string) {
               <span data-testid="nome-esercizio" class="text-slate-700 dark:text-slate-300">{{ nomeDellEsercizio(esercizio.nome, esercizio.nome) }}</span>
             </div>
           </template>
+          </slot>
         </template>
 
         <a v-if="videoUrl" :href="videoUrl" target="_blank" class="inline-flex h-8 items-center gap-2 text-xs font-bold px-3 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 border border-red-100 transition-colors dark:bg-red-950/30 dark:text-red-400">

@@ -44,6 +44,7 @@ import AnteprimaPassaggio from '@/components/gestionale/immobili/AnteprimaPassag
 import AnteprimaGruppo from '@/components/gestionale/immobili/AnteprimaGruppo.vue';
 import FraseConImporti from '@/components/gestionale/immobili/FraseConImporti.vue';
 import PassaggioPertinenzeCard from '@/components/gestionale/immobili/PassaggioPertinenzeCard.vue';
+import SpeseAssegnatePassaggio from '@/components/gestionale/immobili/SpeseAssegnatePassaggio.vue';
 import AccessoriSegnalatiDelDefunto from '@/components/gestionale/immobili/AccessoriSegnalatiDelDefunto.vue';
 import AccordoDelDefunto from '@/components/gestionale/immobili/AccordoDelDefunto.vue';
 import InteressiDelDefunto from '@/components/gestionale/immobili/InteressiDelDefunto.vue';
@@ -69,7 +70,7 @@ import type { BreadcrumbItem } from '@/types';
 import type { Building } from '@/types/buildings';
 import type { Immobile } from '@/types/gestionale/immobili';
 import { eAnteprimaGruppo, erroreRuoliDiversi, sommaQuoteCentesimi, sommaQuoteComeStringa } from '@/types/gestionale/passaggi';
-import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaInteressiDelDefunto, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
+import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaInteressiDelDefunto, SceltaSpesaDelModulo, SpesaAssegnata, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
 import { interessiCheValgono } from '@/lib/gestionale/passaggi/interessiDelDefunto';
 import { cambiaSpunta, dividiVoci, voceSpuntata } from '@/lib/gestionale/passaggi/vociDaSpostare';
 import { nudiInteriPossibili as nudiInteriPossibiliPer } from '@/lib/gestionale/passaggi/nudiInteri';
@@ -93,6 +94,8 @@ const props = defineProps<{
   anagrafiche: PersonaDelCondominio[];
   pertinenze: PertinenzaCollegata[];
   rateEmesseCount: number;
+  /** Il condominio ha almeno una cassa di tipo fondo: nella vendita il pannello dice che i fondi restano al condominio. */
+  haFondi?: boolean;
 }>();
 
 const { generatePath, generateRoute } = usePermission();
@@ -222,6 +225,10 @@ function chiudiCalendario(dp: any) {
   // Dopo il tick della libreria, che sul submit riapre/riposiziona il menu prima di renderlo.
   setTimeout(() => dp?.closeMenu?.(), 60);
 }
+
+// Nella vendita, con almeno un fondo nel condominio, una frase sola: i fondi non passano con l'unità.
+const fraseDeiFondi = computed(() => props.tipo === 'vendita' && props.haFondi
+  ? 'I fondi restano al condominio: chi vende non riceve indietro la sua parte; fra le parti si regola nel prezzo.' : null);
 
 /** L'errore di scrittura non appartiene a un campo: `store` lo manda come `passaggio`. */
 const erroreScrittura = computed(() => (form.errors as Record<string, string | undefined>).passaggio ?? passaggioCambiato.value ?? null);
@@ -544,6 +551,8 @@ const anteprima = ref<AnteprimaPassaggioDati | null>(null);
 const gruppo = ref<AnteprimaGruppoDati | null>(null);
 /** Quello che il pannello mostra ora: l'insieme se sono spuntate più persone, altrimenti il passaggio di sempre. */
 const pannelloDati = computed<AnteprimaRisposta | null>(() => insieme.value ? gruppo.value : anteprima.value);
+// Il riquadro delle spese segue l'ultimo pannello calcolato; con il pannello fermo su un errore resta com'era.
+watch(pannelloDati, (d) => { if (d) speseDelRiquadro.value = d.spese_assegnate ?? []; });
 const pannelloPronto = computed(() => pannelloDati.value !== null);
 /** Le coppie di conguaglio del pannello, in tutto: la rinuncia ha senso solo se ce n'è una da non scrivere. */
 const coppieDelPannello = () => gruppo.value
@@ -576,6 +585,26 @@ function rinunciaCompleta(): boolean {
     && form.nota_conguaglio.trim().length >= 10;
 }
 
+// La spesa che l'amministratore ha dato nel piano a chi esce: le scelte del riquadro, per riga di fattura, e l'ultimo riquadro che il server ha mandato (resta a
+// video anche quando l'anteprima torna con un errore, così la somma sbagliata si corregge sul posto).
+const speseScelte = ref<Record<number, SceltaSpesaDelModulo>>({});
+const speseDelRiquadro = ref<SpesaAssegnata[]>([]);
+/** Le scelte da mandare: solo sulle spese del riquadro, e solo quelle toccate («Resta» senza nota è già il di serie). Gli importi solo a mano. */
+function speseDaMandare() {
+  if (!['vendita', 'usufrutto'].includes(props.tipo)) return [];
+  const pulisci = (v: string) => v.replace(/[€\s]/g, '');
+  return speseDelRiquadro.value
+    .map(s => ({ s, m: speseScelte.value[s.riga_fattura_id] }))
+    .filter(({ m }) => m && (m.scelta !== 'resta' || m.nota.trim() !== ''))
+    .map(({ s, m }) => ({
+      riga_fattura_id: s.riga_fattura_id,
+      scelta: m.scelta,
+      importo_uscente: m.scelta === 'a_mano' && m.importo_uscente.trim() !== '' ? pulisci(m.importo_uscente) : null,
+      importo_entrante: m.scelta === 'a_mano' && m.importo_entrante.trim() !== '' ? pulisci(m.importo_entrante) : null,
+      nota: m.nota.trim() !== '' ? m.nota.trim() : null,
+    }));
+}
+
 function corpoAnteprima() {
   return {
     tipo: form.tipo,
@@ -597,6 +626,8 @@ function corpoAnteprima() {
     // Cambiano il conguaglio: entrano nell'anteprima. Il server li legge solo alla costituzione e alla riserva d'usufrutto.
     ordinaria_dopo_atto: form.ordinaria_dopo_atto,
     voci_da_tenere: form.voci_da_tenere,
+    // Come va la spesa data nel piano a chi esce: cambia il conguaglio, entra nell'anteprima.
+    spese_assegnate: speseDaMandare(),
     nudi_che_tornano: estinzione.value && !form.accrescimento ? form.nudi_che_tornano : [],
     nudi_per_quota: estinzione.value && !form.accrescimento ? form.nudi_per_quota : false,
     accrescimento: estinzione.value ? form.accrescimento : false,
@@ -699,11 +730,18 @@ const informazioniCancello = computed(() => pannelloDati.value?.cancello.informa
 /** Rilievo T4 della Fase 1-bis della .43: gli avvisi senza spunta che non riguardano quote lasciate dov'erano (decisione 58). */
 const avvisiCancello = computed(() => pannelloDati.value?.cancello.avvisi ?? []);
 
-// --- Chi vende e il condominio -------------------------------------------------------------------
+// --- Chi esce e il condominio --------------------------------------------------------------------
 
-/** Chi vende e che cosa gli resta nel condominio dopo l'atto (`AnteprimaPassaggioRequest::chiEsceDallaVendita`). */
+/**
+ * Chi esce e che cosa gli resta nel condominio dopo l'atto (`AnteprimaPassaggioRequest::chiEsceDalPassaggio`): chi vende, il defunto, il conduttore
+ * alla fine della locazione, l'usufruttuario all'estinzione. Nella costituzione dell'usufrutto e all'inizio della locazione nessuno esce.
+ */
 interface ChiEsceDalCondominio { id: number; nome: string; resta: string[] }
-const esceDalCondominio = computed<ChiEsceDalCondominio[]>(() => eVendita.value
+const qualcunoEsce = computed(() => ['vendita', 'successione', 'fine_locazione'].includes(props.tipo)
+  || (props.tipo === 'usufrutto' && form.sottotipo === 'estinzione'));
+const titoloChiEsce = computed(() => ({ successione: 'Il defunto e il condominio', fine_locazione: 'Chi lascia l\'affitto e il condominio',
+  usufrutto: 'L\'usufruttuario e il condominio' } as Record<string, string>)[props.tipo] ?? 'Chi vende e il condominio');
+const esceDalCondominio = computed<ChiEsceDalCondominio[]>(() => qualcunoEsce.value
   ? ((pannelloDati.value as (AnteprimaRisposta & { esce_dal_condominio?: ChiEsceDalCondominio[] }) | null)?.esce_dal_condominio ?? []) : []);
 /** Toccata una casella, la scelta resta dell'amministratore: il pannello che si ricalcola non la rimette di serie. */
 const togliToccato = ref(false);
@@ -759,7 +797,7 @@ function corpoRegistrazione() {
     conguaglio: sceltaRichiesta.value ? form.conguaglio : null,
     // Rilievo S1: l'elenco delle voci che il pannello ha mostrato; se sul server è cambiato, la registrazione si ferma.
     ordinaria_impronta: ordinaria.value?.impronta ?? null,
-    togli_dal_condominio: eVendita.value ? form.togli_dal_condominio : [],
+    togli_dal_condominio: qualcunoEsce.value ? form.togli_dal_condominio : [],
     ...(insieme.value ? { impronta_del_gruppo: gruppo.value?.impronta ?? null } : {}),
   };
 }
@@ -1378,6 +1416,10 @@ function urlTipo(t: TipoPassaggio) {
               </CardContent>
             </Card>
 
+            <!-- La spesa che l'amministratore ha dato nel piano a chi esce («chi indico io»): come va dopo l'atto, con la nota del perché. -->
+            <SpeseAssegnatePassaggio v-if="speseDelRiquadro.length && (tipo === 'vendita' || tipo === 'usufrutto')" v-model="speseScelte" :spese="speseDelRiquadro"
+              :vendita="tipo === 'vendita'" :errori="form.errors as Record<string, string>" />
+
             <!-- Decisioni 31.5 e 31.6 (beta.41): alla costituzione e alla riserva d'usufrutto, chi paga l'ordinaria dal giorno
                  dell'atto. La legge è già scelta; le voci, entrate comprese, sono tutte spuntate. Le conseguenze le scrive il server. -->
             <Card v-if="ordinaria" class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
@@ -1448,7 +1490,8 @@ function urlTipo(t: TipoPassaggio) {
                   </span>
                 </div>
 
-                <!-- La prima frase del server è la conclusione, con la data e i nomi; le altre dicono ciò che l'elenco qui sopra già mostra. -->
+                <!-- La prima frase del server è la conclusione, con la data e i nomi; le altre dicono ciò che l'elenco qui sopra già mostra (le prova
+                     `PassaggioNew.ordinaria.test.ts`) e restano per le prove del server. -->
                 <p v-if="ordinaria.frasi.length" class="rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-4 py-3 text-sm text-slate-800 dark:text-slate-200 flex items-start gap-2">
                   <Info class="w-4 h-4 shrink-0 mt-0.5 text-slate-400" /><span>{{ ordinaria.frasi[0] }}</span>
                 </p>
@@ -1476,7 +1519,7 @@ function urlTipo(t: TipoPassaggio) {
                     <strong class="font-semibold text-slate-900 dark:text-slate-100">L'usufrutto si accresce all'altro usufruttuario</strong> (l'atto lo prevede, o è un legato di usufrutto congiunto, artt. 675 e 678 c.c.)
                     <span class="block text-slate-600 dark:text-slate-400">{{ form.accrescimento
                       ? 'L\'usufrutto di chi muore va agli usufruttuari che restano, in proporzione alla loro quota; la nuda proprietà resta nuda, e il conguaglio dell\'ordinaria va a loro.'
-                      : 'Senza la spunta, negli atti fra vivi, vale la regola di legge quando l\'atto non dice altro: la nuda proprietà si riunisce all\'usufrutto che finisce. Nel legato di usufrutto congiunto è la legge stessa a portare all\'accrescimento: spunta la casella.' }}</span>
+                      : 'Senza la spunta, negli atti fra vivi, vale la regola di legge quando l\'atto non dice altro: l\'usufrutto che finisce si riunisce alla nuda proprietà. Nel legato di usufrutto congiunto è la legge stessa a portare all\'accrescimento: spunta la casella.' }}</span>
                   </span>
                 </label>
                 <p v-if="estinzione && altriUsufrutti && piuNudi" class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-[12px] leading-relaxed text-slate-600 dark:text-slate-400">
@@ -1632,7 +1675,7 @@ function urlTipo(t: TipoPassaggio) {
               <div class="flex items-start gap-3">
                 <Users class="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
                 <div class="space-y-1">
-                  <p class="text-sm font-bold text-slate-800 dark:text-slate-200">Chi vende e il condominio</p>
+                  <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ titoloChiEsce }}</p>
                   <p class="text-[13px] text-slate-600 dark:text-slate-400">Le sue rate rimaste si incassano lo stesso, e il suo estratto conto resta: togliendolo non vede più il portale e non riceve le comunicazioni a tutti.</p>
                 </div>
               </div>
@@ -1717,10 +1760,14 @@ function urlTipo(t: TipoPassaggio) {
 
           <!-- ============================ Il pannello (colonna sticky) ============================ -->
           <AnteprimaGruppo v-if="insieme" :dati="gruppo" :in-corso="anteprimaInCorso || anteprimaSuperata" :errore="anteprimaErrore" :bloccato="anteprimaBloccata" :mancante="mancante"
-            v-model:rinuncia="form.rinuncia_conguaglio" v-model:nota-rinuncia="form.nota_conguaglio" />
+            v-model:rinuncia="form.rinuncia_conguaglio" v-model:nota-rinuncia="form.nota_conguaglio">
+            <template #in-fondo><div v-if="fraseDeiFondi" class="px-5 pb-5"><p data-testid="frase-fondi" class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">{{ fraseDeiFondi }}</p></div></template>
+          </AnteprimaGruppo>
           <AnteprimaPassaggio v-else :dati="anteprima" :in-corso="anteprimaInCorso || anteprimaSuperata" :errore="anteprimaErrore" :bloccato="anteprimaBloccata" :mancante="mancante" :tipo="props.tipo"
             :attesa-scelta="attesaScelta" :senza-successore="props.tipo === 'fine_locazione' && nessunEntrante"
-            v-model:rinuncia="form.rinuncia_conguaglio" v-model:nota-rinuncia="form.nota_conguaglio" v-model:scelta-conguaglio="form.conguaglio" />
+            v-model:rinuncia="form.rinuncia_conguaglio" v-model:nota-rinuncia="form.nota_conguaglio" v-model:scelta-conguaglio="form.conguaglio">
+            <template #in-fondo><div v-if="fraseDeiFondi" class="px-5 pb-5"><p data-testid="frase-fondi" class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">{{ fraseDeiFondi }}</p></div></template>
+          </AnteprimaPassaggio>
           <InputError :message="form.errors.nota_conguaglio" class="mt-2" />
           <InputError :message="(form.errors as Record<string, string>).conguaglio" class="mt-2" />
         </div>

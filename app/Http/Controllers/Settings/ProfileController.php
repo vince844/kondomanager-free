@@ -9,10 +9,12 @@ use App\Enums\Role as RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Services\Notifiche\AvvisiDiSicurezza;
+use App\Services\RegistroModifiche\AttiSulleUtenze;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -80,9 +82,13 @@ class ProfileController extends Controller
             'password' => ['required', 'current_password'],
         ]);
 
-        Auth::logout();
-
-        $user->delete();
+        // L'atto nel registro, come quando l'elimina l'amministratore dall'elenco utenti: prima del `delete`, nella sua transazione,
+        // perché dopo il nome e la persona non ci sono più; e prima dell'uscita, così lo firma chi cancella il suo account.
+        DB::transaction(function () use ($user) {
+            AttiSulleUtenze::eliminato($user);
+            Auth::logout();
+            $user->delete();
+        });
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

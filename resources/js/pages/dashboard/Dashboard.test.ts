@@ -153,3 +153,31 @@ describe('Dashboard del pannello — il pulsante della casella delle attività (
         expect(pulsante(monta({}))).toBe(0);
     });
 });
+
+/** L'avviso del pianificatore fermo (`AvvisoDelPianificatore` sul server): in cima solo quando il server lo manda. */
+describe('Dashboard del pannello — l\'avviso del pianificatore', () => {
+    async function montaConAvviso(pianificatore: unknown) {
+        pagina.props = { auth: { user: { id: 1, email: 'studio@example.com', roles: ['amministratore'], permissions: [] } }, inbox_count: 0, is_demo: true, flash: {} };
+        const { default: AvvisoPianificatore } = await import('@/components/dashboard/AvvisoPianificatore.vue');
+        const w = shallowMount(Dashboard, {
+            props: {
+                stats: { total_condomini: 1, segnalazioni_aperte: 0, scadenze_imminenti: 0, storage: { used_bytes: 0, used_formatted: '0 B', total_files: 0 } },
+                pianificatore: pianificatore,
+            } as never,
+            global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` } },
+        });
+
+        return w.findComponent(AvvisoPianificatore);
+    }
+
+    test('con il dato del server l\'avviso c\'è, con il dato com\'è', async () => {
+        const dato = { tipo: 'fermo', dal: null, lavori_in_attesa: 0, rimedio: 'accendi_interno', puo_cambiare: true, link: '/x', comando: null };
+        const avviso = await montaConAvviso(dato);
+        expect(avviso.exists()).toBe(true);
+        expect(avviso.props('avviso')).toEqual(dato);
+    });
+
+    test('con null, quando tutto gira, nessun avviso', async () => {
+        expect((await montaConAvviso(null)).exists()).toBe(false);
+    });
+});

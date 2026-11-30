@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
+// Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
+
+import { describe, expect, test } from 'vitest';
+import { leggiNovita } from './novita';
+
+describe('le novità di una versione, dalle voci «TIPO: titolo — testo»', () => {
+    test('il tipo nelle tre lingue, il titolo e il testo separati', () => {
+        const n = leggiNovita([
+            'NUOVO: Il portale si spegne — Per chi usa il programma da solo.',
+            'CHANGED: Old emails stop — They wait for you.',
+            'ALTERADO: O código é único — Os repetidos aparecem.',
+            'CORRIGIDO: O plano cria-se — Com o MySQL.',
+            'FIXED: The plan is created — With MySQL.',
+            'TOCCA IL DATABASE: Sei tabelle nuove — L\'aggiornamento esegue da solo le migrazioni.',
+        ]);
+        expect(n.map((v) => v.tipo)).toEqual(['database', 'cambia', 'cambia', 'nuovo', 'corretto', 'corretto']);
+        expect(n[3]).toMatchObject({ titolo: 'Il portale si spegne', testo: 'Per chi usa il programma da solo.' });
+    });
+
+    test('prima il database, poi ciò che cambia, le cose nuove, le correzioni, il resto; dentro un tipo l\'ordine del file', () => {
+        const n = leggiNovita(['CORRETTO: C1 — x', 'NUOVO: N1 — x', 'ERRATA DELLA 1.10.0 — La regolazione.', 'CAMBIA: M1 — x', 'CORRETTO: C2 — x']);
+        expect(n.map((v) => v.titolo)).toEqual(['M1', 'N1', 'C1', 'C2', 'ERRATA DELLA 1.10.0']);
+        expect(n[4]).toMatchObject({ tipo: 'altro', testo: 'La regolazione.' });
+    });
+
+    test('una voce senza trattino o senza tipo resta intera come titolo', () => {
+        expect(leggiNovita(['Aggiornamento di sistema completato.'])).toMatchObject([{ tipo: 'altro', titolo: 'Aggiornamento di sistema completato.', testo: '' }]);
+        expect(leggiNovita(['NUOVO: Una cosa senza testo'])).toMatchObject([{ tipo: 'nuovo', titolo: 'Una cosa senza testo', testo: '' }]);
+    });
+
+    test('ogni voce ha un numero proprio, anche dopo l\'ordine', () => {
+        const n = leggiNovita(['CORRETTO: A — x', 'CAMBIA: B — x']);
+        expect(new Set(n.map((v) => v.id)).size).toBe(2);
+    });
+});

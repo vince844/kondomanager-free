@@ -152,7 +152,14 @@ it('le frasi del server: la data del termine, nessuna persona, «nessun termine�
 it('la stampa dell\'elenco e lo stato patrimoniale: le frasi della riservatezza, della data in evidenza, dell\'elenco che ora c\'è', function () {
     $elenco = preg_replace('/\s+/', ' ', (string) file_get_contents(resource_path('views/pdf/gestionale/rate_scadute.blade.php')));
     expect($elenco)->toContain('come il condòmino o il creditore non ancora pagato che lo chiedono. Non va esposto in bacheca né in altri spazi che vedono anche gli estranei.')
-        ->and($elenco)->toContain('qui la più vicina senza una dispensa');
+        // Coda 578, R28: la colonna dice a chi tocca la data, e il ragionamento sul calcolo resta nella pagina, non sul foglio.
+        ->and($elenco)->toContain('Entro questa data l\'amministratore deve agire (salvo dispensa dell\'assemblea)')
+        ->and($elenco)->toContain('L\'amministratore deve agire entro sei mesi dalla fine dell\'esercizio del debito, salvo dispensa dell\'assemblea (art. 1129, comma 9, c.c.).')
+        ->and($elenco)->toContain('La data indicata è la più vicina fra quelle possibili per le rate della persona (dall\'esercizio in cui scadono o da quello della spesa), saltando quelle coperte da una dispensa; se sono tutte coperte, accanto alla data c\'è la delibera.')
+        ->and($elenco)->not->toContain('Data dei sei mesi più vicina')
+        ->and($elenco)->not->toContain('FRASE_FESTIVO')
+        ->and($elenco)->not->toContain('FRASE_PIU_SEI_MESI')
+        ->and($elenco)->not->toContain('TESTO_NORMA');
     $stato = preg_replace('/\s+/', ' ', (string) file_get_contents(resource_path('views/pdf/gestionale/stato_patrimoniale.blade.php')));
     expect($stato)->not->toContain('modulo morosi')
         ->and($stato)->toContain('l\'elenco per persona è nella pagina «Rate scadute» dei movimenti, con lo scaduto di ognuno senza togliere il credito.');

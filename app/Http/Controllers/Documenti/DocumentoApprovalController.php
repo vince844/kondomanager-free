@@ -29,6 +29,12 @@ class DocumentoApprovalController extends Controller
 
         abort_unless($documento->documentable_type === null, 404);
 
+        // «Approva» della pagina di modifica (`solo_approva`) approva soltanto: da una pagina rimasta aperta, su un documento che
+        // qualcuno ha già approvato, l'interruttore toglierebbe l'approvazione.
+        if (request()->boolean('solo_approva') && $documento->is_approved) {
+            return back()->with($this->flashSuccess(__('documenti.success_approve_document')));
+        }
+
         return $this->alternaLApprovazione($documento);
     }
 }

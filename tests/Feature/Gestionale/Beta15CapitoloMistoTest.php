@@ -163,3 +163,99 @@ it('la modifica resta com\'era: una voce di entrata portata sotto un capitolo di
     $r = app(RiepilogoPerCompetenza::class)->perEsercizio($s['c'], $s['e']);
     expect(collect($r['blocchi'][0]['entrate'])->firstWhere('nome', 'Servizi — entrate')['incassato'] ?? null)->toBe(30000);
 });
+
+/** Un capitolo con le voci date sotto (nome => tipo), nel piano dei conti dello scenario. */
+function t4v_capitolo(array $s, string $nome, string $tipo, array $voci): Conto
+{
+    $capitolo = Conto::create(['piano_conto_id' => $s['pc']->id, 'nome' => $nome, 'tipo' => $tipo, 'importo' => 0, 'is_capitolo' => true]);
+    foreach ($voci as $voce => $delTipo) {
+        Conto::create(['piano_conto_id' => $s['pc']->id, 'parent_id' => $capitolo->id, 'nome' => $voce, 'tipo' => $delTipo, 'importo' => 60000, 'is_capitolo' => false]);
+    }
+
+    return $capitolo;
+}
+
+it('il capitolo di spesa con voci di spesa sotto non si porta a «Entrata»: la frase nomina le voci e il capitolo resta di spesa', function () {
+    $s = be52Scenario($this);
+    $manutenzione = t4v_capitolo($s, 'Manutenzione', 'spesa', ['Ascensore' => 'spesa', 'Caldaia' => 'spesa']);
+
+    b15cmTipoDelCapitolo($this, $s, $manutenzione, 'entrata')->assertSessionHasErrors(['tipo' => '«Manutenzione» non può diventare «Entrata»: sotto ci sono voci di spesa (Ascensore, Caldaia). '
+        .'Spostale prima fuori dal capitolo, poi cambia il tipo.']);
+
+    expect($manutenzione->fresh()->tipo)->toBe('spesa')
+        ->and(Conto::where('parent_id', $manutenzione->id)->pluck('tipo')->all())->toBe(['spesa', 'spesa']);
+});
+
+it('un capitolo con una sola voce del suo tipo lo dice al singolare; vale anche per il capitolo di entrata con voci di entrata', function () {
+    $s = be52Scenario($this);
+    $proventi = t4v_capitolo($s, 'Proventi', 'entrata', ['Affitto locale' => 'entrata']);
+
+    b15cmTipoDelCapitolo($this, $s, $proventi, 'spesa')->assertSessionHasErrors(['tipo' => '«Proventi» non può diventare «Spesa (uscita)»: sotto c\'è una voce di entrata (Affitto locale). '
+        .'Spostala prima fuori dal capitolo, poi cambia il tipo.']);
+
+    expect($proventi->fresh()->tipo)->toBe('entrata');
+});
+
+it('il capitolo senza voci del suo tipo si porta all\'altro: vuoto, o con voci già dell\'altro tipo (quello al contrario si riporta a «Spesa»)', function () {
+    $s = be52Scenario($this);
+    $alContrario = t4v_capitolo($s, 'Manutenzione', 'entrata', ['Ascensore' => 'spesa', 'Caldaia' => 'spesa']);
+    $soloEntrate = t4v_capitolo($s, 'Servizi', 'spesa', ['Antenna' => 'entrata']);
+
+    b15cmTipoDelCapitolo($this, $s, $alContrario, 'spesa')->assertSessionHasNoErrors()->assertRedirect();
+    b15cmTipoDelCapitolo($this, $s, $soloEntrate, 'entrata')->assertSessionHasNoErrors()->assertRedirect();
+
+    expect($alContrario->fresh()->tipo)->toBe('spesa')->and($soloEntrate->fresh()->tipo)->toBe('entrata');
+});
+
+it('il capitolo di entrata con voci dei due tipi non si porta a «Spesa» finché ha le voci di entrata; spostate quelle, passa', function () {
+    $s = be52Scenario($this);
+    $misto = t4v_capitolo($s, 'Manutenzione', 'entrata', ['Ascensore' => 'spesa', 'Antenna' => 'entrata']);
+
+    b15cmTipoDelCapitolo($this, $s, $misto, 'spesa')->assertSessionHasErrors(['tipo']);
+    expect($misto->fresh()->tipo)->toBe('entrata');
+
+    // La strada che la frase dice: la voce di entrata fuori dal capitolo, poi il tipo.
+    DB::table('conti')->where('parent_id', $misto->id)->where('tipo', 'entrata')->update(['parent_id' => null]);
+    b15cmTipoDelCapitolo($this, $s, $misto, 'spesa')->assertSessionHasNoErrors();
+    expect($misto->fresh()->tipo)->toBe('spesa');
+});
+
+it('il capitolo che un piano approvato tiene dice la bozza, come prima, non le voci da spostare', function () {
+    $s = be52Scenario($this);
+    // Il piano nasce prima del capitolo, che poi riceve la riga a mano: le voci senza tabella fermerebbero la generazione.
+    $piano = be52PianoDallaRotta($this, $s);
+    DB::table('piani_rate')->where('id', $piano->id)->update(['stato' => 'approvato']);
+    $manutenzione = t4v_capitolo($s, 'Manutenzione', 'spesa', ['Ascensore' => 'spesa']);
+    DB::table('piano_rate_capitoli')->updateOrInsert(['piano_rate_id' => $piano->id, 'conto_id' => $manutenzione->id], ['importo' => null, 'created_at' => now(), 'updated_at' => now()]);
+
+    b15cmTipoDelCapitolo($this, $s, $manutenzione, 'entrata')->assertSessionHasErrors(['tipo']);
+
+    $frase = session('errors')->getBag('default')->first('tipo');
+    expect($frase)->toContain('bozza')->not->toContain('Spostale prima')->and($manutenzione->fresh()->tipo)->toBe('spesa');
+});
+
+it('il messaggio di riuscita dice «capitolo» o «voce», non «voce di spesa» per un\'entrata', function () {
+    $s = be52Scenario($this);
+    $vuoto = Conto::create(['piano_conto_id' => $s['pc']->id, 'nome' => 'Proventi', 'tipo' => 'spesa', 'importo' => 0, 'is_capitolo' => true]);
+
+    b15cmTipoDelCapitolo($this, $s, $vuoto, 'entrata')->assertSessionHasNoErrors();
+    expect(session('message')['message'] ?? null)->toBe('Il capitolo è stato aggiornato con successo.');
+
+    $this->actingAs($this->user)->put(route('admin.gestionale.esercizi.piani-conti.conti.update', [$s['c'], $s['e'], $s['pc'], $s['entrata']]), [
+        'nome' => 'Affitto antenna', 'codice' => '', 'default_fornitore_id' => null, 'tipo_spesa' => 'standard', 'tipo' => 'entrata', 'importo' => '240,00', 'descrizione' => '', 'note' => '',
+        'parent_id' => null, 'tabella_millesimale_id' => $s['tabella']->id, 'percentuale_proprietario' => 100, 'percentuale_inquilino' => 0, 'percentuale_usufruttuario' => 0,
+        'isCapitolo' => false, 'isSottoConto' => false, 'richiedeGiaVersato' => false,
+    ])->assertSessionHasNoErrors();
+    expect(session('message')['message'] ?? null)->toBe('La voce è stata aggiornata con successo.');
+});
+
+it('la pagina del piano dei conti porta il capitolo di entrata con le sue voci di spesa e il loro tipo', function () {
+    $s = be52Scenario($this);
+    $alContrario = t4v_capitolo($s, 'Manutenzione', 'entrata', ['Ascensore' => 'spesa']);
+
+    $conti = collect($this->actingAs($this->user)->get(route('admin.gestionale.esercizi.piani-conti.show', [$s['c'], $s['e'], $s['pc']]))
+        ->assertOk()->viewData('page')['props']['conti']);
+
+    $capitolo = collect(is_array($conti->first()) && array_key_exists('data', $conti->toArray()) ? $conti['data'] : $conti->all())->firstWhere('id', $alContrario->id);
+    expect($capitolo['tipo'])->toBe('entrata')->and(collect($capitolo['sottoconti'])->pluck('tipo')->all())->toBe(['spesa']);
+});

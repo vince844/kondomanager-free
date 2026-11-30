@@ -100,6 +100,24 @@ describe('la situazione patrimoniale alla data', () => {
         expect(monta({ debiti: { ...pagina().debiti, erario_su_fatture_non_pagate: 0 } }).find('[data-test="erario-non-pagate"]').exists()).toBe(false);
     });
 
+    test('le ritenute rimaste da una compensazione con una nota senza ritenuta si leggono sotto l\'Erario, con il collegamento alla fattura', () => {
+        const frase = '€ 8,27 restano sui debiti verso l\'Erario da una compensazione con una nota senza ritenuta (FT-R con NC-R)';
+        const sezione = monta({ debiti: { ...pagina().debiti, erario_da_compensazioni: [{ fattura_id: 12, fattura: 'FT-R', note: ['NC-R'], fornitore: 'Idraulica', importo: 827, frase }] } })
+            .find('[data-test="erario-compensazioni"]');
+        expect(testo(sezione.text())).toContain(frase);
+        expect(sezione.find('a').attributes('href')).toContain('12');
+        expect(monta().find('[data-test="erario-compensazioni"]').exists()).toBe(false);
+    });
+
+    test('le ritenute versate fuori dal programma senza registrazioni si nominano sotto l\'Erario, con il collegamento alla delega', () => {
+        const frase = '€ 300,00 versati fuori dal programma il 16/07/2026 senza registrazioni: restano sui debiti verso l\'Erario finché non li chiude la registrazione già fatta';
+        const sezione = monta({ debiti: { ...pagina().debiti, erario_versate_fuori: [{ delega_id: 41, importo: 30000, data_versamento: '2026-07-16', frase }] } })
+            .find('[data-test="erario-versate-fuori"]');
+        expect(testo(sezione.text())).toContain(frase);
+        expect(sezione.find('a').attributes('href')).toContain('41');
+        expect(monta().find('[data-test="erario-versate-fuori"]').exists()).toBe(false);
+    });
+
     test('dentro i crediti, le spese anticipate per singole unità; la didascalia dice tutte e due le cose', () => {
         const t = testo(monta().text());
         expect(t).toContain('quote emesse e non incassate, e spese anticipate per singole unità');

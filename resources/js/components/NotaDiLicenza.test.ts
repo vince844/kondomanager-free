@@ -114,7 +114,7 @@ describe('le pagine che mostrano la nota', () => {
     const file = [
         'layouts/auth/AuthCardLayout.vue',
         'pages/Welcome.vue', 'components/Footer.vue', 'layouts/app/AppSidebarLayout.vue',
-        // Le pagine dell'aggiornamento e l'esito del ripristino non hanno layout: la nota è nella loro carta.
+        // Le pagine dell'aggiornamento e l'esito del ripristino non hanno layout: la nota è in fondo, sotto il riquadro.
         // `system/upgrade/Launch.vue` no: è il passaggio di un secondo e mezzo che invia da solo il modulo all'installatore, senza un piè di pagina.
         'pages/system/upgrade/Index.vue', 'pages/system/upgrade/Confirm.vue', 'pages/system/upgrade/Changelog.vue',
         'pages/system/upgrade/Disabled.vue', 'pages/impostazioni/RestoreResult.vue',

@@ -10,6 +10,8 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\RegistroModifiche\AccessoAlRegistro;
+use App\Services\UpdateService;
+use App\Support\FunzioniInstallazione;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,11 +66,32 @@ class ImpostazioniController extends Controller
             'schede'          => $schede,
             'backups_enabled' => $backupsEnabled,
             'backup_running'  => $backupRunning,
+            'avviso_versione' => in_array('aggiornamento', $schede, true) ? self::avvisoVersione() : null,
         ]);
     }
 
     /**
-     * Le chiavi delle schede che l'utente può aprire, nell'ordine dell'elenco.
+     * Dove l'aggiornamento automatico è spento e resta il solo controllo (l'immagine Docker): la versione nuova trovata dall'ultimo
+     * controllo, per la scheda «Aggiornamenti». Altrove `null`: lo dice già `system_update`.
+     *
+     * @return array{versione: string}|null
+     */
+    private static function avvisoVersione(): ?array
+    {
+        $aggiornamenti = app(UpdateService::class);
+
+        if (! $aggiornamenti->controllaSoloLaVersione()) {
+            return null;
+        }
+
+        $versione = $aggiornamenti->versioneNuova();
+
+        return $versione === null ? null : ['versione' => $versione];
+    }
+
+    /**
+     * Le chiavi delle schede che l'utente può aprire, nell'ordine dell'elenco. La scheda «Automazione cloud» non c'è dove il
+     * pianificatore lo fa girare chi gestisce l'installazione.
      *
      * @return list<string>
      */
@@ -78,10 +101,14 @@ class ImpostazioniController extends Controller
             return [];
         }
 
-        return array_keys(array_filter(self::SCHEDE, fn (Permission|Role $requisito) => match (true) {
+        $schede = array_keys(array_filter(self::SCHEDE, fn (Permission|Role $requisito) => match (true) {
             $requisito instanceof Role => $utente->hasRole($requisito->value),
             $requisito === Permission::VIEW_REGISTRO_MODIFICHE => AccessoAlRegistro::vedeIlRegistro($utente),
             default => $utente->checkPermissionTo($requisito->value),
         }));
+
+        return FunzioniInstallazione::pianificatoreDellInstallazione()
+            ? array_values(array_diff($schede, ['cron']))
+            : $schede;
     }
 }

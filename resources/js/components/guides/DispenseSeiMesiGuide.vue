@@ -93,10 +93,19 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Che cosa cambia nelle rate scadute</h3>
                         <p class="mb-3">
                             <strong>Le date dei sei mesi non cambiano.</strong> Nell'elenco delle rate scadute e nella sua stampa, accanto alla data coperta, si
-                            legge «dispensa dell'assemblea del …», con il numero del verbale. Per ogni rata la data più vicina è, se c'è, una che nessuna
-                            dispensa copre: così la data che si legge accanto a ogni persona, e che ordina l'elenco per data dei sei mesi, è quella che va ancora
-                            fatta; se una dispensa le copre tutte, si legge la più vicina, con la dispensa accanto.
+                            legge «dispensa dell'assemblea del …», con il numero del verbale.
                         </p>
+                        <p class="mb-2">Per ogni rata, quale data si legge:</p>
+                        <div class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                            <div class="grid gap-1 p-3 sm:grid-cols-[11rem_1fr] sm:gap-3">
+                                <p class="font-medium text-slate-900 dark:text-slate-100">Almeno una data non è coperta</p>
+                                <p>La data più vicina è, se c'è, una che nessuna dispensa copre: così la data che si legge accanto a ogni persona, e che ordina l'elenco per data dei sei mesi, è quella che va ancora fatta.</p>
+                            </div>
+                            <div class="grid gap-1 p-3 sm:grid-cols-[11rem_1fr] sm:gap-3">
+                                <p class="font-medium text-slate-900 dark:text-slate-100">Una dispensa le copre tutte</p>
+                                <p>Si legge la più vicina, con la dispensa accanto.</p>
+                            </div>
+                        </div>
                     </section>
 
                     <section>

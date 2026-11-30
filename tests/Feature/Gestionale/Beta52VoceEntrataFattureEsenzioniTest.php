@@ -7,7 +7,7 @@
  * Il rifiuto della voce di entrata nelle fatture scatta solo dove il capitolo conta, e non rivela una voce di un altro condominio.
  *
  * Il capitolo di una fattura è una voce di spesa: su un'entrata la fattura crea uno sforo e l'integrativa accredita ai condòmini. Il rifiuto riguarda
- * le righe che hanno un capitolo e un importo: una riga con l'unità (il servizio scarta il capitolo), una riga a € 0,00 (contenuto del documento, non una
+ * le righe che hanno un capitolo e un importo, anche quella di un'unità (lì la voce decide chi paga); una riga a € 0,00 (contenuto del documento, non una
  * spesa), una riga di sopravvenienza e la nota di credito (il documento che disfa una fattura sbagliata) restano com'erano; una riga negativa su
  * un'entrata si rifiuta come una positiva (lo sconto di una fattura è legittimo, ma non su un provento). Lo storno non guarda il tipo: una fattura già
  * scritta su un'entrata si annulla, e lo speso della voce torna a zero.
@@ -53,13 +53,13 @@ function be52Modifica($test, array $s, FatturaPassiva $ft, array $righe)
 
 // ─── Modifica: dove il rifiuto non scatta, e dove sì ────────────────────────────────────────────────────────────
 
-it('controprova — in modifica una riga con l\'unità e il capitolo di un\'entrata non si rifiuta: il servizio scarta il capitolo', function () {
+it('in modifica una riga con l\'unità e il capitolo di un\'entrata si rifiuta: sulla riga di un\'unità la voce decide chi paga', function () {
     $s = be52Scenario($this);
     $ft = be52FatturaDalServizio($s, be52Fornitore(), $s['spesa']->id, 100.00, 'FT-UNITA');
 
     be52Modifica($this, $s, $ft, [be52Riga($s['entrata']->id, 100.00, ['immobile_id' => $s['unita']['A']->id])]);
 
-    expect(be52Errori())->toBe([])
+    expect(be52Errori()['righe.0.conto_id'][0] ?? null)->toBe('«Affitto antenna» è una voce di entrata: il capitolo di una fattura è una voce di spesa. Scegli un\'altra voce.')
         ->and(be52SpesoDellaVoce($s, $s['entrata']->id))->toBe(0);
 });
 

@@ -104,6 +104,7 @@ it('emesse tre rate di un condominio di 50 unità, le quote si legano con un agg
 
     $legami = array_filter($istruzioni, fn ($sql) => str_starts_with($sql, 'update "rate_quote"') && str_contains($sql, '"scrittura_contabile_id"'));
     $letturePromemoria = array_filter($istruzioni, fn ($sql) => str_starts_with($sql, 'select') && str_contains($sql, 'from "eventi"') && str_contains($sql, 'rata_id'));
+    // Due letture per l'emissione intera, non una per rata: i promemoria dei condòmini e le «Verifica incassi» già nate.
     expect(count($legami))->toBe(3)
-        ->and(count($letturePromemoria))->toBe(1);
+        ->and(count($letturePromemoria))->toBe(2);
 });

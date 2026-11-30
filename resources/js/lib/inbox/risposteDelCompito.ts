@@ -61,7 +61,8 @@ const VOCI_DELLE_DELIBERE: Record<string, { tipo: VoceDelCompito; etichetta: str
 export function vociDelMenu(c: CompitoConRisposte): { tipo: VoceDelCompito; etichetta: string; spenta?: string }[] {
     const apri = c.context?.apri && c.context?.action_url ? [{ tipo: 'apri' as const, etichetta: c.context.apri }] : [];
     const voci: { tipo: VoceDelCompito; etichetta: string; spenta?: string }[] = VOCI_DELLE_DELIBERE[c.type] ? [...apri, ...VOCI_DELLE_DELIBERE[c.type]]
-        : eUnaSegnalazioneDiGuasto(c)
+        // Le email ferme: il compito si chiude da solo quando sono decise (la riga apre la finestra).
+        : eUnaSegnalazioneDiGuasto(c) || c.type === 'email_ferme'
         ? [{ tipo: 'ricordamelo', etichetta: 'Ricordamelo il…' }]
         : eUnMemoDellAssemblea(c)
             ? [...apri, { tipo: 'ricordamelo', etichetta: 'Ricordamelo il…' }, { tipo: 'non_serve', etichetta: 'Non serve più' }]
@@ -94,6 +95,7 @@ export function fraseDelPromemoriaAParte(tipo: string): string {
     if (tipo === 'commento') return 'Torna prima se arriva un commento nuovo. Il promemoria è un evento a parte, nell\'agenda.';
     if (tipo === 'allegato') return 'Torna prima se arriva un allegato nuovo. Il promemoria è un evento a parte, nell\'agenda.';
     if (tipo === 'segnalazione_guasto') return 'La segnalazione resta aperta dal giorno in cui è arrivata: il promemoria è un evento a parte, nell\'agenda.';
+    if (tipo === 'email_ferme') return 'Il compito resta al giorno dell\'email ferma più vecchia: il promemoria è un evento a parte, nell\'agenda.';
     if (tipo === 'verifica_pagamento') return 'Il bonifico resta segnalato dal giorno in cui è arrivato: il promemoria è un evento a parte, nell\'agenda.';
 
     return 'Il compito resta nell\'agenda al suo giorno (la scadenza): il promemoria è un evento a parte.';

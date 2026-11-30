@@ -55,7 +55,21 @@ class DelegaF24 extends Model
 {
     protected $table = 'deleghe_f24';
 
+    /** La delega che il programma prepara e di cui registra il versamento: il valore di serie di `origine`. */
+    public const ORIGINE_PROGRAMMA = 'programma';
+
+    /**
+     * Le ritenute segnate «versate fuori dal programma» (con l'F24 di un altro programma o della banca): una delega nata già versata, con le
+     * sole ritenute scelte, con la scrittura del versamento («Da registrare») o senza («È già nel programma»). Non si stampa il modello: l'F24
+     * c'è già stato. Si torna indietro con «Annulla la segnatura» (`StornaVersamentoF24Action`).
+     */
+    public const ORIGINE_FUORI = 'fuori';
+
     protected $guarded = ['id'];
+
+    protected $attributes = [
+        'origine' => self::ORIGINE_PROGRAMMA,
+    ];
 
     protected $casts = [
         'condominio_id' => 'integer',
@@ -168,6 +182,12 @@ class DelegaF24 extends Model
         return $this->stato === StatoDelegaF24::VERSATA;
     }
 
+    /** Le ritenute segnate versate fuori dal programma ({@see ORIGINE_FUORI}). */
+    public function isFuoriDalProgramma(): bool
+    {
+        return $this->origine === self::ORIGINE_FUORI;
+    }
+
     public function isModificabile(): bool
     {
         return $this->stato->isModificabile();
@@ -228,9 +248,10 @@ class DelegaF24 extends Model
     /**
      * L'avviso dello storno di un pagamento la cui ritenuta è già stata versata, o `null` (Coda 754 (10), decisione 704).
      *
-     * Lo storno passa come prima: la delega versata resta, e il pagamento rifatto porterà la sua ritenuta in una delega nuova. Se è la
-     * stessa ritenuta (la data del pagamento sbagliata), versarla di nuovo la darebbe due volte all'Erario; se il bonifico al fornitore
-     * è tornato indietro, quella versata è un credito da recuperare. Il programma non sceglie: lo dice, con la cifra e la data.
+     * Lo storno passa come prima: la delega versata resta. Il pagamento rifatto della stessa fattura riconosce la ritenuta già versata e non
+     * la porta in una delega nuova (la ritenuta di una fattura si versa una volta: `RitenuteGiaVersateDelleFatture`), anche dopo lo storno della
+     * fattura e la sua registrazione di nuovo con lo stesso numero e la stessa data; con un altro numero o un'altra data no. Se il bonifico non si
+     * rifà, quella versata resta un credito verso l'Erario. Il messaggio lo dice, con la cifra e la data.
      */
     public static function avvisoRitenutaGiaVersata(int $pagamentoId): ?string
     {
@@ -251,7 +272,8 @@ class DelegaF24 extends Model
             ->sum('riga_f24_pagamento.importo');
 
         return sprintf(
-            'La ritenuta di questo pagamento (%s) è già stata versata con la delega F24 del %s: quando rifai il pagamento, non versarla di nuovo.',
+            'La ritenuta di questo pagamento (%s) è già stata versata con la delega F24 del %s: il pagamento rifatto della stessa fattura la riconosce, e non entra in una delega nuova. '
+                .'Vale anche se storni la fattura e la registri di nuovo con lo stesso numero e la stessa data; con un altro numero o un\'altra data il pagamento nuovo non la riconosce.',
             MoneyHelper::format($ritenuta),
             ($versata->data_versamento ?? $versata->data_scadenza)->format('d/m/Y'),
         );
@@ -281,17 +303,26 @@ class DelegaF24 extends Model
             // Le fatture del pagamento di questa delega.
             ->join('fattura_scrittura as fs', fn ($j) => $j->on('fs.scrittura_contabile_id', '=', 'p.scrittura_contabile_id')
                 ->where('fs.tipo', $pagamento)->where('fs.importo_allocato', '>', 0))
-            // Un altro pagamento della stessa fattura, stornato, con la ritenuta in una delega versata.
-            ->join('fattura_scrittura as fs2', fn ($j) => $j->on('fs2.fattura_passiva_id', '=', 'fs.fattura_passiva_id')
+            ->join('fatture_passive as f', 'f.id', '=', 'fs.fattura_passiva_id')
+            // Lo stesso documento: la fattura stessa, o la fattura stornata con lo stesso fornitore, condominio, numero e data di questa, viva
+            // (`chiave_storno`: 0 la viva, il suo id la stornata). Una fattura registrata di nuovo con un altro numero non si lega.
+            ->join('fatture_passive as f2', fn ($j) => $j->on('f2.fornitore_id', '=', 'f.fornitore_id')->on('f2.condominio_id', '=', 'f.condominio_id')
+                ->on('f2.numero_documento', '=', 'f.numero_documento')->on('f2.data_documento', '=', 'f.data_documento')
+                ->where(fn ($w) => $w->whereColumn('f2.id', 'f.id')
+                    ->orWhere(fn ($o) => $o->whereColumn('f2.chiave_storno', 'f2.id')->where('f2.stato_pagamento', 'stornata')->where('f.chiave_storno', 0))))
+            // Un altro pagamento dello stesso documento, stornato, con la ritenuta in una delega versata.
+            ->join('fattura_scrittura as fs2', fn ($j) => $j->on('fs2.fattura_passiva_id', '=', 'f2.id')
                 ->where('fs2.tipo', $pagamento)->where('fs2.importo_allocato', '>', 0))
             ->join('pagamenti_fornitori as p2', fn ($j) => $j->on('p2.scrittura_contabile_id', '=', 'fs2.scrittura_contabile_id')
                 ->on('p2.id', '!=', 'p.id')->whereNull('p2.pagamento_padre_id'))
             ->join('riga_f24_pagamento as rp2', 'rp2.pagamento_fornitore_id', '=', 'p2.id')
             ->join('righe_f24 as r2', 'r2.id', '=', 'rp2.riga_f24_id')
             ->join('deleghe_f24 as v', 'v.id', '=', 'r2.delega_f24_id')
-            ->join('fatture_passive as f', 'f.id', '=', 'fs.fattura_passiva_id')
             ->leftJoin('fornitori as fo', 'fo.id', '=', 'f.fornitore_id')
             ->where('r.delega_f24_id', $this->id)
+            // Una delega nata con la ritenuta già riconosciuta porta solo la parte che l'Erario non ha (`RitenuteGiaVersateDelleFatture`): non
+            // avvisa. Avvisano le deleghe nate prima, con la ritenuta intera del pagamento rifatto.
+            ->whereColumn('rp.importo', '>=', 'p.importo_ritenuta')
             ->where('p2.stato', StatoPagamentoFornitore::STORNATO->value)
             ->where('v.stato', StatoDelegaF24::VERSATA->value)
             ->select(['f.id as fattura_id', 'f.numero_documento', 'fo.ragione_sociale', 'v.id as versata_id', 'v.data_versamento', 'v.data_scadenza'])

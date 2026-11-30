@@ -5,7 +5,6 @@
 
 namespace App\Livewire\Installer;
 
-use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -22,16 +21,15 @@ class Welcome extends Component
     public function mount(): void
     {
         try {
-            $this->php = config('installer.requirements.php', '8.4.0');
+            $this->php = config('installer.requirements.php');
             $this->extensions = implode(', ', config('installer.requirements.extensions', [])) ?: null;
             $this->isDatabaseRequired = config('installer.requirements.environment.database', false);
             $this->isMailRequired = config('installer.requirements.environment.mail', false);
 
             $this->dispatch('wizard.canProceed');
         } catch (\Exception $e) {
-            Log::error('Welcome mount failed: '.$e->getMessage());
             $this->dispatch('wizard.cannotProceed');
-            $this->dispatch('wizard.error', ['message' => "Failed to load welcome step: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => \App\Support\Errori\MessaggioPerLaPagina::guasto($e, 'installazione: benvenuto')]);
         }
     }
 

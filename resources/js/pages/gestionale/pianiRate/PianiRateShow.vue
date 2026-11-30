@@ -93,6 +93,21 @@ const props = defineProps<{
    */
   usufrutti_con_l_ordinaria_al_nudo?: Array<{ immobile_id: number; frase: string }>;
   /**
+   * Un capitolo che i piani attivi dell'esercizio, questo compreso, chiedono più di quanto vale (la sua parte e le sue sottovoci): quanto vale, quanto
+   * chiedono insieme, e i piani con il loro stato. Il programma non cambia niente.
+   */
+  capitoli_oltre_il_valore?: Array<{ capitolo: string; vale: number; chiesto: number; piani: Array<{ nome: string; stato: string; chiede: number; questo: boolean }> }> | null;
+  /**
+   * Il già versato di una voce tolto da più piani più di una volta: chi ha la parte che nessun piano chiede, e i piani con il già versato tolto e quello che
+   * toglierebbe questo piano ricalcolato. «Ricalcola» solo in bozza.
+   */
+  gia_versato_tolto_piu_volte?: {
+    stato: 'bozza' | 'emesso' | 'con_incassi';
+    voci: Array<{ voce: string; totale: number; persone: Array<{ nome: string; importo: number }>; piani: Array<{ id: number; nome: string; tolto: number; dopo: number; questo: boolean }> }>;
+  } | null;
+  /** Il piano deve seguire un passaggio di proprietà registrato o annullato dopo il calcolo delle sue quote: la frase, e le unità per lo storico. */
+  passaggio_da_seguire?: { frase: string; unita: Array<{ id: number; nome: string }> } | null;
+  /**
    * La riga «Esercizio: 2026 · Cambia»: l'esercizio del piano, gli esercizi aperti della sua gestione fra cui spostarlo e, se non si sposta (rate emesse,
    * incassi, conguaglio, esercizio chiuso), la frase con la strada (`PianoRateController::cambioDellEsercizio`).
    */
@@ -1346,6 +1361,75 @@ const printRipartoCapitoli = () => {
             </template>
           </section>
 
+          <!-- Il piano deve seguire un passaggio di proprietà: la frase che i rifiuti dell'incasso e del rimborso già dicono, e lo storico dell'unità. -->
+          <section v-if="passaggio_da_seguire" class="rounded-xl border border-amber-200 bg-white px-4 py-3.5 dark:border-amber-900/60 dark:bg-slate-950" data-testid="passaggio-da-seguire">
+            <h3 class="flex items-center gap-1.5 text-sm font-semibold text-amber-800 dark:text-amber-300"><AlertTriangle class="h-4 w-4" /> Il piano deve seguire un passaggio di proprietà</h3>
+            <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">{{ passaggio_da_seguire.frase }}</p>
+            <div v-if="passaggio_da_seguire.unita.length" class="mt-2 flex flex-wrap gap-2">
+              <Link v-for="u in passaggio_da_seguire.unita" :key="u.id"
+                :href="route(generateRoute('gestionale.immobili.anagrafiche.index'), { condominio: props.condominio.id, immobile: u.id })"
+                class="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Storico di {{ u.nome }}</Link>
+            </div>
+          </section>
+
+          <!-- Un capitolo chiesto dai piani dell'esercizio più di quanto vale (i piani di prima del tetto sul capitolo intero). In sola lettura. -->
+          <section v-for="cap in (capitoli_oltre_il_valore ?? [])" :key="`cap-${cap.capitolo}`"
+            class="rounded-xl border border-amber-200 bg-white px-4 py-3.5 dark:border-amber-900/60 dark:bg-slate-950" data-testid="capitolo-oltre-il-valore">
+            <h3 class="flex items-center gap-1.5 text-sm font-semibold text-amber-800 dark:text-amber-300"><AlertTriangle class="h-4 w-4" /> Il capitolo «{{ cap.capitolo }}» è chiesto più di quanto vale</h3>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Vale {{ euro(cap.vale) }}: {{ cap.piani.length > 1 ? 'i piani di questo esercizio ne chiedono' : 'questo piano ne chiede' }} {{ euro(cap.chiesto) }}. Il programma non cambia niente: correggi tu il piano che serve.</p>
+            <div class="mt-2 overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    <th class="py-1.5 pr-3 font-medium">Piano</th><th class="py-1.5 pr-3 font-medium">Stato</th><th class="py-1.5 text-right font-medium">Chiede</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in cap.piani" :key="p.nome" class="border-b border-slate-100 last:border-0 dark:border-slate-900">
+                    <td class="py-1.5 pr-3 text-slate-800 dark:text-slate-200">{{ p.nome }}<span v-if="p.questo" class="text-xs text-slate-500 dark:text-slate-400"> (questo piano)</span></td>
+                    <td class="py-1.5 pr-3"><span class="rounded-md px-1.5 py-0.5 text-xs font-medium"
+                      :class="p.stato === 'Approvato' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'">{{ p.stato }}</span></td>
+                    <td class="py-1.5 text-right tabular-nums text-slate-800 dark:text-slate-200">{{ euro(p.chiede) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Il già versato tolto due volte (i piani generati prima che il motore togliesse solo quello che resta). «Ricalcola» solo in bozza. -->
+          <section v-for="v in (gia_versato_tolto_piu_volte?.voci ?? [])" :key="`gv-${v.voce}`"
+            class="rounded-xl border border-amber-200 bg-white px-4 py-3.5 dark:border-amber-900/60 dark:bg-slate-950" data-testid="gia-versato-tolto-due-volte">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h3 class="flex items-center gap-1.5 text-sm font-semibold text-amber-800 dark:text-amber-300"><AlertTriangle class="h-4 w-4" /> Il già versato è stato tolto due volte</h3>
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">«{{ v.voce }}»: {{ v.persone.map((p) => `${euro(p.importo)} di ${p.nome}`).join(', ') }} non li chiede nessun piano.
+                  <template v-if="gia_versato_tolto_piu_volte?.stato === 'bozza'">Ricalcola il piano in bozza; se le rate sono emesse, prima annulla le emissioni.</template>
+                  <template v-else-if="gia_versato_tolto_piu_volte?.stato === 'emesso'">Le rate sono emesse: prima annulla le emissioni, poi ricalcola il piano.</template>
+                  <template v-else>Il piano ha degli incassi: gli incassi non si toccano; la differenza si chiede con un addebito.</template>
+                </p>
+              </div>
+              <button v-if="gia_versato_tolto_piu_volte?.stato === 'bozza'" type="button" data-testid="ricalcola-gia-versato"
+                class="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                @click="confirmRecalculate">Ricalcola</button>
+            </div>
+            <div class="mt-2 overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    <th class="py-1.5 pr-3 font-medium">Piano</th><th class="py-1.5 pr-3 font-medium">Già versato tolto</th><th class="py-1.5 text-right font-medium">Dopo il ricalcolo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in v.piani" :key="p.id" class="border-b border-slate-100 last:border-0 dark:border-slate-900">
+                    <td class="py-1.5 pr-3 text-slate-800 dark:text-slate-200">{{ p.nome }}<span v-if="p.questo" class="text-xs text-slate-500 dark:text-slate-400"> (questo piano)</span></td>
+                    <td class="py-1.5 pr-3 tabular-nums text-slate-700 dark:text-slate-300">{{ euro(p.tolto) }}</td>
+                    <td class="py-1.5 text-right tabular-nums font-medium text-slate-900 dark:text-slate-100">{{ euro(p.dopo) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <Dialog v-model:open="finestraCollega">
             <DialogContent class="max-h-[100dvh] overflow-y-auto sm:max-w-[560px]" data-testid="finestra-collega-delibera" @open-auto-focus.prevent>
               <DialogHeader>
@@ -1796,7 +1880,7 @@ const printRipartoCapitoli = () => {
                                     <AlertTriangle class="w-3 h-3" /> {{ etichettaQuotaAperta }}
                                 </span>
                             </h3>
-                            <p class="text-[10px] text-gray-500">
+                            <p class="text-[11px] text-gray-500 dark:text-slate-400">
                                 {{ vociIncluse }} •
                                 <span :class="{'text-red-600 font-bold dark:text-red-400': isDisallineato}">
                                     <template v-if="(props.pianoRate.totale_entrate ?? 0) > 0">

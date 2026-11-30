@@ -77,7 +77,8 @@ test('chi non può approvare non approva niente, e il messaggio è un errore', f
         ->and(cpMessaggio($risposta)['type'])->toBe('error');
 });
 
-test('nascondi in blocco: i pubblicati sì, un nascosto o uno in attesa no', function () {
+// Un commento in attesa si nasconde anche in blocco: nasconderlo è rifiutarlo senza eliminarlo (Coda 588, punto 4).
+test('nascondi in blocco: i pubblicati e quelli in attesa sì, un nascosto no', function () {
     $sc = cpScenario($this);
     $ids = [$sc['id']['s_pub'], $sc['id']['c_bor'], $sc['id']['s_nas'], $sc['id']['c_aur_att']];
 
@@ -85,10 +86,10 @@ test('nascondi in blocco: i pubblicati sì, un nascosto o uno in attesa no', fun
 
     expect(Commento::find($sc['id']['s_pub'])->stato)->toBe('nascosto')
         ->and(Commento::find($sc['id']['c_bor'])->stato)->toBe('nascosto')
-        ->and(Commento::find($sc['id']['c_aur_att'])->stato)->toBe('in_attesa')
+        ->and(Commento::find($sc['id']['c_aur_att'])->stato)->toBe('nascosto')
         ->and(Commento::find($sc['id']['s_pub'])->moderato_da)->toBe($this->admin->id)
         ->and(cpMessaggio($risposta)['type'])->toBe('warning')
-        ->and(cpMessaggio($risposta)['message'])->toContain('2')->toContain('2');
+        ->and(cpMessaggio($risposta)['message'])->toBe('Nascosti: 3. Non nascosti: 1, perché la scheda non te lo consente.');
 });
 
 test('elimina in blocco: quelli che la regola concede; la collaboratrice solo i suoi', function () {

@@ -23,6 +23,12 @@ describe('la data della riga', () => {
         expect(dataDellaRiga({ gruppo: 'avanti', giorno: '2026-11-27', giorni: 12 })).toBe('scade il 27/11/2026 · fra 12 giorni');
     });
 
+    test('ciò che è da decidere non scade: «dal …», in grigio', () => {
+        expect(dataDellaRiga({ gruppo: 'da_decidere', giorno: '2026-11-28', giorni: 0 })).toBe('dal 28/11/2026 · oggi');
+        expect(dataDellaRiga({ gruppo: 'da_decidere', giorno: '2026-11-25', giorni: -3 })).toBe('dal 25/11/2026 · da 3 giorni');
+        expect(coloreDellaData({ gruppo: 'da_decidere' })).toBe('text-slate-500 dark:text-slate-400');
+    });
+
     test('rosso solo lo scaduto; gli altri grigi', () => {
         expect(coloreDellaData({ gruppo: 'scaduti' })).toBe('text-red-600 dark:text-red-400');
         for (const gruppo of ['segnalazioni', 'bonifici', 'avanti'] as const) {
@@ -52,8 +58,8 @@ describe('le schede dell\'Inbox operativa', () => {
     });
 
     test('la riga sotto le schede: le segnalazioni e i bonifici, che non scadono, stanno in «Tutte»', () => {
-        expect(testoFuoriDalleSchede('scaduti', 2)).toBe('Le segnalazioni, i bonifici segnalati e ciò che è da moderare non hanno una scadenza: 2 sono in «Tutte».');
-        expect(testoFuoriDalleSchede('in_arrivo', 1)).toBe('Le segnalazioni, i bonifici segnalati e ciò che è da moderare non hanno una scadenza: 1 è in «Tutte».');
+        expect(testoFuoriDalleSchede('scaduti', 2)).toBe('Le segnalazioni, i bonifici segnalati e ciò che è da moderare o da decidere non hanno una scadenza: 2 sono in «Tutte».');
+        expect(testoFuoriDalleSchede('in_arrivo', 1)).toBe('Le segnalazioni, i bonifici segnalati e ciò che è da moderare o da decidere non hanno una scadenza: 1 è in «Tutte».');
         expect(testoFuoriDalleSchede('tutti', 2)).toBeNull();
         expect(testoFuoriDalleSchede('scaduti', 0)).toBeNull();
     });

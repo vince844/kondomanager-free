@@ -47,6 +47,20 @@ class Evento extends Model
         'tipo' => EventoTipo::class,
     ];
 
+    /**
+     * Un compito che torna aperto dopo essere stato chiuso è una cosa nuova: `meta.ultimo_arrivo` e `meta.riaperto_il` prendono l'istante, così un
+     * «Ricordamelo» di prima non lo tiene nascosto ({@see scopeCompitiAperti()}). Vale per ogni riapertura che passa dal modello.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $evento) {
+            if ($evento->exists && $evento->isDirty('is_completed') && ! $evento->is_completed && (bool) $evento->getOriginal('is_completed')) {
+                $adesso = now()->utc()->format('Y-m-d H:i:s');
+                $evento->meta = array_merge((array) ($evento->meta ?? []), ['ultimo_arrivo' => $adesso, 'riaperto_il' => $adesso]);
+            }
+        });
+    }
+
     public function categoria()
     {
         return $this->belongsTo(CategoriaEvento::class, 'category_id');

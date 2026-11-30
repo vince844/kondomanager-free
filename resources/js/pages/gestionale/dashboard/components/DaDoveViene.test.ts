@@ -89,7 +89,7 @@ describe('«Da dove viene»', () => {
         const link = monta().findAll('[data-testid="riga-denaro"] a').map((a) => a.attributes('href'));
         expect(link[0]).toBe('/admin.gestionale.esercizi.conti.movimenti?condominio=7&esercizio=25&contoContabile=11');
         const senzaEsercizio = monta({ esercizio_id: null }).findAll('[data-testid="riga-denaro"]');
-        expect(senzaEsercizio[0].get('a').attributes('href')).toBe('/admin.gestionale.casse.show?condominio=7&cassa=1');
+        expect(senzaEsercizio[0].get('a').attributes('href')).toBe('/admin.gestionale.casse.edit?condominio=7&cassa=1');
         // Un conto senza cassa, senza esercizio, non ha dove andare.
         expect(senzaEsercizio[3].find('a').exists()).toBe(false);
     });

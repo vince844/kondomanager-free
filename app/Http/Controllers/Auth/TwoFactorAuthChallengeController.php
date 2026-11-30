@@ -7,12 +7,14 @@ namespace App\Http\Controllers\Auth;
 
 use App\Actions\TwoFactorAuth\CompleteTwoFactorAuthentication;
 use App\Actions\TwoFactorAuth\ProcessRecoveryCode;
+use App\Actions\TwoFactorAuth\TogliLaVerificaSeIlSegretoNonSiLegge;
 use App\Actions\TwoFactorAuth\VerifyTwoFactorCode;
 use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureTwoFactorChallengeSession;
 use App\Models\User;
 use App\Support\IndirizzoDeiLimiti;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -81,7 +83,11 @@ class TwoFactorAuthChallengeController extends Controller
     protected function authenticateUsingCode(Request $request, User $user)
     {
         // Finestra di ±30 secondi e niente riuso: `VerifyTwoFactorCode` (Coda 259).
-        $valid = app(VerifyTwoFactorCode::class)($user, $request->code);
+        try {
+            $valid = app(VerifyTwoFactorCode::class)($user, $request->code);
+        } catch (DecryptException) {
+            return $this->chiaveCambiata($request, $user, 'code');
+        }
         
         if ($valid) {
             app(CompleteTwoFactorAuthentication::class)($user);
@@ -101,7 +107,16 @@ class TwoFactorAuthChallengeController extends Controller
      */
     protected function authenticateUsingRecoveryCode(Request $request, User $user)
     {
-        $recoveryCodes = json_decode(decrypt($user->two_factor_recovery_codes), true);
+        // Senza codici salvati non c'è niente da decifrare: è un codice sbagliato, non la chiave cambiata.
+        if ($user->two_factor_recovery_codes === null) {
+            return $this->tentativoFallito($request, $user, ['recovery_code' => __('auth.invalid_2fa_recovery_code')]);
+        }
+
+        try {
+            $recoveryCodes = json_decode(decrypt($user->two_factor_recovery_codes), true);
+        } catch (DecryptException) {
+            return $this->chiaveCambiata($request, $user, 'recovery_code');
+        }
         
         // Process the recovery code - this handles validation and removing the used code
         $updatedCodes = app(ProcessRecoveryCode::class)($recoveryCodes, $request->recovery_code);
@@ -169,6 +184,23 @@ class TwoFactorAuthChallengeController extends Controller
         $request->session()->put('login.tentativi', $tentativi);
 
         return back()->withErrors($errore);
+    }
+
+    /**
+     * Qualcosa non si decifra più: la chiave dell'applicazione è cambiata (Coda 760). Il tentativo non conta, non c'è niente da indovinare.
+     *
+     * Se è il segreto a non leggersi si ricomincia dalla password: là, controllata di nuovo, la verifica si toglie. Qui non si toglie niente. Se non si
+     * leggono solo i codici di recupero la verifica resta, il codice dell'app continua a valere e la pagina dice della chiave.
+     */
+    private function chiaveCambiata(Request $request, User $user, string $campo)
+    {
+        if (TogliLaVerificaSeIlSegretoNonSiLegge::segretoIlleggibile($user)) {
+            $request->session()->forget(EnsureTwoFactorChallengeSession::CHIAVI);
+
+            return to_route('login')->with('avviso', __('auth.two_factor_key_restart'));
+        }
+
+        return back()->withErrors([$campo => __('auth.two_factor_key_changed')]);
     }
 
     private function azzeraLimiti(User $user): void

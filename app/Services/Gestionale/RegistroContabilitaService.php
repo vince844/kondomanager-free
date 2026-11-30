@@ -9,7 +9,9 @@ use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
 use App\Models\Esercizio;
 use App\Models\Gestionale\ContoContabile;
+use App\Models\Gestionale\RigaScrittura;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,9 +72,9 @@ class RegistroContabilitaService
      * progressivo.
      *
      * ⚠️ **Numero e saldo si calcolano sull'esercizio INTERO, il filtro si applica dopo.** È la
-     * differenza fra un registro e un elenco filtrabile, e non è una raffinatezza: la norma vuole
-     * questo registro perché dia «un continuo e diretto controllo, in tempo reale, della
-     * situazione contabile e delle somme a disposizione del condominio» (§2-ter). Se filtrando
+     * differenza fra un registro e un elenco filtrabile, e non è una raffinatezza: il registro
+     * serve perché dia, come scrive la dottrina, «un continuo e diretto controllo, in tempo reale, della
+     * situazione contabile e delle somme a disposizione del condominio». Se filtrando
      * giugno il saldo ripartisse da zero, la colonna direbbe una cifra che non è mai stata sul
      * conto — e il numero progressivo, che D5 vuole calcolato in lettura per identificare
      * l'operazione, cambierebbe a ogni filtro, cioè non identificherebbe più niente.
@@ -502,8 +504,10 @@ class RegistroContabilitaService
                 DB::raw($this->versatoDaSql('anv.nome').' as versato_da'),
                 DB::raw($this->versatoDaSql('anv.id').' as versato_da_id'),
                 'rs.anagrafica_id as riga_anagrafica_id',
+                'sc.scrittura_padre_id',
             ])
             ->get();
+        $this->chiHaPagatoAgliEredi($righe);
 
         $saldo = $saldoRiporto;
         $numero = 0;
@@ -824,8 +828,10 @@ class RegistroContabilitaService
                 DB::raw($this->versatoDaSql('anv.nome').' as versato_da'),
                 DB::raw($this->versatoDaSql('anv.id').' as versato_da_id'),
                 'rs.anagrafica_id as riga_anagrafica_id',
+                'sc.scrittura_padre_id',
             ])
             ->get();
+        $this->chiHaPagatoAgliEredi($righe);
 
         // Il saldo parte dal riporto, in totale e per cassa: la cassa all'inizio dell'esercizio.
         $saldo = $riporto['totale'];
@@ -1095,6 +1101,14 @@ class RegistroContabilitaService
      * delle sorelle: per un pagamento vince comunque `pagamenti_fornitori`, per una fattura (e per
      * il suo storno, via padre) risponde il documento.
      */
+    /*
+     * ➕ 1.12.0-beta.16: **la regolazione immediata ha il fornitore sulla registrazione**
+     * (`scritture_contabili.fornitore_id`, e lo storno lo ricopia; per uno storno senza, quello
+     * del padre). Il ramo sta prima di quello del referente: cancellata la persona dalla rubrica,
+     * tolta dalla ditta o aggiunta a una seconda ditta, il registro dice ancora la ditta. Il ramo
+     * del referente resta per le registrazioni scritte prima che la migrazione non ha potuto
+     * riempire (la persona di due ditte), e dice quello che diceva.
+     */
     private function controparteSql(): string
     {
         return "COALESCE(
@@ -1130,6 +1144,13 @@ class RegistroContabilitaService
                 WHERE fs.scrittura_contabile_id = sc.scrittura_padre_id
                 ORDER BY fs.id ASC
                 LIMIT 1),
+            (SELECT f.ragione_sociale
+                FROM fornitori f
+                WHERE f.id = sc.fornitore_id),
+            (SELECT f.ragione_sociale
+                FROM scritture_contabili p6
+                JOIN fornitori f ON f.id = p6.fornitore_id
+                WHERE p6.id = sc.scrittura_padre_id),
             (SELECT CASE WHEN COUNT(DISTINCT f.id) = 1 THEN MIN(f.ragione_sociale) END
                 FROM righe_scritture rs5
                 JOIN anagrafica_fornitore af ON af.anagrafica_id = rs5.anagrafica_id
@@ -1192,6 +1213,35 @@ class RegistroContabilitaService
                     LIMIT 1)
             END
         )";
+    }
+
+    /**
+     * Il versamento del defunto «per il debito degli eredi»: chi ha versato si legge dalla riga di cassa, non dal `riferimento`
+     * ({@see ChiDellaScrittura::versamentoAgliEredi()}, la stessa lettura del libro giornale), e così il suo storno. Riscrive `versato_da` e
+     * `versato_da_id` delle righe lette, prima che la controparte si componga.
+     *
+     * @param Collection<int, object> $righe le righe lette, con `scrittura_id`, `scrittura_padre_id` e `tipo_movimento`
+     */
+    private function chiHaPagatoAgliEredi(Collection $righe): void
+    {
+        $incassoDi = fn (object $r): int => (int) ($r->tipo_movimento === 'rettifica' ? $r->scrittura_padre_id : $r->scrittura_id);
+        $ids = $righe->map($incassoDi)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return;
+        }
+        $divisi = $ids->chunk(500)->flatMap(fn (Collection $blocco) => DB::table('righe_scritture')->whereIn('scrittura_id', $blocco->all())
+            ->where('note', 'like', '%'.ChiDellaScrittura::NOTA_AGLI_EREDI.'%')->distinct()->pluck('scrittura_id'));
+        if ($divisi->isEmpty()) {
+            return;
+        }
+        $letti = RigaScrittura::with('anagrafica')->whereIn('scrittura_id', $divisi->all())->orderBy('id')->get()->groupBy('scrittura_id')
+            ->map(fn ($sue) => ChiDellaScrittura::versamentoAgliEredi($sue))->filter();
+        foreach ($righe as $r) {
+            if ($chi = $letti->get($incassoDi($r))) {
+                $r->versato_da = $chi['versato_da'];
+                $r->versato_da_id = $chi['versato_da_id'];
+            }
+        }
     }
 
     /**

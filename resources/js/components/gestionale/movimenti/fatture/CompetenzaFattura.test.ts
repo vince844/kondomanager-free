@@ -76,3 +76,11 @@ describe('CompetenzaFattura — la pregressa coperta dal fondo', () => {
         expect(testo).toContain('Quella parte finisce in un piano rate');
     });
 });
+
+describe('CompetenzaFattura — dove conta (Coda 761)', () => {
+    test('conta nel piano rate straordinario e nel conguaglio del rendiconto', () => {
+        expect(monta({}).get('[data-testid="competenza-spiegazione"]').text().replace(/\s+/g, ' ')).toBe(
+            'Conta quando la fattura va in un piano rate straordinario, anche su una gestione ordinaria, e nel conguaglio del rendiconto: dice chi era titolare '
+            + 'quando il costo è maturato. Si sceglie prima: in un piano approvato non si cambia più.');
+    });
+});

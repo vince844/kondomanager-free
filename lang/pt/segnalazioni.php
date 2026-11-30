@@ -223,7 +223,7 @@ return [
         'priority'   => 'Defina o nível de prioridade desta sinalização para ajudar os administradores a gerirem-na adequadamente.',
         'status'     => 'Defina o estado atual da sinalização para acompanhar o progresso.',
         'comments'   => 'Quando selecionada, permite que os utilizadores adicionem comentários a esta sinalização.',
-        'commenti_moderati' => 'Os comentários escritos pelos utilizadores aguardarão aprovação de um administrador antes de ficarem visíveis.',
+        'commenti_moderati' => 'Os comentários escritos pelos utilizadores aguardarão a aprovação do gabinete antes de ficarem visíveis.',
         'featured'   => 'A sinalização em destaque será sempre mostrada no topo da lista.',
         'private'    => 'As sinalizações privadas podem ser visualizadas apenas pelos administradores e por si.',
     ],

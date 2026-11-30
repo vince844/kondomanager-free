@@ -22,7 +22,12 @@ return new class extends Migration
             });
         }
 
-        if (! $this->foreignKeyEsiste('commenti', 'discussione_user_id')) {
+        // Dopo `2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti` la colonna resta senza chiave di proposito: una
+        // discussione privata con una persona eliminata tiene il suo numero e non diventa la discussione del palazzo. Rieseguita, non la rimette.
+        $senzaChiaveDiProposito = Schema::hasTable('migrations')
+            && DB::table('migrations')->where('migration', '2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti')->exists();
+
+        if (! $senzaChiaveDiProposito && ! $this->foreignKeyEsiste('commenti', 'discussione_user_id')) {
             Schema::table('commenti', function (Blueprint $table) {
                 $table->foreign('discussione_user_id', 'commenti_discussione_user_id_foreign')
                     ->references('id')

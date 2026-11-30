@@ -91,6 +91,10 @@ class StoreRegolazioneImmediataRequest extends FormRequest
 
             // La data fuori dal periodo della gestione si registra solo dopo che chi registra l'ha confermata (`avviso_data`).
             'conferma_avviso_data' => ['nullable', 'boolean'],
+
+            // La chiave del modulo: lo stesso invio due volte (un doppio clic, la rete che ritenta) fa una registrazione sola. Facoltativa: una
+            // richiesta senza chiave registra ogni volta.
+            'idempotency_key' => ['nullable', 'uuid'],
         ];
     }
 
@@ -158,6 +162,7 @@ class StoreRegolazioneImmediataRequest extends FormRequest
             'conto_id.exists' => 'Il capitolo di spesa selezionato non appartiene a questo condominio.',
             'cassa_id.exists' => 'La cassa selezionata non appartiene a questo condominio, oppure è un fondo: da un fondo non si paga, si libera prima il denaro con un giroconto verso la banca.',
             'importo.gt' => "L'importo deve essere maggiore di zero.",
+            'idempotency_key.uuid' => 'Il modulo non è valido: ricaricalo e registra di nuovo.',
             'causale.required' => 'La causale è obbligatoria: è ciò che rende leggibile il libro giornale.',
             'data_operazione.before_or_equal' => 'Non è possibile registrare un movimento con data futura.',
             'data_operazione.required' => 'La data operazione è obbligatoria.',

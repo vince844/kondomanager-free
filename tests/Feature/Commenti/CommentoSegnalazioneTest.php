@@ -322,3 +322,17 @@ test('alla creazione notifica i destinatari escludendo l\'autore', function () {
     // L'autore NON deve ricevere notifica
     Notification::assertNotSentTo($autore, NuovoCommentoNotification::class);
 });
+
+// ---------------------------------------------------------------------------
+// Coda 820: chi approva è chi ha il permesso di approvare, anche un collaboratore
+// ---------------------------------------------------------------------------
+test('il commento in moderazione dice che sarà visibile quando lo studio lo approva', function () {
+    Notification::fake();
+
+    $condominio = Condominio::factory()->create();
+    $utente = creaUtenteCondomino($condominio, [Permission::COMMENT_SEGNALAZIONI->value, Permission::ACCESS_ADMIN_PANEL->value, Permission::VIEW_SEGNALAZIONI->value]);
+    $segnalazione = creaSegnalazione($condominio, creaUtenteCondomino($condominio, [Permission::COMMENT_SEGNALAZIONI->value, Permission::ACCESS_ADMIN_PANEL->value]));
+
+    $this->actingAs($utente)->post(route('admin.segnalazioni.commenti.store', $segnalazione), ['corpo' => 'Testo del commento di test.'])
+        ->assertSessionHas('message', ['type' => 'success', 'message' => 'Commento inviato. Sarà visibile quando lo studio lo approva.']);
+});

@@ -34,7 +34,8 @@ const sorgentiPagina = [
     'resources/js/components/gestionale/addebiti/AddebitiDellaPersona.vue',
     'resources/js/components/gestionale/addebiti/NuovoAddebitoDialog.vue',
     'resources/js/components/gestionale/addebiti/AddebitaSpesaDialog.vue',
-    'resources/js/lib/gestionale/addebiti/addebiti.ts',
+    'resources/js/lib/gestionale/addebiti/addebiti.ts', 'resources/js/lib/gestionale/addebiti/accessori.ts',
+    'resources/js/components/gestionale/pianiRate/FinestraStampaEstratto.vue',
     'resources/js/components/gestionale/accordi/AccordiDellaPersona.vue',
     'resources/js/components/gestionale/fascicolo/FascicoliDellaPersona.vue',
     'resources/js/components/gestionale/fascicolo/FascicoloLegaleDialog.vue',
@@ -71,7 +72,7 @@ describe('la guida dell\'estratto conto', () => {
         const guida = document.body.querySelector('[data-testid="guida-estratto-conto"]');
         expect(guida).not.toBeNull();
         expect([...guida!.querySelectorAll('h3')].map((h) => (h.textContent ?? '').trim())).toEqual([
-            'Il menu «Azioni»', 'Le sei card', 'Gli addebiti personali', 'Quando un addebito non si annulla', 'Il credito: «Compensa» e «Rimborsa il credito»',
+            'Il menu «Azioni»', 'Gli esercizi', 'Le sei card', 'Gli addebiti personali', 'Quando un addebito non si annulla', 'Il credito: «Compensa» e «Rimborsa»',
             'Gli accordi di rientro', 'I versamenti per conto di altri', 'Chi risponde in solido', 'Le lettere e la corrispondenza', 'La lettera per PEC nella corrispondenza', 'La tabella dei movimenti',
             'La stampa',
         ]);
@@ -106,6 +107,41 @@ describe('la guida dell\'estratto conto', () => {
         expect(testo).toContain('Il credito di una gestione copre le rate della stessa gestione.');
         expect(testo).toContain('non un solo «da versare» di € 80,00');
         expect(testo).not.toContain('la «i» divide il lordo per gestione');
+        // Coda 422 e 848 (3): le righe sotto i due totali, e il riporto di una rata non ancora emessa nel netto.
+        expect(testo).toContain('Le righe sotto i due totali.');
+        expect(testo).toContain('Un pagamento con il credito sta da tutte e due le parti: il saldo non cambia.');
+        expect(testo).toContain('e il riporto già nei conti di una rata non ancora emessa');
+    });
+
+    test('dice gli esercizi: il menu a caselle, il riporto con «Mostra i movimenti» e «Nascondi», l\'esercizio chiuso, la stampa', async () => {
+        w = mount(Guida, { attachTo: document.body, props: { open: true } });
+        await flushPromises();
+        const testo = (document.body.querySelector('[data-testid="guida-esercizi"]')?.textContent ?? '').replace(/\s+/g, ' ');
+        for (const frase of ['«Esercizi da leggere e stampare», a caselle', 'Di serie solo l\'esercizio di oggi', '«Mostra i movimenti» li apre; «Nascondi» li richiude',
+            'i movimenti degli esercizi dopo non entrano', 'Si legge com\'era alla sua fine e non si modifica', 'Segue il menu']) {
+            expect(testo, frase).toContain(frase);
+        }
+    });
+
+    test('dice l\'esercizio chiuso com\'era, i movimenti dopo l\'esercizio di oggi, e le finestre dopo un addebito', async () => {
+        w = mount(Guida, { attachTo: document.body, props: { open: true } });
+        await flushPromises();
+        const testo = (document.body.querySelector('[data-testid="guida-estratto-conto"]')!.textContent ?? '').replace(/\s+/g, ' ');
+        for (const frase of ['lo stato che avevano alla sua fine', 'conta quelli fino a quell\'esercizio', 'una riga sotto il menu lo dice',
+            'nella stampa «A DEBITO» al posto di «DA VERSARE»', 'e il pulsante che registra resta spento finché non cambi qualcosa']) {
+            expect(testo, frase).toContain(frase);
+        }
+    });
+
+    test('la stampa passa dalla finestra con gli esercizi, e le due finestre degli addebiti hanno i nomi di oggi', async () => {
+        w = mount(Guida, { attachTo: document.body, props: { open: true } });
+        await flushPromises();
+        const testo = (document.body.querySelector('[data-testid="guida-estratto-conto"]')!.textContent ?? '').replace(/\s+/g, ' ');
+        expect(testo).toContain('«Estratto conto», nel menu «Azioni», apre la finestra «Stampa l\'estratto conto»');
+        expect(testo).toContain('«Apri il PDF» lo apre in un\'altra scheda del browser');
+        expect(testo).toContain('«Una spesa già fatturata»');
+        expect(testo).toContain('«Spesa per il ritardo»');
+        expect(testo).not.toContain('«Che cos\'è»');
     });
 
     test('ogni nome tra virgolette basse c\'è nella pagina, nei suoi pezzi o nei servizi che lo scrivono', () => {

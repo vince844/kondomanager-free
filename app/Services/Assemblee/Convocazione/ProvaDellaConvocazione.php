@@ -123,7 +123,7 @@ final class ProvaDellaConvocazione
             'mancano' => $mancano,
             'impronta' => $impronta,
             'stampata_il' => DateHelper::adessoUtente()->format('d/m/Y \a\l\l\e H:i'),
-            'nota' => 'La raccomandata non ritirata conta dal giorno dell\'avviso di giacenza (Cass. 23396/2017). «Rifiutata» non conta da sola come ricevuta: '
+            'nota' => 'La raccomandata non ritirata conta dal giorno dell\'avviso di giacenza. «Rifiutata» non conta da sola come ricevuta: '
                 . 'decide il presidente. Ogni esito è anche una riga del registro delle modifiche dell\'assemblea, con la sua impronta.',
         ];
     }

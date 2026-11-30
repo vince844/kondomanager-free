@@ -62,10 +62,12 @@ class DatabaseImporter
      *  - La coda (`jobs`, `job_batches`, `failed_jobs`) e i token per reimpostare la password: dove la coda gira
      *    durante il ripristino (il worker sotto supervisord nell'immagine Docker), i lavori del backup riscritti in
      *    `jobs` si eseguirebbero sul database a metà, prima che la finalizzazione li svuoti.
+     *  - Le email trattenute (`email_ferme`): sono lavori tolti dalla coda, e seguono la coda.
      */
     private const TABELLE_SENZA_DATI = [
         'sessions', 'cache', 'cache_locks',
         'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens',
+        'email_ferme',
     ];
 
     /**

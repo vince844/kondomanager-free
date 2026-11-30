@@ -2311,3 +2311,29 @@ describe('Coda 165 (1.11.0-beta.36) — la fattura che la nota di credito rettif
         axios.get.mockImplementation((async () => ({ data: [] })) as any);
     });
 });
+
+describe('Coda 761 (5) — la fascia dell\'XML dice ciò che il programma fa', () => {
+    test('l\'invito non promette di agganciare un fornitore che non c\'è in anagrafica', () => {
+        const wrapper = render();
+
+        expect(wrapper.text()).toContain('Lo leggo e compilo io i campi — numero, data e importi; il fornitore, se è già in anagrafica.');
+        // Niente testo sotto i 12 px.
+        const invito = wrapper.findAll('p').find((e) => e.text().includes('Lo leggo e compilo io'))!;
+        expect(invito.classes()).toContain('text-xs');
+        expect(invito.classes().some((c) => /^text-\[(9|10|11)px\]$/.test(c))).toBe(false);
+    });
+
+    test('un file con più documenti dice che si legge solo il primo, e come si registrano gli altri', async () => {
+        axios.post.mockResolvedValueOnce({ data: { ...ESITO_TROVATO, avvisi: { ...ESITO_TROVATO.avvisi, lotto_con_altri_documenti: 2 } } });
+        const wrapper = render([FORNITORE_A]);
+
+        await selezionaFile(wrapper, 'lotto.xml');
+
+        expect(wrapper.text()).toContain('Il file contiene altri 2 documenti oltre a questo: il programma legge solo il primo, qui precompilato. '
+            + 'Gli altri, per ora, si registrano con «Nuova fattura».');
+        expect(wrapper.text()).not.toContain('vanno importati a parte');
+        const lotto = wrapper.findAll('span').find((e) => e.text().includes('Il file contiene altri 2 documenti'))!;
+        expect(lotto.classes()).toContain('text-xs');
+        expect(lotto.classes().some((c) => /^text-\[(9|10|11)px\]$/.test(c))).toBe(false);
+    });
+});

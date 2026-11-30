@@ -42,6 +42,7 @@ return [
     'chiusi' => 'Cerrados',
     'in_moderazione' => 'En moderación',
     'con_lo_studio' => 'Con la administración',
+    'prima_del_cambio' => 'Antes del cambio de destinatarios',
     'discussione_privata_portale' => 'Esta conversación solo la leéis tú y la administración.',
     'discussione_privata_pannello' => 'Solo esta persona y la administración leen esta conversación.',
     'consenti_hint' => 'Desactivado, nadie puede escribir comentarios nuevos, ni siquiera la administración. Los existentes siguen siendo visibles.',

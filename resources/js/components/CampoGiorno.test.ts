@@ -13,6 +13,8 @@
  * - La «×» c'è solo con `svuotabile` e un giorno, e lo toglie (`''`).
  * - Spento, il pulsante non apre il calendario e la «×» non c'è.
  * - Nessuno spostamento per il fuso: con l'ora di Los Angeles e di Kiritimati il giorno mostrato e quello scelto restano gli stessi.
+ * - Coda 864: al posto del titolo, due menu «Mese» e «Anno»: si salta a un mese lontano senza premere la freccia venticinque volte. I menu seguono le
+ *   frecce; gli anni e i mesi fuori da `min` e `max` non ci sono; con un menu aperto Esc chiude il menu e non il calendario.
  *
  * Che cosa non copre: Invio sul pulsante (in jsdom un tasto non diventa un clic; il pulsante è un `<button type="button">`, che il browser apre con Invio
  * e con lo spazio); la misura a 375 pixel e il tema scuro a video.
@@ -20,11 +22,16 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
+import { today } from '@internationalized/date';
+// Come nell'applicazione (`app.ts`): i menu si chiudono dopo la scelta, ed Esc con un menu aperto si ferma al menu.
+import '@/lib/vSelectChiusoDopoLaScelta';
+import '@/lib/vSelectDelProgramma';
 import { apriAlGiorno, calendarioAperto, giornoMostrato, scegliIlGiorno } from './campoGiornoDiProva';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const CampoGiorno = (await import('./CampoGiorno.vue')).default;
+const { Dialog, DialogContent, DialogTitle } = await import('@/components/ui/dialog');
 
 let w: VueWrapper | null = null;
 const fusoDiPrima = process.env.TZ;
@@ -184,4 +191,179 @@ describe('nessuno spostamento per il fuso', () => {
             expect(giornoMostrato(pulsante())).toBe('29/03/2026');
         });
     }
+});
+
+/** Il menu «Mese» o «Anno» del calendario aperto: la voce scritta sopra, le voci che offre e la scelta di una voce. */
+function menu(quale: 'mese' | 'anno') {
+    const scatola = () => calendarioAperto()!.querySelector<HTMLElement>(`[data-testid="${quale}-del-calendario"]`)!;
+    const apri = async () => {
+        scatola().querySelector<HTMLInputElement>('input.vs__search')!.focus();
+        await flushPromises();
+    };
+
+    return {
+        c: () => !!calendarioAperto()?.querySelector(`[data-testid="${quale}-del-calendario"]`),
+        etichetta: () => scatola().querySelector('label')?.textContent?.trim(),
+        mostrata: () => scatola().querySelector('.vs__selected')?.textContent?.trim(),
+        aperto: () => scatola().querySelector('.v-select')!.classList.contains('vs--open'),
+        apri,
+        voci: async () => {
+            await apri();
+            const voci = [...scatola().querySelectorAll('.vs__dropdown-option')].map((v) => v.textContent!.trim());
+            scatola().querySelector<HTMLInputElement>('input.vs__search')!.blur();
+            await flushPromises();
+
+            return voci;
+        },
+        scegli: async (voce: string) => {
+            await apri();
+            const trovata = [...scatola().querySelectorAll<HTMLElement>('.vs__dropdown-option')].find((v) => v.textContent!.trim() === voce);
+            if (!trovata) throw new Error(`«${voce}» non è fra le voci del menu ${quale}`);
+            trovata.click();
+            await flushPromises();
+        },
+    };
+}
+const griglia = () => calendarioAperto()!.querySelector('[data-reka-calendar-cell-trigger]:not([data-outside-view])')?.getAttribute('data-value');
+
+describe('Coda 864 — i menu del mese e dell\'anno', () => {
+    const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+    test('aperto il calendario ci sono, con il mese e l\'anno di oggi a Roma', async () => {
+        const { pulsante } = await monta('');
+        pulsante().click();
+        await flushPromises();
+        const oggi = today('Europe/Rome');
+
+        expect(menu('mese').c()).toBe(true);
+        expect(menu('anno').c()).toBe(true);
+        expect(menu('mese').etichetta()).toBe('Mese');
+        expect(menu('anno').etichetta()).toBe('Anno');
+        expect(menu('mese').mostrata()).toBe(MESI[oggi.month - 1]);
+        expect(menu('anno').mostrata()).toBe(String(oggi.year));
+    });
+
+    test('scelti «ottobre» e «2024», la griglia mostra ottobre 2024 e un clic sul 15 lo sceglie', async () => {
+        const { valore, pulsante } = await monta('2026-11-30');
+        pulsante().click();
+        await flushPromises();
+        await menu('anno').scegli('2024');
+        await menu('mese').scegli('ottobre');
+
+        expect(calendarioAperto()).not.toBeNull();
+        expect(griglia()).toBe('2024-10-01');
+        calendarioAperto()!.querySelector<HTMLElement>('[data-reka-calendar-cell-trigger][data-value="2024-10-15"]:not([data-outside-view])')!.click();
+        await flushPromises();
+        expect(valore.value).toBe('2024-10-15');
+        expect(calendarioAperto()).toBeNull();
+    });
+
+    test('i menu seguono le frecce, e riaprendo il calendario torna sul giorno scelto', async () => {
+        const { pulsante } = await monta('2026-12-14');
+        pulsante().click();
+        await flushPromises();
+        calendarioAperto()!.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
+        await flushPromises();
+        expect([menu('mese').mostrata(), menu('anno').mostrata()]).toEqual(['gennaio', '2027']);
+
+        pulsante().click();
+        await flushPromises();
+        expect(calendarioAperto()).toBeNull();
+        pulsante().click();
+        await flushPromises();
+        expect([menu('mese').mostrata(), menu('anno').mostrata()]).toEqual(['dicembre', '2026']);
+        expect(griglia()).toBe('2026-12-01');
+    });
+
+    test('con max l\'anno più alto è quello del max, e i mesi dopo non ci sono', async () => {
+        const oggi = today('Europe/Rome');
+        const { pulsante } = await monta('', { max: oggi.toString() });
+        pulsante().click();
+        await flushPromises();
+
+        const anni = await menu('anno').voci();
+        expect(anni[0]).toBe(String(oggi.year));
+        expect(anni.at(-1)).toBe('1990');
+        expect(await menu('mese').voci()).toEqual(MESI.slice(0, oggi.month));
+    });
+
+    test('con min e max gli anni e i mesi fuori non ci sono, e cambiando anno il mese resta dentro', async () => {
+        const { pulsante } = await monta('2027-01-10', { min: '2024-03-10', max: '2027-05-20' });
+        pulsante().click();
+        await flushPromises();
+
+        expect(await menu('anno').voci()).toEqual(['2027', '2026', '2025', '2024']);
+        await menu('anno').scegli('2024');
+        // Gennaio 2024 è prima del minimo: si va al mese del minimo.
+        expect(menu('mese').mostrata()).toBe('marzo');
+        expect(griglia()).toBe('2024-03-01');
+        expect(await menu('mese').voci()).toEqual(MESI.slice(2));
+    });
+
+    test('senza limiti, il giorno di un anno lontano ha il suo anno nel menu', async () => {
+        const { pulsante } = await monta('1975-06-02');
+        pulsante().click();
+        await flushPromises();
+        expect(menu('anno').mostrata()).toBe('1975');
+        expect(await menu('anno').voci()).toContain(String(today('Europe/Rome').year + 10));
+    });
+
+    test('con un menu aperto Esc chiude il menu e non il calendario; un secondo Esc chiude il calendario', async () => {
+        const { pulsante, valore } = await monta('2026-12-14');
+        pulsante().click();
+        await flushPromises();
+        await menu('mese').apri();
+        expect(menu('mese').aperto()).toBe(true);
+
+        const esc = async () => {
+            (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+            await flushPromises();
+        };
+        await esc();
+        expect(calendarioAperto()).not.toBeNull();
+        expect(menu('mese').aperto()).toBe(false);
+        await esc();
+        expect(calendarioAperto()).toBeNull();
+        expect(valore.value).toBe('2026-12-14');
+    });
+
+    test('aprendo il calendario nessun menu si apre da solo, nemmeno con la freccia indietro spenta', async () => {
+        for (const piu of [{}, { min: '2026-12-01' }]) {
+            const { pulsante } = await monta('2026-12-14', piu);
+            pulsante().click();
+            await flushPromises();
+            expect(menu('mese').aperto()).toBe(false);
+            expect(menu('anno').aperto()).toBe(false);
+            expect(document.activeElement?.getAttribute('data-value')).toBe('2026-12-14');
+            w!.unmount();
+            w = null;
+            document.body.innerHTML = '';
+        }
+    });
+
+    test('dentro una finestra scegliere mese e anno lascia aperti il calendario e la finestra, e il giorno arriva', async () => {
+        const valore = ref('2026-11-30');
+        const aperta = ref(true);
+        w = mount(defineComponent({
+            setup: () => () => h(Dialog, { open: aperta.value, 'onUpdate:open': (v: boolean) => { aperta.value = v; } }, {
+                default: () => h(DialogContent, null, { default: () => [h(DialogTitle, null, () => 'Versamento'), h(CampoGiorno, {
+                    modelValue: valore.value, 'onUpdate:modelValue': (v: string) => { valore.value = v; }, 'data-testid': 'in-finestra',
+                })] }),
+            }),
+        }), { attachTo: document.body });
+        await flushPromises();
+        document.body.querySelector<HTMLButtonElement>('[data-testid="in-finestra"]')!.click();
+        await flushPromises();
+        await menu('anno').scegli('2024');
+        await new Promise((r) => setTimeout(r, 20));
+        await menu('mese').scegli('ottobre');
+        await new Promise((r) => setTimeout(r, 20));
+
+        expect(aperta.value).toBe(true);
+        expect(calendarioAperto()).not.toBeNull();
+        calendarioAperto()!.querySelector<HTMLElement>('[data-reka-calendar-cell-trigger][data-value="2024-10-15"]:not([data-outside-view])')!.click();
+        await flushPromises();
+        expect(valore.value).toBe('2024-10-15');
+        expect(aperta.value).toBe(true);
+    });
 });

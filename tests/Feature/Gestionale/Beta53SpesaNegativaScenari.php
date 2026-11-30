@@ -424,7 +424,9 @@ function b53bvScenario($test, array $righe, bool $approva = true, array $altri =
         'natura_spesa' => 'ordinaria', 'importo' => $importo, 'parent_id' => $padre, 'is_capitolo' => $capitolo]);
     $s['capitolo'] = $voce('Manutenzione', 0, null, true);
     $s['impianti'] = $voce('Impianti', 0, $secondoLivello ? null : $s['capitolo']->id, true);
-    $s['rimborso'] = $voce('Rimborso', 10000, $s['impianti']->id, false);
+    // € 300,00 prima di riscriverla a −10000: il capitolo «Impianti» vale quanto la copia € 300,00 che i piani ne chiedono, e il tetto sul capitolo
+    // intero, che ferma anche un piano solo chiesto con una cifra più alta di quanto vale, lo lascia passare.
+    $s['rimborso'] = $voce('Rimborso', 30000, $s['impianti']->id, false);
     b53bvLega($s, (int) $s['rimborso']->id);
     $s['pulizie'] = $voce('Pulizie', 0, null, true);
     $s['scale'] = $voce('Scale', 50000, $s['pulizie']->id, false);

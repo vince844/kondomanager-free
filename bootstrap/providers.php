@@ -7,6 +7,7 @@ use App\Providers\AppServiceProvider;
 use App\Providers\AuditServiceProvider;
 use App\Providers\AvvisiServiceProvider;
 use App\Providers\BackupServiceProvider;
+use App\Providers\EmailFermeServiceProvider;
 use App\Providers\MailConfigServiceProvider;
 use App\Providers\RegistroModificheServiceProvider;
 use App\Providers\UpgradePatchServiceProvider;
@@ -16,6 +17,7 @@ return [
     AuditServiceProvider::class,
     AvvisiServiceProvider::class,
     BackupServiceProvider::class,
+    EmailFermeServiceProvider::class,
     MailConfigServiceProvider::class,
     RegistroModificheServiceProvider::class,
     UpgradePatchServiceProvider::class,

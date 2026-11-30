@@ -22,6 +22,7 @@ use App\Models\Gestionale\PianoConto;
 use App\Models\Gestione;
 use App\Services\Gestionale\BloccoDellaVoce;
 use App\Services\Gestionale\BudgetCoverageService;
+use App\Services\Gestionale\CodiceDellaVoce;
 use App\Services\Gestionale\SpesaPerVoceService;
 use App\Traits\HandleFlashMessages;
 use App\Traits\OrdinaElenco;
@@ -579,6 +580,8 @@ class PianoContiController extends Controller
             'speseNegative'         => $speseNegative,
             // Coda 680 (decisione 493 (15)): le voci di entrata di questo piano con un mastro di costo, con le scritture che le hanno usate.
             'vociDiEntrataNeiCosti' => app(\App\Services\Gestionale\VociDiEntrataNelMastro::class)->perCondominio((int) $condominio->id, (int) $pianoConto->id),
+            // I codici che nel piano stanno su più voci, scritti prima che il codice fosse unico: la pagina li nomina e apre la voce da cambiare.
+            'codiciRipetuti'        => CodiceDellaVoce::ripetuti((int) $pianoConto->id),
         ]);
     }
 

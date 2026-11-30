@@ -56,7 +56,8 @@ class GenerateRateQuotesAction
         array $dateRate,
         array $saldi = [],
         array $dettaglio = [],
-        array $titolaritaAlla = self::TITOLARITA_ATEMPORALE
+        array $titolaritaAlla = self::TITOLARITA_ATEMPORALE,
+        array $eccedenze = []
     ): array {
         $numeroRate = count($dateRate);
         $rateCreate = 0;
@@ -102,6 +103,20 @@ class GenerateRateQuotesAction
             RigaRiparto::where('piano_rate_id', $pianoRate->id)->delete();
             if (!empty($dettaglio)) {
                 $this->scriviDettaglio($pianoRate, $totaliPerImmobile, $dettaglio, $now);
+            }
+            // L'eccedenza del già versato che questo piano dà da restituire (`CalcoloQuoteService::getEccedenzeCopertura`), con le righe del riparto:
+            // il piano che si genera dopo sulla stessa voce la conta come già data (`QuotaDellaChiamata::dagliAltriPiani`), e non la ridà per intero.
+            DB::table('eccedenze_gia_versato')->where('piano_rate_id', $pianoRate->id)->delete();
+            $righeEccedenze = [];
+            foreach ($eccedenze as $e) {
+                if ((int) ($e['eccedenza'] ?? 0) > 0) {
+                    $righeEccedenze[] = ['piano_rate_id' => $pianoRate->id, 'conto_id' => (int) $e['conto_id'], 'immobile_id' => (int) $e['immobile_id'],
+                        'anagrafica_id' => empty($e['anagrafica_id']) ? null : (int) $e['anagrafica_id'], 'importo' => (int) $e['eccedenza'],
+                        'created_at' => $now, 'updated_at' => $now];
+                }
+            }
+            if ($righeEccedenze !== []) {
+                DB::table('eccedenze_gia_versato')->insert($righeEccedenze);
             }
 
             // -----------------------------------------------------------------------------

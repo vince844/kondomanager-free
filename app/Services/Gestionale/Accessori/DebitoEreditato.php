@@ -915,7 +915,8 @@ final class DebitoEreditato
                         $versato = (int) array_sum(array_column(array_filter($gruppo['versamenti'][$k] ?? [], fn ($v) => $v['giorno'] <= $alla), 'importo'));
                         $parte = $gruppo['parti'][$k] - min($gruppo['parti'][$k], max(0, $versato));
                         if ($parte > 0) {
-                            $sueLinee[] = ['riga' => $this->rigaDellaRata($base[$k], $lettureDeiDefunti, $alla), 'parte' => $parte, 'chiave' => $k];
+                            $sueLinee[] = ['riga' => $this->rigaDellaRata($base[$k], $lettureDeiDefunti, $alla), 'parte' => $parte, 'chiave' => $k,
+                                'di_prima' => $this->diPrimaDellErede($base[$k], $lettureDeiDefunti, $pesi, $erede, max(0, $versato))];
                         }
                     }
                     if ($sueLinee === []) {
@@ -976,7 +977,11 @@ final class DebitoEreditato
                             }
                         }
                         $ereditato['frase'] = self::fraseInElenco($ereditato, $alla);
-                        $esito['eredi'][$erede][] = array_merge($r, ['dovuto' => $residuo, 'versato' => 0, 'residuo' => $residuo, 'credito' => 0, 'ereditato' => $ereditato]);
+                        // La parte di prima della rata mista che resta all'erede: la sua quota, meno i suoi versamenti, che la pagano per prima.
+                        $diPrima = $sueLinee[$j]['di_prima'];
+                        $suaDiPrima = $diPrima === null ? 0 : min($residuo, $diPrima['resta']);
+                        $esito['eredi'][$erede][] = array_merge($r, ['dovuto' => $residuo, 'versato' => 0, 'residuo' => $residuo, 'credito' => 0, 'ereditato' => $ereditato,
+                            'pregresso_residuo' => $suaDiPrima, 'pregresso_della_rata' => $suaDiPrima > 0 ? $diPrima['origine'] : null]);
                         if ($neiSaldi > 0 && $r['scaduta']) {
                             $esito['saldi_mostrati'] += $neiSaldi;
                             $km = $erede . '|' . (int) $r['gestione_id'] . '|' . (int) $r['immobile_id'];
@@ -1105,6 +1110,33 @@ final class DebitoEreditato
             'scaduta' => \App\Services\Gestionale\Debiti\Scadenza::scaduta($scadenza, $alla),
             'giorni_ritardo' => $sua !== null ? $sua['giorni_ritardo'] : \App\Services\Gestionale\Debiti\Scadenza::giorniDiRitardo($scadenza, $alla),
             'pregresso' => $sua['pregresso'] ?? null, 'pregresso_nella_rata' => (bool) ($sua['pregresso_nella_rata'] ?? false)];
+    }
+
+    /**
+     * La parte di prima di una rata mista del defunto che spetta a un erede: la parte di prima della rata (dalla lettura del defunto, prima dei versamenti)
+     * per la quota del defunto sulla rata e per la quota dell'erede, meno i versamenti dell'erede su quella rata, che pagano prima il debito più vecchio.
+     * L'origine è quella della lettura del defunto; se lì la parte di prima è già pagata tutta, resta «non dichiarata». Null se la rata non porta un debito di prima.
+     *
+     * @param array<string, mixed> $b
+     * @param array<int, array<string, mixed>> $lettureDeiDefunti
+     * @param array<int, float> $pesi
+     * @return array{resta: int, origine: array<string, mixed>}|null
+     */
+    private function diPrimaDellErede(array $b, array $lettureDeiDefunti, array $pesi, int $erede, int $versato): ?array
+    {
+        $u = (int) $b['immobile_id'];
+        $sua = collect($lettureDeiDefunti[(int) ($b['di'] ?? 0)]['rate'] ?? [])->first(fn ($r) => (int) $r['rata_id'] === (int) $b['rata']->id && (int) ($r['immobile_id'] ?? 0) === $u);
+        $inRata = (int) ($sua['pregresso_in_rata'] ?? 0);
+        $dovuto = (int) ($sua['dovuto'] ?? 0);
+        $somma = array_sum($pesi);
+        if ($inRata <= 0 || $dovuto <= 0 || $somma <= 0) {
+            return null;
+        }
+        $delDefunto = $inRata * min(1, (int) ($b['capitale'] ?? $dovuto) / $dovuto);
+        $suaParte = (int) round($delDefunto * (float) ($pesi[$erede] ?? 0) / $somma);
+
+        return ['resta' => max(0, $suaParte - $versato),
+            'origine' => $sua['pregresso_della_rata'] ?? ['origine' => \App\Services\Gestionale\Debiti\OriginePregresso::NON_DICHIARATA, 'esercizio' => null]];
     }
 
     /** Decisione 530: l'erede è il defunto di una successione dopo, sulla stessa unità, con l'arretrato agli eredi, entro la data. */

@@ -93,6 +93,9 @@ return [
     '503_message' => 'Il programma è fermo per un aggiornamento e torna disponibile fra pochi minuti. Non serve fare niente.',
     '503_ricarica' => 'Questa pagina si ricarica da sola ogni :secondi secondi.',
     '503_ultimo_controllo' => 'Ultimo controllo alle :ora.',
+    // La pagina di attesa mentre un aggiornamento non è finito (`SitoFermoDuranteLAggiornamento`).
+    'aggiornamento_titolo' => 'Il gestionale si sta aggiornando',
+    'aggiornamento_messaggio' => 'Riprova fra qualche minuto.',
     '4xx_title' => 'La richiesta non si può completare',
     '4xx_heading' => 'La richiesta non si può completare',
     '4xx_message' => 'Il programma non può fare quello che hai chiesto da questa pagina. Torna indietro e riprova.',

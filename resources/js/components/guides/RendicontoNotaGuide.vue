@@ -5,8 +5,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * La guida della scheda «Nota sintetica» del rendiconto, nella finestra che si apre di lato: che cos'è e le sue cinque parti, i fatti che il programma
- * propone e che l'amministratore tiene, toglie o riscrive, le cause degli scostamenti e le spiegazioni dei controlli, il saldo che dice la banca (scritto
+ * La guida della scheda «Nota sintetica» del rendiconto, nella finestra che si apre di lato: che cos'è e le sue cinque parti (prima la gestione, i
+ * rapporti e le questioni; i criteri in fondo), i fatti che il programma propone e che l'amministratore tiene, toglie o riscrive, le tre righe delle
+ * questioni pendenti, le cause degli scostamenti e le spiegazioni dei controlli, il saldo che dice la banca (scritto
  * qui dall'amministratore, che il controllo della banca confronta con il saldo registrato), gli elenchi e la dichiarazione, la copia e «Genera la nota»,
  * il registro, e che cosa succede quando si salva, si ferma e si approva. Ogni frase dice ciò che la pagina e il server fanno oggi.
  */
@@ -41,7 +42,7 @@ defineEmits(['update:open']);
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>La nota sintetica esplicativa è una delle tre parti del rendiconto, con il registro di contabilità e il riepilogo finanziario: dice la gestione, i rapporti in corso e le questioni pendenti.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>La nota è tua. Il programma propone fatti presi dai conti, con la cifra e la scheda da cui vengono; il testo di ogni parte lo scrivi tu. Il programma non dice che la nota è completa: lo sai tu.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Cinque parti, sempre nello stesso ordine: «I criteri del rendiconto», «La gestione dell'anno», «I rapporti in corso», «Le questioni pendenti», «Altre informazioni».</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Cinque parti, sempre nello stesso ordine: «La gestione dell'anno», «I rapporti in corso», «Le questioni pendenti», «Altre informazioni», «I criteri del rendiconto». Prima quelle che la legge chiede, i criteri in fondo.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Nel fascicolo la nota si stampa subito dopo il frontespizio. «Stampa la nota», in fondo, la stampa da sola.</span></li>
                             </ul>
                         </div>
@@ -57,6 +58,8 @@ defineEmits(['update:open']);
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un fatto tenuto si stampa con le cifre di oggi. Se l'hai riscritto e oggi il programma direbbe altro, la pagina lo dice, con la frase di oggi.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un fatto tenuto che oggi il programma non propone più non si stampa, e la pagina lo dice. In ogni parte, «Che cosa il programma non propone in questa parte, e perché».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>I fatti sono scritti per i condòmini, senza i nomi delle persone.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Nei criteri:</strong> le tabelle di riparto usate nell'esercizio, quelle del consuntivo per tabella.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Lavori straordinari in corso:</strong> la delibera (la data) con l'importo delle sue rate, lo speso, il previsto con le rate, il pagato delle fatture. Senza la data o senza fatture, quel pezzo non c'è.</span></li>
                             </ul>
                         </div>
                     </section>
@@ -90,7 +93,11 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><ScrollText class="w-4 h-4" /> Gli elenchi e la dichiarazione</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Contratti, polizze e verifiche periodiche»</strong>, nella parte «I rapporti in corso»: una riga ciascuno, con «Aggiungi una riga». Sotto, i fornitori che hanno fatturato nell'esercizio, da mettere nell'elenco con «Aggiungi all'elenco»: è un aiuto, perché una fattura non dice che il contratto è in corso. Un contratto scaduto prima della fine dell'esercizio la pagina lo dice; la stampa no.</span></li>
+                                <li class="flex gap-2" data-test="guida-tracce"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Azioni legali», «Sinistri», «Liti»</strong>, nella parte «Le questioni pendenti»: una riga ciascuna; se vuota non si stampa; non si copia dall'anno prima.</span></li>
+                                <li class="flex gap-2" data-test="guida-contraddette"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Se scrivi una riga</strong>, il «Non ce ne sono» che la contraddice non si stampa: «Azioni legali» e «Liti» per le cause in corso, «Sinistri» per i sinistri. Quello sulle delibere impugnate resta.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Contratti, polizze e verifiche periodiche»</strong>, nella parte «I rapporti in corso»: una riga ciascuno, con «Aggiungi una riga».</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Sotto, i fornitori che hanno fatturato nell'esercizio, da mettere nell'elenco con «Aggiungi all'elenco»: è un aiuto, perché una fattura non dice che il contratto è in corso.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un contratto scaduto prima della fine dell'esercizio la pagina lo dice; la stampa no.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>I dipendenti: «Il condominio non ha dipendenti», o «Ci sono:» con chi e con quale contratto.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La dichiarazione</strong>, nella parte «Le questioni pendenti»: per le cause in corso, le delibere impugnate e i sinistri aperti, «Non ce ne sono» o «Ci sono:», con quali. Il programma non sa delle cause: il silenzio non vuol dire che non ce ne sono.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Altri debiti certi»</strong>, che non sono fatture, con «Aggiungi un debito»: compaiono anche nella «Situazione patrimoniale», sotto la riga dei debiti, fuori dal giornale e dai totali.</span></li>
@@ -103,7 +110,7 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Copy class="w-4 h-4" /> Copiare e generare</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>«Copia dall'anno prima» e «Copia da un altro condominio…» portano i testi, gli elenchi e la dichiarazione: mai i fatti, che sono dei conti di quest'anno, e mai il saldo della banca. Prima vedi che cosa arriva e scegli, poi «Copia nella nota».</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>«Copia dall'anno prima» e «Copia da un altro condominio…» portano i testi, gli elenchi e la dichiarazione: mai i fatti, che sono dei conti di quest'anno, mai il saldo della banca né le tre righe delle questioni pendenti. Prima vedi che cosa arriva e scegli, poi «Copia nella nota».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Da un altro condominio i contratti arrivano senza importo e scadenza; i debiti, le cose da decidere e la dichiarazione sono di quel palazzo, e di serie non si copiano.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>La dichiarazione e i dipendenti copiati non si stampano finché non li confermi, con «Confermo la dichiarazione» e «Confermo».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Genera la nota»</strong>, in un clic: tiene tutti i fatti che il programma propone oggi, non quelli che hai tolto, e copia dall'anno prima i testi delle parti vuote, i contratti e i debiti certi se la nota non ne ha. La dichiarazione e i dipendenti copiati restano da confermare. Non scrive niente di suo.</span></li>

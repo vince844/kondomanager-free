@@ -100,13 +100,13 @@ defineEmits(['update:open']);
             </section>
             <section>
               <h3 class="font-bold text-slate-900 dark:text-white mb-2">Sbagliato qualcosa? Si storna</h3>
-              <p>
-                Il giornale non si cancella e non si riscrive: lo <strong>storno</strong> (dal menu azioni della
-                riga) crea la scrittura inversa con protocollo <strong>STO</strong>, motivazione obbligatoria, e
-                riporta i saldi esattamente com'erano. Lo storno è sempre ammesso — anche se lascia un fondo in
-                rosso, perché correggere un errore non può mai essere vietato: il rosso resta visibile finché
-                non sistemi anche il movimento a valle.
-              </p>
+              <p class="mb-2">Il giornale non si cancella e non si riscrive.</p>
+              <ul class="space-y-2 list-disc pl-5">
+                <li>Lo <strong>storno</strong> (dal menu azioni della riga) crea la scrittura inversa con protocollo <strong>STO</strong>.</li>
+                <li>La motivazione è obbligatoria.</li>
+                <li>Riporta i saldi esattamente com'erano.</li>
+                <li>È sempre ammesso, anche se lascia un fondo in rosso, perché correggere un errore non può mai essere vietato: il rosso resta visibile finché non sistemi anche il movimento a valle.</li>
+              </ul>
             </section>
           </TabsContent>
 

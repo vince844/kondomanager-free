@@ -7,9 +7,8 @@ namespace App\Services\Posta;
 
 use App\Settings\MailSettings;
 use App\Settings\PecSettings;
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Support\SegretoCifrato;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -47,24 +46,15 @@ final class ProveDelleCaselle
         if (($s->mail_driver ?? 'smtp') === 'sendmail') {
             return ImprontaDellaCasella::sendmail();
         }
+        if ($s->mail_driver === 'phpmail') {
+            return ImprontaDellaCasella::postaDellHosting();
+        }
         if (! filled($s->mail_host)) {
             return null;
         }
 
-        return ImprontaDellaCasella::di('smtp', $s->mail_host, $s->mail_port, $s->mail_encryption, $s->mail_username, self::passwordDellaPosta($s->mail_password));
-    }
-
-    /** Come la prova della posta legge la password salvata: decifrata, o com'è se non si decifra (le installazioni di prima della cifratura). */
-    private static function passwordDellaPosta(?string $salvata): ?string
-    {
-        if (! filled($salvata)) {
-            return null;
-        }
-        try {
-            return Crypt::decryptString((string) $salvata);
-        } catch (DecryptException) {
-            return (string) $salvata;
-        }
+        // La password che non si legge più (la chiave è cambiata) conta come nessuna: l'impronta cambia e la casella torna da provare.
+        return ImprontaDellaCasella::di('smtp', $s->mail_host, $s->mail_port, $s->mail_encryption, $s->mail_username, SegretoCifrato::decifra($s->mail_password));
     }
 
     /** Ricordare la prova non deve cambiare la risposta della prova: un errore nel salvarla finisce nel registro del programma. */

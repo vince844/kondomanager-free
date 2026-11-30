@@ -21,7 +21,7 @@ import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { Pencil, Trash2, Loader2, SearchX, Plus, Megaphone, Lock } from 'lucide-vue-next';
-import { etichettaPrivacy } from '@/lib/pubblicazione';
+import { etichettaPrivacy, statoNonUscita } from '@/lib/pubblicazione';
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationFirst, PaginationLast, PaginationItem, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { getPriorityMeta } from '@/types/comunicazioni';
 import type { PaginationMeta } from '@/types/pagination';
@@ -203,26 +203,6 @@ function canDelete(c: Comunicazione): boolean {
 }
 
 /* Dialog handling */
-function statoNonUscita(isPublished: unknown, isApproved: unknown): { label: string; dotClass: string } | null {
-  const published = Boolean(Number(isPublished));
-  const approved = Boolean(Number(isApproved));
-
-  if (!published) {
-    return {
-      label: trans('comunicazioni.publication.draft'),
-      dotClass: 'bg-amber-500',
-    };
-  }
-
-  if (!approved) {
-    return {
-      label: trans('comunicazioni.publication.pending'),
-      dotClass: 'bg-slate-400',
-    };
-  }
-
-  return null;
-}
 
 function openDeleteDialog(id: number): void {
   ui.comunicazioneID = id;
@@ -333,14 +313,14 @@ async function confirmDelete(): Promise<void> {
                   </span>
                   <!-- Coda 389: stato delle proprie non ancora uscite («Bozza» o «Da approvare») -->
                   <span
-                    v-if="statoNonUscita(comunicazione.is_published, comunicazione.is_approved)"
+                    v-if="statoNonUscita('comunicazioni', comunicazione.is_published, comunicazione.is_approved)"
                     class="inline-flex items-center gap-1 text-xs font-normal text-gray-500 dark:text-slate-400"
                   >
                     <span
                       class="w-1.5 h-1.5 rounded-full shrink-0"
-                      :class="statoNonUscita(comunicazione.is_published, comunicazione.is_approved)?.dotClass"
+                      :class="statoNonUscita('comunicazioni', comunicazione.is_published, comunicazione.is_approved)?.dotClass"
                     ></span>
-                    {{ statoNonUscita(comunicazione.is_published, comunicazione.is_approved)?.label }}
+                    {{ trans(statoNonUscita('comunicazioni', comunicazione.is_published, comunicazione.is_approved)?.chiave ?? '') }}
                   </span>
                 </Link>
 

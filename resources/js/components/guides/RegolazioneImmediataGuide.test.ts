@@ -53,3 +53,48 @@ describe('RegolazioneImmediataGuide — il residuo del capitolo', () => {
         expect(testo).toContain('I fondi non compaiono fra le casse');
     });
 });
+
+/** Il testo di tutte le schede della guida («A cosa serve», «Quando NO», «Correzioni»), non solo di quella aperta. */
+function testoDiTutteLeSchede(): string {
+    const pannello = { template: '<div><slot /></div>' };
+    const w = mount(RegolazioneImmediataGuide, {
+        props: { open: true },
+        global: {
+            stubs: {
+                Sheet: pannello, SheetContent: pannello, SheetHeader: pannello, SheetTitle: pannello, SheetDescription: pannello,
+                Tabs: pannello, TabsList: pannello, TabsTrigger: pannello, TabsContent: pannello,
+            },
+        },
+    });
+
+    return w.text().replace(/\s+/g, ' ');
+}
+
+describe('RegolazioneImmediataGuide — i testi dicono quello che il programma fa', () => {
+    test('lo storno si fa una volta sola, e senza un esercizio aperto non si fa: non è «sempre ammesso»', () => {
+        const testo = testoDiTutteLeSchede();
+
+        expect(testo).toContain('Lo storno si fa una volta sola. Se l\'esercizio della registrazione è chiuso, lo storno va nell\'esercizio aperto, con la provenienza indicata in causale; senza un esercizio aperto non si fa.');
+        expect(testo).not.toContain('sempre ammesso');
+    });
+
+    test('dei casi in cui serve la fattura il programma ne ferma uno, il fornitore con la ritenuta; gli altri due li riconosci tu', () => {
+        const testo = testoDiTutteLeSchede();
+
+        expect(testo).toContain('I casi in cui serve la fattura');
+        expect(testo).toContain('Il programma ti ferma in un caso solo: un fornitore soggetto a ritenuta. Gli altri due (un debito da pagare più avanti, un documento fiscale vero) li riconosci tu.');
+        expect(testo).not.toContain('te lo dirà');
+        expect(testo).not.toContain('Il sistema rifiuta la registrazione');
+    });
+
+    test('la spesa entra nel consuntivo e nel riparto della voce, senza l\'avviso di sforo e senza l\'addebito a una sola unità', () => {
+        expect(testoDiTutteLeSchede()).toContain('DARE sulla voce, AVERE sulla cassa. La spesa entra nel consuntivo della voce e nel riparto della sua gestione. A differenza della fattura: niente avviso di sforo, e non si addebita a una sola unità.');
+    });
+
+    test('il fornitore resta scritto sulla registrazione e il registro lo nomina: non è «solo un\'etichetta»', () => {
+        const testo = testoDiTutteLeSchede();
+
+        expect(testo).toContain('resta scritto sulla registrazione e il registro di contabilità lo nomina, anche se poi cambi i suoi rappresentanti');
+        expect(testo).not.toContain('solo un\'etichetta');
+    });
+});

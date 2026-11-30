@@ -27,6 +27,8 @@ return [
     'too_many_2fa_attempts'     => 'Muitas tentativas de autenticação de dois fatores. Tente novamente em :seconds segundos.',
     'two_factor_expired'        => 'A verificação do código expirou: insira de novo o email e a palavra-passe.',
     'two_factor_restart'        => 'Demasiados códigos errados: insira de novo o email e a palavra-passe.',
+    'two_factor_key_changed'    => 'A chave desta instalação mudou: o código não pode ser verificado. Quem gere a instalação tem de repor a chave anterior.',
+    'two_factor_key_restart'    => 'A chave desta instalação mudou: introduza novamente o email e a palavra-passe.',
     
     /* ------------------------------------------------------------------
      | Headers, Titles and Descriptions

@@ -164,23 +164,24 @@ test('un secondo avvio riusa il backup di sicurezza già in corso', function () 
     expect(Backup::count())->toBe(1);
 });
 
-test('senza la tabella backups l endpoint risponde 409', function () {
-    Schema::dropIfExists('backups');
+test('Coda 836 — il backup prima dell\'aggiornamento si descrive da sé, con la versione dei file', function () {
+    $uuid = $this->actingAs(upgradeAdmin())->post('/system/upgrade/backup')->json('backup.uuid');
 
-    $this->actingAs(upgradeAdmin())
-        ->post('/system/upgrade/backup')
-        ->assertStatus(409);
+    expect(Backup::firstWhere('uuid', $uuid)->description)
+        ->toBe('Prima dell\'aggiornamento alla '.config('app.version'));
 });
 
-test('il backup pre-aggiornamento funziona anche se manca type/encrypted', function () {
+test('il backup pre-aggiornamento funziona anche se manca type/encrypted/description', function () {
     // Difesa in profondità: se per qualsiasi motivo la tabella backups
     // esistesse senza le colonne type/encrypted (aggiunte in un secondo
-    // momento), lo schema viene allineato al volo invece di far fallire il
-    // backup con "Unknown column".
+    // momento) o description (Coda 836: chi aggiorna dalla 1.12.0-beta.15
+    // non ce l'ha finché non girano le migrazioni), lo schema viene
+    // allineato al volo invece di far fallire il backup con "Unknown column".
     Schema::table('backups', function (Blueprint $table) {
-        $table->dropColumn(['type', 'encrypted']);
+        $table->dropColumn(['type', 'encrypted', 'description']);
     });
-    expect(Schema::hasColumn('backups', 'type'))->toBeFalse();
+    expect(Schema::hasColumn('backups', 'type'))->toBeFalse()
+        ->and(Schema::hasColumn('backups', 'description'))->toBeFalse();
 
     $admin = upgradeAdmin();
 
@@ -189,9 +190,11 @@ test('il backup pre-aggiornamento funziona anche se manca type/encrypted', funct
 
     expect(Schema::hasColumn('backups', 'type'))->toBeTrue();
     expect(Schema::hasColumn('backups', 'encrypted'))->toBeTrue();
+    expect(Schema::hasColumn('backups', 'description'))->toBeTrue();
 
     $uuid = $response->json('backup.uuid');
-    expect(Backup::firstWhere('uuid', $uuid)->type)->toBe(Backup::TYPE_DB_ONLY);
+    expect(Backup::firstWhere('uuid', $uuid)->type)->toBe(Backup::TYPE_DB_ONLY)
+        ->and(Backup::firstWhere('uuid', $uuid)->description)->toStartWith('Prima dell\'aggiornamento alla ');
 
     $status = $response->json('backup.status');
     $guard = 0;

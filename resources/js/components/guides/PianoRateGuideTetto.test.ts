@@ -71,3 +71,24 @@ describe('PianoRateGuide — una voce già chiesta da un altro piano', () => {
         expect(testo).not.toContain('non è riselezionabile, e vale');
     });
 });
+
+describe('PianoRateGuide — il capitolo intero e il piano creato senza voci', () => {
+    test('il capitolo chiesto con una cifra ha il tetto del capitolo intero, e i piani di prima lo dicono sulla loro pagina', () => {
+        const testo = sezione();
+
+        expect(testo).toContain('Un capitolo vale la sua parte più le sue sottovoci, ed è il suo tetto quando lo chiedi con una cifra');
+        expect(testo).toContain('vale € 1.300,00');
+        expect(testo).toContain('correggi tu il piano che serve.');
+        // Anche un piano solo: il capitolo chiesto con una cifra più alta di quanto vale si ferma, salvo uno speso più alto.
+        expect(testo).toContain('Vale anche se nessun altro piano lo chiede: un piano che ne chiede € 5.000,00 si ferma, salvo fatture registrate per di più.');
+    });
+
+    test('il piano senza voci prende le voci libere dell\'esercizio e le sottovoci libere di un capitolo; non dice più «tutto il preventivo»', () => {
+        const testo = guida().get('[data-testid="guida-piano-vuoto"]').text().replace(/\s+/g, ' ');
+
+        expect(testo).toContain('il piano prende le voci del bilancio di questa gestione che nessun altro piano rate di questo esercizio chiede già.');
+        expect(testo).toContain('Sotto un capitolo prende le sottovoci libere: quelle già in un altro piano restano lì.');
+        expect(testo).toContain('Una voce che un altro piano chiede solo in parte non la prende');
+        expect(testo).not.toContain('tutto il preventivo della gestione');
+    });
+});

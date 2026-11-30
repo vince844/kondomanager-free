@@ -23,6 +23,7 @@ use Tests\Support\RegistroModifiche\LettoreDelleScritture;
 /** File e metodo => [quante scritture fuori dal lavoro di una chiamata del registro, la ragione]. */
 const GDR_ECCEZIONI = [
     // Dentro un gesto di un altro metodo (la catena di chiamate la dice la ragione).
+    'app/Services/Gestionale/VerificaDegliIncassi.php::togliQuellaAperta' => [1, 'dentro il gesto di EmissioneRateController::destroy (emissione annullata)'],
     'app/Actions/PianoRate/GenerateRateQuotesAction.php::execute' => [3, 'dentro il gesto di GeneratePianoRateAction::execute (gesto 2): le quote nascono a blocchi'],
     'app/Actions/PianoRate/GenerateRateQuotesAction.php::scriviDettaglio' => [1, 'dentro il gesto di GeneratePianoRateAction::execute (gesto 2)'],
     'app/Actions/PianoRate/RigeneraRateTenendoILegami.php::rigenera' => [2, 'dentro il gesto di RigeneraRateTenendoILegami::esegui (gesto 2)'],
@@ -51,6 +52,7 @@ const GDR_ECCEZIONI = [
     'app/Actions/Gestionale/Movimenti/StornoIncassoRateAction.php::execute' => [1, 'il legame quota–scrittura è dentro la scrittura dello storno, che scrive la sua riga (§5)'],
     'app/Actions/Gestionale/Rimborsi/RimborsaCreditoAction.php::execute' => [1, 'il legame quota–scrittura è dentro la scrittura del rimborso, che scrive la sua riga (§5)'],
     'app/Actions/Gestionale/Movimenti/GeneraDelegheF24Action.php::creaDelega' => [1, 'il legame è dentro la scrittura del versamento, che scrive la sua riga (§5)'],
+    'app/Actions/Gestionale/Movimenti/SegnaVersataFuoriF24Action.php::esegui' => [1, 'il legame delle ritenute con la delega versata fuori dal programma: dentro la scrittura del versamento, o senza la scrittura nel gesto della segnatura (`GestiDelRegistro::versataFuoriSegnata`)'],
     'app/Services/Gestionale/Accessori/VersamentoDegliEredi.php::registraDellErede' => [1, 'il legame quota–scrittura è dentro la scrittura del versamento, che scrive la sua riga (§5)'],
     'app/Services/Gestionale/PagamentoFornitoreService.php::registraPagamento' => [2, 'contatore tecnico `versione_allocazioni` (P23) e legame fattura–scrittura dentro la scrittura del pagamento (§5)'],
     'app/Services/Gestionale/PagamentoFornitoreService.php::aggiornaPagamento' => [2, 'contatore tecnico `versione_allocazioni` (P23) e legame fattura–scrittura dentro la scrittura del pagamento (§5)'],
@@ -104,6 +106,7 @@ const GDR_ECCEZIONI = [
     'app/Services/UserService.php::createUser' => [2, 'il ruolo e i permessi dell\'utente nuovo, poi AttiSulleUtenze::creato(), nella stessa transazione'],
     'app/Services/UserService.php::updateUser' => [2, 'ruoli e permessi: la fotografia prima e AttiSulleUtenze::accessoCambiato() dopo, nella stessa transazione'],
     'app/Support/Comunicazioni/PubblicazioneProgrammata.php::pubblica' => [1, 'la pubblicazione programmata: l\'UPDATE condizionato (una volta sola anche con due processi) e il gesto «Pubblicata in bacheca» nella stessa transazione'],
+    'app/Support/Comunicazioni/PubblicazioneProgrammata.php::nonUscitaPortaleSpento' => [1, 'la programmata che non esce a portale spento: l\'UPDATE condizionato che toglie l\'ora e il gesto «Non pubblicata all\'ora programmata» nella stessa transazione'],
 ];
 
 /** I soli metodi che scrivono le tabelle del registro: la nascita, il sigillo, la verifica; l'oscuramento, il ripristino, la conservazione. */

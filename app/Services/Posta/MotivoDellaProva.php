@@ -21,6 +21,9 @@ final class MotivoDellaProva
     public const MITTENTE = 'mittente';
     public const CERTIFICATO = 'certificato';
     public const ALTRO = 'altro';
+    /** Solo della posta dell'hosting: la funzione mail() ha risposto no, o l'hosting l'ha spenta. */
+    public const HOSTING_RIFIUTA = 'hosting_rifiuta';
+    public const MAIL_SPENTA = 'mail_spenta';
 
     /** Il campo da correggere per motivo: la pagina mette lì il cursore. */
     private const AZIONI = [
@@ -31,6 +34,8 @@ final class MotivoDellaProva
         self::MITTENTE => ['campo' => 'utente', 'etichetta' => 'Correggi l\'utente'],
         self::CERTIFICATO => ['campo' => 'cifratura', 'etichetta' => 'Cambia la cifratura'],
         self::ALTRO => null,
+        self::HOSTING_RIFIUTA => null,
+        self::MAIL_SPENTA => null,
     ];
 
     /** [titolo, che cosa fare, forma breve] per la casella PEC: le parole della scena 3. */
@@ -81,6 +86,12 @@ final class MotivoDellaProva
         self::ALTRO => ['Il server ha rifiutato la prova.',
             'Il testo del server è sotto il motivo: mandalo a chi ti assiste. Si possono fare sei prove al minuto.',
             'il server ha rifiutato la prova'],
+        self::HOSTING_RIFIUTA => ['L\'hosting ha rifiutato l\'email subito.',
+            'Su Altervista succede se hai superato il limite del giorno: riprova domani, o scarica i PDF.',
+            'l\'hosting ha rifiutato l\'email'],
+        self::MAIL_SPENTA => ['Questo hosting ha spento la funzione mail().',
+            'Scegli un server di posta (SMTP) o scarica i PDF.',
+            'questo hosting ha spento la funzione mail()'],
     ];
 
     /**

@@ -116,15 +116,42 @@ it('il comproprietario censito accanto a una vendita resta aperto da sempre: la 
         ->and($scoperti)->toBe([]);
 });
 
-it('chi esce da una comproprietà senza un passaggio non lascia un buco: l\'altro comproprietario c\'è, e chi entra dopo resta aperto da sempre (come oggi)', function () {
-    // Bianchi (50) fino al 30/06, Gialli (50) da sempre, Rossi (50) dal 01/09 a mano. Il 01/07 Gialli c'è: nessun giorno senza titolare, la regola del buco non
-    // vale. Pesi 50×181, 50×365, 50×365 (somma 911 × 50): Bianchi 300 × 181/911 = 59,605 → 59,60; Gialli e Rossi 300 × 365/911 = 120,197 → 120,20 e 120,20.
+it('chi esce da una comproprietà senza un passaggio lascia la sua metà vuota: chi entra dopo conta dalla sua data, anche se l\'altro comproprietario c\'è', function () {
+    // Bianchi (50) fino al 30/06, Gialli (50) da sempre, Rossi (50) dal 01/09 a mano. Gialli c'era già prima della fine di Bianchi: non lo continua. Rossi è il
+    // primo a entrare dopo e conta dal 01/09 (122 giorni). Pesi 50×181, 50×365, 50×122 (somma 668 × 50): Bianchi 300 × 181/668 = 81,287 → 81,29; Gialli
+    // 300 × 365/668 = 163,922 → 163,92; Rossi 300 × 122/668 = 54,790 → 54,79. 8.129 + 16.392 + 5.479 = 30.000. Prima Rossi contava da sempre: 59,60, 120,20, 120,20.
     $s = bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2015-01-01', null], 'Rossi' => ['proprietario', 50, '2026-09-01', null]]);
 
     [$righe, $scoperti] = bftGenera($s);
 
-    expect($righe)->toEqual(['Bianchi' => [5960, 181, '2026-01-01'], 'Gialli' => [12020, 365, '2026-01-01'], 'Rossi' => [12020, 365, '2026-01-01']])
+    expect($righe)->toEqual(['Bianchi' => [8129, 181, '2026-01-01'], 'Gialli' => [16392, 365, '2026-01-01'], 'Rossi' => [5479, 122, '2026-09-01']])
         ->and($scoperti)->toBe([]);
+});
+
+it('dopo un buco accanto a un comproprietario chi entra paga dalla sua data, qualunque sia la data scritta del comproprietario', function (string $gialliDal) {
+    // Bianchi (50) fino al 30/06, Rossi (50) dal 15/07, Gialli (50) con la data scritta a mano. Rossi conta dal 15/07 (170 giorni) in tutti e tre i casi; Gialli,
+    // che non ha un predecessore, conta tutto l'anno. Pesi 50×181, 50×365, 50×170 (somma 716 × 50): Bianchi 300 × 181/716 = 75,838 → 75,84; Gialli
+    // 300 × 365/716 = 152,933 → 152,93; Rossi 300 × 170/716 = 71,229 → 71,23. 7.584 + 15.293 + 7.123 = 30.000. Prima, con Gialli dal 2015 o dal 01/03, Rossi € 120,20.
+    $s = bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, $gialliDal, null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]);
+
+    [$righe, $scoperti] = bftGenera($s);
+
+    expect($righe)->toEqual(['Bianchi' => [7584, 181, '2026-01-01'], 'Gialli' => [15293, 365, '2026-01-01'], 'Rossi' => [7123, 170, '2026-07-15']])
+        ->and($scoperti)->toBe([]);
+})->with(['Gialli dal 2015 (la data vera)' => '2015-01-01', 'Gialli dal 01/03/2026 (censito prima della fine di Bianchi)' => '2026-03-01',
+    'Gialli dal 01/09/2026 (censito dopo)' => '2026-09-01']);
+
+it('due coinquilini, uno esce senza passaggio: il nuovo che entra un mese dopo conta dalla sua data', function () {
+    // Voce all'inquilino. InqA (50) fino al 30/06, InqC (50) dal 2020, InqB (50) dal 01/08, nessun passaggio. InqC c'era già: non continua InqA. € 300,00 su pesi
+    // 50×181, 50×365, 50×153 (somma 699 × 50): InqA 300 × 181/699 = 77,682 → 77,68; InqC 300 × 365/699 = 156,652 → 156,65; InqB 300 × 153/699 = 65,665 → 65,67
+    // (il centesimo del resto). 7.768 + 15.665 + 6.567 = 30.000. Prima InqB contava da sempre (365 giorni).
+    $s = bftCaso(['Bianchi' => ['proprietario', 100, '2015-01-01', null], 'InqA' => ['inquilino', 50, '2020-01-01', '2026-06-30'], 'InqC' => ['inquilino', 50, '2020-01-01', null],
+        'InqB' => ['inquilino', 50, '2026-08-01', null]], 'inquilino');
+
+    [$righe, $scoperti] = bftGenera($s);
+
+    expect($righe['InqA'])->toBe([7768, 181, '2026-01-01'])->and($righe['InqC'])->toBe([15665, 365, '2026-01-01'])->and($righe['InqB'])->toBe([6567, 153, '2026-08-01'])
+        ->and($righe['Bianchi'][0] ?? 0)->toBe(0)->and($scoperti)->toBe([]);
 });
 
 it('l\'inquilino nuovo dopo un vuoto, scritto a mano: conta dalla sua data e i mesi sfitti vanno al proprietario, come con «Inizio locazione»', function () {
@@ -154,8 +181,13 @@ it('la forma della query e quella della collection rispondono uguale sul buco, s
         bftCaso(['Bianchi' => ['proprietario', 100, '2015-01-01', '2026-06-30'], 'Rossi' => ['proprietario', 100, '2026-07-15', null]]),
         bftCaso(['Rossi' => ['proprietario', 50, '2026-06-01', null], 'Bianchi' => ['proprietario', 50, '2015-01-01', '2026-02-28'], 'Gialli' => ['proprietario', 50, '2026-03-01', null]]),
         bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'X' => ['proprietario', 50, '2026-07-10', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]),
+        // Il comproprietario che c'era già non continua chi esce: Gialli dal 2015, dal 01/03/2026 e dal 01/09/2026.
+        bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2015-01-01', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]),
+        bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2026-03-01', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]),
+        bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2026-09-01', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]),
     ];
-    $periodi = [['2026-01-01', '2026-03-31'], ['2026-06-01', '2026-07-12'], ['2026-07-01', '2026-07-09'], ['2026-07-11', '2026-07-14'], ['2026-07-15', '2026-12-31']];
+    $periodi = [['2026-01-01', '2026-03-31'], ['2026-06-01', '2026-07-12'], ['2026-07-01', '2026-07-09'], ['2026-07-11', '2026-07-14'], ['2026-07-15', '2026-12-31'],
+        ['2026-08-01', '2026-08-31']];
     $r = app(RisolutoreTitolari::class);
     foreach ($casi as $s) {
         $iid = $s['unita']['U2']->id;
@@ -172,6 +204,12 @@ it('la forma della query e quella della collection rispondono uguale sul buco, s
     $u3 = $casi[2]['unita']['U2']->id;
     expect($r->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $u3), new PeriodoCompetenza('2026-07-01', '2026-07-09'))->pluck('anagrafica_id')->all())
         ->toBe([$casi[2]['persone']['Rossi']->id]);
+    // Con Gialli comproprietario da prima, Rossi non c'è dal 01/07 al 14/07: c'è solo Gialli.
+    foreach ([3, 4] as $i) {
+        $u = $casi[$i]['unita']['U2']->id;
+        expect($r->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $u), new PeriodoCompetenza('2026-07-01', '2026-07-14'))->pluck('anagrafica_id')->all())
+            ->toBe([$casi[$i]['persone']['Gialli']->id]);
+    }
 });
 
 // ─── La catena: dal preventivo al consuntivo per persona, sullo stesso buco (Via Verdi, U2 300/1000) ─────────────────────────────────────────────
@@ -235,4 +273,32 @@ it('la spesa personale divisa per giorni nel buco divide come la spesa comune: �
     $periodo = new PeriodoCompetenza('2026-06-01', '2026-07-31');
     expect($r->giorniDiTitolarita($righe->firstWhere('id', $s['righe']['Bianchi']), $periodo, $righe))->toBe(30)
         ->and($r->giorniDiTitolarita($righe->firstWhere('id', $s['righe']['Rossi']), $periodo, $righe))->toBe(21);
+});
+
+// ─── Il caso che resta ambiguo: il comproprietario scritto dentro i giorni vuoti ─────────────────────────────────────────────────────────────────
+
+it('il comproprietario scritto dentro i giorni vuoti: la pagina dell\'unità dice che conta al posto di chi è uscito, gli altri casi tacciono', function () {
+    $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+    $this->withoutVite();
+    $user = \App\Models\User::factory()->create(['email_verified_at' => now()]);
+    $user->assignRole(\App\Enums\Role::AMMINISTRATORE->value);
+    $avvisi = fn (array $s) => $this->actingAs($user->fresh())->get(route('admin.gestionale.immobili.anagrafiche.index', [$s['c'], $s['unita']['U2']]))
+        ->assertOk()->viewData('page')['props']['avvisi_buco'];
+
+    // Gialli dal 05/07, dentro i giorni vuoti fra Bianchi (fino al 30/06) e Rossi (dal 15/07): conta dal 05/07, al posto di Bianchi.
+    $ambiguo = bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2026-07-05', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]);
+    expect($avvisi($ambiguo))->toBe([['nome' => 'Gialli', 'dal' => '2026-07-05', 'al_posto_di' => 'Bianchi']]);
+    // Gialli dal 01/09, dopo Rossi: le date hanno la stessa forma, e il programma legge Rossi al posto di Bianchi. Se Rossi fosse il comproprietario da prima,
+    // la data sbagliata sarebbe la sua: l'avviso lo dice di lui.
+    $dopo = bftCaso(['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2026-09-01', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]]);
+    expect($avvisi($dopo))->toBe([['nome' => 'Rossi', 'dal' => '2026-07-15', 'al_posto_di' => 'Bianchi']]);
+
+    // Gialli dal 2015: la data non lascia dubbi; il buco semplice e due che entrano insieme al posto di uno nemmeno.
+    foreach ([
+        ['Bianchi' => ['proprietario', 50, '2015-01-01', '2026-06-30'], 'Gialli' => ['proprietario', 50, '2015-01-01', null], 'Rossi' => ['proprietario', 50, '2026-07-15', null]],
+        ['Bianchi' => ['proprietario', 100, '2015-01-01', '2026-06-30'], 'Rossi' => ['proprietario', 100, '2026-07-15', null]],
+        ['Bianchi' => ['proprietario', 100, '2015-01-01', '2026-06-30'], 'Rossi' => ['proprietario', 50, '2026-07-15', null], 'Gialli' => ['proprietario', 50, '2026-07-15', null]],
+    ] as $righe) {
+        expect($avvisi(bftCaso($righe)))->toBe([]);
+    }
 });

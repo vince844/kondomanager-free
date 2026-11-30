@@ -89,6 +89,8 @@ class EventoController extends Controller
                 'per_page' => $events->perPage(),
                 'total' => $events->total(),
             ],
+            // La ricerca applicata: la casella nasce con quella, e la paginazione la tiene (Coda 880).
+            'filters' => Arr::only($validated, ['title', 'category_id', 'date_from', 'date_to']),
             // ⚠️ **Qui non si rimanda alcun ordinamento, ed è deliberato.** Questo elenco non nasce
             // da una query sola: `RecurrenceService` combina gli eventi singoli con le occorrenze
             // generate in PHP dalle ricorrenze e pagina la collezione risultante, quindi non c'è un
@@ -213,17 +215,6 @@ class EventoController extends Controller
                 $this->flashError(__('eventi.error_create_event'))
             );
         }
-    }
-
-    /**
-     * Display the specified Evento (not yet implemented).
-     *
-     * @param Evento $evento
-     * @return void
-     */
-    public function show(Evento $evento)
-    {
-        //
     }
 
     /**

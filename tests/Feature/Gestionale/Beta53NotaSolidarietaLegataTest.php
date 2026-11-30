@@ -63,7 +63,7 @@ it('la frase dice il saldo scritto a mano per lo stesso passaggio dopo la parent
 
     expect(sl53nNota($s)['testo'])->toBe('Elsa risponde in solido con Ugo per i contributi di Interno 1 (Int. 1) relativi agli esercizi 2026 e 2025 (art. 63 co. 4 disp. att. c.c.). '
         . 'Nessuna quota è intestata a Elsa per quel periodo: a nome di Ugo risultano oggi € 629,62 non pagati su questa unità (€ 630,00 nelle rate, di cui € 0,38 già a debito di Elsa con il conguaglio del 1 novembre 2026). '
-        . SL53N_ELSA . ' Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo (Cass. 11199/2021).');
+        . SL53N_ELSA . ' Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo.');
 });
 
 it('una gamba sola legata (la riga di Elsa, senza quella di Ugo): la nota la dice lo stesso, e la cifra non cambia', function () {

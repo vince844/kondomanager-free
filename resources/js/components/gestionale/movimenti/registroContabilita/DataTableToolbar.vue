@@ -4,6 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
+import 'vue-select/dist/vue-select.css';
 import { ref, computed } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { usePage } from '@inertiajs/vue3'
@@ -62,7 +63,7 @@ const resetFilters = () => {
 <template>
   <div class="flex flex-wrap items-center gap-2 w-full">
     <div class="relative">
-      <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+      <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-slate-400">
         <Search class="h-4 w-4" />
       </div>
       <Input
@@ -72,14 +73,13 @@ const resetFilters = () => {
       />
     </div>
 
-    <div v-if="vociCassa.length > 0" data-testid="filtro-cassa">
+    <div v-if="vociCassa.length > 0" data-testid="filtro-cassa" class="menu-campo w-[220px] text-xs">
       <v-select
         :model-value="cassa"
         :options="vociCassa"
         label="etichetta"
         :reduce="(v: { id: number }) => v.id"
         placeholder="Tutte le casse"
-        class="w-[220px] text-xs"
         @update:model-value="(v: number | null) => (cassa = v ?? null)"
       >
         <template #no-options>Nessuna cassa con questo nome.</template>
@@ -93,7 +93,7 @@ const resetFilters = () => {
       v-if="isFiltered"
       variant="ghost"
       @click="resetFilters"
-      class="h-8 px-2 lg:px-3 text-slate-500 hover:text-slate-700"
+      class="h-8 px-2 lg:px-3 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
     >
       <X class="h-4 w-4 mr-1 lg:mr-2" />
       <span class="hidden lg:inline">Azzera filtri</span>

@@ -85,6 +85,8 @@ final class TipiDeiCompiti
         // L'avviso di un errore dalla pagina d'errore (la 698 (4) del registro delle decisioni): la scheda «Errori» delle impostazioni con il codice cercato, salvata nel compito,
         // che apre l'errore da sola. Lo leggono solo quelli che hanno «Gestisci impostazioni generali» ({@see CompitoDellErrore}).
         'errore_avvisato' => ['nome' => 'Errori avvisati', 'azione' => 'Apri l\'errore', 'pagina' => true],
+        // Le email in attesa da più di 72 ore, trattenute: l'elenco del condominio, salvato nel compito, dove si sceglie quali mandare.
+        'email_ferme' => ['nome' => 'Email ferme', 'azione' => 'Scegli quali mandare', 'pagina' => true],
     ];
 
     /** La prossima azione della segnalazione che aspetta l'approvazione (`meta.is_approved` falso). */

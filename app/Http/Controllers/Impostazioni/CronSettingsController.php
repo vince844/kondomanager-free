@@ -15,11 +15,22 @@ use Inertia\Inertia;
 class CronSettingsController extends Controller
 {
     /**
+     * Dove il pianificatore lo gestisce chi ospita l'installazione la pagina non c'è: lettura e scrittura rispondono 404. Le impostazioni già salvate
+     * restano nel database e non si usano.
+     */
+    private static function soloSeLaGestisceLoStudio(): void
+    {
+        abort_if((bool) config('kondomanager.pianificatore_dell_installazione', false), 404);
+    }
+
+    /**
      * Mostra la pagina di configurazione.
      * Laravel inietta automaticamente l'istanza di GeneralSettings con i dati caricati.
      */
     public function edit(GeneralSettings $settings)
     {
+        self::soloSeLaGestisceLoStudio();
+
         // Genera URL completo solo se abilitato e token esiste
         $webhookUrl = null;
         
@@ -45,6 +56,9 @@ class CronSettingsController extends Controller
             'allowedIps' => $ips,
             'lastHeartbeat' => $lastHeartbeat,
             'lastHeartbeatSource' => $lastHeartbeatSource,
+            // Lo stato dal lettore unico (vivo sotto i 10 minuti, l'arretrato della coda, le email ferme): la stessa misura della dashboard e
+            // delle comunicazioni programmate.
+            'stato' => \App\Support\Pianificatore\StatoDelPianificatore::perLaPagina(),
         ]);
     }
 
@@ -53,6 +67,8 @@ class CronSettingsController extends Controller
      */
     public function update(Request $request, GeneralSettings $settings)
     {
+        self::soloSeLaGestisceLoStudio();
+
         $validated = $request->validate([
             'enabled' => 'required|boolean'
         ]);
@@ -76,6 +92,8 @@ class CronSettingsController extends Controller
      */
     public function regenerateToken(GeneralSettings $settings)
     {
+        self::soloSeLaGestisceLoStudio();
+
         $settings->external_cron_token = Str::uuid()->toString();
         $settings->save();
 

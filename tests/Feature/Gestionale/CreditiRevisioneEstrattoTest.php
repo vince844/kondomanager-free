@@ -243,23 +243,25 @@ it('K1 — riaperto il 2026 dopo il piano 2027 che ne ha assorbito il saldo, il 
     expect([(bool) $saldo->fresh()->is_applicato, (int) $saldo->fresh()->piano_rate_id, (int) $saldo->fresh()->esercizio_id])->toBe([true, $p27->id, $e26->id]);
     rveEmetti($this, $s, $p27, [1], '2027-01-31');
 
-    // Il percorso normale, giusto oggi e da tenere: pagina 2027, saldo iniziale 5000 (`saldo_usato` della rata 1 del 2027), saldo
-    // 5000 + 20000 (rata 1 del 2026) + 20000 (la spesa della rata 1 del 2027) = 45000. Mastrino «Crediti» 20000 + 25000 = 45000.
+    // Il percorso normale, giusto oggi e da tenere: pagina 2027, saldo 5000 (`saldo_usato` della rata 1 del 2027) + 20000 (rata 1 del 2026)
+    // + 20000 (la spesa della rata 1 del 2027) = 45000. Mastrino «Crediti» 20000 + 25000 = 45000. La pagina legge il solo 2027: il 2026 è nella
+    // sua apertura, e il saldo iniziale della scheda è quell'apertura, 5000 + 20000 = 25000.
     expect(rveMastrino($s, 'ugo'))->toBe(45000);
     $normale = rveEstratto($this, $s, 'ugo');
-    expect([$normale['esercizio'], $normale['saldo_iniziale'], $normale['saldo']])->toBe(['Esercizio 2027', 5000, 45000]);
+    expect([$normale['esercizio'], $normale['saldo_iniziale'], $normale['saldo']])->toBe(['Esercizio 2027', 25000, 45000]);
 
     // Si chiude il 2027 e si riapre il 2026, dalle rotte, senza errori. Pagina 2026: il saldo dell'esercizio 2026 è di un piano di un
-    // altro esercizio, e il saldo iniziale lo deve contare: 5000. Saldo 5000 + 20000 + 20000 = 45000, uguale al mastrino. Oggi il
-    // saldo iniziale è 0 (il saldo è «applicato» e il piano 2027 non è della pagina) e il saldo 40000: i 5000 spariscono.
+    // altro esercizio, e il saldo iniziale lo deve contare: 5000 (prima della .49 era 0, il saldo «applicato» e il piano 2027 fuori dalla
+    // pagina, e i 5000 sparivano). Il 2026 letto da solo si ferma al suo anno: la rata del 2027 è di un esercizio dopo e non entra. Saldo
+    // 5000 + 20000 = 25000; con il libro di un esercizio solo (quello del fascicolo per il legale) 45000, uguale al mastrino.
     rveStatoEsercizio($this, $s, $e27, 'chiuso');
     rveStatoEsercizio($this, $s, $e26, 'aperto');
     $pagina = rveEstratto($this, $s, 'ugo');
     $pdf = rvePdf($this, $s, 'ugo');
     expect(['pagina' => [$pagina['esercizio'], $pagina['saldo_iniziale'], $pagina['saldo']], 'pdf' => [$pdf['esercizio'], $pdf['saldo_iniziale'], $pdf['saldo']]])
-        ->toBe(['pagina' => ['Esercizio 2026', 5000, 45000], 'pdf' => ['Esercizio 2026', 5000, 45000]])
-        ->and($pdf['saldo'])->toBe(rveMastrino($s, 'ugo'))
-        ->and(substr_count($pdf['testo'], 'Saldo finale ' . MoneyHelper::format(45000)))->toBe(2);
+        ->toBe(['pagina' => ['Esercizio 2026', 5000, 25000], 'pdf' => ['Esercizio 2026', 5000, 25000]])
+        ->and(app(\App\Services\Gestionale\EstrattoContoDellaPersona::class)->ledger($s['c'], $e26->fresh(), $s['persone']['ugo'])[1]['saldo_raw'])->toBe(rveMastrino($s, 'ugo'))
+        ->and(substr_count($pdf['testo'], 'Saldo finale ' . MoneyHelper::format(25000)))->toBe(2);
 });
 
 it('K1 — due esercizi aperti come li crea l\'importazione: il saldo dalla pagina va nel più recente, il 2027, il suo piano lo assorbe, e l\'estratto torna con il giornale prima e dopo l\'emissione, a video e nel PDF', function () {
@@ -279,8 +281,8 @@ it('K1 — due esercizi aperti come li crea l\'importazione: il saldo dalla pagi
     rveEmetti($this, $s, $p26, [1], '2026-01-31');
     $saldo = rveSaldoDallaPagina($this, $s, 'ugo', 'A', $g, 5000);
     expect($saldo->esercizio_id)->toBe($e27->id);
-    // Giusto oggi: saldo iniziale 5000, saldo 25000.
-    expect(rveCifre(rveEstratto($this, $s, 'ugo')))->toBe(['Esercizio 2027', 5000, 25000, '€ 200,00', '€ 0,00', 1]);
+    // Giusto oggi: saldo 25000. La pagina legge il solo 2027: la rata del 2026 è nell'apertura, 5000 + 20000, e nessuna riga è del 2027.
+    expect(rveCifre(rveEstratto($this, $s, 'ugo')))->toBe(['Esercizio 2027', 25000, 25000, '€ 0,00', '€ 0,00', 0]);
 
     // Il preventivo 2027 assorbe il saldo (rata 1 del 2027 = 20000 + 5000, in bozza). La posizione di Ugo non cambia: 20000
     // a giornale più i 5000 di pregresso, che ora stanno nella rata 1 del 2027 e non ancora nel giornale. Pagina 2027: saldo
@@ -302,10 +304,11 @@ it('K1 — due esercizi aperti come li crea l\'importazione: il saldo dalla pagi
         'dopo_pdf' => [$dopoPdf['saldo_iniziale'], $dopoPdf['saldo']],
         'mastrino' => rveMastrino($s, 'ugo'),
     ])->toBe([
-        'prima' => ['Esercizio 2027', 5000, 25000],
-        'prima_pdf' => [5000, 25000],
-        'dopo' => ['Esercizio 2027', 5000, 45000],
-        'dopo_pdf' => [5000, 45000],
+        // Il saldo iniziale della scheda è l'apertura del 2027: 5000 + la rata del 2026, 20000.
+        'prima' => ['Esercizio 2027', 25000, 25000],
+        'prima_pdf' => [25000, 25000],
+        'dopo' => ['Esercizio 2027', 25000, 45000],
+        'dopo_pdf' => [25000, 45000],
         'mastrino' => 45000,
     ]);
 });
@@ -419,8 +422,9 @@ it('K5 — chiuso il 2026 e aperto il 2027 dalle rotte, l\'estratto del 2027 tor
     // e il saldo iniziale del 2027 non lo contiene (prima della .49 erano 10000, quanto il mastrino della .48).
     'A, Ugo a credito di € 200,00' => [-20000, ['Esercizio 2026', -20000, 0, 0], ['Esercizio 2027', 0, 0, '€ 0,00', '€ 0,00']],
     // Ugo +5000: rata 1 = 10000 + 5000 = 15000, rata 2 = 10000. Mastrino 25000. Pagina 2026: 5000 + 10000 + 10000 = 25000.
-    // Pagina 2027: 15000 + 10000 = 25000, «Totale addebiti» € 250,00. Oggi 20000: la rata 1 pesa la sola spesa (come nella .48).
-    'B, Ugo a debito di € 50,00' => [5000, ['Esercizio 2026', 5000, 25000, 25000], ['Esercizio 2027', 0, 25000, '€ 250,00', '€ 0,00']],
+    // Pagina 2027: 15000 + 10000 = 25000 (prima della .49 20000: la rata 1 pesava la sola spesa, come nella .48). La pagina legge il solo
+    // 2027: le rate del 2026 sono nella sua apertura, 25000, e i totali del 2027 sono zero.
+    'B, Ugo a debito di € 50,00' => [5000, ['Esercizio 2026', 5000, 25000, 25000], ['Esercizio 2027', 25000, 25000, '€ 0,00', '€ 0,00']],
 ]);
 
 // ─── S1: il marcatore del riallineamento nel testo libero ─────────────────────────────────────────────────────────────────

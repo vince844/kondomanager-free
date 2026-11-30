@@ -79,6 +79,13 @@ return new class extends Migration
 
         // Già fatto: una riesecuzione non deve toccare niente. MySQL non ha DDL transazionale,
         // quindi l'aggiornamento può essere ripreso dopo un'interruzione.
+        // E superato: dal 28/11/2026 l'indice è `unique_ft_vivi`, lo stesso più `chiave_storno`
+        // (`2026_11_28_220000_add_chiave_storno_to_fatture_passive`), che toglie questo. Rieseguita
+        // dopo, questa migrazione non deve rimetterlo: fermerebbe di nuovo la fattura stornata.
+        if ($this->colonneIndice('fatture_passive', 'unique_ft_vivi') !== []) {
+            return;
+        }
+
         if ($this->colonneIndice('fatture_passive', $nuovo) !== $volute) {
             Schema::table('fatture_passive', function (Blueprint $table) use ($volute, $nuovo) {
                 $table->unique($volute, $nuovo);

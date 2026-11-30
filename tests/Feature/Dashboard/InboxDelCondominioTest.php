@@ -120,3 +120,14 @@ it('la riga dice quando la riga sotto il titolo è la prima riga della descrizio
         'sotto' => 'Il fondo lavori ha € 1.500,00 accantonati a fronte di una spesa preventivata di € 9.000,00.', 'sotto_dalla_descrizione' => true])
         ->and($righe['Emettere rata 2'])->toMatchArray(['sotto' => 'Rata 2 · € 450,00', 'sotto_dalla_descrizione' => false]);
 });
+
+it('le email ferme in testa anche nell\'Inbox del condominio, prima degli scaduti; stanno in «Tutte», non in «Scadute» né in «In arrivo»', function () {
+    idcCinque($this);
+    $ferme = icsCompito($this, 'email_ferme', [], '2 email ferme dal 16/05');
+    Evento::whereKey($ferme->id)->update(['start_time' => now()->subDays(3), 'end_time' => now()->subDays(3)->addHour()]);
+
+    $tutte = idcProps($this);
+    expect($tutte['inboxTasks']['data'][0])->toMatchArray(['title' => '2 email ferme dal 16/05', 'gruppo' => 'da_decidere', 'status' => 'scheduled', 'days_pending' => 0])
+        ->and($tutte['inboxSchede'])->toBe(['tutti' => 6, 'scaduti' => 1, 'in_arrivo' => 2])
+        ->and($tutte['inboxScaduti'])->toBe(1);
+});

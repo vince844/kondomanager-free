@@ -6,30 +6,30 @@
 return [
     // Notification for new registered users (RegisteredUserNotification)
     'new_user_registered' => [
-        'subject'   => 'New user registered',
-        'greeting'  => 'Hello :name',
-        'line_1'    => 'A new user has registered on the portal. After they confirm their email address, they will be able to access the private area.',
-        'line_2'    => 'Make sure to associate the profile with one or more buildings if you want the user to be able to view their data.',
-        'action'    => 'Access the portal',
+        'subject'   => 'Nuevo usuario registrado',
+        'greeting'  => 'Hola :name',
+        'line_1'    => 'Un nuevo usuario se ha registrado en el portal. Cuando confirme su dirección de email, podrá acceder a la zona privada.',
+        'line_2'    => 'Recuerda asociar el perfil a una o varias comunidades si quieres que el usuario vea sus datos.',
+        'action'    => 'Acceder al portal',
     ],
     
     // Reset password (CustomResetPasswordNotification)
     'reset_password' => [
-        'subject'   => 'Password Reset Notification',
-        'greeting'  => 'Hello!',
-        'line_1'    => 'You are receiving this email because we received a password reset request for your account.',
-        'action'    => 'Reset Password',
-        'line_2'    => 'This reset link will expire in :count minutes.',
-        'line_3'    => 'If you did not request a password reset, please ignore this email.',
+        'subject'   => 'Aviso de restablecimiento de la contraseña',
+        'greeting'  => '¡Hola!',
+        'line_1'    => 'Recibes este correo porque hemos recibido una solicitud para restablecer la contraseña de tu cuenta.',
+        'action'    => 'Restablecer contraseña',
+        'line_2'    => 'Este enlace para restablecer la contraseña caducará en :count minutos.',
+        'line_3'    => 'Si no has pedido restablecer la contraseña, ignora este correo.',
     ],
     
     // Email verification (CustomVerifyEmailNotification)
     'verify_email' => [
-        'subject'   => 'Verify Email Address',
-        'greeting'  => 'Hello',
-        'line_1'    => 'Please click the button below to verify your email address.',
-        'action'    => 'Verify Email Address',
-        'line_2'    => 'If you did not create an account, please ignore this email.',
+        'subject'   => 'Verifica tu dirección de email',
+        'greeting'  => 'Hola',
+        'line_1'    => 'Haz clic en el botón de abajo para verificar tu dirección de email.',
+        'action'    => 'Verificar la dirección de email',
+        'line_2'    => 'Si no has creado una cuenta, ignora este correo.',
     ],
     
     // User invitation (InviteUserNotification)
@@ -57,23 +57,23 @@ return [
 
     // Communication pending approval (ApproveComunicazioneNotification)
     'approve_communication' => [
-        'subject'   => 'New communication pending approval',
-        'greeting'  => 'Hello :name',
-        'line_1'    => 'User :user has created a new communication on the condominium notice board.',
-        'line_2'    => 'The communication is pending approval because the user who submitted it does not have sufficient permissions to publish it.',
-        'object'    => 'Subject',
-        'priority'  => 'Priority',
-        'action'    => 'View communication',
+        'subject'   => 'Nueva comunicación pendiente de aprobación',
+        'greeting'  => 'Hola :name',
+        'line_1'    => 'El usuario :user ha creado una nueva comunicación en el tablón de la comunidad.',
+        'line_2'    => 'La comunicación está pendiente de aprobación porque quien la ha enviado no tiene permiso para publicarla.',
+        'object'    => 'Asunto',
+        'priority'  => 'Prioridad',
+        'action'    => 'Ver comunicación',
     ],
 
     // Communication approved (ApprovedComunicazioneNotification)
     'approved_communication' => [
-        'subject'   => 'Communication approved',
-        'greeting'  => 'Hello :name',
-        'line_1'    => 'User :user has approved the communication on the condominium notice board.',
-        'object'    => 'Subject',
-        'priority'  => 'Priority',
-        'action'    => 'View communication',
+        'subject'   => 'Comunicación aprobada',
+        'greeting'  => 'Hola :name',
+        'line_1'    => 'El usuario :user ha aprobado la comunicación del tablón de la comunidad.',
+        'object'    => 'Asunto',
+        'priority'  => 'Prioridad',
+        'action'    => 'Ver comunicación',
     ],
 
     'scheduled_communication_published' => [
@@ -85,53 +85,53 @@ return [
 
     // New communication published (NewComunicazioneNotification)
     'new_communication' => [
-        'subject'   => 'New communication on the notice board',
-        'greeting'  => 'Hello :name',
-        'line_1'    => 'User :user has created a new communication on the condominium notice board.',
-        'object'    => 'Subject',
-        'priority'  => 'Priority',
-        'action'    => 'View communication',
+        'subject'   => 'Nueva comunicación en el tablón',
+        'greeting'  => 'Hola :name',
+        'line_1'    => 'El usuario :user ha creado una nueva comunicación en el tablón de la comunidad.',
+        'object'    => 'Asunto',
+        'priority'  => 'Prioridad',
+        'action'    => 'Ver comunicación',
     ],
 
     // Document approved (ApprovedDocumentoNotification)
     'approved_document' => [
-        'subject'     => 'Document approved',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has approved the document in the condominium archive.',
-        'title'       => 'Title',
-        'description' => 'Description',
-        'action'      => 'View documents',
+        'subject'     => 'Documento aprobado',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha aprobado el documento del archivo de la comunidad.',
+        'title'       => 'Título',
+        'description' => 'Descripción',
+        'action'      => 'Ver documentos',
     ],
 
     // Document approval (ApproveDocumentoNotification)
     'approve_document' => [
-        'subject'     => 'New document pending approval',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has created a new document in the condominium archive.',
-        'line_2'      => 'The document is waiting for approval because the user who submitted it does not have sufficient permissions to publish it.',
-        'title'       => 'Title',
-        'description' => 'Description',
-        'action'      => 'View documents',
+        'subject'     => 'Nuevo documento pendiente de aprobación',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha creado un nuevo documento en el archivo de la comunidad.',
+        'line_2'      => 'El documento está pendiente de aprobación porque quien lo ha enviado no tiene permiso para publicarlo.',
+        'title'       => 'Título',
+        'description' => 'Descripción',
+        'action'      => 'Ver documentos',
     ],
 
     // New document published (NewDocumentoNotification)
     'new_document' => [
-        'subject'     => 'New document in the archive',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has published a new document in the condominium archive.',
-        'title'       => 'Title',
-        'description' => 'Description',
-        'action'      => 'View documents',
+        'subject'     => 'Nuevo documento en el archivo',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha publicado un nuevo documento en el archivo de la comunidad.',
+        'title'       => 'Título',
+        'description' => 'Descripción',
+        'action'      => 'Ver documentos',
     ],
 
     // Report approved (ApprovedSegnalazioneNotification)
     'approved_ticket' => [
-        'subject'     => 'New fault report approved',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has approved the fault report.',
-        'object'      => 'Subject',
-        'priority'    => 'Priority',
-        'action'      => 'View report',
+        'subject'     => 'Nueva incidencia aprobada',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha aprobado la incidencia.',
+        'object'      => 'Asunto',
+        'priority'    => 'Prioridad',
+        'action'      => 'Ver incidencia',
     ],
 
     // Segnalazione privata resa pubblica (SegnalazioneResaPubblicaNotification)
@@ -158,49 +158,49 @@ return [
 
     // Ticket approval (ApproveSegnalazioneNotification)
     'approve_ticket' => [
-        'subject'     => 'New ticket pending approval',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has created a new fault ticket for the condominium.',
-        'line_2'      => 'The ticket is waiting for approval because the user who submitted it does not have sufficient permissions to publish it.',
-        'object'      => 'Subject',
-        'priority'    => 'Priority',
-        'status'      => 'Status',
-        'action'      => 'View ticket',
+        'subject'     => 'Nueva incidencia pendiente de aprobación',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha abierto una nueva incidencia en la comunidad.',
+        'line_2'      => 'La incidencia está pendiente de aprobación porque quien la ha enviado no tiene permiso para publicarla.',
+        'object'      => 'Asunto',
+        'priority'    => 'Prioridad',
+        'status'      => 'Estado',
+        'action'      => 'Ver incidencia',
     ],
 
     // New ticket (NewSegnalazioneNotification)
     'new_ticket' => [
-        'subject'     => 'New fault ticket',
-        'greeting'    => 'Hello :name',
-        'line_1'      => 'User :user has created a new fault ticket.',
-        'object'      => 'Subject',
-        'priority'    => 'Priority',
-        'status'      => 'Status',
-        'action'      => 'View ticket',
+        'subject'     => 'Nueva incidencia',
+        'greeting'    => 'Hola :name',
+        'line_1'      => 'El usuario :user ha abierto una nueva incidencia.',
+        'object'      => 'Asunto',
+        'priority'    => 'Prioridad',
+        'status'      => 'Estado',
+        'action'      => 'Ver incidencia',
     ],
 
     // New comment
     'new_ticket_comment' => [
-        'subject'  => 'New comment on: :entity',
-        'greeting' => 'Hello!',
-        'line_1'   => ':user has left a new comment:',
-        'action'   => 'View the report',
-        'line_2'   => 'You are receiving this email because you are involved in this report.',
+        'subject'  => 'Nuevo comentario en: :entity',
+        'greeting' => '¡Hola!',
+        'line_1'   => ':user ha dejado un nuevo comentario:',
+        'action'   => 'Ver la incidencia',
+        'line_2'   => 'Recibes este correo porque estás involucrado en esta incidencia.',
     ],
 
     // Approved comment
     'approved_ticket_comment' => [
-        'subject' => 'Your comment has been approved',
-        'line_1'  => 'Your comment on the :entity has been approved and published.',
-        'action'  => 'View the report',
+        'subject' => 'Tu comentario ha sido aprobado',
+        'line_1'  => 'Tu comentario sobre :entity ha sido aprobado y publicado.',
+        'action'  => 'Ver incidencia',
     ],
 
     // Pending comment
     'pending_ticket_comment' => [
-        'subject' => 'New comment pending approval on :entity',
-        'line_1'  => ':user wrote a comment on ":title" that requires approval.',
-        'line_2'  => 'Log in to approve or reject the comment.',
-        'action'  => 'View the report',
+        'subject' => 'Nuevo comentario para moderar en «:title»',
+        'line_1'  => ':user ha escrito un comentario en ":title" que requiere aprobación.',
+        'line_2'  => 'Inicia sesión para aprobar o rechazar el comentario.',
+        'action'  => 'Ver incidencia',
     ],
 
     'edited_pending_ticket_comment' => [
@@ -219,7 +219,9 @@ return [
 
     'hidden_ticket_comment' => [
         'subject' => 'Uno de tus comentarios ha sido ocultado',
+        'subject_pending' => 'Uno de tus comentarios no ha sido publicado',
         'line_1'  => 'Tu comentario del :data sobre :entity ha sido ocultado por el administrador del condominio: los demás ya no lo ven.',
+        'line_1_pending' => 'Tu comentario del :data sobre :entity no ha sido aprobado por el administrador del condominio y no se ha publicado.',
         'action'  => 'Ver incidencia',
     ],
 
@@ -248,7 +250,7 @@ return [
     ],
 
     'pending_communication_comment' => [
-        'subject' => 'Nuevo comentario para moderar en :entity',
+        'subject' => 'Nuevo comentario para moderar en «:title»',
         'line_1'  => ':user ha escrito un comentario en ":title" que requiere aprobación.',
         'line_2'  => 'Inicia sesión para aprobar o rechazar el comentario.',
         'action'  => 'Ver la comunicación',
@@ -263,7 +265,9 @@ return [
 
     'hidden_communication_comment' => [
         'subject' => 'Uno de tus comentarios ha sido ocultado',
+        'subject_pending' => 'Uno de tus comentarios no ha sido publicado',
         'line_1'  => 'Tu comentario del :data sobre :entity ha sido ocultado por el administrador del condominio: los demás ya no lo ven.',
+        'line_1_pending' => 'Tu comentario del :data sobre :entity no ha sido aprobado por el administrador del condominio y no se ha publicado.',
         'action'  => 'Ver comunicado',
     ],
 
@@ -278,11 +282,11 @@ return [
 
     // Common strings for all notifications
     'common' => [
-        'regards'             => 'Best regards',
-        'copyright'           => 'All rights reserved.',
-        'trouble_with_button' => 'If you\'re having trouble clicking the ":actionText" button, copy and paste the URL below into your browser:',
-        'no_reply'            => 'Please do not reply to this email.',
-        'auto_generated'      => 'This is an automatically generated email.',
+        'regards'             => 'Un saludo',
+        'copyright'           => 'Todos los derechos reservados.',
+        'trouble_with_button' => 'Si no consigues pulsar el botón ":actionText", copia y pega en tu navegador la siguiente dirección:',
+        'no_reply'            => 'No respondas a este correo.',
+        'auto_generated'      => 'Este correo se ha generado automáticamente.',
     ],
 
     // ─── Avisos de modificación (beta.64) ──────────────────────────────────────

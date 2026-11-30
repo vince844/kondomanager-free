@@ -193,6 +193,8 @@ class StoricoTitolarita
                     // passaggi dopo, quindi resta visibile anche quando il passaggio non è più annullabile.
                     'ordinaria' => $this->ordinaria($s),
                     'nota' => $s->nota,
+                    // «Perché lo registri così», la nota del cancello: resta con l'operazione, e lo storico la mostra.
+                    'nota_cancello' => $s->nota_cancello,
                     'annullato' => $s->annullato(),
                     'annullato_il' => $s->annullato_il ? $this->giornoUtente($s->annullato_il) : null,
                     // Chi l'ha annullato (decisione 27.4): dal registro se l'utente non c'è più (la chiave è `nullOnDelete`).
@@ -274,6 +276,10 @@ class StoricoTitolarita
         // Le fermate dopo «Scrivi» sono della persona (la parte di Ugo, la parte di Anna): stanno solo nella sua parte, e la pagina le dice sotto il suo nome.
         // In cima, unite, si leggevano due volte e senza il nome.
         $voce['fermate'] = [];
+        // La nota è una per l'atto; quella del cancello sta solo sui passaggi che il cancello ha fermato: la scheda porta la prima che c'è.
+        foreach (['nota', 'nota_cancello'] as $campo) {
+            $voce[$campo] = collect($parti)->pluck($campo)->filter()->first();
+        }
         if (! $primo->annullato()) {
             $voce['obbligati'] = $this->frasiObbligati->daSubentro($primo, $this->nomiDiChiEsce($membri));
         }

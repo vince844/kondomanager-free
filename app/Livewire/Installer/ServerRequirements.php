@@ -28,7 +28,7 @@ class ServerRequirements extends Component
     private function checkRequirements(): void
     {
         try {
-            $requiredPhp = config('installer.requirements.php', '8.4.0');
+            $requiredPhp = config('installer.requirements.php');
             $requiredExtensions = config('installer.requirements.extensions', []);
             $requiredPermissions = config('installer.requirements.permissions', []);
 
@@ -51,12 +51,12 @@ class ServerRequirements extends Component
                 })->toArray(),
             ];
 
-            $this->lastCheckedAt = now()->format('H:i:s');
+            $this->lastCheckedAt = \App\Helpers\DateHelper::istanteUtente(now(), 'H:i:s');
 
             $this->dispatch($this->checkAllPassed() ? 'wizard.canProceed' : 'wizard.cannotProceed');
         } catch (\Exception $e) {
             $this->dispatch('wizard.cannotProceed');
-            $this->dispatch('wizard.error', ['message' => "Failed to check server requirements: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => \App\Support\Errori\MessaggioPerLaPagina::guasto($e, 'installazione: requisiti')]);
         }
     }
 

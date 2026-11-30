@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Auth;
  *
  * MODALITÀ OPERATIVE:
  *   - Auto-update  (run_installer = true):  flusso completo abilitato
+ *   - Solo avviso  (run_installer = false e kondomanager.controllo_versione_nuova):
+ *                                           l'immagine Docker; solo il passo 1 e il 2,
+ *                                           niente ponte né installer (si cambia immagine)
  *   - Manuale      (run_installer = false): questo service è disabilitato,
  *                                           l'utente aggiorna via FTP/setup.php
  *
@@ -43,7 +46,7 @@ class UpdateService
      *         "version": "1.9.0",
      *         "url": "...",
      *         "hash": "sha256...",
-     *         "requirements": { "php": "8.4.0", "extensions": [...] },
+     *         "requirements": { "php": "8.4.1", "extensions": [...] },   // il blocco di `kondomanager:requisiti`
      *         "exclude": [...]
      *       }
      *     ]
@@ -131,6 +134,21 @@ class UpdateService
         return config('installer.run_installer', false) === true;
     }
 
+    /**
+     * Il solo avviso «è uscita una versione nuova?», senza aggiornamento automatico: l'immagine Docker, dove l'aggiornamento è
+     * un'immagine nuova (`CONTROLLO_VERSIONE_NUOVA`, mai dove gli aggiornamenti li fa chi gestisce l'installazione).
+     */
+    public function controllaSoloLaVersione(): bool
+    {
+        return ! $this->isAutoUpdateEnabled() && (bool) config('kondomanager.controllo_versione_nuova', false);
+    }
+
+    /** Questa installazione chiede `latest.json`? Con l'aggiornamento automatico, o con il solo avviso. */
+    public function controllaLaVersione(): bool
+    {
+        return $this->isAutoUpdateEnabled() || $this->controllaSoloLaVersione();
+    }
+
     // =========================================================================
     // CHECK REMOTO
     // =========================================================================
@@ -138,7 +156,8 @@ class UpdateService
     /**
      * Interroga il server remoto per verificare la disponibilità di aggiornamenti.
      *
-     * - Se gli auto-update sono disabilitati, esce immediatamente (no HTTP call).
+     * - Se questa installazione non controlla la versione (né aggiornamento automatico
+     *   né solo avviso), esce immediatamente (no HTTP call).
      * - Confronta latest_stable con la versione locale (config('app.version')).
      * - Se c'è una versione più recente, popola la cache notifiche e restituisce
      *   l'array della release (usato poi da prepareForUpgrade).
@@ -151,7 +170,7 @@ class UpdateService
      */
     public function checkRemoteVersion(): ?array
     {
-        if (!$this->isAutoUpdateEnabled()) {
+        if (!$this->controllaLaVersione()) {
             Log::info('Auto-update disabled - manual installation detected');
             return null;
         }
@@ -231,13 +250,23 @@ class UpdateService
      * Controlla se c'è un aggiornamento disponibile (lettura cache per la UI).
      *
      * Usato dal layout / widget dashboard per mostrare il badge di notifica
-     * senza fare una chiamata HTTP ad ogni page load.
+     * senza fare una chiamata HTTP ad ogni page load. La versione ricordata si
+     * confronta di nuovo con quella in esecuzione: dopo un'immagine nuova la
+     * cache nel database resta, e senza il confronto annuncerebbe la versione
+     * che gira già fino al controllo successivo.
      *
      * @return bool
      */
     public function hasUpdateAvailable(): bool
     {
-        return Cache::get(self::CACHE_UPDATE_AVAILABLE, false);
+        return Cache::get(self::CACHE_UPDATE_AVAILABLE, false)
+            && version_compare($this->getRemoteVersion(), (string) config('app.version'), '>');
+    }
+
+    /** La versione nuova da annunciare, o null: solo dove si controlla, e solo se è più recente di quella in esecuzione. */
+    public function versioneNuova(): ?string
+    {
+        return $this->controllaLaVersione() && $this->hasUpdateAvailable() ? $this->getRemoteVersion() : null;
     }
 
     /**
@@ -251,6 +280,26 @@ class UpdateService
     }
 
     // =========================================================================
+    // REQUISITI
+    // =========================================================================
+
+    /**
+     * I requisiti di una release: quelli del manifest, e per ciò che il manifest non dice quelli di `config/installer.php`, l'unica
+     * lista del programma. Il ripiego deve dire la verità del codice: uno più permissivo lascerebbe passare e romperebbe **dopo** aver
+     * scritto i file.
+     *
+     * @param  array<string, mixed>  $delManifesto
+     * @return array{php: string, extensions: list<string>}
+     */
+    public static function requisiti(array $delManifesto = []): array
+    {
+        return array_merge([
+            'php' => (string) config('installer.requirements.php'),
+            'extensions' => array_values(config('installer.requirements.extensions', [])),
+        ], array_filter($delManifesto, fn ($valore) => $valore !== null));
+    }
+
+    // =========================================================================
     // PREPARAZIONE AGGIORNAMENTO
     // =========================================================================
 
@@ -258,7 +307,7 @@ class UpdateService
      * Prepara il sistema per l'aggiornamento automatico via Bridge.
      *
      * SEQUENZA:
-     *   1. Verifica che gli auto-update siano abilitati
+     *   1. Verifica che gli auto-update siano abilitati e che un aggiornamento non sia già partito
      *   2. Verifica presenza hash SHA256 nel pacchetto remoto
      *   3. Verifica compatibilità versione PHP (blocca prima di toccare file)
      *   4. Genera il token del ponte (il file di scambio vale 10 minuti)
@@ -272,14 +321,19 @@ class UpdateService
      * @param array $release  Array della release (da checkRemoteVersion())
      * @return array          ['token' => string, 'url' => string] per la pagina di lancio
      *
-     * @throws \Exception  Se auto-update disabilitato, hash mancante,
-     *                     PHP incompatibile, o installer master non trovato
+     * @throws \Exception  Se auto-update disabilitato, un aggiornamento è già partito,
+     *                     hash mancante, PHP incompatibile, o installer master non trovato
      */
     public function prepareForUpgrade(array $release): array
     {
         // Layer 3: controllo service-level (doppio rispetto al middleware di rotta)
         if (!$this->isAutoUpdateEnabled()) {
             throw new \Exception('Gli aggiornamenti automatici non sono disponibili per installazioni manuali.');
+        }
+
+        // Un secondo «Avvia» (due schede, un doppio clic) cambierebbe il token del primo, che si fermerebbe sul ponte. Il ponte scaduto non conta.
+        if ($this->isUpgradeInProgress()) {
+            throw new \Exception('Un aggiornamento è già partito: aspetta che finisca.');
         }
 
         // L'hash SHA256 è obbligatorio per la verifica di integrità del pacchetto
@@ -290,11 +344,8 @@ class UpdateService
         // Verifica PHP PRIMA di scrivere qualsiasi file:
         // se l'utente è su una versione incompatibile, blocchiamo qui con un
         // messaggio leggibile nella UI Laravel, senza rischio di deploy parziale.
-        // ⚠️ Il ripiego vale solo se il manifest remoto tace, e allora deve dire la **verità del
-        // codice**: `composer.lock` mostra che tutto Symfony chiede `>=8.4.1`, quindi sotto quella
-        // soglia il programma non parte. Un ripiego più permissivo del vero è peggio di nessun
-        // ripiego: lascia passare e rompe **dopo** aver scritto i file.
-        $minPhp = $release['requirements']['php'] ?? '8.4.1';
+        $requisiti = self::requisiti($release['requirements'] ?? []);
+        $minPhp = $requisiti['php'];
 
         if (version_compare(PHP_VERSION, $minPhp, '<')) {
             throw new \Exception(
@@ -328,16 +379,7 @@ class UpdateService
                     'bootstrap/cache',
                 ],
             ],
-            // ⚠️ **`gd` mancava, e mpdf è il motore di ogni PDF del programma.** Un hosting senza
-            // `gd` superava ogni controllo, l'amministratore configurava tutto, e poi **ogni
-            // stampa** falliva: il modo peggiore in cui un requisito può mancare, perché non blocca
-            // all'ingresso ma dopo. Mancavano anche `intl` (`cknow/laravel-money`) e `mbstring`,
-            // che pretende Laravel stesso. Misurate su `composer.lock`, non scelte a mano: la
-            // guardia `RequisitiDichiaratiTest` rifà il conto a ogni esecuzione della suite.
-            'requirements' => $release['requirements'] ?? [
-                'php'        => '8.4.1',
-                'extensions' => ['zip', 'curl', 'bcmath', 'xml', 'fileinfo', 'posix', 'gd', 'intl', 'mbstring'],
-            ],
+            'requirements' => $requisiti,
             // La radice del progetto la sa Laravel: gliela diciamo invece di
             // lasciargliela dedurre dalla posizione in cui si trova. Il bridge sta
             // dentro public/, quindi __DIR__ NON è la radice, e indovinare è
@@ -353,6 +395,10 @@ class UpdateService
         chmod(base_path(self::BRIDGE_FILE), 0644);
 
         $this->removeRootBridgeFile();
+
+        // La risposta «il database è a posto» che `CheckForPendingUpdates` tiene per cinque minuti: dimenticata, così l'amministratore che
+        // era sulla dashboard viene mandato alla conferma appena i file sono nuovi.
+        Cache::forget('system.needs_upgrade');
 
         // Copia il bridge dentro public/ (vedi INSTALLER_FILE)
         $this->activateInstaller();
@@ -437,9 +483,11 @@ class UpdateService
             // resta bloccata su "aggiornamento in corso" senza via d'uscita.
             // Il token ha già una scadenza dichiarata: usiamola.
             $data = json_decode((string) File::get($bridge), true);
-            $expiresAt = $data['security']['expires_at'] ?? null;
+            // Senza scadenza (un file scritto a metà) vale quella di un lancio, dieci minuti da quando è stato scritto:
+            // da qui dipende anche la pagina di attesa, che altrimenti resterebbe per sempre.
+            $expiresAt = $data['security']['expires_at'] ?? (File::lastModified($bridge) + 600);
 
-            if ($expiresAt === null || time() <= (int) $expiresAt) {
+            if (time() <= (int) $expiresAt) {
                 return true;
             }
 

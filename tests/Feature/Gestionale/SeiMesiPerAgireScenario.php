@@ -46,6 +46,8 @@ function smaViaVerdi($test): array
     $s['c']->update(['nome' => 'Via Verdi 12']);
     $s['e2025'] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'aperto']);
     lcdEmetti($test, $s, range(1, 12), '2026-01-02');
+    // L'emissione crea il compito «Verifica incassi» di ogni rata: qui non c'entra, e l'agenda dello scenario parte vuota.
+    \App\Models\Evento::where('tipo', \App\Enums\EventoTipo::CONTROLLO_INCASSI->value)->delete();
     smaSposta($s, 1, '2025-11-05');
     smaSposta($s, 2, '2025-12-05');
     $test->travelTo('2026-05-20 10:00:00');

@@ -61,11 +61,19 @@ const BICE = { credito_da_versare: '€ 980,00', credito_da_versare_raw: 98000, 
 const conferma = (w: ReturnType<typeof monta>) => w.findAllComponents({ name: 'ConfirmDialog' }).find((c) => c.props('title') === 'Rimborsi lo stesso?')!;
 
 describe('il riquadro del credito dice il netto della persona', () => {
+    test('il credito già scontato sulle rate non emesse si legge sulla scheda, non nella «i» (decisione 870)', () => {
+        const w = monta({ ...BICE, credito_scontato: '€ 600,00', credito_scontato_raw: 60000 });
+
+        expect(w.get('[data-testid="credito-scontato"]').text()).toBe('€ 600,00 già scontati sulle rate non emesse.');
+        expect(w.find('[data-testid="note-del-credito"] [data-testid="credito-scontato"]').exists()).toBe(false);
+        expect(monta(BICE).find('[data-testid="credito-scontato"]').exists()).toBe(false);
+    });
+
     test('con € 980,00 da versare la cifra grande è «€ 980,00 da versare», e il credito lordo sta sotto in piccolo', () => {
         const w = monta(BICE);
 
         expect(w.get('[data-testid="credito-da-versare"]').text().replace(/\s+/g, ' ')).toBe('€ 980,00 da versare');
-        expect(w.get('[data-testid="credito-lordo"]').text().replace(/\s+/g, ' ')).toBe('€ 120,00 di credito sulle sue quote, anche di rate non ancora emesse: sulle rate emesse è già tolto dal debito della stessa gestione.');
+        expect(w.get('[data-testid="credito-lordo"]').text().replace(/\s+/g, ' ')).toBe('€ 120,00 di credito sulle sue quote. Quello già nei conti è tolto dal debito della stessa gestione.');
         expect(w.get('[data-testid="note-del-credito"]').classes()).toContain('text-xs');
         expect(testo(w)).not.toContain('Nessun credito attivo');
     });
@@ -104,9 +112,9 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
         expect(testo(w)).not.toContain('€ 80,00');
     });
 
-    test('sotto le righe le note stanno in un blocco solo, alla stessa grandezza, con «Compensa» dentro e «Rimborsa il credito» dopo', () => {
+    test('la scheda resta bassa: una riga breve con la «i», le note lunghe in un blocco solo nella «i», poi «Compensa» e «Rimborsa» come pulsanti', () => {
         const w = monta({ credito_disponibile: '€ 120,00', credito_disponibile_raw: 12000, credito_da_versare: '€ 200,00', credito_da_versare_raw: 20000,
-            credito_lordo: '€ 150,00', credito_lordo_raw: 15000, compensabile_frase: 'Puoi compensare € 120,00 sulle rate da pagare.', compensabile_rata_id: 9, credito_per_gestione: [
+            credito_lordo: '€ 150,00', credito_lordo_raw: 15000, compensabile_frase: 'Puoi compensare € 120,00 sulle rate da pagare.', compensabile_rata_id: 9, compensabile_rate: 3, credito_per_gestione: [
                 { gestione_id: 2, gestione_nome: 'Lavori straordinari', importo_cents: 0, importo_formatted: '€ 0,00', credito_cents: 0, da_versare_cents: 20000, frase: '€ 200,00 da versare' },
                 { gestione_id: 1, gestione_nome: 'Gestione ordinaria', importo_cents: 12000, importo_formatted: '€ 120,00', credito_cents: 12000, da_versare_cents: 0, frase: '€ 120,00 di credito' },
             ] });
@@ -116,21 +124,46 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
             expect(riga.findAll('span')[1].classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
             expect(riga.findAll('span')[0].classes()).toContain('min-w-0');
         }
+        expect(w.get('[data-testid="riga-del-credito"] span').text()).toBe('€ 150,00 sulle quote · copre 3 rate');
+        expect(w.find('[data-testid="spiegazione-del-credito"]').exists()).toBe(true);
         const note = w.get('[data-testid="note-del-credito"]');
-        expect(note.classes()).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground', 'space-y-1']));
+        expect(note.classes()).toEqual(expect.arrayContaining(['text-xs', 'space-y-1']));
         expect(note.findAll('p').map((p) => p.text().replace(/\s+/g, ' '))).toEqual([
             'Il credito di una gestione copre le rate della stessa gestione.',
-            '€ 150,00 di credito sulle sue quote, anche di rate non ancora emesse: sulle rate emesse è già tolto dal debito della stessa gestione.',
-            'Puoi compensare € 120,00 sulle rate da pagare. Compensa',
+            '€ 150,00 di credito sulle sue quote. Quello già nei conti è tolto dal debito della stessa gestione.',
+            'Puoi compensare € 120,00 sulle rate da pagare.',
         ]);
         // Nessuna nota ha una grandezza sua: è quella del blocco.
         for (const p of note.findAll('p')) {
             expect(p.classes().filter((c) => /^text-(\[|xs|sm|base)/.test(c))).toEqual([]);
         }
-        expect(note.get('a').text()).toBe('Compensa');
-        expect(note.get('a').attributes('href')).toContain('prefill_rata_id=9');
-        expect(note.element.compareDocumentPosition(w.findAll('button').find((b) => b.text().includes('Rimborsa il credito'))!.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(note.element.previousElementSibling!.getAttribute('data-testid')).toBe('credito-per-gestione');
+        const azioni = w.get('[data-testid="azioni-del-credito"]');
+        expect(azioni.get('[data-testid="compensa"]').text()).toBe('Compensa');
+        expect(azioni.get('[data-testid="compensa"]').attributes('href')).toContain('prefill_rata_id=9');
+        expect(azioni.get('[data-testid="rimborsa"]').text()).toBe('Rimborsa');
+        expect(azioni.element.previousElementSibling!.getAttribute('data-testid')).toBe('credito-per-gestione');
+    });
+
+    test('con un conguaglio di un passaggio la scheda ha una riga in più, e non dice «Nessun credito attivo» accanto al credito del conguaglio', () => {
+        const w = monta({ credito_disponibile: '€ 30,14', credito_disponibile_raw: 3014, credito_da_versare_raw: 0, credito_lordo_raw: 0, credito_lordo: '€ 0,00',
+            credito_conguaglio: '− € 90,14', credito_conguaglio_raw: -9014, compensabile_rate: 0 });
+
+        expect(w.get('[data-testid="credito-conguaglio"]').text()).toBe('compreso il conguaglio del passaggio: − € 90,14');
+        expect(w.get('[data-testid="riga-del-credito"] span').text()).toBe('nessun credito sulle quote');
+        expect(testo(w)).not.toContain('Nessun credito attivo');
+    });
+
+    test('una rata coperta: «copre 1 rata»', () => {
+        const w = monta({ credito_disponibile: '€ 20,00', credito_disponibile_raw: 2000, credito_da_versare_raw: 0, credito_lordo_raw: 2000, credito_lordo: '€ 20,00', compensabile_rate: 1 });
+
+        expect(w.get('[data-testid="riga-del-credito"] span').text()).toBe('€ 20,00 sulle quote · copre 1 rata');
+    });
+
+    test('il versato su una rata non ancora emessa sta sotto il saldo finale', () => {
+        const w = monta({ versato_su_bozze_raw: 4000, versato_su_bozze_frase: 'di cui € 40,00 versati su una rata non ancora emessa' });
+
+        expect(w.get('[data-testid="versato-su-bozze"]').text()).toBe('di cui € 40,00 versati su una rata non ancora emessa');
+        expect(w.get('[data-testid="versato-su-bozze"]').classes()).toContain('text-xs');
     });
 
     test('con una gestione sola non ci sono righe per gestione', () => {

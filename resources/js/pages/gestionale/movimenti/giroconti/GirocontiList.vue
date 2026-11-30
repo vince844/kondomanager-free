@@ -189,8 +189,8 @@ const confirmRiallinea = () => {
                                                     class="flex items-center justify-between gap-3 bg-white/60 border border-amber-100 rounded-md px-3 py-1.5 dark:bg-slate-900/60 dark:border-amber-900/40"
                                                 >
                                                     <div class="flex items-center gap-2 min-w-0">
-                                                        <span class="text-[10px] font-black uppercase tracking-wider text-amber-700 whitespace-nowrap dark:text-amber-300">{{ item.protocollo ?? '—' }}</span>
-                                                        <span class="text-[10px] text-amber-600 whitespace-nowrap dark:text-amber-400">{{ item.data ?? '—' }}</span>
+                                                        <span class="text-[11px] font-black uppercase tracking-wider text-amber-700 whitespace-nowrap dark:text-amber-300">{{ item.protocollo ?? '—' }}</span>
+                                                        <span class="text-[11px] text-amber-600 whitespace-nowrap dark:text-amber-400">{{ item.data ?? '—' }}</span>
                                                         <span class="text-xs text-amber-800 truncate dark:text-amber-300" :title="item.causale ?? ''">{{ item.causale ?? '—' }}</span>
                                                     </div>
                                                     <span class="text-xs font-bold text-amber-900 whitespace-nowrap dark:text-amber-200">{{ euro(item.importo_netto_fondo) }}</span>

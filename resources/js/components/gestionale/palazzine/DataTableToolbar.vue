@@ -28,13 +28,13 @@ const { generateRoute, hasPermission } = usePermission();
 // Palazzine, scale, tabelle e millesimi si cambiano con «Modifica condomini» (PalazzinaController, ScalaController, TabellaController, TabellaQuotaController): senza, i pulsanti non ci sono.
 const puoModificare = hasPermission([Permission.EDIT_CONDOMINI]);
 
-// Filters
-const nameFilter = ref('')
-
 // Server-side table wiring
-const { filtra } = useTabellaServer(() =>
+const { filtra, filtroIniziale } = useTabellaServer(() =>
   route(generateRoute('gestionale.palazzine.index'), { condominio: page.props.condominio.id }),
 )
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('name'))
 
 // Watch filters with debounce
 watchDebounced(

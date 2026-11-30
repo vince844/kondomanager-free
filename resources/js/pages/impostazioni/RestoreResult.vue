@@ -21,6 +21,8 @@ const props = defineProps<{
     phase: string | null
     outcome: Record<string, any>
     aborted?: boolean
+    database_toccato?: boolean
+    con_backup_di_sicurezza?: boolean
     uuid?: string | null
     manifest?: Record<string, any> | null
     error?: string | null
@@ -30,6 +32,14 @@ const props = defineProps<{
   } | null
   dettaglio?: boolean
 }>()
+
+// Dopo «Sblocca»: il database intatto, a metà con la copia fatta prima, o a metà senza copia.
+const fraseDopoSblocca = computed(() => {
+  if (!props.restore?.database_toccato) return 'impostazioni.restore_result.aborted_guidance_untouched'
+  return props.restore.con_backup_di_sicurezza
+    ? 'impostazioni.restore_result.aborted_guidance'
+    : 'impostazioni.restore_result.aborted_guidance_no_copy'
+})
 
 const sourceVersion = computed(() => props.restore?.manifest?.app?.version ?? null)
 
@@ -48,6 +58,13 @@ const reconfigure = computed(() => {
     items.push(trans('impostazioni.restore_result.reconfigure_backup_password'))
   }
   return items
+})
+
+// I passi che la finalizzazione ha saltato (ruoli e permessi, comuni, ATECO): il server li manda con il nome e la conseguenza fissi, anche
+// a chi non ha ancora rifatto l'accesso.
+const passiSaltati = computed(() => {
+  const p = props.restore?.outcome?.passi_saltati
+  return Array.isArray(p) ? (p as { chiave: string; nome: string; conseguenza: string }[]) : []
 })
 
 // 1.12.0-beta.13 (decisione 546): che cosa è successo alle righe del registro delle modifiche. Le manda il server solo con il dettaglio
@@ -129,6 +146,18 @@ function copyLog() {
           </ul>
         </div>
 
+        <!-- I passi saltati: il programma funziona, ma qualcosa manca finché non riescono -->
+        <div v-if="passiSaltati.length" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4" data-testid="passi-saltati">
+          <h2 class="flex items-center gap-2 text-sm font-semibold text-amber-800">
+            <AlertTriangle class="h-4 w-4 shrink-0" />
+            {{ trans('impostazioni.restore_result_saltati.heading') }}
+          </h2>
+          <ul class="mt-2 space-y-1.5 pl-6 text-[13px] text-amber-800 list-disc">
+            <li v-for="p in passiSaltati" :key="p.chiave">{{ trans('impostazioni.restore_result_saltati.item', { nome: p.nome, conseguenza: p.conseguenza }) }}</li>
+          </ul>
+          <p class="mt-2 text-[12px] text-amber-800">{{ trans('impostazioni.restore_result_saltati.hint') }}</p>
+        </div>
+
         <!-- Il registro delle modifiche: le righe venute dopo la copia, o il PDF (decisione 546) -->
         <div v-if="righeRegistro.length" class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4" data-testid="registro-modifiche">
           <h2 class="text-sm font-semibold text-slate-800">{{ trans('impostazioni.restore_result.registry_heading') }}</h2>
@@ -142,12 +171,12 @@ function copyLog() {
         </p>
       </template>
 
-      <!-- NON RIUSCITO -->
+      <!-- NON RIUSCITO, o annullato con «Sblocca» -->
       <template v-else-if="restore?.phase === 'failed'">
         <div class="text-center">
           <XCircle class="mx-auto mb-3 h-12 w-12 text-red-600" />
-          <h1 class="text-xl font-bold text-red-700">{{ trans('impostazioni.restore_result.title_failed') }}</h1>
-          <p class="mt-2 text-sm text-slate-600">{{ trans('impostazioni.restore_recovery.failed_body') }}</p>
+          <h1 class="text-xl font-bold text-red-700">{{ trans(restore.aborted ? 'impostazioni.restore_result.title_aborted' : 'impostazioni.restore_result.title_failed') }}</h1>
+          <p class="mt-2 text-sm text-slate-600">{{ trans(restore.aborted ? fraseDopoSblocca : 'impostazioni.restore_recovery.failed_body') }}</p>
         </div>
 
         <!-- Dettagli tecnici + log copiabile per l'assistenza: solo a chi vede il dettaglio -->
@@ -167,7 +196,8 @@ function copyLog() {
           </button>
         </details>
 
-        <div class="mt-5 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <!-- Annullato, l'applicazione è già sbloccata: la frase sulla schermata di attesa non vale -->
+        <div v-if="!restore.aborted" class="mt-5 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
           <ShieldAlert class="h-4 w-4 shrink-0 mt-0.5 text-slate-500" />
           <p class="text-[13px] leading-relaxed text-slate-600">
             {{ trans('impostazioni.restore_result.failed_guidance') }}

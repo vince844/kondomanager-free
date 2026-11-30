@@ -32,7 +32,7 @@ vi.mock('@/composables/useCondomini', async () => {
 
     return { useCondomini: () => ({ condomini: ref([]), isLoading: ref(false), loadCondomini: vi.fn() }) };
 });
-vi.mock('@/composables/useTabellaServer', () => ({ useTabellaServer: () => ({ filtra: vi.fn() }) }));
+vi.mock('@/composables/useTabellaServer', () => ({ useTabellaServer: () => ({ filtra: vi.fn(), filtroIniziale: () => '' }) }));
 
 const route = (nome: string) => `/${nome}`;
 (globalThis as Record<string, unknown>).route = route;

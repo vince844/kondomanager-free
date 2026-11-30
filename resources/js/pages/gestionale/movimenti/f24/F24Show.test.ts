@@ -37,7 +37,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => {
 
 const F24Show = (await import('./F24Show.vue')).default;
 
-function montaScheda(stato: string, esercizioNonCorrente: string | null, extra: { cfDelega?: string | null; cfContribuente?: string | null; avvisi?: string[] } = {}) {
+function montaScheda(stato: string, esercizioNonCorrente: string | null, extra: { cfDelega?: string | null; cfContribuente?: string | null; avvisi?: string[]; origine?: string; scrittura?: number | null; avvisoAnnulla?: string | null } = {}) {
     return shallowMount(F24Show, {
         props: {
             condominio: { id: 1, nome: 'Condominio Test' } as any,
@@ -45,6 +45,8 @@ function montaScheda(stato: string, esercizioNonCorrente: string | null, extra: 
             delega: {
                 id: 7,
                 stato,
+                origine: extra.origine ?? 'programma',
+                scrittura_contabile_id: extra.scrittura ?? null,
                 plafond: 'soglia_500_tre_finestre',
                 data_scadenza: '2027-01-18',
                 data_versamento: stato === 'versata' ? '2027-01-18' : null,
@@ -64,6 +66,7 @@ function montaScheda(stato: string, esercizioNonCorrente: string | null, extra: 
             codice_fiscale_contribuente: extra.cfContribuente === undefined ? '80012345678' : extra.cfContribuente,
             esercizio_non_corrente: esercizioNonCorrente,
             avvisi_ritenute_gia_versate: extra.avvisi ?? [],
+            avviso_annulla_segnatura: extra.avvisoAnnulla ?? null,
         },
         global: { renderStubDefaultSlot: true, mocks: { route: (nome: string) => `/${nome}` } },
     });
@@ -171,5 +174,77 @@ describe('F24Show — la ritenuta già versata con un\'altra delega (Coda 754 (1
 
     test('senza avvisi il riquadro non c\'è', () => {
         expect(testo(montaScheda('bozza', null))).not.toContain('Ritenuta già versata con un\'altra delega');
+    });
+});
+
+describe('F24Show — «Versata fuori dal programma»', () => {
+    test('sulla bozza c\'è la riga sotto «Registra versamento», con la domanda e la frase della bozza approvata', () => {
+        const pagina = testo(montaScheda('bozza', null));
+
+        expect(pagina).toContain('Qualcuna l\'avevi già versata con un altro programma?');
+        expect(pagina).toContain('La segni come versata senza rifare l\'F24: esce dallo scadenzario e non torna.');
+        expect(pagina).toContain('Versata fuori dal programma');
+    });
+
+    test.each(['confermata', 'versata', 'stornata', 'annullata'])('su una delega %s la riga non c\'è', (stato) => {
+        expect(testo(montaScheda(stato, null))).not.toContain('Qualcuna l\'avevi già versata con un altro programma?');
+    });
+
+    test('la delega versata fuori ha il badge e si torna indietro con «Annulla la segnatura»', () => {
+        const w = montaScheda('versata', null, { origine: 'fuori', scrittura: null });
+        const pagina = testo(w);
+
+        expect(w.find('[data-testid="badge-fuori"]').text()).toBe('Fuori dal programma');
+        expect(pagina).toContain('Annulla la segnatura');
+        expect(pagina).toContain('Il programma non ha scritto niente: annullando la segnatura le ritenute tornano da versare.');
+        expect(pagina).not.toContain('Delega versata: non è più modificabile');
+    });
+
+    test('con la scrittura del versamento, «Annulla la segnatura» dice che si storna anche il versamento', () => {
+        expect(testo(montaScheda('versata', null, { origine: 'fuori', scrittura: 99 })))
+            .toContain('Il versamento è registrato: annullando la segnatura si storna anche lui, e le ritenute tornano da versare.');
+    });
+
+    test('una delega del programma non ha il badge', () => {
+        const w = montaScheda('versata', null);
+
+        expect(w.find('[data-testid="badge-fuori"]').exists()).toBe(false);
+        expect(testo(w)).toContain('Delega versata: non è più modificabile');
+    });
+});
+
+describe('F24Show — «Registra versamento» si apre solo col clic', () => {
+    test.each(['bozza', 'confermata'])('su una delega %s il modulo del versamento è chiuso finché non si preme il pulsante', async (stato) => {
+        const w = montaScheda(stato, null);
+
+        expect(testo(w)).toContain('Hai già versato questo F24?');
+        expect(testo(w)).not.toContain('Data del versamento');
+
+        const pulsante = w.findAll('button-stub').find((b) => b.text().includes('Registra versamento'));
+        await pulsante!.trigger('click');
+
+        expect(testo(w)).toContain('Data del versamento');
+        expect(testo(w)).not.toContain('Hai già versato questo F24?');
+        expect(testo(w)).not.toContain('Qualcuna l\'avevi già versata con un altro programma?');
+    });
+});
+
+describe('F24Show — «Annulla la segnatura» su un esercizio chiuso o col rendiconto approvato', () => {
+    const avviso = 'Il 16/07/2025 è nell\'esercizio «Esercizio 2025», che è chiuso: le stampe di quell\'esercizio rifatte da ora mostreranno la ritenuta da versare.';
+
+    test('la conferma dice prima, in arancio, che le stampe di allora cambiano', async () => {
+        const w = montaScheda('versata', null, { origine: 'fuori', scrittura: null, avvisoAnnulla: avviso });
+        expect(testo(w)).not.toContain(avviso);
+
+        await w.find('[data-testid="apri-storno"]').trigger('click');
+
+        expect(w.find('[data-testid="avviso-annulla-segnatura"]').text().replace(/\s+/g, ' ')).toBe(avviso);
+    });
+
+    test('senza l\'avviso del server il riquadro non c\'è', async () => {
+        const w = montaScheda('versata', null, { origine: 'fuori', scrittura: null });
+        await w.find('[data-testid="apri-storno"]').trigger('click');
+
+        expect(w.find('[data-testid="avviso-annulla-segnatura"]').exists()).toBe(false);
     });
 });

@@ -223,6 +223,8 @@ final class RegistroLettere
         $documenti = Documento::where('documentable_type', RegistroInvio::class)->whereIn('documentable_id', $righe->pluck('id'))->get()->keyBy('id');
         $deiDocumenti = $documenti->groupBy('documentable_id');
         $casella = $righe->contains(fn (RegistroInvio $r) => $r->canale === RegistroInvio::CANALE_PEC) ? app(CasellaPec::class)->configurazione() : null;
+        // Le righe ferme da più di 3 giorni: la riga lo dice, con il collegamento all'Action inbox, dove si decide.
+        $ferme = \App\Support\Coda\FermeNelRegistro::perRiga($righe->where('stato', RegistroInvio::STATO_IN_CODA)->pluck('id')->all(), (int) $condominio->id);
 
         $lettere = [];
         foreach ($righe->groupBy(fn (RegistroInvio $r) => (string) ($r->dati['lettera'] ?? 'riga-' . $r->id)) as $chiave => $sue) {
@@ -270,6 +272,7 @@ final class RegistroLettere
                     'rimandabile' => $r->canale === RegistroInvio::CANALE_EMAIL && $r->stato !== RegistroInvio::STATO_IN_CODA && ! in_array($r->tipo, EmissioneLettere::TIPI_SENZA_EMAIL, true)
                         && ! self::superata($r, $righe) && ! self::perEmailAllaPec($r),
                     'pec' => $r->canale === RegistroInvio::CANALE_PEC ? self::statoDellaPec($r, $righe, $casella, $sue) : null,
+                    'ferma' => $ferme[$r->id] ?? null,
                 ])->values()->all(),
                 'pdf'          => $conservato === null ? null : ['invio_id' => $prima->id, 'nome' => $conservato->name, 'impronta' => $prima->impronta,
                     'verificato' => $this->impronta($conservato) === $prima->impronta],

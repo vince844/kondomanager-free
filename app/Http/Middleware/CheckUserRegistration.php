@@ -6,6 +6,7 @@
 namespace App\Http\Middleware;
 
 use App\Settings\GeneralSettings;
+use App\Support\PortaleCondomini;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,12 @@ class CheckUserRegistration
 
     public function handle(Request $request, Closure $next): Response
     {
-    
+        // Portale spento: la registrazione dei condòmini è chiusa anche con «Abilita registrazione utenti» acceso, e il
+        // login dice perché.
+        if (PortaleCondomini::spento()) {
+            return redirect()->route('login')->with('avviso', PortaleCondomini::REGISTRAZIONE_CHIUSA);
+        }
+
         if (! $this->settings->user_frontend_registration) {
             return redirect()->route('login');
         }

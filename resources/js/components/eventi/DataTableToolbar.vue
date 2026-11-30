@@ -27,7 +27,6 @@ const df = new DateFormatter('it-IT', { dateStyle: 'short' })
 const { generateRoute, hasPermission } = usePermission()
 const { categorie, isLoading, loadCategorie } = useCategorieEventi()
 const { table } = defineProps<{ table: Table<Evento> }>()
-const nameFilter = ref<string>('')
 const dateRange = ref<any>({ start: undefined, end: undefined })
 const categoriaColumn = table.getColumn('categoria')
 
@@ -44,7 +43,10 @@ const handleOpenDropdown = () => {
 // sempre dal giorno prima.
 const convertCalendarDateToString = (date: any): string | undefined => giornoDelCalendario(date)
 
-const { filtra } = useTabellaServer(() => route(generateRoute('eventi.index')))
+const { filtra, filtroIniziale } = useTabellaServer(() => route(generateRoute('eventi.index')))
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref<string>(filtroIniziale('title'))
 
 watchDebounced(
   [nameFilter, categoriaFilter, dateRange],

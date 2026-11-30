@@ -21,6 +21,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import {
   AlertTriangle, Wallet, Gavel, RotateCw, ArrowRightLeft, Printer, Coins,
   CheckCircle2, PieChart, Clock, Ban, ReceiptText, Trash2, Info, Lock,
@@ -64,17 +65,26 @@ defineEmits(['update:open']);
                             <p>
                                 L'interruttore in alto ha due stati, e la differenza non è estetica:
                             </p>
-                            <ul class="ml-5 mt-2 list-disc space-y-1.5">
-                                <li><strong>Bozza</strong> — <strong>nessuna rata è ancora a giornale</strong> e di
-                                    solito il piano si corregge: capitoli, ricalcolo, voci da aggiungere o togliere. Se
-                                    però su una sua quota c'è un movimento (un incasso, un credito usato o rimborsato) o
-                                    se il conguaglio di un passaggio lo ha preso, non si ricalcola, non si elimina e non
-                                    si toglie una voce: il motivo e come riaprirlo sono sul pulsante <strong>Ricalcola</strong>.</li>
-                                <li><strong>Approvato</strong> — passa da qui solo dopo aver registrato i dati
-                                    della delibera assembleare (data, numero di verbale opzionale, note). Il
-                                    piano si "congela" e diventa possibile emettere le rate in contabilità.</li>
-                                <li><strong>Respinto, rinviato</strong> — se un'assemblea ha respinto, rinviato, revocato o annullato una delibera che riguarda il piano, la scheda lo dice in testa con la frase della delibera e il collegamento all'assemblea. Sono frasi: nessun conto cambia da solo.</li>
-                            </ul>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-bold text-slate-900 dark:text-slate-100">Bozza</p>
+                                    <div class="space-y-1 sm:col-span-3">
+                                        <p><strong>Nessuna rata è ancora a giornale</strong> e di solito il piano si corregge: capitoli, ricalcolo, voci da aggiungere o togliere.</p>
+                                        <p>Se però su una sua quota c'è un movimento (un incasso, un credito usato o rimborsato) o se il conguaglio di un passaggio
+                                        lo ha preso, non si ricalcola, non si elimina e non si toglie una voce: il motivo e come riaprirlo sono sul pulsante <strong>Ricalcola</strong>.</p>
+                                    </div>
+                                </div>
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-bold text-slate-900 dark:text-slate-100">Approvato</p>
+                                    <p class="sm:col-span-3">Passa da qui solo dopo aver registrato i dati della delibera assembleare (data, numero di verbale opzionale, note).
+                                    Il piano si "congela" e diventa possibile emettere le rate in contabilità.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                                    <p class="font-bold text-slate-900 dark:text-slate-100">Respinto, rinviato</p>
+                                    <p class="sm:col-span-3">Se un'assemblea ha respinto, rinviato, revocato o annullato una delibera che riguarda il piano, la scheda lo dice in testa
+                                    con la frase della delibera e il collegamento all'assemblea. Sono frasi: nessun conto cambia da solo.</p>
+                                </div>
+                            </div>
                             <p class="mt-2 text-xs text-slate-500">
                                 Tornare in Bozza dopo l'approvazione è possibile solo se <strong>nessuna
                                 rata è stata ancora emessa</strong>. Se lo è, l'interruttore si blocca: prima
@@ -85,33 +95,44 @@ defineEmits(['update:open']);
 
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
                             <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                            <div class="space-y-1 text-xs text-amber-900 dark:text-amber-200">
+                            <div class="space-y-2 text-xs text-amber-900 dark:text-amber-200">
                                 <p><strong>«Copertura spese»</strong> confronta quanto il piano chiede — le sue voci, meno il
                                 già versato che toglie — con quanto c'è nelle rate. Ci sono tre casi:</p>
                                 <ul class="ml-4 list-disc space-y-1">
                                     <li><strong>nessun badge</strong>: le due cifre coincidono;</li>
                                     <li><strong>«Quota aperta»</strong>, in ambra, con la cifra (le entrate con il segno meno) e dove
                                     sta: l'unità, se è una sola, o quante sono le unità; la voce, o quante sono le voci, quando la quota
-                                    non è di un'unità. La differenza sono le quote non assegnate che hai accettato con «Procedi
-                                    comunque» (un'unità senza titolare, una voce senza tabella, una tabella senza millesimi), e il piano
-                                    non è cambiato da allora. <strong>Ricalcola</strong> da solo non le assegna a nessuno: prima va
-                                    sistemata la causa, che il riquadro in cima alla pagina dice causa per causa, con le unità e le
-                                    voci;</li>
+                                    non è di un'unità.</li>
                                     <li><strong>«Disallineato: ricalcola!»</strong>, in rosso: la differenza è un'altra, per esempio un
-                                    già versato registrato dopo la generazione o una voce che ha cambiato tipo. <strong>Ricalcola</strong>
-                                    rifà le rate con i dati di adesso. Se il piano non si ricalcola più (rate emesse, incassi, il
-                                    conguaglio di un passaggio) il badge dice solo «Disallineato», e il pulsante dice perché e come
-                                    riaprirlo.</li>
+                                    già versato registrato dopo la generazione o una voce che ha cambiato tipo.</li>
                                 </ul>
-                                <p>Un piano con quote non assegnate accettate prima di questo aggiornamento resta «Disallineato»: la
-                                cifra non era registrata. Al primo <strong>Ricalcola</strong>, se qualcosa resta senza destinatario, il
-                                programma chiede di nuovo la presa d'atto e la registra.</p>
-                                <p>Il confronto è fra i totali: un cambio di millesimi o di titolari a totale uguale non accende il
-                                badge, e di solito nemmeno il preventivo della voce cambiato dopo, perché il piano chiede l'importo che
-                                ha scritto quando è stato creato. Fa eccezione una voce con del già versato: la parte del già versato
-                                che il piano toglie dipende dal preventivo della voce, e un preventivo cambiato dopo può accendere
-                                «Disallineato»; <strong>Ricalcola</strong> rifà le rate.</p>
-                                <p>Le voci di entrata si contano con il segno meno, come fa il calcolo delle quote.</p>
+                                <p class="font-bold">Con «Quota aperta»</p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li>La differenza sono le quote non assegnate che hai accettato con «Procedi comunque» (un'unità
+                                    senza titolare, una voce senza tabella, una tabella senza millesimi), e il piano non è cambiato da
+                                    allora.</li>
+                                    <li><strong>Ricalcola</strong> da solo non le assegna a nessuno: prima va sistemata la causa, che il
+                                    riquadro in cima alla pagina dice causa per causa, con le unità e le voci.</li>
+                                </ul>
+                                <p class="font-bold">Con «Disallineato»</p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li><strong>Ricalcola</strong> rifà le rate con i dati di adesso.</li>
+                                    <li>Se il piano non si ricalcola più (rate emesse, incassi, il conguaglio di un passaggio) il badge
+                                    dice solo «Disallineato», e il pulsante dice perché e come riaprirlo.</li>
+                                </ul>
+                                <p class="font-bold">Da sapere sul confronto</p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li>Un piano con quote non assegnate accettate prima di questo aggiornamento resta «Disallineato»: la
+                                    cifra non era registrata. Al primo <strong>Ricalcola</strong>, se qualcosa resta senza destinatario, il
+                                    programma chiede di nuovo la presa d'atto e la registra.</li>
+                                    <li>Il confronto è fra i totali: un cambio di millesimi o di titolari a totale uguale non accende il
+                                    badge, e di solito nemmeno il preventivo della voce cambiato dopo, perché il piano chiede l'importo che
+                                    ha scritto quando è stato creato.</li>
+                                    <li>Fa eccezione una voce con del già versato: la parte del già versato che il piano toglie dipende dal
+                                    preventivo della voce, e un preventivo cambiato dopo può accendere «Disallineato»;
+                                    <strong>Ricalcola</strong> rifà le rate.</li>
+                                    <li>Le voci di entrata si contano con il segno meno, come fa il calcolo delle quote.</li>
+                                </ul>
                             </div>
                         </div>
 
@@ -125,44 +146,95 @@ defineEmits(['update:open']);
                                 quando esistono voci di spesa "orfane" (scoperte da un'altra pagina) che questo
                                 piano può includere: in quel caso ti viene chiesto quali aggiungere.
                             </p>
-                            <p class="mt-2">
-                                È <strong>bloccato</strong> in tre casi: se qualche rata è già a giornale; se su una
-                                sua quota c'è un incasso, un credito usato o un rimborso, anche su una rata in bozza; o se
-                                un <strong>passaggio di titolarità</strong> ha preso il piano nel suo conguaglio o lo tiene fermo
-                                (una successione o una fine locazione con il conguaglio non scritto), perché ricalcolarlo rifarebbe per giorni ciò che
-                                il conguaglio ha già regolato, o la posizione che il passaggio ha lasciato com'era. Il messaggio dice
-                                quale, e la strada: per un passaggio, togliere prima le quote a giornale e i movimenti, se ce
-                                ne sono, poi annullarlo dallo storico della sua unità, registrarlo di nuovo e ricalcolare (con un passaggio registrato da una versione più vecchia l'ordine è un altro, e lo dice il messaggio). Al
-                                contrario, dopo una vendita o un usufrutto registrati quando il piano si ricalcolava ancora,
-                                emissioni, incassi e rimborsi si rifiutano finché non lo ricalcoli; dopo un cambio d'inquilino no, e un
-                                piano emesso senza ricalcolo lascia le quote all'inquilino di prima. Lo stesso vale se il passaggio
-                                è stato annullato dopo il ricalcolo del piano: le quote hanno ancora la titolarità di un passaggio
-                                che non c'è più, e il messaggio dice quale passaggio e di chi andrebbero a giornale le quote.
-                            </p>
-                            <p class="mt-2">
-                                Sulla gestione usata in più esercizi il pulsante non è bloccato, ma si rifiuta per due forme di piano che vengono di
-                                solito dalle versioni più vecchie: il piano <strong>senza il suo esercizio salvato</strong> (anche dal cestino delle voci), e il
-                                piano <strong>ordinario senza voci associate</strong> quando la gestione ha, in un altro esercizio, un piano che prende le voci
-                                del preventivo: uno straordinario o il piano degli addebiti non contano, perché non prendono voci. Il programma
-                                non sa a quale esercizio appartiene, o quali voci gli spettano, e ricalcolandolo potrebbe spostare il già versato
-                                da un esercizio all'altro o chiedere due volte le stesse voci. Il messaggio nomina il piano, la gestione e gli
-                                esercizi, e dice la strada: eliminarlo dall'elenco dei piani rate (un piano approvato si riporta prima in bozza) e
-                                crearlo di nuovo dalla pagina dei piani rate del suo esercizio, scegliendo le voci. È la strada anche quando un
-                                altro messaggio chiede di ricalcolare quel piano, per esempio prima di emetterlo dopo una vendita.
-                            </p>
-                            <p class="mt-2">
-                                Sulla gestione con un esercizio solo il piano ordinario <strong>senza voci associate</strong> si ricalcola:
-                            </p>
+
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Quando è bloccato</h4>
+                            <p>È <strong>bloccato</strong> in tre casi:</p>
                             <ul class="ml-5 mt-1 list-disc space-y-1">
-                                <li>il ricalcolo <strong>gli scrive le voci che chiede</strong>, senza importo e con gli stessi importi, e da lì gli altri piani le vedono;
-                                    applica le regole di oggi, anche a chi va il pregresso dell'unità, e se lo dà a un'altra persona l'esito del ricalcolo lo dice;</li>
-                                <li>finché un piano così c'è nella gestione, in qualunque esercizio, un piano nuovo creato senza scegliere le voci si ferma: il messaggio
-                                    dice di ricalcolarlo prima o, dove il suo ricalcolo si rifiuta (vedi sopra), di eliminarlo e crearlo di nuovo scegliendo le voci;</li>
-                                <li>finché un piano così si ricalcola, si ferma anche il piano nuovo con le voci scelte: il messaggio dice di ricalcolarlo prima, perché si
-                                    scriva le voci con le sue cifre;</li>
-                                <li>non lo ferma un piano così di un altro esercizio con quote a giornale, un incasso o il conguaglio di un passaggio: non si ricalcola né
-                                    si elimina, e il piano nuovo non prende le sue voci.</li>
+                                <li>se qualche rata è già a giornale;</li>
+                                <li>se su una sua quota c'è un incasso, un credito usato o un rimborso, anche su una rata in bozza;</li>
+                                <li>se un <strong>passaggio di titolarità</strong> ha preso il piano nel suo conguaglio o lo tiene fermo
+                                (una successione o una fine locazione con il conguaglio non scritto), perché ricalcolarlo rifarebbe per
+                                giorni ciò che il conguaglio ha già regolato, o la posizione che il passaggio ha lasciato com'era.</li>
                             </ul>
+                            <p class="mt-3">Il messaggio dice quale, e la strada. Per un passaggio:</p>
+                            <ol class="mt-2 space-y-2">
+                                <li v-for="(passo, n) in [
+                                        'togliere prima le quote a giornale e i movimenti, se ce ne sono;',
+                                        'poi annullarlo dallo storico della sua unità;',
+                                        'registrarlo di nuovo;',
+                                        'ricalcolare.',
+                                    ]" :key="n" class="flex gap-3">
+                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ n + 1 }}</span>
+                                    <span class="pt-0.5">{{ passo }}</span>
+                                </li>
+                            </ol>
+                            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Con un passaggio registrato da una versione più vecchia l'ordine è un altro, e lo dice il messaggio.</p>
+
+                            <h4 class="mb-2 mt-4 font-semibold text-slate-900 dark:text-slate-100">Al contrario: quando va ricalcolato</h4>
+                            <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Dopo una vendita o un usufrutto registrati quando il piano si ricalcolava ancora</p>
+                                    <p class="sm:col-span-3">Emissioni, incassi e rimborsi si rifiutano finché non lo ricalcoli.</p>
+                                </div>
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Dopo un cambio d'inquilino</p>
+                                    <p class="sm:col-span-3">Non si rifiutano, e un piano emesso senza ricalcolo lascia le quote all'inquilino di prima.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Se il passaggio è stato annullato dopo il ricalcolo del piano</p>
+                                    <p class="sm:col-span-3">Lo stesso vale: le quote hanno ancora la titolarità di un passaggio che non c'è più, e il messaggio dice quale
+                                    passaggio e di chi andrebbero a giornale le quote.</p>
+                                </div>
+                            </div>
+
+                            <h4 class="mb-2 mt-4 font-semibold text-slate-900 dark:text-slate-100">Casi particolari</h4>
+                            <Accordion type="multiple" :unmount-on-hide="false" class="rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+                                <AccordionItem value="piu-esercizi" class="border-slate-200 last:border-b-0 dark:border-slate-700">
+                                    <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">La gestione usata in più esercizi</AccordionTrigger>
+                                    <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
+                                        <p>
+                                            Sulla gestione usata in più esercizi il pulsante non è bloccato, ma si rifiuta per due forme di piano che vengono di
+                                            solito dalle versioni più vecchie:
+                                        </p>
+                                        <ul class="ml-5 list-disc space-y-1">
+                                            <li>il piano <strong>senza il suo esercizio salvato</strong> (anche dal cestino delle voci);</li>
+                                            <li>il piano <strong>ordinario senza voci associate</strong> quando la gestione ha, in un altro esercizio, un piano che
+                                            prende le voci del preventivo: uno straordinario o il piano degli addebiti non contano, perché non prendono voci.</li>
+                                        </ul>
+                                        <p>
+                                            Il programma non sa a quale esercizio appartiene, o quali voci gli spettano, e ricalcolandolo potrebbe spostare il già
+                                            versato da un esercizio all'altro o chiedere due volte le stesse voci.
+                                        </p>
+                                        <p>Il messaggio nomina il piano, la gestione e gli esercizi, e dice la strada:</p>
+                                        <ol class="ml-5 list-decimal space-y-1">
+                                            <li>eliminarlo dall'elenco dei piani rate (un piano approvato si riporta prima in bozza);</li>
+                                            <li>crearlo di nuovo dalla pagina dei piani rate del suo esercizio, scegliendo le voci.</li>
+                                        </ol>
+                                        <p>
+                                            È la strada anche quando un altro messaggio chiede di ricalcolare quel piano, per esempio prima di emetterlo dopo una
+                                            vendita.
+                                        </p>
+                                    </AccordionContent>
+                                </AccordionItem>
+                                <AccordionItem value="un-esercizio" class="border-slate-200 last:border-b-0 dark:border-slate-700">
+                                    <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">La gestione con un esercizio solo</AccordionTrigger>
+                                    <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
+                                        <p>
+                                            Sulla gestione con un esercizio solo il piano ordinario <strong>senza voci associate</strong> si ricalcola:
+                                        </p>
+                                        <ul class="ml-5 list-disc space-y-1">
+                                            <li>il ricalcolo <strong>gli scrive le voci che chiede</strong>, senza importo e con gli stessi importi, e da lì gli altri piani le vedono;
+                                                applica le regole di oggi, anche a chi va il pregresso dell'unità, e se lo dà a un'altra persona l'esito del ricalcolo lo dice;</li>
+                                            <li>finché un piano così c'è nella gestione, in qualunque esercizio, un piano nuovo creato senza scegliere le voci si ferma: il messaggio
+                                                dice di ricalcolarlo prima o, dove il suo ricalcolo si rifiuta (vedi sopra), di eliminarlo e crearlo di nuovo scegliendo le voci;</li>
+                                            <li>finché un piano così si ricalcola, si ferma anche il piano nuovo con le voci scelte: il messaggio dice di ricalcolarlo prima, perché si
+                                                scriva le voci con le sue cifre;</li>
+                                            <li>non lo ferma un piano così di un altro esercizio con quote a giornale, un incasso o il conguaglio di un passaggio: non si ricalcola né
+                                                si elimina, e il piano nuovo non prende le sue voci.</li>
+                                        </ul>
+                                    </AccordionContent>
+                                </AccordionItem>
+                            </Accordion>
                         </section>
 
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
@@ -198,25 +270,29 @@ defineEmits(['update:open']);
                             <p class="mt-2">
                                 Non puoi spostare più di quanto la voce sorgente ha <strong>davvero
                                 disponibile</strong>: se ha già fatture registrate, il margine si riduce di
-                                quell'importo, e il messaggio d'errore te lo dice in euro — non solo il pivot
-                                di questo piano, anche lo speso reale del libro giornale.
+                                quell'importo, e il messaggio d'errore te lo dice in euro — non solo quanto
+                                questo piano ha previsto per la voce, anche lo speso reale del libro giornale.
                             </p>
-                            <p class="mt-2">
-                                Si sposta fra voci dello stesso tipo: spese con spese, entrate con entrate, come il piano le conta (un capitolo di spesa che passa l'importo ai soli sottoconti di entrata conta come un'entrata). Fra
-                                una spesa e un'entrata il totale del piano cambierebbe, e il programma lo
-                                rifiuta: il menu della destinazione offre solo le voci del tipo della sorgente. Un capitolo che il piano divide fra spese ed entrate non si sposta e non riceve budget, e il menu non offre le voci che si sovrapporrebbero a un capitolo o a dei sottoconti già nel piano, perché di due righe sovrapposte il piano conta solo quella del capitolo. Se nel piano un capitolo ha la sua riga insieme a quelle dei suoi sottoconti e il piano conta solo quella del capitolo, un riquadro in cima alla pagina lo dice e indica come uscirne. Nei piani straordinari «Sposta spesa» non c'è: le voci del piano sono le fatture.
-                            </p>
-                            <p class="mt-2">
-                                Una voce che nel preventivo vale € 0 e la cui spesa è già a rate con «Spese fuori preventivo» non riceve budget, e nemmeno il capitolo sopra di lei: il
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Quali voci si spostano</h4>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>Si sposta fra voci dello stesso tipo: spese con spese, entrate con entrate, come il piano le conta (un capitolo di spesa che passa l'importo ai soli sottoconti di entrata conta come un'entrata).</li>
+                                <li>Fra una spesa e un'entrata il totale del piano cambierebbe, e il programma lo rifiuta: il menu della destinazione offre solo le voci del tipo della sorgente.</li>
+                                <li>Un capitolo che il piano divide fra spese ed entrate non si sposta e non riceve budget, e il menu non offre le voci che si sovrapporrebbero a un capitolo o a dei sottoconti già nel piano, perché di due righe sovrapposte il piano conta solo quella del capitolo.</li>
+                                <li>Se nel piano un capitolo ha la sua riga insieme a quelle dei suoi sottoconti e il piano conta solo quella del capitolo, un riquadro in cima alla pagina lo dice e indica come uscirne.</li>
+                                <li>Nei piani straordinari «Sposta spesa» non c'è: le voci del piano sono le fatture.</li>
+                            </ul>
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Le voci a € 0 e le voci negative</h4>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>Una voce che nel preventivo vale € 0 e la cui spesa è già a rate con «Spese fuori preventivo» non riceve budget, e nemmeno il capitolo sopra di lei: il
                                 menu della destinazione non li offre, perché con una cifra in questo piano la spesa si chiederebbe due volte. Per darle budget, togli prima la
-                                fattura dal suo piano.
-                            </p>
-                            <p class="mt-2">
-                                Una voce di spesa che il piano conta con un importo negativo, il suo o quello della copia, non cede e non riceve budget, e nemmeno il capitolo
+                                fattura dal suo piano.</li>
+                                <li>Una voce di spesa che il piano conta con un importo negativo, il suo o quello della copia, non cede e non riceve budget, e nemmeno il capitolo
                                 del piano che la ripartisce: il piano la addebita in positivo, e lo spostamento cambierebbe il totale. È la voce che nomina l'avviso in cima alla
-                                pagina. Non riceve budget neanche una voce di spesa scritta con il meno che il piano non conta così, né un capitolo fuori dal piano che la
-                                ripartirebbe: il piano la addebiterebbe in positivo. I menu non offrono queste voci dove il programma le rifiuterebbe.
-                            </p>
+                                pagina.</li>
+                                <li>Non riceve budget neanche una voce di spesa scritta con il meno che il piano non conta così, né un capitolo fuori dal piano che la
+                                ripartirebbe: il piano la addebiterebbe in positivo.</li>
+                                <li>I menu non offrono queste voci dove il programma le rifiuterebbe.</li>
+                            </ul>
                             <ul class="ml-5 mt-2 list-disc space-y-1.5 text-xs">
                                 <li><strong>Entrata scritta con il meno</strong> — vale la stessa regola: non cede e non riceve budget, né il capitolo del piano che la ripartisce. Correggi l'importo, senza il segno, poi sposta.</li>
                                 <li><strong>Capitolo senza cifra</strong> — vale il suo importo più i sottoconti, come nelle rate. Non cede e non riceve budget finché non ha una cifra nel piano, salvo che ogni sottoconto abbia la sua riga. Il piano non ha un campo per scriverla: togli il capitolo con «Rimuovi voce e ricalcola» e rimettilo con «Sincronizza», che gli scrive la somma dei sottoconti.</li>
@@ -229,11 +305,12 @@ defineEmits(['update:open']);
                             <div class="space-y-1 text-xs text-amber-900 dark:text-amber-200">
                                 <p><strong>Il recupero non è automatico.</strong> La voce che ha ceduto fondi
                                 resta scoperta di quell'importo — nessun «conguaglio di fine anno» la sistema
-                                da sola, quella funzione non esiste ancora nel programma. Il residuo compare
-                                come voce da finanziare la prossima volta che ricalcoli questo piano o ne crei
-                                uno nuovo, con l'etichetta <strong>«Da Sposta Spesa»</strong> che ricorda da
-                                dove viene. Se non generi mai quel piano successivo, quel denaro non verrà
-                                mai richiesto a nessuno.</p>
+                                da sola, quella funzione non esiste ancora nel programma.</p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li>Il residuo compare come voce da finanziare la prossima volta che ricalcoli questo piano o ne crei
+                                    uno nuovo, con l'etichetta <strong>«Da Sposta Spesa»</strong> che ricorda da dove viene.</li>
+                                    <li>Se non generi mai quel piano successivo, quel denaro non verrà mai richiesto a nessuno.</li>
+                                </ul>
                             </div>
                         </div>
 
@@ -252,39 +329,61 @@ defineEmits(['update:open']);
                                 <li><strong>Standard</strong> — nessuna delle precedenti: la voce entra per
                                     l'intero preventivo.</li> <li><strong>Entrata</strong> — si aggiunge alle altre su una voce che il piano conta con il segno meno, come un affitto o un canone: l'importo compare con il meno e si sottrae alle spese. Con delle entrate la riga sotto il titolo della sezione dice quanto resta da ripartire, con le spese e le entrate fra parentesi, al posto del totale preventivo.</li>
                             </ul>
-                            <p class="mt-2">
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Il cestino accanto a ogni voce</h4>
+                            <p>
                                 Il cestino accanto a ogni voce la rimuove dal piano — e <strong>ricalcola
-                                immediatamente</strong> le rate di tutti i condòmini. È disabilitato se il
-                                piano è approvato o, anche in bozza, se il piano non si ricalcola più — un incasso, un
+                                immediatamente</strong> le rate di tutti i condòmini.
+                            </p>
+                            <ul class="ml-5 mt-2 list-disc space-y-1.5">
+                                <li>È disabilitato se il piano è approvato o, anche in bozza, se il piano non si ricalcola più — un incasso, un
                                 credito usato o rimborsato, il conguaglio di un passaggio (l'avviso sul pulsante
-                                «Ricalcola» dice quale e come riaprirlo); e se la voce ha un
-                                <strong>saldo netto</strong> diverso da zero verso altre voci di questo piano
+                                «Ricalcola» dice quale e come riaprirlo).</li>
+                                <li>Se la voce ha un <strong>saldo netto</strong> diverso da zero verso altre voci di questo piano
                                 (ha ceduto o ricevuto con «Sposta spesa» più di quanto le sia poi tornato
-                                indietro), va prima riportata a zero con lo <strong>«Storna»</strong> —
-                                l'icona dell'orologio accanto all'importo apre lo storico dei movimenti, e
-                                ognuno ha il proprio pulsante per restituire esattamente quella cifra. La voce
-                                rimossa torna disponibile fra le «orfane» e si può reintrodurre in seguito con
-                                «Sincronizza». Nei piani straordinari il cestino non c'è: una fattura non si toglie da qui, si elimina il piano e lo si ricrea con le fatture giuste. Sul piano senza il suo esercizio salvato, che «Ricalcola» rifiuta sulla gestione usata in più
-                                esercizi (vedi sopra), il cestino non è disabilitato ma si rifiuta, con lo stesso fatto e la stessa strada.
-                                L'ultima voce di un piano ordinario non si toglie: un piano senza voci, al ricalcolo, prende tutte le voci della gestione
-                                che nessun altro piano del suo esercizio ha già, quindi anche quella appena tolta se nessun altro piano l'ha. Se il
-                                piano deve chiedere un'altra voce, si aggiunge prima con «Sincronizza», se è libera, e poi si toglie questa; se non
-                                serve più, si elimina dall'elenco dei piani rate. Per la stessa ragione l'ultima voce di un piano, anche in bozza, non si
-                                elimina dal piano dei conti.
-                            </p>
-                            <p class="mt-2">
-                                Le versioni precedenti permettevano una voce di spesa con un importo
-                                <strong>negativo</strong>, e il calcolo delle quote la addebita in positivo.
-                                «Ricalcola» si ferma dove il calcolo la addebiterebbe in positivo, la nomina e dice che cosa fare, e
-                                un riquadro in cima alla pagina la segnala in ogni stato del piano. Se il piano tiene
-                                una copia dell'importo della voce, correggere la voce non basta: si toglie la voce
-                                con il cestino e si riaggiunge con «Sincronizza» (un sottoconto, o un capitolo che divide la copia fra i sottoconti, no: si elimina il
-                                piano e si ricrea), e togliendola si perdono i suoi
-                                tratti di competenza, da annotare prima e da riscrivere ricreando il piano. Se le
-                                voci con la copia negativa sono più d'una, si elimina il piano e si ricrea. «Ricalcola» si ferma anche per un capitolo che nel piano ha una copia a zero o negativa da dividere fra i sottoconti, se uno di questi ha un importo negativo, anche di entrata: corretto il sottoconto, «Ricalcola» passa, ma la copia del capitolo resta com'era, e per cambiarla si elimina il piano e si ricrea. Un piano approvato va
-                                prima riportato in bozza, e questo azzera il numero del verbale e la nota
-                                dell'approvazione: annotali prima.
-                            </p>
+                                indietro), va prima riportata a zero con lo <strong>«Storna»</strong>.</li>
+                                <li>L'icona dell'orologio accanto all'importo apre lo storico dei movimenti, e
+                                ognuno ha il proprio pulsante per restituire esattamente quella cifra.</li>
+                                <li>La voce rimossa torna disponibile fra le «orfane» e si può reintrodurre in seguito con
+                                «Sincronizza».</li>
+                            </ul>
+                            <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Piano straordinario</p>
+                                    <p class="sm:col-span-3">Nei piani straordinari il cestino non c'è: una fattura non si toglie da qui, si elimina il piano e lo si ricrea con le fatture giuste.</p>
+                                </div>
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Piano senza esercizio</p>
+                                    <p class="sm:col-span-3">Sul piano senza il suo esercizio salvato, che «Ricalcola» rifiuta sulla gestione usata in più
+                                    esercizi (vedi sopra), il cestino non è disabilitato ma si rifiuta, con lo stesso fatto e la stessa strada.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">L'ultima voce</p>
+                                    <div class="space-y-1 sm:col-span-3">
+                                        <p>L'ultima voce di un piano ordinario non si toglie: un piano senza voci, al ricalcolo, prende tutte le voci della gestione
+                                        che nessun altro piano del suo esercizio ha già, quindi anche quella appena tolta se nessun altro piano l'ha.</p>
+                                        <p>Se il piano deve chiedere un'altra voce, si aggiunge prima con «Sincronizza», se è libera, e poi si toglie questa; se non
+                                        serve più, si elimina dall'elenco dei piani rate.</p>
+                                        <p>Per la stessa ragione l'ultima voce di un piano, anche in bozza, non si elimina dal piano dei conti.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Una voce di spesa con un importo negativo</h4>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>Le versioni precedenti permettevano una voce di spesa con un importo
+                                <strong>negativo</strong>, e il calcolo delle quote la addebita in positivo.</li>
+                                <li>«Ricalcola» si ferma dove il calcolo la addebiterebbe in positivo, la nomina e dice che cosa fare, e
+                                un riquadro in cima alla pagina la segnala in ogni stato del piano.</li>
+                            </ul>
+                            <p class="mt-3 font-medium text-slate-900 dark:text-slate-100">Se il piano tiene una copia dell'importo della voce, correggere la voce non basta:</p>
+                            <ul class="ml-5 mt-1 list-disc space-y-1.5">
+                                <li>si toglie la voce con il cestino e si riaggiunge con «Sincronizza» (un sottoconto, o un capitolo che divide la copia fra i sottoconti, no: si elimina il
+                                piano e si ricrea);</li>
+                                <li>togliendola si perdono i suoi tratti di competenza, da annotare prima e da riscrivere ricreando il piano.</li>
+                            </ul>
+                            <p class="mt-2">Se le voci con la copia negativa sono più d'una, si elimina il piano e si ricrea.</p>
+                            <p class="mt-2">«Ricalcola» si ferma anche per un capitolo che nel piano ha una copia a zero o negativa da dividere fra i sottoconti, se uno di questi ha un importo negativo, anche di entrata: corretto il sottoconto, «Ricalcola» passa, ma la copia del capitolo resta com'era, e per cambiarla si elimina il piano e si ricrea.</p>
+                            <p class="mt-2">Un piano approvato va prima riportato in bozza, e questo azzera il numero del verbale e la nota
+                                dell'approvazione: annotali prima.</p>
                         </section>
 
                         <p class="text-xs italic text-slate-400">
@@ -358,12 +457,15 @@ defineEmits(['update:open']);
                         <div class="flex items-start gap-3 rounded-lg bg-slate-50 p-4 dark:bg-slate-900/40">
                             <Info class="mt-0.5 h-5 w-5 shrink-0 text-indigo-500" />
                             <div class="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                                <p><strong>Emissione «silenziosa».</strong> Disattiva «Rendi visibili ai condòmini»
-                                se prima devi caricare a mano dei pagamenti pregressi (es. un
-                                allineamento da un vecchio Excel): le rate vengono generate in contabilità ma
-                                restano nascoste ai condòmini finché non premi <strong>«Pubblica nascoste»</strong>,
-                                che compare in toolbar quando ce n'è almeno una in questo stato e le rende visibili a
-                                quel punto.</p>
+                                <p><strong>Emissione «silenziosa».</strong></p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li>Disattiva «Rendi visibili ai condòmini» se prima devi caricare a mano dei pagamenti pregressi (es. un
+                                    allineamento da un vecchio Excel).</li>
+                                    <li>Le rate vengono generate in contabilità ma restano nascoste ai condòmini finché non premi
+                                    <strong>«Pubblica nascoste»</strong>.</li>
+                                    <li><strong>«Pubblica nascoste»</strong> compare in toolbar quando ce n'è almeno una in questo stato e le rende visibili a
+                                    quel punto.</li>
+                                </ul>
                             </div>
                         </div>
 
@@ -376,26 +478,34 @@ defineEmits(['update:open']);
                                 compensazione (anche per pagare un'altra rata) o rimborsato: va prima stornato quel movimento.
                             </p>
                             <p class="mt-2">
-                                Con un <strong>passaggio di titolarità</strong>, registrato da una versione più vecchia,
-                                che ha preso il piano nel conguaglio dopo l'emissione, si blocca anche per quello:
-                                il messaggio dice quale passaggio annullare prima, dallo storico della sua unità; poi si annulla
-                                l'emissione, e solo dopo si registra di nuovo il passaggio. Con i passaggi registrati dalla
-                                1.11 in poi l'annullamento non si blocca: il piano preso resta fermo comunque, e la rata riemessa
-                                ha le stesse quote.
+                                Senza un esercizio aperto l'emissione non si annulla, come non si emette: apri l'esercizio, o riaprilo da «Esercizi»,
+                                poi annulla l'emissione.
                             </p>
+                            <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Un <strong>passaggio di titolarità</strong>, registrato da una versione più vecchia, che ha preso il piano nel conguaglio dopo l'emissione</p>
+                                    <p class="sm:col-span-3">Si blocca anche per quello: il messaggio dice quale passaggio annullare prima, dallo storico della sua unità; poi si annulla
+                                    l'emissione, e solo dopo si registra di nuovo il passaggio.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">I passaggi registrati dalla 1.11 in poi</p>
+                                    <p class="sm:col-span-3">L'annullamento non si blocca: il piano preso resta fermo comunque, e la rata riemessa ha le stesse quote.</p>
+                                </div>
+                            </div>
                         </section>
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Il conguaglio di un passaggio</h3>
-                            <p>
-                                Le rate già emesse non si toccano quando un'unità cambia titolare: a sistemare i conti è una
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>Le rate già emesse non si toccano quando un'unità cambia titolare: a sistemare i conti è una
                                 <strong>coppia di saldi a somma zero per ogni persona che entra</strong> (alla fine di una locazione senza un nuovo
-                                inquilino, per ogni persona che paga al posto dell'inquilino) — di solito credito a chi
-                                esce e debito a chi entra, per la parte di quota che spetta a chi entra in proporzione ai giorni, o il
-                                contrario. Le coppie stanno nei saldi della gestione con un lucchetto viola, e il prossimo piano le
-                                assorbe nella Rata 0 come qualunque saldo. Si annullano solo tutte insieme, dallo storico dell'unità,
-                                finché nessun piano le ha assorbite.
-                            </p>
+                                inquilino, per ogni persona che paga al posto dell'inquilino).</li>
+                                <li>Di solito è credito a chi esce e debito a chi entra, per la parte di quota che spetta a chi entra in proporzione ai
+                                giorni, o il contrario.</li>
+                                <li>Le coppie stanno nei saldi della gestione con un lucchetto viola, e il prossimo piano le assorbe nella Rata 0 come
+                                qualunque saldo.</li>
+                                <li>Si annullano solo tutte insieme, dallo storico dell'unità, finché nessun piano le ha assorbite.</li>
+                            </ul>
                         </section>
 
                         <section>
@@ -403,11 +513,8 @@ defineEmits(['update:open']);
                             <ul class="ml-5 list-disc space-y-1.5 text-xs">
                                 <li><strong>Totale Piano</strong> — la somma di tutte le rate, a valore
                                     teorico.</li>
-                                <li><strong>Da Incassare</strong> — rate scadute e debiti pregressi.
-                                    <strong>Non sottrae i crediti</strong>: un condòmino con un anticipo pesa
-                                    comunque per intero finché la sua rata non è formalmente pagata o
-                                    compensata.</li>
-                                <li><strong>Scaduto da incassare</strong> — dentro una rata il credito di una persona toglie solo dal suo debito, anche su un'altra sua unità; mai da quello di un'altra persona della stessa unità. La cifra è la stessa nella scheda per persona e in quella per unità.</li>
+                                <li><strong>Scaduto da incassare</strong> — le rate emesse con la scadenza passata, meno quanto già versato, anche il pregresso della rata 0 se è emessa. Non sottrae i crediti di altre rate.</li>
+                                <li>Nello «Scaduto da incassare», dentro una rata il credito di una persona toglie solo dal suo debito, anche su un'altra sua unità; mai da quello di un'altra persona della stessa unità. La cifra è la stessa nella scheda per persona e in quella per unità.</li>
                                 <li><strong>Incassato</strong> — il denaro davvero entrato in cassa, incluso
                                     quanto versato in eccedenza.</li>
                                 <li><strong>Crediti (Anticipi)</strong> — vedi la scheda «Colori e crediti»:
@@ -569,6 +676,16 @@ defineEmits(['update:open']);
                                 <li>Non si sposta in un esercizio dove un altro piano chiede già le stesse voci per intero: il menu lo dice accanto all'esercizio, con la voce e quanto resta.</li>
                                 <li>Dopo lo spostamento ricalcola il piano: il ricalcolo toglie il già versato dell'esercizio nuovo.</li>
                                 <li>Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.</li>
+                            </ul>
+                        </section>
+
+                        <section data-testid="guida-riquadri-del-piano">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">I riquadri in testa alla pagina</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li><strong>«Il capitolo … è chiesto più di quanto vale»:</strong> i piani dell'esercizio chiedono il capitolo, con la sua parte e le sue sottovoci, più di quanto vale. Il programma non cambia niente: correggi tu il piano che serve.</li>
+                                <li><strong>«Il già versato è stato tolto due volte»:</strong> due piani della stessa voce hanno tolto lo stesso già versato. La tabella dice quanto ne ha tolto ogni piano e quanto ne toglierebbe questo piano ricalcolato. In bozza «Ricalcola»; con le rate emesse, prima annulla le emissioni; con gli incassi, un addebito.</li>
+                                <li><strong>«Il piano deve seguire un passaggio di proprietà»:</strong> le quote sono state calcolate prima di un passaggio, o con un passaggio poi annullato. Ricalcola il piano prima di registrare un incasso o un rimborso; il pulsante apre lo storico dell'unità.</li>
+                                <li><strong>«Nessuna quota calcolata»:</strong> se il piano non ha nessuna quota, il messaggio dice quale voce non ha una tabella, quale tabella non ha millesimi o quale unità non ha un condòmino, e dove si corregge.</li>
                             </ul>
                         </section>
 

@@ -294,8 +294,8 @@ function rondaGiro(\Tests\TestCase $t, ?User $chi, array $scenario, bool $portal
             if ($stato >= 500 && $stato !== 503) {
                 $esiti[] = "{$stato} {$metodo} {$uri} ({$chiave}) da {$chiDice}";
             }
-            // Un metodo vuoto (le rotte di risorsa mai scritte: `show` degli utenti e dei ruoli) risponde 200 senza niente: non mostra
-            // e non scrive. Lo tiene d'occhio la categoria «metodo vuoto» di `RotteSoloLoginTest`.
+            // Una risposta senza corpo (un reindirizzamento, un 204) non mostra niente e non scrive. Le rotte dietro un metodo vuoto non
+            // esistono più: le vieta `RotteSenzaMetodiVuotiTest`.
             $vuota = trim((string) $risposta->getContent()) === '';
 
             if (! $vuota && rondaRiservata($route->uri()) && $stato >= 200 && $stato < 300) {

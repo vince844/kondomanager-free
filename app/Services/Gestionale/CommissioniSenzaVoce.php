@@ -12,6 +12,8 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContoContabile;
+use App\Models\Gestionale\RendicontoVersione;
+use App\Models\Gestionale\RigaScrittura;
 use App\Models\Gestione;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +44,10 @@ use Illuminate\Support\Facades\DB;
  *   una voce di entrata dentro un capitolo di spesa, la riga non starebbe in nessuna riga del riepilogo.
  * - **L'assegnazione** mette sulla riga la voce e il mastro della voce, come scrive oggi una commissione nuova: il consuntivo della voce cambia
  *   dell'importo. Una gestione alla volta (la voce è di una gestione). Se nel frattempo una riga ha già una voce, la richiesta è rifiutata per
- *   intero e nessuna riga cambia.
+ *   intero e nessuna riga cambia. Le righe assegnate portano quando e chi (`voce_assegnata_il`, `voce_assegnata_da`).
+ * - **«Assegnate da qui»** ({@see assegnateDaQui()}): le righe che hanno preso la voce da questa pagina. Finché l'esercizio è aperto la voce si cambia
+ *   ({@see cambia()}, con le regole dell'assegnazione) o si toglie ({@see togli()}: la riga torna dov'era, nell'elenco di sopra), anche dopo che
+ *   l'assemblea ha approvato il rendiconto: la conferma lo dice ({@see fraseRendicontoApprovato()}).
  */
 class CommissioniSenzaVoce
 {
@@ -225,31 +230,9 @@ class CommissioniSenzaVoce
             if ($nonAssegnabile) {
                 throw new \DomainException((string) $nonAssegnabile['motivo']);
             }
-            $gestioni = $scelte->pluck('gestione_id')->unique();
-            if ($gestioni->count() > 1) {
-                throw new \DomainException(($scelte->contains(fn ($c) => $c['natura'] === 'registrazione') ? 'Le righe scelte' : 'Le commissioni scelte')
-                    .' sono di gestioni diverse: si assegnano una gestione alla volta, anche con la stessa voce.');
-            }
-
-            // Lo storno di una commissione che aveva una voce di una gestione che questo esercizio non ha: solo una voce di un'ordinaria di questo esercizio
-            // (nessuna gestione «del pagamento» per la verifica).
-            $soloOrdinarie = $scelte->contains(fn ($c) => $c['solo_ordinarie']);
-            $storni = $scelte->where('natura', 'registrazione')->count();
             $storniDaSoli = $scelte->filter(fn ($c) => $c['righe'][0]['tipo'] === 'storno')->count();
             $entrate = $scelte->where('voce_di_entrata', true)->count();
-            if ($entrate > 0 && $entrate !== $scelte->count()) {
-                throw new \DomainException(self::STORNI_DI_DUE_TIPI);
-            }
-            if ($entrate > 0) {
-                $voce = $this->voceDiEntrata((int) $condominio->id, $voceId, (int) $esercizio->id);
-            } else {
-                try {
-                    $voce = app(VoceDellaCommissione::class)->verifica((int) $condominio->id, $soloOrdinarie ? 0 : (int) $gestioni->first(), $voceId, 1, (int) $esercizio->id);
-                } catch (VoceCommissioneNonAmmessaException $e) {
-                    // Le frasi della verifica parlano della commissione: per lo storno di una regolazione la regola detta per lo storno.
-                    throw $storni > 0 ? new VoceCommissioneNonAmmessaException(self::VOCE_DELLO_STORNO) : $e;
-                }
-            }
+            $voce = $this->voceAmmessa($condominio, $esercizio, $scelte, $voceId, 'assegnano');
 
             $righe = $scelte->flatMap(fn ($c) => array_column($c['righe'], 'riga_id'))->map(fn ($id) => (int) $id)->all();
             // Le righe bloccate e rilette: una riga che nel frattempo ha preso una voce non si sovrascrive.
@@ -260,8 +243,10 @@ class CommissioniSenzaVoce
             // La traccia della scelta sulla riga del giornale (la pagina della scrittura la mostra): quando, chi, e dove stava prima la commissione.
             $prima = DB::table('righe_scritture as rs')->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')->whereIn('rs.id', $righe)
                 ->get(['rs.id', 'rs.note', 'cc.nome', 'cc.ruolo'])->keyBy('id');
+            // Le due colonne dicono che la riga ha preso la voce da qui: «Assegnate da qui» la elenca, e da lì la voce si cambia o si toglie.
             $cambiate = DB::table('righe_scritture')->whereIn('id', $righe)->whereNull('voce_spesa_id')
-                ->update(['voce_spesa_id' => $voce->id, 'conto_contabile_id' => $voce->conto_contabile_id, 'updated_at' => now()]);
+                ->update(['voce_spesa_id' => $voce->id, 'conto_contabile_id' => $voce->conto_contabile_id, 'voce_assegnata_il' => now(),
+                    'voce_assegnata_da' => auth()->id(), 'updated_at' => now()]);
             if ($cambiate !== count($righe)) {
                 throw new \DomainException(self::ERRORE_GIA_CAMBIATE);
             }
@@ -275,6 +260,308 @@ class CommissioniSenzaVoce
 
             return ['numero' => $scelte->count(), 'importo' => (int) $scelte->sum('importo'), 'voce' => (string) $voce->nome, 'storni' => $storniDaSoli, 'entrata' => $entrate > 0];
         });
+    }
+
+    /**
+     * La voce scelta per le righe, con le regole dell'assegnazione: una gestione alla volta; lo storno di un incasso da terzi su una voce di entrata, e mai
+     * insieme alle altre righe; lo storno di una commissione o di una regolazione di un esercizio chiuso su una voce di un'ordinaria di questo esercizio
+     * (`solo_ordinarie`); la commissione su una voce della gestione del pagamento o di un'altra dello stesso esercizio ({@see VoceDellaCommissione::verifica()}).
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $scelte
+     * @param  string  $verbo  «assegnano» o «cambiano», per la frase delle gestioni diverse
+     *
+     * @throws \DomainException
+     * @throws VoceCommissioneNonAmmessaException
+     */
+    private function voceAmmessa(Condominio $condominio, Esercizio $esercizio, $scelte, int $voceId, string $verbo): Conto
+    {
+        $gestioni = $scelte->pluck('gestione_id')->unique();
+        if ($gestioni->count() > 1) {
+            throw new \DomainException(($scelte->contains(fn ($c) => $c['natura'] === 'registrazione') ? 'Le righe scelte' : 'Le commissioni scelte')
+                ." sono di gestioni diverse: si {$verbo} una gestione alla volta, anche con la stessa voce.");
+        }
+
+        // Lo storno di una commissione che aveva una voce di una gestione che questo esercizio non ha: solo una voce di un'ordinaria di questo esercizio
+        // (nessuna gestione «del pagamento» per la verifica).
+        $soloOrdinarie = $scelte->contains(fn ($c) => $c['solo_ordinarie']);
+        $storni = $scelte->where('natura', 'registrazione')->count();
+        $entrate = $scelte->where('voce_di_entrata', true)->count();
+        if ($entrate > 0 && $entrate !== $scelte->count()) {
+            throw new \DomainException(self::STORNI_DI_DUE_TIPI);
+        }
+        if ($entrate > 0) {
+            return $this->voceDiEntrata((int) $condominio->id, $voceId, (int) $esercizio->id);
+        }
+        try {
+            return app(VoceDellaCommissione::class)->verifica((int) $condominio->id, $soloOrdinarie ? 0 : (int) $gestioni->first(), $voceId, 1, (int) $esercizio->id);
+        } catch (VoceCommissioneNonAmmessaException $e) {
+            // Le frasi della verifica parlano della commissione: per lo storno di una regolazione la regola detta per lo storno.
+            throw $storni > 0 ? new VoceCommissioneNonAmmessaException(self::VOCE_DELLO_STORNO) : $e;
+        }
+    }
+
+    /**
+     * La traccia della voce data da qui che segue la riga nuova della commissione quando la modifica del pagamento la riscrive con la stessa voce
+     * ({@see PagamentoFornitoreService::aggiornaPagamento()}): la nota e le due colonne di «Assegnate da qui». Con un'altra voce non si chiama: la voce
+     * l'ha scelta chi modifica il pagamento, e la riga esce da «Assegnate da qui».
+     *
+     * @return array<string, mixed> i campi da aggiungere alla riga nuova (solo quelli che la riga di prima aveva)
+     */
+    public static function tracciaCheResta(?RigaScrittura $prima): array
+    {
+        if ($prima === null) {
+            return [];
+        }
+
+        return array_filter([
+            'note' => $prima->note,
+            'voce_assegnata_il' => $prima->voce_assegnata_il,
+            'voce_assegnata_da' => $prima->voce_assegnata_da,
+        ], fn ($v) => $v !== null);
+    }
+
+    /** La richiesta su righe che nel frattempo non sono più fra le assegnate da qui (la voce tolta, l'esercizio cambiato). */
+    public const ERRORE_NON_PIU_ASSEGNATE = 'Alcune righe scelte non sono più fra quelle a cui hai dato la voce da qui: ricarica la pagina e riprova.';
+
+    /** Cambiare o togliere la voce in un esercizio chiuso. */
+    public static function fraseChiusoPerCambiare(string $esercizio): string
+    {
+        return "L'esercizio «{$esercizio}» è chiuso: la voce data da questa pagina non si cambia e non si toglie più.";
+    }
+
+    /**
+     * Il rendiconto dell'esercizio approvato dall'assemblea (la versione approvata, {@see VersioniDelRendiconto}): la frase per la conferma di «Cambia la
+     * voce» e «Togli la voce». La voce si cambia lo stesso finché l'esercizio è aperto; la frase dice che il documento approvato non torna più. Null se
+     * non c'è una versione approvata.
+     */
+    public static function fraseRendicontoApprovato(Esercizio $esercizio): ?string
+    {
+        $approvata = RendicontoVersione::query()->where('esercizio_id', $esercizio->id)->where('stato', RendicontoVersione::APPROVATA)
+            ->orderByDesc('numero')->first(['id', 'data_delibera']);
+        if ($approvata === null || $approvata->data_delibera === null) {
+            return null;
+        }
+        // «Esercizio 2026» si legge «2026»: il nome scritto dall'amministratore senza la parola davanti.
+        $nome = trim((string) preg_replace('/^esercizio\s+/iu', '', (string) $esercizio->nome));
+
+        return "Il rendiconto {$nome} è approvato il ".CarbonImmutable::parse($approvata->data_delibera)->format('d/m/Y').': il documento approvato non cambia, '
+            .'e da ora i conti del programma non coincidono più con lui. Se la differenza sposta soldi fra i condòmini, va riportata in assemblea.';
+    }
+
+    /**
+     * Le righe dell'esercizio che hanno preso la voce da questa pagina (`voce_assegnata_il`) e la hanno ancora: «Assegnate da qui». Come nell'elenco di
+     * sopra, la commissione sta con il suo storno nello stesso esercizio (la riga dello storno sulla stessa voce), e si muovono insieme. Ognuna con la voce
+     * di oggi, il giorno e chi l'ha data, e se la voce si cambia (`cambiabile`, con il perché se no).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function assegnateDaQui(Condominio $condominio, Esercizio $esercizio): array
+    {
+        $tipiCommissione = [TipoMovimentoContabile::PAGAMENTO_FORNITORE->value, TipoMovimentoContabile::STORNO_PAGAMENTO_FORNITORE->value];
+        $righe = DB::table('righe_scritture as rs')
+            ->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
+            ->join('conti as v', 'v.id', '=', 'rs.voce_spesa_id')
+            ->leftJoin('pagamenti_fornitori as pf', 'pf.scrittura_contabile_id', '=', 'sc.id')
+            ->leftJoin('fornitori as f', 'f.id', '=', 'pf.fornitore_id')
+            ->leftJoin('users as u', 'u.id', '=', 'rs.voce_assegnata_da')
+            ->where('sc.condominio_id', $condominio->id)
+            ->where('sc.esercizio_id', $esercizio->id)
+            ->whereNull('sc.deleted_at')
+            ->whereNotNull('rs.voce_assegnata_il')
+            ->whereIn('sc.tipo_movimento', [...$tipiCommissione, ...VoceNelloStorno::tipiDegliStorni()])
+            ->orderBy('sc.data_competenza')
+            ->orderBy('rs.id')
+            ->get([
+                'rs.id as riga_id', 'rs.tipo_riga', 'rs.importo', 'rs.voce_spesa_id', 'rs.conto_contabile_id', 'rs.voce_assegnata_il', 'u.name as assegnata_da',
+                'sc.id as scrittura_id', 'sc.scrittura_padre_id', 'sc.numero_protocollo', 'sc.data_competenza', 'sc.tipo_movimento', 'sc.gestione_id', 'sc.esercizio_id',
+                'f.ragione_sociale as fornitore', 'v.nome as voce',
+            ]);
+        $gestioni = Gestione::query()->where('condominio_id', $condominio->id)->pluck('nome', 'id');
+        $usate = [];
+        $voci = [];
+
+        foreach ($righe->where('tipo_movimento', TipoMovimentoContabile::PAGAMENTO_FORNITORE->value) as $o) {
+            // Lo storno nello stesso esercizio: la sua riga sulla stessa voce e con lo stesso importo, dall'altro lato (la prende con sé anche se non è segnata).
+            $storno = DB::table('righe_scritture as rs')->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
+                ->where('sc.scrittura_padre_id', $o->scrittura_id)->where('sc.tipo_movimento', TipoMovimentoContabile::STORNO_PAGAMENTO_FORNITORE->value)
+                ->where('sc.esercizio_id', $esercizio->id)->whereNull('sc.deleted_at')
+                ->where('rs.voce_spesa_id', $o->voce_spesa_id)->where('rs.importo', $o->importo)->where('rs.tipo_riga', '!=', $o->tipo_riga)
+                ->orderBy('rs.id')
+                ->first(['rs.id as riga_id', 'rs.tipo_riga', 'rs.importo', 'sc.id as scrittura_id', 'sc.numero_protocollo', 'sc.data_competenza', 'sc.tipo_movimento']);
+            $righeVoce = [$this->riga($o)];
+            if ($storno) {
+                $righeVoce[] = $this->riga($storno);
+                $usate[(int) $storno->riga_id] = true;
+            }
+            $altrove = $storno === null && $this->stornoInAltroEsercizio((int) $o->scrittura_id, (int) $esercizio->id);
+            $voci[] = $this->assegnata($righeVoce, $o, $gestioni, 'commissione', 'Commissione'.($o->fornitore ? ' · '.$o->fornitore : ''),
+                $altrove ? 'Il suo storno sta in un altro esercizio: la commissione e lo storno hanno la stessa voce, e da soli non si cambiano.' : null);
+        }
+
+        foreach ($righe->where('tipo_movimento', TipoMovimentoContabile::STORNO_PAGAMENTO_FORNITORE->value) as $s) {
+            if (isset($usate[(int) $s->riga_id])) {
+                continue;
+            }
+            // Lo storno da solo: quello di una commissione di un esercizio chiuso, assegnato a una voce di un'ordinaria di questo esercizio.
+            $padre = DB::table('scritture_contabili')->where('id', $s->scrittura_padre_id)->value('esercizio_id');
+            $daSolo = $padre !== null && (int) $padre !== (int) $esercizio->id;
+            $voci[] = $this->assegnata([$this->riga($s)], $s, $gestioni, 'commissione', 'Storno di una commissione'.($s->fornitore ? ' · '.$s->fornitore : ''),
+                $daSolo ? null : 'La sua commissione sta in questo esercizio con un\'altra voce: si cambia con il pagamento.', soloOrdinarie: $daSolo);
+        }
+
+        foreach ($righe->whereIn('tipo_movimento', VoceNelloStorno::tipiDegliStorni()) as $s) {
+            $incasso = $s->tipo_movimento === TipoMovimentoContabile::STORNO_INCASSO_DIVERSO->value;
+            $voci[] = $this->assegnata([$this->riga($s)], $s, $gestioni, 'registrazione',
+                $incasso ? 'Storno di un incasso da terzi' : 'Storno di una regolazione immediata', null, soloOrdinarie: true, voceDiEntrata: $incasso);
+        }
+
+        usort($voci, fn ($a, $b) => [$a['righe'][0]['data'], $a['id']] <=> [$b['righe'][0]['data'], $b['id']]);
+
+        return $voci;
+    }
+
+    /**
+     * «Cambia la voce»: le righe scelte fra le assegnate da qui passano su un'altra voce, con le regole dell'assegnazione. Cambiano solo la voce e il conto
+     * (il mastro della voce): stesso importo, stesso lato. La nota dice quando, chi e la voce di prima. Una riga che ha già la voce scelta non si riscrive
+     * (un secondo invio uguale non cambia niente e non aggiunge frasi).
+     *
+     * @param  list<int>  $ids  le voci scelte (l'`id` di «Assegnate da qui»)
+     * @return array{numero: int, importo: int, voce: string, prima: list<string>}
+     *
+     * @throws \DomainException
+     * @throws VoceCommissioneNonAmmessaException
+     */
+    public function cambia(Condominio $condominio, Esercizio $esercizio, array $ids, int $voceId): array
+    {
+        return $this->riscrivi($condominio, $esercizio, $ids, $voceId);
+    }
+
+    /**
+     * «Togli la voce»: le righe scelte tornano senza voce, dove stavano prima: la commissione e il suo storno sulle «Spese bancarie» di sistema; lo storno di
+     * una regolazione o di un incasso da terzi sul conto della riga dell'originale (lo storno lo ricopia). Tornano nell'elenco di sopra, e le due colonne si
+     * azzerano. La nota dice quando, chi e la voce di prima.
+     *
+     * @param  list<int>  $ids
+     * @return array{numero: int, importo: int, voce: null, prima: list<string>}
+     *
+     * @throws \DomainException
+     */
+    public function togli(Condominio $condominio, Esercizio $esercizio, array $ids): array
+    {
+        return $this->riscrivi($condominio, $esercizio, $ids, null);
+    }
+
+    /** Cambia (con la voce) o toglie (senza) la voce delle righe scelte fra le assegnate da qui. */
+    private function riscrivi(Condominio $condominio, Esercizio $esercizio, array $ids, ?int $voceId): array
+    {
+        if ($esercizio->stato !== 'aperto') {
+            throw new \DomainException(self::fraseChiusoPerCambiare((string) $esercizio->nome));
+        }
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            throw new \DomainException(self::NESSUNA_RIGA_SCELTA);
+        }
+
+        return DB::transaction(function () use ($condominio, $esercizio, $ids, $voceId) {
+            $elenco = collect($this->assegnateDaQui($condominio, $esercizio));
+            $scelte = $elenco->whereIn('id', $ids);
+            if ($scelte->count() !== count($ids)) {
+                throw new \DomainException(self::ERRORE_NON_PIU_ASSEGNATE);
+            }
+            $ferma = $scelte->first(fn ($c) => ! $c['cambiabile']);
+            if ($ferma) {
+                throw new \DomainException((string) $ferma['motivo']);
+            }
+            $voce = $voceId === null ? null : $this->voceAmmessa($condominio, $esercizio, $scelte, $voceId, 'cambiano');
+
+            $righe = $scelte->flatMap(fn ($c) => array_column($c['righe'], 'riga_id'))->map(fn ($id) => (int) $id)->all();
+            // Le righe bloccate e rilette: una riga a cui nel frattempo la voce è stata tolta non si tocca.
+            $lette = DB::table('righe_scritture as rs')->leftJoin('conti as v', 'v.id', '=', 'rs.voce_spesa_id')->whereIn('rs.id', $righe)->lockForUpdate()
+                ->get(['rs.id', 'rs.scrittura_id', 'rs.voce_spesa_id', 'rs.note', 'rs.tipo_riga', 'rs.importo', 'v.nome as voce'])->keyBy('id');
+            if ($lette->count() !== count($righe) || $lette->contains(fn ($r) => $r->voce_spesa_id === null)) {
+                throw new \DomainException(self::ERRORE_NON_PIU_ASSEGNATE);
+            }
+
+            $giorno = CarbonImmutable::parse(DateHelper::oggiUtente())->format('d/m/Y');
+            $chi = auth()->user()?->name;
+            $sistema = null;
+            $numero = 0;
+            $importo = 0;
+            $prima = [];
+            foreach ($scelte as $c) {
+                $daCambiare = array_values(array_filter(array_column($c['righe'], 'riga_id'),
+                    fn ($id) => $voce === null || (int) $lette[(int) $id]->voce_spesa_id !== (int) $voce->id));
+                if ($daCambiare === []) {
+                    continue;
+                }
+                foreach ($daCambiare as $id) {
+                    $r = $lette[(int) $id];
+                    if ($voce !== null) {
+                        $campi = ['voce_spesa_id' => $voce->id, 'conto_contabile_id' => $voce->conto_contabile_id, 'voce_assegnata_il' => now(),
+                            'voce_assegnata_da' => auth()->id()];
+                        $frase = 'Voce cambiata il '.$giorno.($chi ? ' da '.$chi : '').': era «'.$r->voce.'»';
+                    } else {
+                        $conto = $c['natura'] === 'registrazione'
+                            ? $this->contoDellOriginale((int) $r->scrittura_id, (string) $r->tipo_riga, (int) $r->importo)
+                            : ($sistema ??= (int) ContoContabile::query()->where('condominio_id', $condominio->id)->where('ruolo', 'spese_bancarie')->value('id'));
+                        if (! $conto) {
+                            throw new \DomainException('Non trovo il conto su cui stava la riga '.($c['righe'][0]['protocollo'] ?? '').' prima della voce: la voce resta.');
+                        }
+                        $campi = ['voce_spesa_id' => null, 'conto_contabile_id' => $conto, 'voce_assegnata_il' => null, 'voce_assegnata_da' => null];
+                        $frase = 'Voce tolta il '.$giorno.($chi ? ' da '.$chi : '').': era «'.$r->voce.'»';
+                    }
+                    DB::table('righe_scritture')->where('id', $r->id)
+                        ->update($campi + ['note' => trim(((string) $r->note).' '.$frase), 'updated_at' => now()]);
+                    $prima[] = (string) $r->voce;
+                }
+                $numero++;
+                $importo += (int) $c['importo'];
+            }
+            // La partita doppia non cambia (stesso importo, stesso lato): la prova, registrazione per registrazione.
+            foreach ($lette->pluck('scrittura_id')->unique() as $scritturaId) {
+                DoubleEntryValidator::validateOrFail((int) $scritturaId);
+            }
+
+            return ['numero' => $numero, 'importo' => $importo, 'voce' => $voce?->nome, 'prima' => array_values(array_unique($prima))];
+        });
+    }
+
+    /**
+     * Il conto della riga dell'originale di uno storno (la riga dall'altro lato, con lo stesso importo, fuori dalla cassa): lo storno di una regolazione o
+     * di un incasso da terzi ricopia il conto dell'originale, e la voce tolta lo rimette lì.
+     */
+    private function contoDellOriginale(int $scritturaStornoId, string $tipoRiga, int $importo): ?int
+    {
+        $padre = DB::table('scritture_contabili')->where('id', $scritturaStornoId)->value('scrittura_padre_id');
+
+        $conto = $padre === null ? null : DB::table('righe_scritture')->where('scrittura_id', $padre)->where('tipo_riga', $tipoRiga === 'dare' ? 'avere' : 'dare')
+            ->where('importo', $importo)->whereNull('cassa_id')->orderBy('id')->value('conto_contabile_id');
+
+        return $conto === null ? null : (int) $conto;
+    }
+
+    /** Una voce di «Assegnate da qui». */
+    private function assegnata(array $righe, object $prima, $gestioni, string $natura, string $descrizione, ?string $motivo, bool $soloOrdinarie = false,
+        bool $voceDiEntrata = false): array
+    {
+        return [
+            'id' => (int) $righe[0]['riga_id'],
+            'righe' => $righe,
+            'descrizione' => $descrizione,
+            'gestione_id' => $prima->gestione_id === null ? null : (int) $prima->gestione_id,
+            'gestione' => $prima->gestione_id === null ? null : ($gestioni[$prima->gestione_id] ?? null),
+            'voce_id' => (int) $prima->voce_spesa_id,
+            'voce' => (string) $prima->voce,
+            // Il giorno di Roma (la colonna è in UTC, come `now()`).
+            'assegnata_il' => CarbonImmutable::parse((string) $prima->voce_assegnata_il, 'UTC')->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d'),
+            'assegnata_da' => $prima->assegnata_da,
+            'importo' => (int) array_sum(array_column($righe, 'importo')),
+            'cambiabile' => $motivo === null,
+            'motivo' => $motivo,
+            'solo_ordinarie' => $soloOrdinarie,
+            'natura' => $natura,
+            'voce_di_entrata' => $voceDiEntrata,
+        ];
     }
 
     /** Le righe sulle «Spese bancarie» di sistema senza voce, dei pagamenti e dei loro storni, con il fornitore. */

@@ -160,7 +160,7 @@ class InboxService
     }
 
     /**
-     * Il numero dell'Action inbox nel menu: i compiti aperti con il giorno arrivato (oggi compreso), i bonifici segnalati, ciò che è da moderare e le
+     * Il numero dell'Action inbox nel menu: i compiti aperti con il giorno arrivato (oggi compreso), le email ferme, i bonifici segnalati, ciò che è da moderare e le
      * segnalazioni che chi guarda può aprire ({@see CompitoDellaSegnalazione::chiVede()}, {@see CompitoDaModerare::chiVede()}), con la regola di {@see FasceDeiCompiti}. Lo tiene in memoria `HandleInertiaRequests` per dieci
      * minuti, per utente, e `clearAdminCache()` lo azzera.
      */

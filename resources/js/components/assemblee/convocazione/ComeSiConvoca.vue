@@ -41,7 +41,7 @@ const MEZZI: { valore: MezzoConvocazione; etichetta: string }[] = [
                 </HoverCardTrigger>
                 <HoverCardContent class="z-50 w-80">
                     <div class="space-y-2 text-sm text-slate-500 dark:text-slate-400">
-                        <p>L'email semplice non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).</p>
+                        <p>L'email semplice non vale come convocazione (art. 66 c. 3).</p>
                         <p>Esempio: Mario Rossi ti ha dato per scritto la sua PEC il 02/03/2026: scegli PEC e scrivi quella data.</p>
                     </div>
                 </HoverCardContent>

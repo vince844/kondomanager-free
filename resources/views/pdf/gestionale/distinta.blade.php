@@ -66,7 +66,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         Coda 754 (3): una riga per ogni legame fra il pagamento e i documenti, con come si chiude. La fattura compensata con una nota di
         credito ha due righe (la parte pagata e la parte compensata) e la nota una sua, con il meno: sommarle tutte contava due volte la
         compensazione («Totale Allocato» € 1.403,00 su una fattura di € 1.220,00). Il piede dice le due cifre che contano, con la regola
-        di `TipoAllocazioneFattura`: le righe «pagamento» sono l'uscita dal conto (uguale al «Netto pagato» del riepilogo), le righe
+        di `TipoAllocazioneFattura`: le righe «pagamento» sono l'uscita dal conto (uguale all'«Importo pagato al fornitore» del riepilogo), le righe
         «compensazione» delle fatture la parte chiusa con le note.
     --}}
     @php
@@ -134,33 +134,51 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         @endif
     </div>
 
+    {{--
+        Coda 578 (R29): le righe si sommano. «Netto pagato» stampava `importo_netto`, il pagato al fornitore, subito sotto «+ commissioni», e la
+        somma non tornava; «lordo» diceva due cifre diverse. `importo_netto` è l'uscita verso il fornitore, e la riga in avere della banca è
+        quella più le commissioni (`PagamentoFornitoreService`): «Totale uscito dal conto». Con la ritenuta si parte dall'importo prima della
+        ritenuta; senza commissioni il totale uscito dal conto è il pagato al fornitore, e non si ripete.
+    --}}
+    @php
+        $conRitenuta = $pagamento->importo_ritenuta > 0;
+        $conCommissioni = $pagamento->importo_commissione > 0;
+        $euro = fn (int $centesimi) => '€ '.number_format($centesimi / 100, 2, ',', '.');
+    @endphp
     <div class="section">
         <div class="section-title">Riepilogo Importi</div>
         <div class="summary-box">
             <table class="grid" style="width: 70%; margin: 0 auto;">
+                @if($conRitenuta)
                 <tr>
-                    <td class="label">Importo lordo:</td>
-                    <td class="value text-right">€ {{ number_format($pagamento->importo_lordo / 100, 2, ',', '.') }}</td>
+                    <td class="label" style="white-space: nowrap;">Importo prima della ritenuta:</td>
+                    <td class="value text-right">{{ $euro((int) $pagamento->importo_lordo) }}</td>
                 </tr>
-                @if($pagamento->importo_ritenuta > 0)
                 <tr>
-                    <td class="label" style="color: #ef4444;">Ritenuta d'acconto:</td>
-                    <td class="value text-right" style="color: #ef4444;">- € {{ number_format($pagamento->importo_ritenuta / 100, 2, ',', '.') }}</td>
+                    <td class="label" style="color: #ef4444; white-space: nowrap;">Ritenuta d'acconto:</td>
+                    <td class="value text-right" style="color: #ef4444;">- {{ $euro((int) $pagamento->importo_ritenuta) }}</td>
                 </tr>
-                @endif
-                @if($pagamento->importo_commissione > 0)
                 <tr>
-                    <td class="label text-muted">Commissioni bancarie:</td>
-                    <td class="value text-right text-muted">+ € {{ number_format($pagamento->importo_commissione / 100, 2, ',', '.') }}</td>
+                    <td colspan="2" style="border-bottom: 1px solid #cbd5e1; height: 6px;"></td>
                 </tr>
                 @endif
+                <tr>
+                    <td class="label{{ $conCommissioni ? '' : ' text-bold' }}" style="white-space: nowrap;">Importo pagato al fornitore:</td>
+                    <td class="value text-right{{ $conCommissioni ? '' : ' text-bold' }}">{{ $euro((int) $pagamento->importo_netto) }}</td>
+                </tr>
+                @if($conCommissioni)
+                <tr>
+                    <td class="label text-muted" style="white-space: nowrap;">Commissioni bancarie:</td>
+                    <td class="value text-right text-muted">+ {{ $euro((int) $pagamento->importo_commissione) }}</td>
+                </tr>
                 <tr>
                     <td colspan="2" style="border-bottom: 1px solid #cbd5e1; height: 10px;"></td>
                 </tr>
                 <tr>
-                    <td class="label text-bold" style="padding-top: 10px;">Netto pagato:</td>
-                    <td class="value text-right text-bold" style="padding-top: 10px; font-size: 11pt;">€ {{ number_format($pagamento->importo_netto / 100, 2, ',', '.') }}</td>
+                    <td class="label text-bold" style="padding-top: 10px; white-space: nowrap;">Totale uscito dal conto:</td>
+                    <td class="value text-right text-bold" style="padding-top: 10px; font-size: 11pt;">{{ $euro((int) $pagamento->importo_netto + (int) $pagamento->importo_commissione) }}</td>
                 </tr>
+                @endif
             </table>
         </div>
     </div>

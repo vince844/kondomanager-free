@@ -15,9 +15,11 @@ import type { Invito } from '@/types/inviti'
 
 interface DataTableToolbarProps {
   table: Table<Invito>
+  /** Falso col portale dei condòmini spento: «Nuovo invito» non c'è. */
+  puoInvitare?: boolean
 }
 
-const props = defineProps<DataTableToolbarProps>()
+const props = withDefaults(defineProps<DataTableToolbarProps>(), { puoInvitare: true })
 
 const isFiltered = computed(() => props.table.getState().columnFilters.length > 0)
 </script>
@@ -36,7 +38,7 @@ const isFiltered = computed(() => props.table.getState().columnFilters.length > 
 
     <div class="flex flex-col gap-2 w-full sm:flex-row sm:justify-end">
       <!-- Right Section: Button (force it to the right) -->
-      <Button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 border border-slate-800 shadow-sm text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors">
+      <Button v-if="props.puoInvitare" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 border border-slate-800 shadow-sm text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors">
         <Send class="w-3.5 h-3.5" />
         <Link :href="route('inviti.create')">Nuovo invito</Link>
       </Button>

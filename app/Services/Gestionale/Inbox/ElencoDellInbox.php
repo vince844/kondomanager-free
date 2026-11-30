@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\DB;
  * il tipo, la ricerca («Cerca un compito, un condominio, una persona»: il titolo, la descrizione, il nome del condominio, il nome della persona) e la data (una
  * scheda o una barra del grafico, con la regola di {@see FasceDeiCompiti}).
  *
- * L'ordine: prima gli scaduti, poi le segnalazioni aperte, i bonifici da verificare, ciò che è da moderare, gli altri; dentro ogni gruppo i più vecchi prima (di serie), i più
- * recenti prima, o per condominio.
+ * L'ordine: prima ciò che è da decidere, poi gli scaduti, le segnalazioni aperte, i bonifici da verificare, ciò che è da moderare, gli altri; dentro ogni
+ * gruppo i più vecchi prima (di serie), i più recenti prima, o per condominio.
  *
  * I compiti delle segnalazioni sono solo quelli che chi legge può aprire, con la regola della pagina delle segnalazioni
  * ({@see CompitoDellaSegnalazione::soloQuelliCheVede()}): la regola viene da chi legge (`filtri()`), mai dall'indirizzo, e vale per l'elenco, l'anteprima, la
@@ -136,7 +136,7 @@ final class ElencoDellInbox
     }
 
     /**
-     * Il numero di ogni scheda: «Tutti» conta anche le segnalazioni e i bonifici, che non sono né scaduti né in arrivo.
+     * Il numero di ogni scheda: «Tutti» conta anche i compiti a parte ({@see FasceDeiCompiti::A_PARTE}), che non sono né scaduti né in arrivo.
      *
      * @return array{tutti: int, scaduti: int, in_arrivo: int}
      */
@@ -150,7 +150,7 @@ final class ElencoDellInbox
     /**
      * Il numero di ogni gruppo con tutti i filtri, data compresa.
      *
-     * @return array{scaduti: int, segnalazioni: int, bonifici: int, da_moderare: int, avanti: int}
+     * @return array{da_decidere: int, scaduti: int, segnalazioni: int, bonifici: int, da_moderare: int, avanti: int}
      */
     public static function gruppi(array $perFascia, ?string $quando): array
     {
@@ -196,6 +196,7 @@ final class ElencoDellInbox
             }
             $query = $this->query($filtri, false);
             match ($gruppo) {
+                'da_decidere' => $query->whereRaw("{$tipoSql} = ?", [FasceDeiCompiti::EMAIL_FERME]),
                 'bonifici' => $query->whereRaw("{$tipoSql} = ?", [FasceDeiCompiti::BONIFICO]),
                 'segnalazioni' => $query->whereRaw("{$tipoSql} = ?", [FasceDeiCompiti::SEGNALAZIONE]),
                 'da_moderare' => $query->whereRaw("{$tipoSql} = ?", [FasceDeiCompiti::MODERARE]),

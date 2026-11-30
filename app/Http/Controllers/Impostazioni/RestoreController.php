@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Impostazioni;
 
 use App\Enums\BackupStatus;
 use App\Http\Controllers\Controller;
+use App\Services\System\SystemFinalizer;
 use App\Models\Backup;
 use App\Models\User;
 use App\Services\Backup\Destinations\DestinationManager;
@@ -403,11 +404,20 @@ class RestoreController extends Controller
         if (array_key_exists('app_key_adopted', $outcome)) {
             $daRiconfigurare['app_key_adopted'] = $outcome['app_key_adopted'];
         }
+        // I passi che la finalizzazione ha saltato: si rileggono dalle chiavi note, con i nomi e le conseguenze fisse del programma.
+        $saltati = SystemFinalizer::descrivi(array_values(array_filter(array_map(
+            fn ($passo) => is_array($passo) ? ($passo['chiave'] ?? null) : null,
+            (array) ($outcome['passi_saltati'] ?? [])
+        ), 'is_string')));
+        if ($saltati !== []) {
+            $daRiconfigurare['passi_saltati'] = $saltati;
+        }
 
         return [
             'phase' => $state['phase'] ?? null,
             'outcome' => $daRiconfigurare,
             'aborted' => (bool) ($state['aborted'] ?? false),
+            ...self::comeStaIlDatabase($state),
         ];
     }
 
@@ -433,7 +443,22 @@ class RestoreController extends Controller
             'failed_phase' => $state['failed_phase'] ?? null,
             'failed_at' => $state['failed_at'] ?? null,
             'aborted' => (bool) ($state['aborted'] ?? false),
+            ...self::comeStaIlDatabase($state),
             'app_version' => config('app.version'),
+        ];
+    }
+
+    /**
+     * Ciò che serve a chi ha premuto «Sblocca»: se l'import era arrivato al database (dopo lo svuotamento resta a metà)
+     * e se la copia fatta prima c'è. Due vero/falso, nessun nome di file.
+     *
+     * @return array{database_toccato: bool, con_backup_di_sicurezza: bool}
+     */
+    private static function comeStaIlDatabase(array $state): array
+    {
+        return [
+            'database_toccato' => (bool) ($state['checkpoint']['wiped'] ?? false),
+            'con_backup_di_sicurezza' => (bool) ($state['checkpoint']['safety_uuid'] ?? null),
         ];
     }
 }

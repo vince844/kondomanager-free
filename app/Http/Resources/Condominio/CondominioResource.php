@@ -46,11 +46,11 @@ class CondominioResource extends JsonResource
             // Le persone del palazzo: l'elenco condomìni le mostra con il nome e, nel pannello, l'indirizzo (Coda 408). Il resto
             // della persona sta nella sua scheda, che chiede «Visualizza anagrafiche».
             'anagrafiche'           => AnagraficaConIndirizzoResource::collection($this->whenLoaded('anagrafiche')),
+            // Negli elenchi la relazione è già caricata (Coda 661); altrove si legge qui.
             'esercizio_aperto'      => new EsercizioResource(
-                $this->esercizi()
-                    ->where('stato', 'aperto')
-                    ->latest('data_inizio')
-                    ->first()
+                $this->resource->relationLoaded('esercizioAperto')
+                    ? $this->resource->esercizioAperto
+                    : $this->esercizioAperto()->first()
             ),
             
         ];

@@ -170,9 +170,18 @@ it('una voce che non è di spesa, o di un\'altra gestione dello stesso condomini
     legaAEsercizio($s['e'], $altraGestione->id);
     $pcAltra = PianoConto::create(['condominio_id' => $s['c']->id, 'gestione_id' => $altraGestione->id, 'nome' => 'PC facciata']);
     $voceAltra = Conto::create(['piano_conto_id' => $pcAltra->id, 'nome' => 'Rifacimento facciata', 'tipo' => 'spesa', 'importo' => 0]);
+    $righe = [avrRiga($s, $entrata->id), avrRiga($s, $voceAltra->id, ['descrizione' => 'Altra gestione'])];
+    $corpo = ['fornitore_id' => $s['fornitore'], 'esercizio_id' => $s['e']->id, 'gestione_id' => $s['g']->id, 'tipo_documento' => 'fattura',
+        'numero_documento' => 'FT-AVR-NO', 'data_documento' => '2026-01-02', 'data_scadenza' => '2026-02-01', 'modalita_pagamento' => 'bonifico',
+        'stato_approvazione' => 'approvata', 'dati_extra' => ['fiscal' => [], 'competenza' => null, 'override_budget' => null], 'righe' => $righe];
 
-    $f = avrRegistra($this, $s, [avrRiga($s, $entrata->id), avrRiga($s, $voceAltra->id, ['descrizione' => 'Altra gestione'])]);
+    // Dalla pagina la richiesta la rifiuta, sulla riga che la porta: accettata, la voce si perdeva in silenzio e decideva il passaggio.
+    $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]), $corpo)
+        ->assertSessionHasErrors(['righe.0.conto_id', 'righe.1.conto_id']);
+    expect(FatturaPassiva::where('numero_documento', 'FT-AVR-NO')->exists())->toBeFalse();
 
+    // Le strade che non passano dalla richiesta (lo storno, l'importazione) restano sulla rete del servizio: la voce non si tiene.
+    $f = (new \App\Services\Gestionale\FatturaPassivaService())->registraFattura($corpo, $s['c']->id);
     expect(avrVoci($f))->toBe([[null, null], [null, null]]);
 });
 

@@ -38,6 +38,8 @@ class CreateImpostazioniGeneraliRequest extends FormRequest
             'comunicazioni_registra_aperture' => 'sometimes|boolean',
             'errori_avviso_dalla_pagina' => 'sometimes|boolean',
             'due_fattori_obbligatoria_pannello' => 'sometimes|boolean',
+            'portale_condomini' => 'sometimes|boolean',
+            'pianificatore_interno' => 'sometimes|boolean',
             'language'                   => 'required|in:it,en,pt,es',
             'app_name'                   => 'required|string|max:255',
             'open_condominio_on_login'   => 'required|boolean',

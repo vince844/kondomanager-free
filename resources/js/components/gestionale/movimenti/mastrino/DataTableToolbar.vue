@@ -95,17 +95,17 @@ const cambiaConto = (valore: unknown) => {
       </SelectTrigger>
       <SelectContent position="popper" class="max-h-[320px] min-w-[320px]">
         <SelectGroup v-for="g in gruppi" :key="g.tipo">
-          <SelectLabel class="text-[10px] uppercase tracking-wider text-slate-400">{{ g.label }}</SelectLabel>
+          <SelectLabel class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-400">{{ g.label }}</SelectLabel>
           <SelectItem v-for="c in g.conti" :key="c.id" :value="String(c.id)">
-            <span class="text-slate-400 tabular-nums">{{ c.codice }}</span> {{ c.nome }}
-            <span v-if="c.righe > 0" class="text-slate-400 ml-1">· {{ c.righe }}</span>
+            <span class="text-slate-400 dark:text-slate-400 tabular-nums">{{ c.codice }}</span> {{ c.nome }}
+            <span v-if="c.righe > 0" class="text-slate-400 dark:text-slate-400 ml-1">· {{ c.righe }}</span>
           </SelectItem>
         </SelectGroup>
       </SelectContent>
     </Select>
 
     <div class="relative">
-      <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+      <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-slate-400">
         <Search class="h-4 w-4" />
       </div>
       <Input
@@ -124,7 +124,7 @@ const cambiaConto = (valore: unknown) => {
       v-if="isFiltered"
       variant="ghost"
       @click="resetFilters"
-      class="h-8 px-2 lg:px-3 text-slate-500 hover:text-slate-700"
+      class="h-8 px-2 lg:px-3 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
     >
       <X class="h-4 w-4 mr-1 lg:mr-2" />
       <span class="hidden lg:inline">Azzera filtri</span>

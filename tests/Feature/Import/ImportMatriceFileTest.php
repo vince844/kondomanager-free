@@ -71,7 +71,7 @@ function caricaFixture(array $nomi): ImportBatch
         ), $nomi),
     ]);
 
-    return ImportBatch::latest()->first();
+    return ImportBatch::query()->latest('id')->first();
 }
 
 it('dice se i file bastano a stabilire il condominio', function (array $nomi, bool $atteso, string $perche) {

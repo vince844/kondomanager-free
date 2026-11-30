@@ -255,3 +255,22 @@ it('un piano delle fatture che non è d\'urgenza, o d\'urgenza senza il giorno, 
     $this->actingAs($s->admin)->get(route('admin.gestionale.fatture.create', $s->c))->assertOk()
         ->assertInertia(fn (AssertableInertia $p) => expect(collect($p->toArray()['props']['conti'])->firstWhere('id', $voce)['competenza_piano'])->toBeNull());
 });
+
+it('la creazione del piano dalle fatture accende il segno delle righe senza leggere «righe_fattura» dentro la scrittura su «righe_fattura» (MySQL la rifiuta)', function () {
+    $s = usfColonna($this);
+    $fattura = usfFattura($s);
+    $scritture = [];
+    DB::listen(function ($q) use (&$scritture) {
+        $sql = strtolower($q->sql);
+        if (preg_match('/^\s*(update|delete)[^;]*righe_fattura/', $sql)) {
+            $scritture[] = $sql;
+        }
+    });
+
+    usfPiano($this, $s, $fattura, ['giorno_dei_lavori' => '2026-03-02'])->assertSessionHasNoErrors();
+
+    $conLaSottoquery = array_values(array_filter($scritture, fn (string $sql) => str_contains($sql, 'from "righe_fattura"')));
+    expect($scritture)->not->toBe([])
+        ->and($conLaSottoquery)->toBe([])
+        ->and((bool) DB::table('righe_fattura')->where('fattura_passiva_id', $fattura->id)->value('is_rateizzata'))->toBeTrue();
+});

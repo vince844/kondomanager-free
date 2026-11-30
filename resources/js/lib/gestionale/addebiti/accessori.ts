@@ -153,13 +153,58 @@ export function testoGiaRegistrati(al: string | null): string | null {
 /** I tipi e le basi di una spesa per il ritardo, come li dice la finestra. */
 export interface Scelta { valore: string; nome: string }
 
-/** Che cosa dice la finestra delle spese sotto il titolo. */
-export const FRASE_SPESA = 'Una spesa per il ritardo chiesta a una persona: una sua scadenza, come una rata. Se lo studio l\'ha fatturata con la riga sull\'unità, '
-    + 'addebitala dall\'estratto conto con «Nuovo addebito» e la sua riga di fattura: così il conguaglio la conta chiesta una volta sola. Qui va una spesa '
-    + 'pagata dal condominio senza una riga sull\'unità (la raccomandata, la marca): diventa del condominio, sulla voce che scegli, quando è versata.';
+/** Sotto la barra delle scelte della finestra delle spese: quando serve l'altra finestra. */
+export const FRASE_GIA_FATTURATA = 'Se è già in una fattura sull\'unità, usa «Nuovo addebito».';
 
-/** La base mostrata e gli avvisi: mai un blocco. */
-export const FRASE_BASE = 'La base si mostra a chi legge l\'addebito e non blocca niente: gli avvisi dicono dove una sentenza ha visto le cose in un altro modo.';
+/** Sotto la base, nelle finestre degli addebiti: la base si mostra a chi legge l'addebito, e gli avvisi non bloccano. */
+export const FRASE_BASE_BREVE = 'Si legge nell\'addebito; non blocca niente.';
+
+/** Nella barra delle scelte il nome corto di ogni tipo; un tipo che la barra non conosce tiene il suo nome. */
+const NOMI_CORTI: Record<string, string> = { sollecito: 'Sollecito', legali_stragiudiziali: 'Legali prima', legali_giudiziali: 'Legali in causa', altro: 'Altra spesa' };
+
+export function nomeCortoDelTipo(t: Scelta): string {
+    return NOMI_CORTI[t.valore] ?? t.nome;
+}
+
+/** Un campo delle finestre degli addebiti («Spese del ritardo» e «Nuovo addebito»), per mettere sotto di lui il suo errore. */
+export type CampoDellaSpesa = 'tipo' | 'importo' | 'causale' | 'scadenza' | 'data' | 'base' | 'riferimento' | 'delibera' | 'gestione' | 'voce' | 'spesa' | 'persona';
+
+/** Le chiavi della validazione della richiesta (senza «voci.N.») e il loro campo. */
+const CAMPO_DELLA_CHIAVE: Record<string, CampoDellaSpesa> = {
+    tipo_accessorio: 'tipo', importo: 'importo', causale: 'causale', scadenza: 'scadenza', base: 'base', riferimento: 'riferimento', delibera_id: 'delibera',
+    gestione_id: 'gestione', esercizio_id: 'gestione', conto_id: 'voce', data: 'data', riga_fattura_id: 'spesa', anagrafica_id: 'persona',
+};
+
+/** Le frasi che il servizio degli addebiti manda tutte sotto `addebiti`, riconosciute dall'inizio, e il campo di cui parlano. */
+const CAMPO_DELLA_FRASE: Array<[RegExp, CampoDellaSpesa]> = [
+    [/^Scrivi l'importo/, 'importo'], [/^Scrivi la causale/, 'causale'], [/^Scrivi la scadenza/, 'scadenza'],
+    [/^(Scegli che cos'è la spesa|Il tipo della spesa)/, 'tipo'], [/^(Scegli la base|La base è)/, 'base'],
+    [/^(Scegli la voce|La voce «)/, 'voce'], [/^L'esercizio «/, 'gestione'],
+    [/^Di questa spesa restano da chiedere/, 'importo'], [/^(La riga di fattura|La fattura n\.)/, 'spesa'], [/^La data dell'addebito/, 'data'],
+];
+
+/**
+ * Gli errori di un addebito rifiutato (422): per ogni campo la sua prima frase, e in `resto` le frasi che non sono di un campo, o di un campo che la
+ * finestra in quel momento non mostra (`mostrati`). Senza errori di validazione (permesso, sessione, server) tutti e due vuoti: la frase la dice chi chiama.
+ */
+export function erroriDellaSpesa(e: unknown, mostrati?: ReadonlySet<CampoDellaSpesa>): { campi: Partial<Record<CampoDellaSpesa, string>>; resto: string | null } {
+    const risposta = (e as { response?: { status?: number; data?: { errors?: Record<string, string[] | string> } } } | null)?.response;
+    const campi: Partial<Record<CampoDellaSpesa, string>> = {};
+    const resto: string[] = [];
+    if (risposta?.status === 422) {
+        for (const [chiave, frasi] of Object.entries(risposta.data?.errors ?? {})) {
+            const frase = Array.isArray(frasi) ? frasi[0] : frasi;
+            const campo = CAMPO_DELLA_CHIAVE[chiave.replace(/^voci\.\d+\./, '')] ?? CAMPO_DELLA_FRASE.find(([inizio]) => inizio.test(frase))?.[1];
+            if (campo && (mostrati?.has(campo) ?? true)) {
+                campi[campo] ??= frase;
+            } else if (!resto.includes(frase)) {
+                resto.push(frase);
+            }
+        }
+    }
+
+    return { campi, resto: resto.length ? resto.join(' ') : null };
+}
 
 /** La causale proposta per un tipo di spesa. */
 export function causaleDiSerie(tipo: string, tipi: Scelta[]): string {

@@ -137,12 +137,13 @@ function bocSiSommano(array $r): void
 
 /**
  * Le quattro viste dicono la stessa cifra, quella fatta a mano; le righe e le colonne si sommano; i quindici controlli tornano, salvo quelli detti. Per un
- * esercizio finito il controllo dei vincoli dei fondi (R8) è da leggere per costruzione: i vincoli dichiarati non hanno una data.
+ * esercizio finito il controllo dei vincoli dei fondi (R8) è da leggere per costruzione: i vincoli dichiarati non hanno una data. Senza casse fondo e senza
+ * vincoli dichiarati non c'è niente da confrontare, e torna (Coda 556).
  */
 function bocUnaCifra($test, array $s, Esercizio $e, Cassa $cassa, int $atteso, array $daLeggere = []): array
 {
     $v = bocViste($test, $s, $e, $cassa);
-    $daLeggere += $v['pagina']['stato_esercizio'] === 'chiuso' ? ['R8' => 'segnalazione'] : [];
+    $daLeggere += $v['pagina']['stato_esercizio'] === 'chiuso' && ! $v['pagina']['liquidita']['niente_da_confrontare'] ? ['R8' => 'segnalazione'] : [];
     // Il controllo della banca è delle casse di tipo banca: i contanti non hanno un estratto.
     expect(['scheda' => $v['scheda'], 'registro' => $v['registro'], 'situazione' => $v['situazione'], 'controllo' => $v['controllo']])
         ->toBe(['scheda' => $atteso, 'registro' => $atteso, 'situazione' => $atteso, 'controllo' => $cassa->tipo === 'banca' ? $atteso : null]);

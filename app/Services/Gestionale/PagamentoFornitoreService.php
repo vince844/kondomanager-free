@@ -23,9 +23,11 @@ use App\Exceptions\Pagamenti\IdempotencyKeyConflittoException;
 use App\Exceptions\Pagamenti\IllegalCashAmountException;
 use App\Exceptions\Pagamenti\InsufficientFundsException;
 use App\Exceptions\Pagamenti\NessunEsercizioApertoException;
+use App\Exceptions\Pagamenti\NotaSenzaRitenutaCompensataException;
 use App\Exceptions\Pagamenti\NotaStornoNonCompensabileException;
 use App\Exceptions\Pagamenti\OverpaymentException;
 use App\Exceptions\Pagamenti\PagamentoGiaStornatoException;
+use App\Exceptions\Pagamenti\PagamentoInContantiSenzaMotivoException;
 use App\Exceptions\Pagamenti\PagamentoModificaVietataException;
 use App\Exceptions\Pagamenti\PossibilePagamentoDuplicatoException;
 use App\Exceptions\Pagamenti\RitenutaIncoerenteException;
@@ -103,6 +105,12 @@ class PagamentoFornitoreService
 {
     /** Antiriciclaggio (D.Lgs. 231/2007): un pagamento in contanti da questo importo in su, € 5.000,00 compresi, è vietato. In centesimi. */
     private const LIMITE_CONTANTI_CENTS = 500000;
+
+    /** Il nome della riga del motivo dei contanti nelle note del pagamento. */
+    public const PREFISSO_CONTANTI = 'Pagamento in contanti: ';
+
+    /** Il nome della riga del motivo con cui si paga compensando una nota di credito senza la ritenuta. */
+    public const PREFISSO_NOTA_SENZA_RITENUTA = 'Nota di credito senza ritenuta: ';
 
     // ════════════════════════════════════════════════════════════════════════
     // INTERFACCIA PUBBLICA
@@ -252,7 +260,9 @@ class PagamentoFornitoreService
                     'condominio_id' => $condominioId,
                     'gestione_id' => $gestioneId,
                     'esercizio_id' => $data['esercizio_id'],
-                    'data_registrazione' => $data['data_pagamento'],
+                    // Annotato oggi, nel giorno dell'amministratore; la data del pagamento è la data del fatto. Il registro confronta le due (i
+                    // trenta giorni dell'art. 1130 n. 7 c.c.), come per le fatture, gli incassi e i giroconti.
+                    'data_registrazione' => \App\Helpers\DateHelper::oggiUtente(),
                     'data_competenza' => $data['data_pagamento'],
                     'causale' => $this->generaCausaleScrittura($fornitore, $fatture),
                     'tipo_movimento' => TipoMovimentoContabile::PAGAMENTO_FORNITORE,
@@ -407,14 +417,20 @@ class PagamentoFornitoreService
                     'fornitore_snapshot' => $this->costruisciSnapshot($fornitore),
                     'user_id' => Auth::id(),
                     'idempotency_key' => $idempotencyKey,
-                    'note_override' => $data['nota_override'] ?? null,
+                    // Il motivo dello scoperto o dell'eccedenza, quello dei contanti e quello della nota senza ritenuta, ognuno sulla sua riga: nessuno
+                    // copre l'altro. Il motivo dei contanti e quello della nota si scrivono solo se il pagamento li chiedeva.
+                    'note_override' => self::noteDelPagamento(
+                        $data['nota_override'] ?? null,
+                        self::eInContanti($data['metodo_pagamento'], (int) $data['conto_corrente_id']) ? ($data['motivo_contanti'] ?? null) : null,
+                        $this->cifreDellaNotaSenzaRitenuta($data['allocazioni'], $fatture) !== null ? ($data['motivo_nota_senza_ritenuta'] ?? null) : null,
+                    ),
                 ]);
 
                 // ── Audit trail override ─────────────────────────────────────
                 // Se l'admin ha proceduto bypassando un blocco (saldo insufficiente,
-                // overpayment), la motivazione viene loggata strutturata per garantire
+                // overpayment, contanti, nota senza ritenuta), la motivazione viene loggata strutturata per garantire
                 // tracciabilità anche dopo mesi dall'operazione.
-                if (! empty($data['nota_override'])) {
+                if (! empty($pagamento->note_override)) {
                     Log::info('Override pagamento fornitore con nota audit.', [
                         'pagamento_id' => $pagamento->id,
                         'condominio_id' => $condominioId,
@@ -422,7 +438,7 @@ class PagamentoFornitoreService
                         'user_id' => Auth::id(),
                         'allow_overdraft' => (bool) ($data['allow_overdraft'] ?? false),
                         'allow_overpayment' => (bool) ($data['allow_overpayment'] ?? false),
-                        'nota_override' => $data['nota_override'],
+                        'nota_override' => $pagamento->note_override,
                         'importo_cents' => $totali['uscitaCassa'],
                     ]);
                 }
@@ -692,9 +708,17 @@ class PagamentoFornitoreService
         // l'importo in contanti (Coda 466). Un pagamento già in contanti sopra soglia, salvato dalla modifica prima di questo controllo, si corregge
         // nella nota o nella data senza essere rifiutato; un importo che non cresce non lo peggiora. L'importo in contanti è il netto: quello che la
         // modifica riscrive sull'allocazione alla fattura e sull'uscita di cassa, e quello che la registrazione confronta con la soglia.
-        if ($nuovoMetodo === MetodoPagamento::CONTANTI
-            && ($pagamento->metodo_pagamento !== MetodoPagamento::CONTANTI || $nuovoImportoNetto > (int) $pagamento->importo_netto)) {
+        // In contanti è il metodo «Contanti» o la cassa dei contanti, come in registrazione: il limite e il motivo guardano tutti e due. Il motivo si chiede
+        // quando la modifica porta il pagamento in contanti; un pagamento già in contanti si corregge senza.
+        $nuovoInContanti = self::eInContanti($nuovoMetodo, $nuovoConto);
+        $eraInContanti = self::eInContanti($pagamento->metodo_pagamento, (int) $pagamento->conto_corrente_id);
+        if ($nuovoInContanti && (! $eraInContanti || $nuovoImportoNetto > (int) $pagamento->importo_netto)) {
             $this->verificaLimiteContanti($nuovoImportoNetto);
+        }
+        $motivoContanti = null;
+        if ($nuovoInContanti && ! $eraInContanti) {
+            $this->chiediIlMotivoDeiContanti($data['motivo_contanti'] ?? null, $nuovoImportoNetto, $fatture, (int) $pagamento->fornitore_id, $nuovoMetodo !== MetodoPagamento::CONTANTI);
+            $motivoContanti = $data['motivo_contanti'];
         }
 
         // ── Capienza conto (bloccante senza override esplicito) ──────────────
@@ -735,7 +759,7 @@ class PagamentoFornitoreService
             $pagamento, $scrittura, $fatture, $data, $voceCommissione, $contoSenzaVoce,
             $nuovoImportoLordo, $nuovoImportoRitenuta, $nuovoImportoNetto, $nuoveCommissioni,
             $nuovoConto, $nuovaData, $nuovoMetodo, $nuovoBonificoParlante, $nuovoTipoDetrazione,
-            $dataPagamentoBefore, $importoRitenutaBefore
+            $dataPagamentoBefore, $importoRitenutaBefore, $motivoContanti, $eraInContanti, $nuovoInContanti
         ) {
             $condominioId = $pagamento->condominio_id;
 
@@ -745,6 +769,11 @@ class PagamentoFornitoreService
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+            // La riga della commissione di prima (in dare, fuori dai debiti verso fornitori): la sua nota (la voce data dalle commissioni senza
+            // voce, con chi e quando) segue la riga nuova se la voce non cambia. Con un'altra voce la nota direbbe il falso, e non si ricopia.
+            $contoDebitiDiPrima = $this->trovaConto($condominioId, 'debiti_fornitori');
+            $commissioneDiPrima = $scrittura->righe()->where('tipo_riga', 'dare')->where('conto_contabile_id', '!=', $contoDebitiDiPrima->id)->orderBy('id')->first();
 
             // 1. Elimina righe scrittura esistenti
             $scrittura->righe()->delete();
@@ -757,9 +786,8 @@ class PagamentoFornitoreService
                 ])
                 ->delete();
 
-            // 3. Aggiorna testata scrittura
+            // 3. Aggiorna testata scrittura: la data del fatto. La data di registrazione resta quella in cui il pagamento è stato annotato.
             $scrittura->update([
-                'data_registrazione' => $nuovaData,
                 'data_competenza' => $nuovaData,
             ]);
 
@@ -774,7 +802,12 @@ class PagamentoFornitoreService
                 'conto_corrente_id' => $nuovoConto,
                 'causale_bonifico' => $data['causale_bonifico'] ?? $pagamento->causale_bonifico,
                 'riferimento_bancario' => $data['riferimento_bancario'] ?? $pagamento->riferimento_bancario,
-                'note_override' => $data['note_override'] ?? $pagamento->note_override,
+                // Le note come la pagina le manda (o quelle di prima), più il motivo dei contanti se la modifica lo chiedeva: nessuno copre l'altro.
+                // Le righe dei motivi già scritti restano anche se la casella delle note le perde: quella dei contanti finché il pagamento resta
+                // in contanti, quella della nota senza ritenuta sempre (la compensazione non si cambia da qui).
+                'note_override' => self::noteDelPagamento(
+                    self::conIMotiviGiaScritti($data['note_override'] ?? $pagamento->note_override, $pagamento->note_override, $eraInContanti && $nuovoInContanti),
+                    $motivoContanti, null),
                 // Il campo inviato e vuoto cancella l'IBAN; il campo assente lascia quello registrato (Coda 626).
                 'iban_beneficiario' => array_key_exists('iban_beneficiario', $data) ? (self::normalizzaIban($data['iban_beneficiario']) ?: null) : $pagamento->iban_beneficiario,
                 'bonifico_parlante' => $nuovoBonificoParlante,
@@ -797,9 +830,16 @@ class PagamentoFornitoreService
 
             // DARE: la commissione, sul mastro della voce e con la voce (come in registraPagamento); senza voce solo com'era, sulle «Spese bancarie» di sistema
             if ($nuoveCommissioni > 0) {
-                $scrittura->righe()->create($voceCommissione !== null
+                $rigaCommissione = $voceCommissione !== null
                     ? ['conto_contabile_id' => $voceCommissione->conto_contabile_id, 'voce_spesa_id' => $voceCommissione->id, 'tipo_riga' => 'dare', 'importo' => $nuoveCommissioni]
-                    : ['conto_contabile_id' => $contoSenzaVoce, 'tipo_riga' => 'dare', 'importo' => $nuoveCommissioni]);
+                    : ['conto_contabile_id' => $contoSenzaVoce, 'tipo_riga' => 'dare', 'importo' => $nuoveCommissioni];
+                $stessaVoce = $commissioneDiPrima !== null
+                    && (int) $commissioneDiPrima->conto_contabile_id === (int) $rigaCommissione['conto_contabile_id']
+                    && ($commissioneDiPrima->voce_spesa_id === null ? null : (int) $commissioneDiPrima->voce_spesa_id) === ($rigaCommissione['voce_spesa_id'] ?? null);
+                if ($stessaVoce) {
+                    $rigaCommissione += CommissioniSenzaVoce::tracciaCheResta($commissioneDiPrima);
+                }
+                $scrittura->righe()->create($rigaCommissione);
             }
 
             // AVERE: uscita cassa/banca (netto + commissioni)
@@ -1119,7 +1159,9 @@ class PagamentoFornitoreService
                 ]);
                 $inconsistente = true;
                 $errore = "Overpayment: totale_allocato({$totale}) > netto_a_pagare({$netto})";
-                $stato = StatoPagamentoFattura::PARZIALE;
+                // Un pagamento oltre il residuo è un pagamento in più da recuperare, non un anticipo: la fattura è pagata, e la differenza
+                // la dice la situazione patrimoniale fra i «pagati in più». Il segno di incoerenza resta per chi lo cerca.
+                $stato = StatoPagamentoFattura::PAGATA;
             } else {
                 // ⚠️ MODIFICA: Usiamo le variabili assolute per il match
                 $stato = match (true) {
@@ -1360,13 +1402,35 @@ class PagamentoFornitoreService
             }
         }
 
-        // 5. Antiriciclaggio (D.Lgs. 231/2007): contanti ≥ 5.000€ vietati
-        if ($data['metodo_pagamento'] === MetodoPagamento::CONTANTI->value) {
+        // 4-bis. Una nota senza la ritenuta compensata con una fattura con la ritenuta dello stesso fornitore: il pagamento si ferma con le cifre,
+        //        finché l'amministratore non scrive perché la paga così («Paga comunque»).
+        if (! self::motivoScritto($data['motivo_nota_senza_ritenuta'] ?? null)) {
+            $cifre = $this->cifreDellaNotaSenzaRitenuta($data['allocazioni'], $fatture);
+            if ($cifre !== null) {
+                throw new NotaSenzaRitenutaCompensataException(sprintf(
+                    'La nota di credito %s non ha la ritenuta e la stai compensando con una fattura che ce l\'ha: il fornitore riceverebbe € %s in meno.',
+                    implode(', ', array_column($cifre['note'], 'numero')),
+                    number_format($cifre['in_meno_cents'] / 100, 2, ',', '.')
+                ), $cifre);
+            }
+        }
+
+        // 5. Antiriciclaggio (D.Lgs. 231/2007): contanti ≥ 5.000€ vietati. In contanti è il metodo «Contanti» o la cassa dei contanti: con «Bonifico»
+        //    dalla cassa dei contanti il denaro esce lo stesso in contanti. Sotto il limite il pagamento di una fattura in contanti chiede il motivo.
+        if (self::eInContanti($data['metodo_pagamento'], (int) $data['conto_corrente_id'])) {
             $totalePagamentoCash = collect($data['allocazioni'])
                 ->where('tipo', TipoAllocazioneFattura::PAGAMENTO->value)
                 ->sum('importo_allocato_cents');
 
             $this->verificaLimiteContanti((int) $totalePagamentoCash);
+            $this->chiediIlMotivoDeiContanti(
+                $data['motivo_contanti'] ?? null,
+                (int) $totalePagamentoCash,
+                $fatture->filter(fn (FatturaPassiva $f) => collect($data['allocazioni'])
+                    ->where('tipo', TipoAllocazioneFattura::PAGAMENTO->value)->pluck('fattura_id')->map(fn ($id) => (int) $id)->contains((int) $f->id)),
+                (int) $data['fornitore_id'],
+                $data['metodo_pagamento'] !== MetodoPagamento::CONTANTI->value,
+            );
         }
 
         // 6. Capienza conto (bloccante senza override esplicito)
@@ -1427,6 +1491,193 @@ class PagamentoFornitoreService
     }
 
     /**
+     * Il pagamento è in contanti se il metodo è «Contanti» o se esce dalla cassa dei contanti: con «Bonifico» o «Assegno» dalla cassa dei contanti il
+     * denaro esce lo stesso in contanti. Il limite e il motivo guardano tutti e due.
+     */
+    public static function eInContanti(string|MetodoPagamento $metodo, int $contoId): bool
+    {
+        $metodo = $metodo instanceof MetodoPagamento ? $metodo->value : $metodo;
+        if ($metodo === MetodoPagamento::CONTANTI->value) {
+            return true;
+        }
+
+        return Cassa::where('conto_contabile_id', $contoId)->value('tipo') === 'contanti';
+    }
+
+    /** Un motivo vale se, tolti gli spazi, ha almeno tre caratteri: il campo della finestra lo chiede così. */
+    private static function motivoScritto(?string $motivo): bool
+    {
+        return mb_strlen(trim((string) $motivo)) >= 3;
+    }
+
+    /**
+     * Le note del pagamento: il motivo dello scoperto o dell'eccedenza com'è, poi quello dei contanti e quello della nota senza ritenuta, ognuno sulla
+     * sua riga e con il suo nome. Nessuno copre l'altro; senza nessuno, niente.
+     */
+    public static function noteDelPagamento(?string $altre, ?string $contanti, ?string $notaSenzaRitenuta): ?string
+    {
+        $righe = array_values(array_filter([
+            trim((string) $altre),
+            self::motivoScritto($contanti) ? self::PREFISSO_CONTANTI.trim((string) $contanti) : '',
+            self::motivoScritto($notaSenzaRitenuta) ? self::PREFISSO_NOTA_SENZA_RITENUTA.trim((string) $notaSenzaRitenuta) : '',
+        ], fn (string $r) => $r !== ''));
+
+        return $righe === [] ? null : implode("\n", $righe);
+    }
+
+    /**
+     * Le note della modifica con le righe dei motivi che le note di prima avevano e quelle nuove non hanno più: la riga dei contanti se il pagamento
+     * resta in contanti, la riga della nota senza ritenuta sempre. Chi svuota o riscrive la casella delle note non toglie il motivo.
+     */
+    private static function conIMotiviGiaScritti(?string $nuove, ?string $prima, bool $restaInContanti): ?string
+    {
+        $righe = preg_split('/\R/u', trim((string) $nuove)) ?: [];
+        $presenti = array_map('trim', $righe);
+        foreach (preg_split('/\R/u', (string) $prima) ?: [] as $riga) {
+            $riga = trim($riga);
+            $tiene = ($restaInContanti && str_starts_with($riga, self::PREFISSO_CONTANTI)) || str_starts_with($riga, self::PREFISSO_NOTA_SENZA_RITENUTA);
+            if ($tiene && ! in_array($riga, $presenti, true)) {
+                $righe[] = $riga;
+                $presenti[] = $riga;
+            }
+        }
+        $testo = trim(implode("\n", array_filter($righe, fn ($r) => trim($r) !== '')));
+
+        return $testo === '' ? null : $testo;
+    }
+
+    /**
+     * Sotto il limite, il pagamento di una fattura in contanti chiede il motivo scritto: senza, si ferma con le cifre della finestra.
+     *
+     * @param  Collection<int, FatturaPassiva>  $fatturePagate  le fatture pagate dal conto (le righe «pagamento»)
+     *
+     * @throws PagamentoInContantiSenzaMotivoException
+     */
+    private function chiediIlMotivoDeiContanti(?string $motivo, int $importoCents, Collection $fatturePagate, int $fornitoreId, bool $dallaCassa): void
+    {
+        if (self::motivoScritto($motivo)) {
+            return;
+        }
+
+        $documenti = $fatturePagate->sortBy('id')->values()
+            ->map(fn (FatturaPassiva $f) => 'n. '.($f->numero_documento ?? '#'.$f->id).($f->data_documento ? ' del '.$f->data_documento->format('d/m/Y') : ''))
+            ->all();
+        $frase = ($fatturePagate->count() === 1 ? 'fattura ' : 'fatture ').implode(', ', $documenti);
+
+        throw new PagamentoInContantiSenzaMotivoException(
+            sprintf('Pagamento in contanti di € %s: scrivi il motivo per cui non paghi dal conto del condominio.', number_format($importoCents / 100, 2, ',', '.')),
+            importoCents: $importoCents,
+            fornitore: (string) (Fornitore::find($fornitoreId)?->ragione_sociale ?? ''),
+            documenti: $frase,
+            dallaCassa: $dallaCassa,
+        );
+    }
+
+    /**
+     * Le cifre di una nota di credito senza la ritenuta compensata con una fattura con la ritenuta dello stesso fornitore, così com'è e con la nota con
+     * la sua ritenuta; `null` se il pagamento non ne compensa nessuna.
+     *
+     * Il pagamento trattiene la ritenuta solo sulla quota che esce dal conto (`ritenutaDellaQuota`): la parte della fattura coperta da una nota senza
+     * ritenuta lascia la sua ritenuta sui debiti verso l'Erario, e il fornitore riceve meno. La ritenuta che la nota avrebbe è quella della fattura
+     * sull'imponibile della nota (la stessa aliquota e la stessa base); la nota usata in parte porta la sua parte. Con la nota corretta il credito vale
+     * meno di quella ritenuta: il bonifico cresce di tanto, e la ritenuta del pagamento con lui. Ciò che resta sull'Erario si legge come la situazione
+     * patrimoniale legge le compensazioni già fatte: la ritenuta della fattura meno quella della quota che non è coperta dalla nota.
+     *
+     * @param  array  $allocazioni  [{fattura_id, tipo, importo_allocato_cents}]
+     * @param  Collection<int, FatturaPassiva>  $fatture  indicizzata per id
+     */
+    public function cifreDellaNotaSenzaRitenuta(array $allocazioni, Collection $fatture): ?array
+    {
+        $allocato = fn (int $id, string $tipo) => (int) collect($allocazioni)
+            ->filter(fn ($a) => (int) $a['fattura_id'] === $id && ($a['tipo'] ?? null) === $tipo)->sum('importo_allocato_cents');
+        $compensazione = TipoAllocazioneFattura::COMPENSAZIONE->value;
+
+        $fattureConRitenuta = $fatture->filter(fn (FatturaPassiva $f) => $f->tipo_documento !== 'nota_credito'
+            && (int) $f->importo_ritenuta > 0 && (int) $f->netto_a_pagare > 0 && $allocato((int) $f->id, $compensazione) > 0)->sortBy('id')->values();
+        $noteSenza = $fatture->filter(fn (FatturaPassiva $f) => $f->tipo_documento === 'nota_credito'
+            && (int) $f->importo_ritenuta === 0 && $allocato((int) $f->id, $compensazione) > 0)->sortBy('id')->values();
+        if ($fattureConRitenuta->isEmpty() || $noteSenza->isEmpty()) {
+            return null;
+        }
+
+        // La parte delle fatture con la ritenuta coperta dalle note senza: al più quanto quelle note danno.
+        $suFatture = $fattureConRitenuta->mapWithKeys(fn (FatturaPassiva $f) => [(int) $f->id => $allocato((int) $f->id, $compensazione)])->all();
+        $dalleNote = (int) $noteSenza->sum(fn (FatturaPassiva $n) => $allocato((int) $n->id, $compensazione));
+        $coperto = min((int) array_sum($suFatture), $dalleNote);
+
+        // La ritenuta che le note avrebbero, per la parte usata qui, con l'aliquota e la base delle fatture.
+        $ritenutaFatture = (int) $fattureConRitenuta->sum('importo_ritenuta');
+        $imponibileFatture = (int) $fattureConRitenuta->sum(fn (FatturaPassiva $f) => abs((int) $f->importo_imponibile));
+        $ritenutaNote = 0;
+        foreach ($noteSenza as $n) {
+            $intera = $imponibileFatture > 0 ? (int) round(abs((int) $n->importo_imponibile) * $ritenutaFatture / $imponibileFatture) : 0;
+            $totale = abs((int) $n->totale_documento);
+            $ritenutaNote += $totale > 0 ? (int) round($intera * min($allocato((int) $n->id, $compensazione) / $totale, 1)) : 0;
+        }
+        $inMeno = $dalleNote > 0 ? (int) round($ritenutaNote * $coperto / $dalleNote) : 0;
+
+        // Per fattura: la parte coperta dalle note senza ritenuta, e di quanto cresce il bonifico con la nota corretta (in proporzione, il resto all'ultima).
+        $quote = [];
+        $restoCoperto = $coperto;
+        $restoInMeno = $inMeno;
+        $totaleSuFatture = max(1, (int) array_sum($suFatture));
+        foreach ($fattureConRitenuta as $i => $f) {
+            $ultima = $i === $fattureConRitenuta->count() - 1;
+            $c = $ultima ? $restoCoperto : (int) round($coperto * $suFatture[(int) $f->id] / $totaleSuFatture);
+            $d = $ultima ? $restoInMeno : (int) round($inMeno * $suFatture[(int) $f->id] / $totaleSuFatture);
+            $restoCoperto -= $c;
+            $restoInMeno -= $d;
+            $quote[(int) $f->id] = ['coperto' => $c, 'in_meno' => $d];
+        }
+
+        $corrette = collect($allocazioni)->map(function ($a) use ($quote, $compensazione) {
+            $id = (int) $a['fattura_id'];
+            if (isset($quote[$id]) && ($a['tipo'] ?? null) === $compensazione) {
+                $a['importo_allocato_cents'] = (int) $a['importo_allocato_cents'] - $quote[$id]['in_meno'];
+            }
+
+            return $a;
+        })->all();
+        foreach ($quote as $id => $q) {
+            $corrette[] = ['fattura_id' => $id, 'tipo' => TipoAllocazioneFattura::PAGAMENTO->value, 'importo_allocato_cents' => $q['in_meno']];
+        }
+
+        $erario = 0;
+        $erarioCorretto = 0;
+        foreach ($fattureConRitenuta as $f) {
+            $r = (int) $f->importo_ritenuta;
+            $netto = (int) $f->netto_a_pagare;
+            $q = $quote[(int) $f->id];
+            $erario += $r - self::ritenutaDellaQuota($r, $netto, max(0, $netto - $q['coperto']));
+            $erarioCorretto += $r - self::ritenutaDellaQuota($r, $netto, max(0, $netto - ($q['coperto'] - $q['in_meno'])));
+        }
+        $erarioCorretto = max(0, $erarioCorretto - $inMeno);
+
+        $bonifico = (int) collect($allocazioni)->where('tipo', TipoAllocazioneFattura::PAGAMENTO->value)->sum('importo_allocato_cents');
+        $servizioFatture = app(FatturaPassivaService::class);
+
+        return [
+            'fornitore' => (string) (Fornitore::find($fattureConRitenuta->first()->fornitore_id)?->ragione_sociale ?? ''),
+            'fatture' => $fattureConRitenuta->map(fn (FatturaPassiva $f) => [
+                'numero' => (string) ($f->numero_documento ?? '#'.$f->id), 'totale_cents' => abs((int) $f->totale_documento), 'ritenuta_cents' => (int) $f->importo_ritenuta,
+            ])->all(),
+            'note' => $noteSenza->map(function (FatturaPassiva $n) use ($servizioFatture) {
+                $blocco = $servizioFatture->motivoBloccoModifica($n);
+
+                return ['id' => (int) $n->id, 'numero' => (string) ($n->numero_documento ?? '#'.$n->id), 'totale_cents' => abs((int) $n->totale_documento),
+                    'modificabile' => $blocco === null, 'motivo_blocco' => $blocco];
+            })->all(),
+            'bonifico_cents' => $bonifico,
+            'bonifico_corretto_cents' => $bonifico + $inMeno,
+            'ritenuta_cents' => $this->calcolaRitenutaProQuota($allocazioni, $fatture),
+            'ritenuta_corretta_cents' => $this->calcolaRitenutaProQuota($corrette, $fatture),
+            'erario_cents' => $erario,
+            'erario_corretto_cents' => $erarioCorretto,
+            'in_meno_cents' => $inMeno,
+        ];
+    }
+
+    /**
      * Calcola i totali aggregati necessari per costruire la partita doppia.
      *
      * Classificazione per tipo_documento della fattura puntata:
@@ -1479,18 +1730,22 @@ class PagamentoFornitoreService
         $cutoff = now()->subHours(24);
 
         foreach ($data['allocazioni'] as $alloc) {
+            // Il pagamento stornato non conta: dopo lo storno lo stesso importo si rifà senza la domanda del duplicato.
             $isDuplicate = FatturaScrittura::where('fattura_passiva_id', (int) $alloc['fattura_id'])
                 ->where('importo_allocato', (int) $alloc['importo_allocato_cents'])
                 ->where('tipo', $alloc['tipo'])
                 ->where('created_at', '>=', $cutoff)
+                ->whereNotIn('scrittura_contabile_id', PagamentoFornitore::query()->where('stato', StatoPagamentoFornitore::STORNATO->value)->select('scrittura_contabile_id'))
                 ->exists();
 
             if ($isDuplicate) {
-                throw new PossibilePagamentoDuplicatoException(
-                    "Possibile pagamento duplicato rilevato su fattura #{$alloc['fattura_id']}: ".
-                    'importo identico già registrato nelle ultime 24 ore. '.
-                    'Impostare conferma_duplicato_verificato=true per procedere.'
-                );
+                $numero = FatturaPassiva::whereKey((int) $alloc['fattura_id'])->value('numero_documento') ?? '#'.$alloc['fattura_id'];
+
+                throw new PossibilePagamentoDuplicatoException(sprintf(
+                    'Sulla fattura n. %s c\'è già un pagamento di %s registrato nelle ultime 24 ore. Se è un pagamento diverso, conferma.',
+                    $numero,
+                    \App\Helpers\MoneyHelper::format((int) $alloc['importo_allocato_cents']),
+                ));
             }
         }
     }

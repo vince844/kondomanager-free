@@ -30,6 +30,12 @@ class GeneralSettings extends ImpostazioniDelRegistro
     /** Chi entra nel pannello deve avere la verifica in due passaggi confermata (`DueFattoriPerIlPannello`). Spenta di serie. */
     public bool $due_fattori_obbligatoria_pannello = false;
 
+    /** I condòmini entrano nel portale, ricevono inviti e comunicazioni. Spento per chi usa il programma sul proprio computer. Acceso di serie. */
+    public bool $portale_condomini = true;
+
+    /** Fa girare i lavori in programma e quelli in coda mentre si usa il programma, dove non c'è un cron. Spento di serie. */
+    public bool $pianificatore_interno = false;
+
     /**
      * Quante righe mostrano gli elenchi a chi non ha ancora scelto.
      *

@@ -127,6 +127,8 @@ it('resta zitto quando non c\'è nessun aggiornamento da offrire', function () {
  * poi non parte, che è esattamente il difetto che questa pagina esiste per chiudere.
  */
 it('senza requisiti dichiarati assume la soglia vera, invece di dare via libera', function () {
+    // La soglia vera è quella della configurazione: una che questo server non regge si deve vedere.
+    config(['installer.requirements.php' => '99.0.0']);
     rpcFingi([
         'version' => '1.10.0',
         'url'     => 'https://example.test/km-1.10.0.zip',
@@ -136,12 +138,5 @@ it('senza requisiti dichiarati assume la soglia vera, invece di dare via libera'
 
     $this->get(route('system.upgrade.index'))
         ->assertOk()
-        ->assertInertia(function ($page) {
-            // Su questo server PHP è ≥ 8.4.1, quindi il ripiego non scatta e `requisiti` è null.
-            // Ciò che conta è che la soglia usata sia quella vera: la si legge nel sorgente.
-            $sorgente = file_get_contents(base_path('app/Http/Controllers/System/SystemUpgradeController.php'));
-            expect($sorgente)->toContain("?? '8.4.1'");
-
-            return $page;
-        });
+        ->assertInertia(fn ($page) => $page->where('requisiti.php.richiesto', '99.0.0'));
 });

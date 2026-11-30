@@ -104,6 +104,11 @@ class SyncOrphanChaptersAction
         }
         $euro = fn (int $c) => \App\Services\Gestionale\TettoSulleVoci::euro($c);
         $inizio = \App\Services\Gestionale\TettoSulleVoci::giaChiesta($sforo) . ': restano ' . $euro($sforo['residuo']) . ' da chiedere, e ';
+        // Il capitolo intero (la sua parte e le sue sottovoci): il ricalcolo lo aggiungerebbe con la sua copia, oltre quello che ne resta.
+        if ($sforo['intero'] ?? false) {
+            throw new \DomainException($inizio . 'il ricalcolo aggiungerebbe a questo piano ' . $euro($sforo['chiede']) . ' fra il capitolo e le sue sottovoci. '
+                . 'Il ricalcolo non ha cambiato il piano: oltre i ' . $euro($sforo['residuo']) . ' che restano, i condòmini pagherebbero due volte la stessa spesa.');
+        }
         throw new \DomainException($inizio . ($sforo['capitolo'] !== null
             ? 'il capitolo «' . $sforo['capitolo'] . '», aggiunto con il ricalcolo, gliene passerebbe ' . $euro($sforo['chiede'])
                 . '. Il ricalcolo non ha cambiato il piano: per le altre sottovoci del capitolo crea un piano che le sceglie una per una, ognuna con al massimo quello che resta.'

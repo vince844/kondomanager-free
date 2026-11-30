@@ -58,10 +58,14 @@ it('Coda 342 — le pagine per ospiti non portano versione, aggiornamenti e funz
 ]);
 
 it('Coda 342 — con l\'accesso versione, aggiornamenti e funzioni ci sono', function () {
-    // Un utente qualsiasi con l'accesso: la regola guarda l'accesso, non il ruolo. (Un amministratore,
-    // con la versione del programma più alta di quella nel database, andrebbe alla pagina
-    // dell'aggiornamento: `CheckForPendingUpdates`.)
+    // Un utente qualsiasi con l'accesso: la regola guarda l'accesso, non il ruolo. Il database è allineato
+    // ai file: con la versione del programma più alta di quella nel database un amministratore andrebbe alla
+    // pagina dell'aggiornamento (`CheckForPendingUpdates`) e gli altri vedrebbero la pagina di attesa
+    // (`SitoFermoDuranteLAggiornamento`).
     $utente = User::factory()->create(['email_verified_at' => now()]);
+    $impostazioni = app(GeneralSettings::class);
+    $impostazioni->version = '9.9.9-prova';
+    $impostazioni->save();
 
     $this->actingAs($utente)
         ->get('/settings/profile')

@@ -23,12 +23,13 @@ class SendNewComunicazioneNotificationToUser implements ShouldQueue
      * La platea è quella di `DestinatariNotifica`, letta dall'archivio e non dai dati del modulo:
      * una bozza o una comunicazione in moderazione non avvisa nessuno (Coda 198); l'avviso
      * parte alla prima pubblicazione, dalla modifica o dall'approvazione. La mail parte solo per
-     * ciò che il destinatario può aprire.
+     * ciò che il destinatario può aprire. Di quella platea solo chi c'era già alla creazione: chi è
+     * aggiunto mentre l'avviso aspetta in coda ha il suo dalla modifica.
      */
     public function handle(NotifyUserOfCreatedComunicazione $event): void
     {
         try {
-            $platea = app(DestinatariNotifica::class)->perModello($event->comunicazione);
+            $platea = NotifyUserOfCreatedComunicazione::soloDiAllora($event, app(DestinatariNotifica::class)->perModello($event->comunicazione));
 
             if ($platea->isEmpty()) {
                 return;

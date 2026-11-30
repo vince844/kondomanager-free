@@ -109,7 +109,8 @@ it('combina la ricerca con il filtro delle pertinenze', function (string $filtro
         $attese = [$libera->id, $principale->id];
     }
 
-    expect(array_column($props['immobili'], 'id'))->toBe($attese);
+    // Conta quali unità escono, non in che ordine: l'elenco si apre per ubicazione (decisione 860) e queste non ne hanno.
+    expect(array_column($props['immobili'], 'id'))->toEqualCanonicalizing($attese);
 })->with([['principali', 0], ['collegate', 1], ['da_collegare', 3]]);
 
 it('restituisce una sola riga se corrispondono due soggetti anche quando corrisponde il nome', function (bool $nomeCorrisponde) {

@@ -201,7 +201,7 @@ const quadraturaPatrimoniale = computed(() => {
 const pageGuides = [
     {
         title: 'Registro cronologico',
-        description: 'Tutte le scritture contabili dell\'esercizio selezionato, in ordine di registrazione. Non sostituisce il registro di contabilità — entrate e uscite, art. 1130, comma 1, n. 7 c.c.',
+        description: 'Tutte le scritture contabili dell\'esercizio selezionato, in ordine di registrazione. Non sostituisce il registro di contabilità — entrate e uscite, art. 1130, comma 1, n. 7 c.c. Sotto la causale: chi ha pagato, o a chi va il movimento, quando è di una persona.',
         icon: ScrollText,
         colorVariant: 'blue' as const,
         // Dalla beta.24 la pagina esiste: prima era un rimando testuale a una voce di menu

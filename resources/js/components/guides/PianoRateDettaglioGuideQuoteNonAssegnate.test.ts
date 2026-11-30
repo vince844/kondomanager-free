@@ -42,10 +42,11 @@ describe('PianoRateDettaglioGuide — i tre stati di «Copertura spese» (Coda 4
         expect(t).toContain('nessun badge: le due cifre coincidono;');
         // Coda 433: la cifra con il segno, e l'unità se è una sola, se no quante sono (decisioni 162 e 163)
         expect(t).toContain('«Quota aperta», in ambra, con la cifra (le entrate con il segno meno) e dove sta: l\'unità, se è una sola, o quante sono le unità; '
-            + 'la voce, o quante sono le voci, quando la quota non è di un\'unità. La differenza sono le quote non assegnate che hai accettato con «Procedi comunque»');
+            + 'la voce, o quante sono le voci, quando la quota non è di un\'unità.');
+        expect(t).toContain('La differenza sono le quote non assegnate che hai accettato con «Procedi comunque»');
         expect(t).toContain('Ricalcola da solo non le assegna a nessuno: prima va sistemata la causa');
         // Coda 433: il riquadro raggruppa per causa
-        expect(t).toContain('prima va sistemata la causa, che il riquadro in cima alla pagina dice causa per causa, con le unità e le voci;');
+        expect(t).toContain('prima va sistemata la causa, che il riquadro in cima alla pagina dice causa per causa, con le unità e le voci.');
         expect(t).not.toContain('voce per voce');
         expect(t).toContain('«Disallineato: ricalcola!», in rosso: la differenza è un\'altra, per esempio un già versato registrato dopo la generazione o una voce che ha cambiato tipo.');
         expect(t).toContain('Se il piano non si ricalcola più (rate emesse, incassi, il conguaglio di un passaggio) il badge dice solo «Disallineato»');

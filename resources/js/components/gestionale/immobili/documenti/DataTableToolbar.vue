@@ -26,11 +26,12 @@ const { table } = defineProps<{
 // Page props
 const page = usePage<{ condominio: Building; immobile: Immobile }>()
 
-const nameFilter = ref('')
-
-const { filtra } = useTabellaServer(() =>
+const { filtra, filtroIniziale } = useTabellaServer(() =>
   route(generateRoute('gestionale.immobili.documenti.index'), { condominio: page.props.condominio.id, immobile: page.props.immobile.id }),
 )
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('name'))
 
 watchDebounced(
   [nameFilter],

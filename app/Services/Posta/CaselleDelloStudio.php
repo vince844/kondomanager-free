@@ -11,6 +11,7 @@ use App\Settings\MailSettings;
 use App\Settings\PecSettings;
 use App\Settings\PrintSettings;
 use App\Support\FunzioniInstallazione;
+use App\Support\SegretoCifrato;
 use Illuminate\Support\Carbon;
 
 /**
@@ -74,14 +75,25 @@ final class CaselleDelloStudio
             default => $configurazione->indirizzo . ' · l\'ultima prova ' . $quando,
         };
         $carta = $this->pecDellaCarta();
+        $riga = $configurazione === null ? null
+            : $configurazione->indirizzo . ' · ' . $configurazione->server . ', porta ' . $configurazione->porta . ', ' . strtoupper($configurazione->cifratura);
+        $parola = self::PAROLE[$stato];
+        // La password salvata che non si legge più (la chiave dell'applicazione è cambiata, Coda 881): la casella non è «da impostare», va riscritta la
+        // password, come per la posta. Lo stato resta quello di una casella con cui non si può spedire.
+        $passwordIlleggibile = filled($s->indirizzo) && filled($s->server) && SegretoCifrato::illeggibile($s->password);
+        if ($passwordIlleggibile) {
+            $parola = 'Da riscrivere';
+            $adesso = 'Adesso: la password salvata non si legge più, perché la chiave di questa installazione è cambiata. Scrivila di nuovo e salva.';
+            $sotto = 'la password va scritta di nuovo';
+            $riga = $s->indirizzo . ' · ' . $s->server . ', porta ' . $s->porta . ', ' . strtoupper(in_array($s->cifratura, ['ssl', 'tls'], true) ? $s->cifratura : 'ssl');
+        }
 
         return [
             'stato' => $stato,
-            'parola' => self::PAROLE[$stato],
+            'parola' => $parola,
             'adesso' => $adesso,
-            'riga' => $configurazione === null ? null
-                : $configurazione->indirizzo . ' · ' . $configurazione->server . ', porta ' . $configurazione->porta . ', ' . strtoupper($configurazione->cifratura),
-            'card' => ['valore' => self::PAROLE[$stato], 'sotto' => $sotto],
+            'riga' => $riga,
+            'card' => ['valore' => $parola, 'sotto' => $sotto],
             'ultima_prova' => $this->provaPerLaPagina($prova, 'pec'),
             'valori' => [
                 'indirizzo' => $s->indirizzo,
@@ -91,6 +103,7 @@ final class CaselleDelloStudio
                 'utente' => $s->utente,
             ],
             'password_impostata' => CasellaPec::decifra($s->password) !== null,
+            'password_illeggibile' => $passwordIlleggibile,
             'dalla_carta' => $carta,
         ];
     }
@@ -112,6 +125,7 @@ final class CaselleDelloStudio
 
         $s = app(MailSettings::class);
         $sendmail = ($s->mail_driver ?? 'smtp') === 'sendmail';
+        $hosting = $s->mail_driver === 'phpmail';
         $impronta = ProveDelleCaselle::improntaDellaPosta($s);
         $memoria = is_array($s->mail_ultima_prova) ? $s->mail_ultima_prova : null;
         $prova = $impronta !== null && $memoria !== null && ($memoria['impronta'] ?? null) === $impronta ? $memoria : null;
@@ -131,8 +145,9 @@ final class CaselleDelloStudio
         $adesso = match ($stato) {
             self::SPENTA => 'Adesso: spenta. Le email partono con la posta preparata sul server, se c\'è; se non c\'è, restano scritte nel registro del programma.',
             self::DA_IMPOSTARE => 'Adesso: da impostare. Finché manca il server, le email partono con la posta preparata sul server, se c\'è.',
-            self::DA_PROVARE => 'Adesso: impostata' . ($impostata !== null ? ' ' . $impostata : '') . ', non ancora provata.' . $aNomeDi,
-            self::PROVATA => 'Adesso: impostata, provata ' . $quando . '.' . $aNomeDi,
+            self::DA_PROVARE => $hosting ? 'Adesso: le email partono con la posta dell\'hosting, non ancora provata.' . $aNomeDi
+                : 'Adesso: impostata' . ($impostata !== null ? ' ' . $impostata : '') . ', non ancora provata.' . $aNomeDi,
+            self::PROVATA => ($hosting ? 'Adesso: le email partono con la posta dell\'hosting, provata ' : 'Adesso: impostata, provata ') . $quando . '.' . $aNomeDi,
             default => 'Adesso: impostata, ma l\'ultima prova, ' . $quando . ', non è andata: ' . $motivo['breve'] . '.',
         };
         $chi = $indirizzo ?? 'la posta dello studio';
@@ -143,8 +158,16 @@ final class CaselleDelloStudio
             self::PROVATA => $chi . ' · ' . $quando,
             default => $chi . ' · l\'ultima prova ' . $quando,
         };
+        // La password salvata che non si legge più (la chiave dell'applicazione è cambiata, Coda 760): lo dice la riga, e niente consiglio che parli di invii.
+        $passwordIlleggibile = ! $sendmail && ! $hosting && SegretoCifrato::illeggibile($s->mail_password)
+            && ! in_array($stato, [self::SPENTA, self::DA_IMPOSTARE], true);
+        if ($passwordIlleggibile) {
+            $adesso = 'Adesso: la password salvata non si legge più, perché la chiave di questa installazione è cambiata. Scrivila di nuovo e salva.';
+            $sotto = 'la password va scritta di nuovo';
+        }
         $riga = match (true) {
             $sendmail => ($indirizzo !== null ? $indirizzo . ' · ' : '') . 'la posta del server (Sendmail)',
+            $hosting => ($indirizzo !== null ? $indirizzo . ' · ' : '') . 'la posta dell\'hosting',
             filled($s->mail_host) => ($indirizzo !== null ? $indirizzo . ' · ' : '') . $s->mail_host . ', porta ' . $s->mail_port . ', '
                 . (ImprontaDellaCasella::cifratura($s->mail_encryption) === '' ? 'senza cifratura' : strtoupper(ImprontaDellaCasella::cifratura($s->mail_encryption))),
             default => null,
@@ -159,7 +182,9 @@ final class CaselleDelloStudio
             'ultima_prova' => $this->provaPerLaPagina($prova, 'posta'),
             'sola_lettura' => false,
             // Dopo l'aggiornamento la posta che va da mesi risulta mai provata: un consiglio, non un allarme, e niente si ferma (decisione 577).
-            'consiglio' => $stato === self::DA_PROVARE ? self::CONSIGLIO : null,
+            'consiglio' => $stato === self::DA_PROVARE && ! $passwordIlleggibile ? self::CONSIGLIO : null,
+            // La riga sotto il mittente della posta dell'hosting dice dove vanno le risposte: allo studio, se la sua email è un indirizzo.
+            'risposte_allo_studio' => $this->emailDelloStudio() !== null,
         ];
     }
 
@@ -224,6 +249,18 @@ final class CaselleDelloStudio
             'motivo' => $andata ? null : MotivoDellaProva::per((string) ($prova['motivo'] ?? MotivoDellaProva::ALTRO), $casella),
             'testo' => $andata ? null : ($prova['testo'] ?? null),
         ];
+    }
+
+    /** L'email dello studio delle impostazioni di stampa, se è un indirizzo: la posta dell'hosting manda lì le risposte. */
+    private function emailDelloStudio(): ?string
+    {
+        try {
+            $email = app(PrintSettings::class)->studio_email;
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return filled($email) && filter_var(trim((string) $email), FILTER_VALIDATE_EMAIL) !== false ? trim((string) $email) : null;
     }
 
     /** L'indirizzo PEC della carta dello studio (Impostazioni › Stampe), da proporre. */

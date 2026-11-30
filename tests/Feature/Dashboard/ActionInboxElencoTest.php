@@ -11,7 +11,11 @@
 
 use App\Models\Anagrafica;
 use App\Models\Condominio;
+use App\Models\EmailFerma;
 use App\Models\Evento;
+use App\Services\Coda\EmailFerme;
+use App\Services\Gestionale\Inbox\FasceDeiCompiti;
+use App\Services\Gestionale\InboxService;
 use Carbon\CarbonImmutable;
 
 require_once __DIR__.'/InboxCompitiScenario.php';
@@ -67,7 +71,7 @@ it('le schede «Tutti / Scaduti / In arrivo» con il loro numero; la scheda segu
     // La barra «da 31 a 90 giorni» restringe l'elenco e il gruppo; il numero delle schede resta quello di tutta la scheda.
     $barra = aiePagina($this, ['quando' => 'da_31_a_90']);
     expect($barra['schede'])->toBe(['tutti' => 9, 'scaduti' => 3, 'in_arrivo' => 4])
-        ->and($barra['gruppi'])->toBe(['scaduti' => 1, 'segnalazioni' => 0, 'bonifici' => 0, 'da_moderare' => 0, 'avanti' => 0])
+        ->and($barra['gruppi'])->toBe(['da_decidere' => 0, 'scaduti' => 1, 'segnalazioni' => 0, 'bonifici' => 0, 'da_moderare' => 0, 'avanti' => 0])
         ->and(collect($barra['tasks']['data'])->pluck('title')->all())->toBe(['Scaduto -40']);
     // Il tipo cambia i numeri delle schede.
     expect(aiePagina($this, ['tipo' => 'emissione_rata'])['schede'])->toBe(['tutti' => 3, 'scaduti' => 3, 'in_arrivo' => 0]);
@@ -150,7 +154,7 @@ it('la ricerca: il titolo, la descrizione, il condominio, la persona; senza maiu
     $p = aiePagina($this, ['cerca' => 'rossi']);
     expect($p['filtri']['cerca'])->toBe('rossi')
         ->and($p['schede'])->toBe(['tutti' => 2, 'scaduti' => 1, 'in_arrivo' => 0])
-        ->and($p['gruppi'])->toBe(['scaduti' => 1, 'segnalazioni' => 0, 'bonifici' => 1, 'da_moderare' => 0, 'avanti' => 0])
+        ->and($p['gruppi'])->toBe(['da_decidere' => 0, 'scaduti' => 1, 'segnalazioni' => 0, 'bonifici' => 1, 'da_moderare' => 0, 'avanti' => 0])
         ->and($p['counts']['all'])->toBe(7);
     // La ricerca si somma agli altri filtri.
     expect(aieTitoli($this, ['cerca' => 'rossi', 'quando' => 'scaduti']))->toBe(['Pagare Idraulica Rossi']);
@@ -174,4 +178,57 @@ it('l\'ordine: i più vecchi prima (di serie), i più recenti prima, per condomi
         ->and(aiePagina($this, ['ordine' => 'recenti'])['filtri']['ordine'])->toBe('recenti');
     // Nell'anteprima, lo stesso ordine.
     expect(collect(aiePagina($this, ['ordine' => 'recenti'])['anteprima'])->firstWhere('gruppo', 'scaduti')['righe'][0]['title'])->toBe('Scaduto Alfieri');
+});
+
+/** Il compito delle email ferme, come lo scrive il programma quando trattiene un'email in coda da quattro giorni. */
+function aieEmailFerme($test, ?Condominio $condominio = null): Evento
+{
+    $condominio ??= $test->condominio;
+    EmailFerma::create(['condominio_id' => $condominio->id, 'classe' => 'Prova', 'connessione' => 'database', 'coda' => 'default', 'payload' => '{}',
+        'accodata_il' => now()->subDays(4), 'ferma_dal' => now(), 'argomento' => 'Ricevuta', 'destinatari' => 1]);
+
+    return app(EmailFerme::class)->aggiornaIlCompito($condominio->id);
+}
+
+it('il compito delle email ferme sta in testa, nel gruppo «Da decidere»: il primo dell\'anteprima e dell\'elenco in ogni ordine, il giorno in cui nasce e dopo', function () {
+    aieCompito($this, 'emissione_rata', -100, 'Scaduto vecchio');
+    aieCompito($this, 'segnalazione_guasto', -30, 'Ascensore fermo');
+    icsBonifico($this);
+    aieCompito($this, 'controllo_incassi', 40, 'Molto avanti');
+    $ferme = aieEmailFerme($this);
+
+    foreach ([0, 3] as $giorniDopo) {
+        $this->travelTo(CarbonImmutable::parse('2026-05-20 10:00', 'Europe/Rome')->addDays($giorniDopo)->utc());
+        $p = aiePagina($this);
+        expect(collect($p['anteprima'])->pluck('gruppo')->all())->toBe(['da_decidere', 'scaduti', 'segnalazioni', 'bonifici', 'avanti'])
+            ->and($p['anteprima'][0]['numero'])->toBe(1)
+            ->and(collect($p['anteprima'][0]['righe'])->pluck('id')->all())->toBe([$ferme->id])
+            ->and($p['anteprima'][0]['righe'][0])->toMatchArray(['gruppo' => 'da_decidere', 'fascia' => 'da_decidere'])
+            ->and($p['gruppi'])->toMatchArray(['da_decidere' => 1, 'scaduti' => 1, 'avanti' => 1]);
+        foreach (['vecchi', 'recenti', 'condominio'] as $ordine) {
+            expect(aieTitoli($this, ['ordine' => $ordine])[0])->toBe($ferme->title);
+        }
+    }
+    // «e altri N» del gruppo apre il suo tipo.
+    expect(aieTitoli($this, ['tipo' => 'email_ferme']))->toBe([$ferme->title]);
+});
+
+it('il compito delle email ferme non ha una scadenza: né scaduto né in arrivo, nelle card, nel grafico e nei filtri per data; sotto il grafico è detto, e il menu lo conta', function () {
+    $ferme = aieEmailFerme($this);
+    aieCompito($this, 'emissione_rata', -2, 'Scaduto');
+
+    foreach ([0, 3] as $giorniDopo) {
+        $this->travelTo(CarbonImmutable::parse('2026-05-20 10:00', 'Europe/Rome')->addDays($giorniDopo)->utc());
+        $p = aiePagina($this);
+        expect($p['schede'])->toBe(['tutti' => 2, 'scaduti' => 1, 'in_arrivo' => 0])
+            ->and($p['counts'])->toMatchArray(['all' => 2, 'scaduti' => 1, 'settimana' => 0, 'entro_30' => 0, 'piu_vecchio' => '2026-05-18'])
+            ->and(array_sum(array_column($p['grafici']['eta'], 'valore')))->toBe(1)
+            ->and($p['grafici']['fuori']['da_decidere'] ?? 0)->toBe(1);
+        foreach (array_keys(FasceDeiCompiti::QUANDO) as $quando) {
+            expect(aieTitoli($this, ['quando' => $quando]))->not->toContain($ferme->title);
+        }
+    }
+    // Come gli altri compiti senza scadenza, il numero nel menu lo conta qualunque sia il suo giorno.
+    Evento::whereKey($ferme->id)->update(['start_time' => now()->addDays(2), 'end_time' => now()->addDays(2)->addHour()]);
+    expect(InboxService::numeroPerIlMenu(true))->toBe(2);
 });

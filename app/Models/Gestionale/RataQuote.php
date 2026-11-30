@@ -178,6 +178,27 @@ class RataQuote extends Model
     }
 
     /**
+     * Quanta parte del credito disponibile si può rimborsare oggi: quella che è già nei conti. Un credito di una quota già a giornale o
+     * un'eccedenza di versamento (l'incasso l'ha scritta fra i crediti verso condomini) per intero; di una quota non ancora a giornale il
+     * solo riporto da un esercizio passato, che sta fra le «Passate gestioni» dal saldo di apertura ({@see creditoSuPassate()}): una quota
+     * ferma senza il dettaglio del calcolo è tutta riporto. Le entrate dell'anno di una quota non ancora a giornale sono una previsione,
+     * finché la rata non è emessa, e si rimborsano dopo: vale anche per una quota a debito che le entrate hanno ridotto sotto il riporto, dove il
+     * versato è rimborsabile solo oltre il riporto. Il resto del credito disponibile resta compensabile con un incasso.
+     */
+    public function creditoRimborsabile(?int $contoPassateId): int
+    {
+        $disponibile = (int) $this->credito_disponibile;
+        if ($this->scrittura_contabile_id !== null) {
+            return $disponibile;
+        }
+        if ((int) $this->importo >= 0) {
+            return min($disponibile, max(0, (int) $this->importo_pagato - $this->componenti()['riporto']));
+        }
+
+        return min($disponibile, $this->creditoSuPassate($contoPassateId));
+    }
+
+    /**
      * Le due componenti della quota: la spesa dell'esercizio (`quota_pura_gestione`) e il riporto da esercizi precedenti, per
      * differenza (così dare e avere quadrano per costruzione, anche su un dettaglio che non quadri). `dettaglio` dice se la quota
      * ha il dettaglio del calcolo (`regole_calcolo`, dalla 1.8.0). Senza: una quota a debito è tutta spesa, come l'emissione l'ha

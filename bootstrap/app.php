@@ -16,9 +16,11 @@ use App\Http\Middleware\EnsureAutoUpdateEnabled;
 use App\Http\Middleware\EnsureCondominioHasEsercizio;
 use App\Http\Middleware\EnsureTwoFactorChallengeSession;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\PianificatoreAlleRichieste;
 use App\Http\Middleware\IntestazioniDiSicurezza;
 use App\Http\Middleware\SetAppNameMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
+use App\Http\Middleware\SitoFermoDuranteLAggiornamento;
 use App\Http\Middleware\TogliIDatiDelleFoto;
 use App\Support\CodiceDellErrore;
 use App\Support\Errori\PaginaDiErrore;
@@ -91,6 +93,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // installer.
         $middleware->web(append: [
             CheckSuspendedUser::class,
+            // La pagina di attesa a chi non è amministratore mentre un aggiornamento non è finito (Coda 760 (2)).
+            SitoFermoDuranteLAggiornamento::class,
             CheckForPendingUpdates::class,
             // La verifica in due passaggi obbligatoria per chi entra nel pannello, quando l'impostazione
             // generale è accesa: nel gruppo, come la sospensione, perché nessun gruppo di rotte resti fuori.
@@ -101,6 +105,9 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
             // Decisione 535: ogni foto caricata (JPG, PNG, WebP) perde la posizione e gli altri dati della foto prima di arrivare a chi la salva.
             TogliIDatiDelleFoto::class,
+            // Il pianificatore alle richieste: con «Pianificatore interno» acceso, dopo la risposta a chi ha il pannello, `schedule:run` al più una
+            // volta al minuto e la coda svuotata. Lavora solo in `terminate`: non tocca la richiesta.
+            PianificatoreAlleRichieste::class,
         ]);
 
         // La lingua dell'installazione prima dei limiti di rotta (Coda 261). Il router riordina i middleware con la
@@ -113,6 +120,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // modelli; `CheckRestoreMode` resta il primo del gruppo. `SetLocaleMiddleware` legge il database con un
         // ripiego: sulle rotte del ripristino a token, a metà dell'import, non ferma niente.
         $middleware->prependToPriorityList(ThrottleRequests::class, SetLocaleMiddleware::class);
+        // La pagina di attesa dell'aggiornamento: dopo l'autenticazione e la lingua, prima dei limiti e della ricerca delle schede della rotta.
+        $middleware->prependToPriorityList(ThrottleRequests::class, SitoFermoDuranteLAggiornamento::class);
 
         // Le altre sessioni di un utente si chiudono quando la sua password cambia (Coda 261):
         // `AuthenticateSession` confronta a ogni richiesta la password con cui la sessione è nata con

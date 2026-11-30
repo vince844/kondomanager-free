@@ -73,7 +73,7 @@ describe('la guida del recupero dei crediti', () => {
         expect(testo).toContain('Su una rata coperta solo in parte, sulla parte fuori dall\'accordo gli interessi continuano; se nell\'accordo hai scelto che restino '
             + 'sospesi finché l\'accordo regge, dalla data dell\'accordo resta fuori tutta la rata.');
         expect(testo).toContain('con un tasso scritto è obbligatorio, al più 150 caratteri');
-        expect(testo).toContain('Si stampa per intero accanto al tasso, nelle lettere e negli interessi registrati.');
+        expect(testo).toContain('Il riferimento si stampa per intero accanto al tasso, nelle lettere e negli interessi registrati.');
         expect(testo).toContain('una delibera a maggioranza può non bastare');
         expect(testo).toContain('Scrivi il tasso di un anno che manca');
     });

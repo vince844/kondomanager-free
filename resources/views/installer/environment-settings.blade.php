@@ -31,6 +31,30 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             @enderror
         </div>
 
+        {{-- Dove installi KondoManager? Sotto l'indirizzo, perché la risposta proposta si legge da lì; decide chi installa. --}}
+        <fieldset class="col-span-full" data-domanda="dove-installi">
+            <legend class="text-sm font-medium text-gray-600 mb-1">{{ __('installer.fields.dove_installi.label') }}</legend>
+            <p class="text-xs text-gray-500 mb-2">{{ __('installer.fields.dove_installi.nota') }}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                @foreach (['questo_computer', 'server'] as $scelta)
+                    <label wire:key="dove-{{ $scelta }}" data-scelta="{{ $scelta }}"
+                        class="flex items-start gap-2.5 rounded-lg border p-3 cursor-pointer transition-colors {{ $doveInstalli === $scelta ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50' }}">
+                        <input type="radio" name="dove-installi" value="{{ $scelta }}" wire:model.live="doveInstalli" class="mt-0.5 shrink-0">
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-gray-900">{{ __('installer.fields.dove_installi.'.$scelta.'_titolo') }}</span>
+                            <span class="block text-xs text-gray-600 leading-snug mt-0.5">{{ __('installer.fields.dove_installi.'.$scelta.'_desc') }}</span>
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+            @if ($ragione = $this->ragioneDiDoveInstalli())
+                <p class="text-xs text-gray-500 mt-2" data-ragione>{{ $ragione }}</p>
+            @endif
+            @error('doveInstalli')
+                <span class="error">{{ $message }}</span>
+            @enderror
+        </fieldset>
+
         <div>
             <x-installer.field-label for="app-locale" :tooltip="__('installer.fields.app_locale.tooltip')">
                 {{ __('installer.fields.app_locale.label') }}

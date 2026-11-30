@@ -195,9 +195,8 @@ test('le richieste al database dell\'elenco non crescono con le righe', function
         DB::flushQueryLog();
         DB::enableQueryLog();
         $this->actingAs($chi)->get(route($porta . '.comunicazioni.index'))->assertOk();
-        // Dell'elenco del pannello si escludono le richieste degli esercizi: le fa `CondominioResource` per ogni palazzo di ogni
-        // riga, e c'erano prima dei contatori (non sono della decisione 441: vedi il rapporto della tappa E).
-        $n = collect(DB::getQueryLog())->reject(fn ($q) => str_contains($q['query'], 'from "esercizi"'))->count();
+        // Tutte le richieste, anche quelle degli esercizi: l'esercizio aperto di ogni palazzo si carica per l'elenco intero (Coda 661).
+        $n = count(DB::getQueryLog());
         DB::disableQueryLog();
 
         return $n;
@@ -248,3 +247,29 @@ test('nel pannello chi non approva conta ciò che la sua scheda gli mostra, senz
     // Lo studio, che approva tutto, conta anche ciò che aspetta: quattro «in attesa», due commenti e due allegati.
     expect(cecElenco($this, $this->admin, $c, 'admin')['in_attesa'])->toBe(4);
 });
+
+test('nel pannello ogni palazzo di ogni riga ha il suo esercizio aperto, l\'ultimo per data di inizio', function () {
+    $c = ccmComunicazione([$this->aurora, $this->borea], $this->admin);
+    $esercizio = fn (Condominio $k, string $dal, string $stato) => \App\Models\Esercizio::factory()->create([
+        'condominio_id' => $k->id, 'nome' => "Esercizio {$dal} {$stato}", 'data_inizio' => $dal,
+        'data_fine' => substr($dal, 0, 4) . '-12-31', 'stato' => $stato,
+    ]);
+    $esercizio($this->aurora, '2024-01-01', 'aperto');
+    $aperto = $esercizio($this->aurora, '2025-01-01', 'aperto');
+    $esercizio($this->aurora, '2026-01-01', 'chiuso');
+    // Con la stessa data di inizio di quello aperto, uno chiuso nato dopo: non conta.
+    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->aurora->id, 'nome' => 'Gemello chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-06-30', 'stato' => 'chiuso']);
+
+    $props = json_decode(json_encode(
+        $this->actingAs($this->admin)->get(route('admin.comunicazioni.index'))->assertOk()->viewData('page')['props']
+    ), true);
+    $palazzi = collect(collect($props['comunicazioni'])->firstWhere('id', $c->id)['condomini']['full'])->keyBy('id');
+
+    expect($palazzi[$this->aurora->id]['esercizio_aperto']['id'])->toBe($aperto->id)
+        ->and($palazzi[$this->borea->id]['esercizio_aperto'] ?? null)->toBeNull();
+
+    // Fuori dall'elenco, dove la relazione non è caricata, la risorsa legge lo stesso esercizio.
+    $solo = (new \App\Http\Resources\Condominio\CondominioResource($this->aurora->fresh()))->resolve();
+    expect($solo['esercizio_aperto']->resource->id)->toBe($aperto->id);
+});
+

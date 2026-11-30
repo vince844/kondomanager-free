@@ -13,7 +13,7 @@ import DataTable from '@/components/gestionale/movimenti/incassi/DataTable.vue';
 import { createColumns } from '@/components/gestionale/movimenti/incassi/columns';
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import { Wallet, Coins, CheckCircle, RotateCcw, AlertTriangle, ChevronDown, Loader2, ExternalLink } from 'lucide-vue-next';
+import { Wallet, Coins, CheckCircle, RotateCcw, AlertTriangle, ChevronDown, Loader2, ExternalLink, X } from 'lucide-vue-next';
 import Alert from "@/components/Alert.vue";
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -45,6 +45,8 @@ const props = defineProps<{
   stats: { totale_incassi: number; incassi_mese: number; stornati: number };
   filters: any;
   riallineamento_crediti?: RiallineamentoCrediti | null;
+  /** Se il riquadro si può chiudere (l'impronta delle voci, solo in sola lettura) e se chi guarda l'ha chiuso. */
+  riquadro_crediti?: { impronta: string | null; chiuso: boolean } | null;
 }>();
 
 const { generatePath, generateRoute } = usePermission();
@@ -121,6 +123,25 @@ const sintesiRiallineamento = computed(() => {
   }
   return frasi.join(' ');
 });
+// In sola lettura il riquadro si può chiudere (Coda 285): per l'utente, finché le voci non cambiano. Chiuso, resta una riga con «Mostra», che lo
+// riapre per questa visita: le voci non spariscono (rilievo LDA-8).
+const mostratoDiNuovo = ref(false);
+const riquadroChiuso = computed(() => soloLettura.value && props.riquadro_crediti?.chiuso === true && !mostratoDiNuovo.value);
+const chiudendo = ref(false);
+const vociCheRestano = computed(() => (riallineamento.value?.restano.length ?? 0) + adPersonam.value.length + adPersonamNonCalcolabili.value.length);
+const chiudiRiquadro = () => {
+  router.post(
+    route(generateRoute('gestionale.riallinea-crediti.chiudi'), { condominio: props.condominio.id }),
+    { impronta: props.riquadro_crediti?.impronta },
+    {
+      preserveScroll: true,
+      onStart: () => { chiudendo.value = true; },
+      onSuccess: () => { mostratoDiNuovo.value = false; },
+      onFinish: () => { chiudendo.value = false; },
+    }
+  );
+};
+
 // In sola lettura le voci sono tutto ciò che la card ha da dire: l'elenco parte aperto.
 const isRiallineamentoListOpen = ref(soloLettura.value);
 const isRiallineaModalOpen = ref(false);
@@ -243,7 +264,16 @@ const pageGuides = [
 
             <!-- Il riquadro «Crediti da riallineare» (1.11.0-beta.49), come nella bozza della decisione 538: l'icona piccola senza scatola, il titolo e due
                  righe; «Mostra il dettaglio» e «Scrivi le correzioni» insieme a destra; il testo lungo dentro il dettaglio. -->
-            <Collapsible v-if="riallineamento" v-model:open="isRiallineamentoListOpen" data-testid="riquadro-riallineamento"
+            <div v-if="riallineamento && riquadroChiuso" data-testid="riquadro-riallineamento-chiuso"
+              class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+              <p class="flex min-w-0 items-start gap-1.5">
+                <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>Crediti da riallineare: {{ vociCheRestano === 1 ? '1 voce che resta com\'è' : `${vociCheRestano} voci che restano come sono` }}. Chiuso da te.</span>
+              </p>
+              <button type="button" class="font-semibold underline underline-offset-2" @click="mostratoDiNuovo = true">Mostra</button>
+            </div>
+
+            <Collapsible v-else-if="riallineamento" v-model:open="isRiallineamentoListOpen" data-testid="riquadro-riallineamento"
               class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/60 dark:bg-amber-950/30">
               <!-- Su un telefono i pulsanti vanno sotto il testo, insieme: accanto lo schiacciavano in una colonna di poche parole. -->
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -255,6 +285,17 @@ const pageGuides = [
                   </div>
                 </div>
                 <div class="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button
+                    v-if="soloLettura && riquadro_crediti?.impronta"
+                    type="button" variant="outline" size="sm"
+                    :disabled="chiudendo"
+                    @click="chiudiRiquadro"
+                    title="Si chiude solo per te, e torna da solo quando le voci cambiano."
+                    class="h-8 border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-900/40"
+                  >
+                    <X class="mr-1 h-3.5 w-3.5" />
+                    Chiudi
+                  </Button>
                   <CollapsibleTrigger as-child>
                     <Button type="button" variant="outline" size="sm"
                       class="h-8 border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-900/40">

@@ -6,6 +6,7 @@
 namespace App\Notifications\Segnalazioni;
 
 use App\Helpers\RouteHelper;
+use App\Http\Resources\Documenti\DocumentoResource;
 use App\Models\Segnalazione;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
@@ -54,7 +55,7 @@ class ApproveSegnalazioneNotification extends LocalizedNotification implements S
                 'name' => self::nomeComeTesto($notifiable->name ?? $notifiable->nome)
             ]))
             ->line(__('notifications.approve_ticket.line_1', [
-                'user' => self::nomeComeTesto($this->segnalazione->createdBy->name)
+                'user' => self::nomeComeTesto($this->segnalazione->createdBy?->name ?? DocumentoResource::AUTORE_ELIMINATO)
             ]))
             ->line(__('notifications.approve_ticket.line_2'))
             ->line('**' . __('notifications.approve_ticket.object') . ':** ' . self::testoComeTesto($this->segnalazione->subject))

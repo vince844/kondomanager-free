@@ -57,6 +57,21 @@ final readonly class CanonicalSaldo
         public ?string $esercizioOrigine = null,
     ) {}
 
+    /** Lo stesso saldo su un'altra unità (la chiave intera, scelta da chi importa): importo, segno e tutto il resto restano. */
+    public function conUnita(string $immobileRef): self
+    {
+        return new self(
+            immobileRef: $immobileRef,
+            soggettoNome: $this->soggettoNome,
+            importoCents: $this->importoCents,
+            daTitolareCessato: $this->daTitolareCessato,
+            rigaSorgente: $this->rigaSorgente,
+            daNomeDiviso: $this->daNomeDiviso,
+            causale: $this->causale,
+            esercizioOrigine: $this->esercizioOrigine,
+        );
+    }
+
     public function isSolidale(): bool
     {
         return $this->soggettoNome === null;

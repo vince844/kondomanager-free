@@ -45,7 +45,7 @@ class RegolazioneImmediataController extends Controller
     /**
      * Form di registrazione. Espone solo ciò che la scrittura richiede davvero:
      * capitolo di spesa (DARE), cassa (AVERE), importo, data, causale — più il
-     * fornitore come tag facoltativo.
+     * fornitore facoltativo, che si scrive sulla registrazione.
      *
      * I capitoli senza `conto_contabile_id` non vengono esposti: sono quelli su
      * cui l'Action rifiuterebbe la registrazione per mancanza di ancoraggio in
@@ -146,7 +146,9 @@ class RegolazioneImmediataController extends Controller
 
     /**
      * Storno di una regolazione immediata: scrittura inversa, mai cancellazione.
-     * Il giornale è append-only e lo storno è l'operazione sempre ammessa.
+     * Il giornale è append-only. Lo storno si fa una volta sola; se l'esercizio della registrazione
+     * è chiuso va nell'esercizio aperto, e senza un esercizio aperto non si fa
+     * ({@see \App\Actions\Gestionale\Movimenti\StornaRegolazioneImmediataAction}).
      */
     public function storno(
         \Illuminate\Http\Request $request,
@@ -195,6 +197,15 @@ class RegolazioneImmediataController extends Controller
 
         try {
             $scrittura = $action->execute($validated, $condominio, $esercizio);
+
+            // Lo stesso invio una seconda volta (la stessa chiave del modulo): niente di nuovo è scritto, si va dove sarebbe andato il primo.
+            if (! $scrittura->wasRecentlyCreated) {
+                $frase = $this->flashInfo("Questa regolazione era già registrata: {$scrittura->numero_protocollo}.");
+
+                return $request->boolean('crea_altro')
+                    ? redirect()->route('admin.gestionale.regolazioni-immediate.create', ['condominio' => $condominio->id])->with($frase)
+                    : redirect()->route('admin.gestionale.scritture.show', ['condominio' => $condominio->id, 'scrittura' => $scrittura->id])->with($frase);
+            }
 
             // La causale resta nella scrittura; nel registro solo la sua lunghezza.
             Log::info(

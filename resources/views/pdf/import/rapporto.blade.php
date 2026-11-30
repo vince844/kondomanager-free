@@ -17,7 +17,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
     <p style="font-size: 9pt; color: #555; margin: 0 0 6mm;">
         {{ $lotto->condominio?->nome ?? 'Condominio non determinato' }}
-        @if($lotto->completato_at) &middot; {{ $lotto->completato_at->format('d/m/Y H:i') }} @endif
+        @if($lotto->completato_at) &middot; {{ \App\Helpers\DateHelper::istanteUtente($lotto->completato_at) }} @endif
         &middot; {{ $creati }} record creati
         <br>
         Riferimento lotto <span style="font-family: monospace;">{{ $lotto->uuid }}</span>

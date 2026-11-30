@@ -78,12 +78,13 @@ const rimuoviDemo = () => {
   });
 };
 
-const nameFilter = ref('')
+// Una sola richiesta che porta tutto: filtri, pagina, righe per pagina, ordinamento
+const { filtra, filtroIniziale } = useTabellaServer(() => route('condomini.index'))
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('nome'))
 
 const { hasPermission } = usePermission();
-
-// Una sola richiesta che porta tutto: filtri, pagina, righe per pagina, ordinamento
-const { filtra } = useTabellaServer(() => route('condomini.index'))
 
 // Debounce search input (300ms delay)
 watchDebounced(

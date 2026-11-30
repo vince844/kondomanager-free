@@ -4,8 +4,9 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 /**
- * Le frasi della pagina «Rate scadute» e della sua stampa che vengono dal server: come il programma conta «più sei mesi» (una sua scelta, la
- * data più presto), accanto alla regola del festivo; a chi si mostra l'elenco, non più stretto della legge. Lo scenario delle lettere.
+ * Le frasi della pagina «Rate scadute» e della sua stampa: la pagina dice come il programma conta «più sei mesi» (una sua scelta, la data più
+ * presto), accanto alla regola del festivo; la stampa dice entro quando l'amministratore deve agire, senza il ragionamento sul calcolo
+ * (Coda 578, R28); a chi si mostra l'elenco, non più stretto della legge. Lo scenario delle lettere.
  */
 
 use App\Models\User;
@@ -27,7 +28,7 @@ beforeEach(function () {
     $this->user->assignRole($ruolo);
 });
 
-it('la pagina e la stampa dicono come il programma conta «più sei mesi», e a chi si mostra l\'elenco', function () {
+it('la pagina dice come il programma conta «più sei mesi», la stampa entro quando agire, e a chi si mostra l\'elenco', function () {
     $s = lttScenario($this);
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.rate-scadute.index', ['condominio' => $s['c']->id]))->assertOk()->viewData('page')['props'];
     expect($props['frase_sei_mesi'])->toBe(SeiMesi::FRASE_PIU_SEI_MESI)
@@ -40,7 +41,9 @@ it('la pagina e la stampa dicono come il programma conta «più sei mesi», e a 
     });
     $this->actingAs($this->user)->get(route('admin.gestionale.rate-scadute.stampa', ['condominio' => $s['c']->id, 'tutte' => 1]))->assertOk();
     $html = html_entity_decode(preg_replace('/\s+/', ' ', View::make('pdf.gestionale.rate_scadute', $dati)->render()), ENT_QUOTES);
-    expect($html)->toContain(SeiMesi::FRASE_PIU_SEI_MESI)
+    expect($html)->toContain('L\'amministratore deve agire entro sei mesi dalla fine dell\'esercizio del debito, salvo dispensa dell\'assemblea')
+        ->and($html)->not->toContain(SeiMesi::FRASE_PIU_SEI_MESI)
+        ->and($html)->not->toContain(SeiMesi::FRASE_FESTIVO)
         ->and($html)->toContain('Contiene dati personali: si mostra all\'assemblea e a chi ha diritto di conoscerlo, come il condòmino o il creditore non ancora pagato che '
             . 'lo chiedono. Non va esposto in bacheca né in altri spazi che vedono anche gli estranei.')
         ->and($html)->not->toContain('Elenco per l\'amministratore e per l\'assemblea');

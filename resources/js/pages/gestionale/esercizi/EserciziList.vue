@@ -26,11 +26,13 @@ const props = defineProps<{
   meta: PaginationMeta;
   /** Lo stato del rendiconto di ogni esercizio della pagina. */
   stati_rendiconto?: Record<number, StatoRendicontoBreve>;
+  /** Gli esercizi con le date sovrapposte: per ognuno, i nomi di quelli che tocca. */
+  sovrapposizioni?: Record<number, string[]>;
 }>()
 
 const { generatePath } = usePermission();
 
-const columns = computed(() => getColumns(props.condominio, props.stati_rendiconto ?? {}));
+const columns = computed(() => getColumns(props.condominio, props.stati_rendiconto ?? {}, props.sovrapposizioni ?? {}));
 
 const page = usePage<{ flash: { message?: Flash } }>();
 const flashMessage = computed(() => page.props.flash.message);

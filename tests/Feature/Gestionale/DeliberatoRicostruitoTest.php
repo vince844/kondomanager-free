@@ -190,12 +190,49 @@ it('l\'importo di una voce cambiato dopo, in un piano vecchio che prende gli imp
         ->and(drcVoce(drcLeggi($s), $s['pulizie']->id)['deliberato_stato'])->toBe('non_conservato');
 });
 
+/** Un piano approvato di cui non sono state generate le rate. */
+function drcPianoSenzaRate(array $s, string $nome = 'Senza rate'): PianoRate
+{
+    return PianoRate::create(['gestione_id' => $s['g']->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'nome' => $nome, 'stato' => 'approvato',
+        'tipo' => 'ordinario', 'numero_rate' => 1, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-02-05', 'metodo_distribuzione' => 'prima_rata']);
+}
+
 it('un piano approvato senza quote non ha un deliberato con le rate: resta «non disponibile»', function () {
     $s = vrmBase($this);
-    PianoRate::create(['gestione_id' => $s['g']->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'nome' => 'Senza rate', 'stato' => 'approvato',
-        'tipo' => 'ordinario', 'numero_rate' => 1, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-02-05', 'metodo_distribuzione' => 'prima_rata']);
+    drcPianoSenzaRate($s);
 
     expect(drcVoce(drcLeggi($s), $s['pulizie']->id)['deliberato_stato'])->toBe('non_conservato');
+});
+
+it('Coda 572: un piano approvato e ancora senza rate lo dice con il suo nome, nella pagina, nella Sintesi e nella stampa, non «generati prima»', function () {
+    $s = vrmBase($this);
+    drcPianoSenzaRate($s, 'Ordinaria bis');
+    $r = drcLeggi($s);
+    $attesa = 'Il piano «Ordinaria bis» è approvato ma non ha ancora le rate: il deliberato con le rate ci sarà quando le avrà.';
+
+    expect($r['avvertenze']['deliberato'])->toBe($attesa)
+        ->and($r['avvertenze']['deliberato_piani'])->toBe([])
+        ->and(drcVoce($r, $s['pulizie']->id)['deliberato_stato'])->toBe('non_conservato')
+        ->and(app(SintesiDelRendiconto::class)->perEsercizio($s['c'], $s['e'])['prospetto']['avvertenza_deliberato'])->toBe($attesa);
+
+    $t = vrmTestiDelFascicolo($s, $s['e'], [], false);
+    $stampa = 'Il piano «Ordinaria bis» è approvato ma le rate non sono ancora state preparate: il deliberato con le rate ci sarà quando lo saranno.';
+    expect($t['riepilogo']['testo'])->toContain($stampa)->not->toContain('prima che il dettaglio')
+        ->and($t['frontespizio']['testo'])->toContain($stampa)->not->toContain('prima che il dettaglio');
+});
+
+it('Coda 572: con un piano di prima che non torna e uno senza rate, le due frasi; quella senza rate non promette il deliberato', function () {
+    $s = vrmBase($this);
+    DB::table('righe_riparto')->where('piano_rate_id', $s['piano']->id)->delete();
+    DB::table('quote_tabella')->where('tabella_id', $s['tabella']->id)->where('immobile_id', $s['unita']['A']->id)->update(['valore' => 600]);
+    drcPianoSenzaRate($s, 'Ordinaria bis');
+    drcPianoSenzaRate($s, 'Ordinaria ter');
+    $senza = 'I piani «Ordinaria bis» e «Ordinaria ter» sono approvati ma non hanno ancora le rate.';
+
+    expect(drcLeggi($s)['avvertenze']['deliberato'])->toBe(DRC_FRASE_NON_DISPONIBILE.' '.$senza);
+    $t = vrmTestiDelFascicolo($s, $s['e'], [], false);
+    expect($t['riepilogo']['testo'])->toContain('I piani «Ordinaria bis» e «Ordinaria ter» sono approvati ma le rate non sono ancora state preparate.')
+        ->toContain('è nel verbale dell\'assemblea che li ha approvati');
 });
 
 // ─── Una eccezione basta: la regola è per tutti i piani della gestione ─────────────────────────────────────────────────────
@@ -524,4 +561,36 @@ it('uno spostamento di «Sposta spesa» stornato si compensa: il piano senza rig
         ->and([drcVoce($r, $s['pulizie']->id)['deliberato'], drcVoce($r, $s['manutenzioni']->id)['deliberato'], $r['quote']['totale']['deliberate']])
         ->toBe([300000, 120000, 411000])
         ->and($r['avvertenze']['deliberato'])->toBeNull();
+});
+
+// ─── Coda 571: leggere non scrive nel registro ────────────────────────────────────────────────────────────────────────────
+
+/** Le righe del registro scritte mentre si esegue `$fai`. */
+function drcRegistro(callable $fai): array
+{
+    $righe = [];
+    Event::listen(\Illuminate\Log\Events\MessageLogged::class, function (\Illuminate\Log\Events\MessageLogged $m) use (&$righe) {
+        $righe[] = (string) $m->message;
+    });
+    $fai();
+
+    return $righe;
+}
+
+it('Coda 571: la ricostruzione di un piano ordinario e di uno straordinario non scrive nel registro il calcolo delle quote; la generazione sì', function () {
+    $s = vrmBase($this);
+    drcConStraordinaria($this, $s);
+    DB::table('righe_riparto')->whereIn('piano_rate_id', PianoRate::where('condominio_id', $s['c']->id)->pluck('id'))->delete();
+
+    $inLettura = drcRegistro(function () use ($s) {
+        app(DeliberatoRicostruito::class)->perPiano($s['piano']->fresh());
+        app(DeliberatoRicostruito::class)->perPiano(PianoRate::where('nome', 'Facciata 2026')->where('condominio_id', $s['c']->id)->firstOrFail());
+    });
+    $conLeCifre = drcLeggi($s)['blocchi'];
+
+    expect($inLettura)->toBe([])
+        ->and(collect($conLeCifre)->pluck('deliberato_stato')->all())->toContain('ricostruito');
+
+    $inGenerazione = drcRegistro(fn () => app(\App\Services\CalcoloQuoteService::class)->calcolaPerGestione($s['g']->fresh()));
+    expect(implode("\n", $inGenerazione))->toContain('INIZIO CALCOLO');
 });

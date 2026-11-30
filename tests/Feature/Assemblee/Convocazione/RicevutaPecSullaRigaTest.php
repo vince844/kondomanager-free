@@ -17,7 +17,7 @@ require_once __DIR__ . '/ConvocazioneDiViaRoma12.php';
 /**
  * 1.12.0-beta.13 (decisione 577 (1)): la ricevuta PEC trascinata sulla riga dell'invio si legge e si archivia.
  *
- * - La ricevuta di consegna (`tests/fixtures/pec/ricevuta_consegna_rossi.eml`, inventata: un gestore di prova, Rossi Mario di Via Roma 12) dà l'esito
+ * - La ricevuta di consegna (`tests/Fixtures/pec/ricevuta_consegna_rossi.eml`, inventata: un gestore di prova, Rossi Mario di Via Roma 12) dà l'esito
  *   «Consegnata» con il giorno e l'ora del `daticert.xml` nel fuso di Roma; il file resta sulla riga, si scarica, e l'esito è una riga del registro.
  * - Un file che non è una ricevuta, una ricevuta di accettazione, una ricevuta di un'altra persona o di un'altra PEC: la pagina lo dice e niente si scrive.
  * - Una PEC rimasta «in coda» con la ricevuta di consegna è partita: diventa «inviata» e consegnata.
@@ -36,7 +36,7 @@ afterEach(fn () => \Illuminate\Support\Carbon::setTestNow());
 
 function rpFixture(): string
 {
-    return (string) file_get_contents(base_path('tests/fixtures/pec/ricevuta_consegna_rossi.eml'));
+    return (string) file_get_contents(base_path('tests/Fixtures/pec/ricevuta_consegna_rossi.eml'));
 }
 
 /** La fixture con il daticert.xml cambiato: il tipo, l'indirizzo della consegna, l'oggetto. */

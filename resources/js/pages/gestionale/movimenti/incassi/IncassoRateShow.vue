@@ -20,6 +20,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ArrowLeft, Landmark, FileText, Banknote, Coins, RotateCcw, Mail, Printer } from "lucide-vue-next";
 import { giornoItaliano } from '@/lib/giorno';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
+import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
+import { inCodaDaUnOra, testoDellaRigaFerma, type FermaNelRegistro as FermaDelRegistro } from '@/lib/coda/emailFerme';
 
 const props = defineProps<{
     condominio: any;
@@ -33,8 +35,10 @@ const props = defineProps<{
     imputazione?: { codice: string | null; testo: string; nota: string | null };
     /** Lo storno, dalla rettifica e dall'incasso: le date come `aaaa-mm-gg`, la natura e il suo testo. */
     storno?: { stornato_il: string | null; vale_dal: string | null; protocollo: string | null; natura: string | null; natura_testo: string } | null;
-    emissioni?: Array<Emissione & { id: number; tipo_indirizzo: string | null; in_coda_da_tempo: boolean; manda_a: string | null }>;
+    emissioni?: Array<Emissione & { id: number; tipo_indirizzo: string | null; in_coda_da_tempo: boolean; manda_a: string | null; ferma?: FermaDelRegistro | null }>;
     da_riprovare?: number;
+    /** Le email partono mentre la pagina aspetta (coda `sync`). */
+    email_subito?: boolean;
     /**
      * Decisione 538: chi ha pagato davvero, composto dal server. Per il versamento di un erede sul debito ereditato l'erede, con sotto «erede, sul debito
      * di …»; per gli altri la posizione, con il ruolo e «Versato da» quando c'è.
@@ -209,9 +213,11 @@ const modalitaVersamento = computed(() => {
                         <span :class="e.stato === 'non_partita' ? 'text-rose-700 dark:text-rose-300' : 'text-slate-700 dark:text-slate-300'">
                             {{ testoEmissione(e) }}<template v-if="e.tipo_indirizzo"> ({{ TIPI_INDIRIZZO[e.tipo_indirizzo] ?? e.tipo_indirizzo }})</template>
                             <span v-if="e.errore_completo" class="block break-words text-xs text-slate-500 dark:text-slate-400">Dal server: {{ e.errore_completo }}</span>
-                            <span v-if="e.in_coda_da_tempo" class="block text-xs text-amber-700 dark:text-amber-300">
-                                In coda da più di un'ora: di solito vuol dire che sul server non gira il servizio che manda le email in coda. Chi gestisce
-                                l'installazione controlla che sia attivo (SCHEDULE_QUEUE_WORKER nel file .env, o un processo queue:work).
+                            <span v-if="e.in_coda_da_tempo" class="block text-xs text-amber-700 dark:text-amber-300" data-testid="emissione-in-coda">
+                                In coda da più di un'ora. {{ inCodaDaUnOra(!!email_subito) }}
+                            </span>
+                            <span v-if="e.ferma" class="block text-xs text-amber-700 dark:text-amber-300" data-testid="emissione-ferma">
+                                <FermaNelRegistro :prima="testoDellaRigaFerma(e.ferma)" :url="e.ferma.url" />
                             </span>
                         </span>
                         <!-- Di un incasso annullato si rimanda solo una ricevuta che era partita; senza un indirizzo a cui mandarla (la persona non ce l'ha più) il pulsante non c'è. -->

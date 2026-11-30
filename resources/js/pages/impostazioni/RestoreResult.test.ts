@@ -48,7 +48,7 @@ describe('RestoreResult', () => {
 
     test('Coda 343 — senza il dettaglio un ripristino fallito non mostra il log tecnico', () => {
         const pagina = shallowMount(PaginaEsito, {
-            props: { restore: { phase: 'failed', outcome: {}, aborted: true }, dettaglio: false },
+            props: { restore: { phase: 'failed', outcome: {}, aborted: false }, dettaglio: false },
         });
 
         expect(pagina.text()).toContain('impostazioni.restore_result.title_failed');
@@ -124,5 +124,61 @@ describe('RestoreResult', () => {
 
         expect(pagina.text()).toContain('impostazioni.restore_result.subtitle_completed_versioned {"version":"1.10.0"}');
         expect(pagina.find('[data-testid="dettagli-dopo-accesso"]').exists()).toBe(false);
+    });
+});
+
+describe('RestoreResult — i passi saltati', () => {
+    test('un ripristino completato con un passo saltato lo dice, con il rimedio, anche senza il dettaglio', () => {
+        const pagina = shallowMount(PaginaEsito, {
+            props: {
+                restore: {
+                    phase: 'completed',
+                    outcome: { passi_saltati: [{ chiave: 'ruoli_e_permessi', nome: 'Ruoli e permessi', conseguenza: 'chi lavora con te può non avere i permessi nuovi' }] },
+                },
+                dettaglio: false,
+            },
+        });
+        const blocco = pagina.find('[data-testid="passi-saltati"]');
+
+        expect(blocco.exists()).toBe(true);
+        expect(blocco.text()).toContain('impostazioni.restore_result_saltati.item {"nome":"Ruoli e permessi","conseguenza":"chi lavora con te può non avere i permessi nuovi"}');
+        expect(blocco.text()).toContain('impostazioni.restore_result_saltati.hint');
+    });
+
+    test('senza passi saltati il riquadro non c\'è', () => {
+        const pagina = shallowMount(PaginaEsito, { props: { restore: { phase: 'completed', outcome: {} }, dettaglio: true } });
+        expect(pagina.find('[data-testid="passi-saltati"]').exists()).toBe(false);
+    });
+
+    test('dopo «Sblocca» la frase segue ciò che è successo: database intatto, a metà con la copia, a metà senza copia', () => {
+        const casi = [
+            { stato: { database_toccato: false, con_backup_di_sicurezza: true }, frase: /aborted_guidance_untouched/ },
+            { stato: { database_toccato: true, con_backup_di_sicurezza: true }, frase: /aborted_guidance(?!_)/ },
+            { stato: { database_toccato: true, con_backup_di_sicurezza: false }, frase: /aborted_guidance_no_copy/ },
+        ];
+        for (const { stato, frase } of casi) {
+            const pagina = shallowMount(PaginaEsito, { props: { restore: { phase: 'failed', outcome: {}, aborted: true, ...stato }, dettaglio: false } });
+            expect(pagina.text()).toMatch(frase);
+            pagina.unmount();
+        }
+    });
+
+    test('Coda 400 — un ripristino annullato dice che l\'applicazione è sbloccata, non che resta in modalità ripristino', () => {
+        const pagina = shallowMount(PaginaEsito, { props: { restore: { phase: 'failed', outcome: {}, aborted: true, database_toccato: true, con_backup_di_sicurezza: true }, dettaglio: false } });
+        const testo = pagina.text();
+
+        expect(pagina.find('h1').text()).toBe('impostazioni.restore_result.title_aborted');
+        expect(testo).toContain('impostazioni.restore_result.aborted_guidance');
+        expect(testo).not.toContain('impostazioni.restore_result.failed_guidance');
+        expect(testo).not.toContain('impostazioni.restore_recovery.failed_body');
+    });
+
+    test('Coda 400 — un ripristino fermo e non annullato resta com\'era', () => {
+        const pagina = shallowMount(PaginaEsito, { props: { restore: { phase: 'failed', outcome: {}, aborted: false }, dettaglio: false } });
+        const testo = pagina.text();
+
+        expect(pagina.find('h1').text()).toBe('impostazioni.restore_result.title_failed');
+        expect(testo).toContain('impostazioni.restore_result.failed_guidance');
+        expect(testo).not.toContain('impostazioni.restore_result.aborted_guidance');
     });
 });

@@ -48,10 +48,19 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Due livelli, non tre:</strong> il capitolo raggruppa, il sottoconto porta l'importo e la tabella millesimale. Come <em>capitolo padre</em> si può scegliere solo una voce di primo livello — un sottoconto non può averne altri sotto di sé.
-                  <br />
-                  Se aggiornando da una versione precedente trovi una voce con un <strong>triangolo ambra</strong>, è finita al terzo livello quando era ancora possibile: finché resta lì, un piano rate generato includendo tutte le voci <strong>non la addebita</strong>. Spostala sotto un capitolo di primo livello. Per trovarle tutte:
-                  <code class="text-xs">php artisan kondomanager:verifica-struttura-conti</code>.</span>
+                  <span><strong>Codice:</strong> facoltativo, unico nel piano.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Due livelli, non tre:</strong> il capitolo raggruppa, il sottoconto porta l'importo e la tabella millesimale. Come <em>capitolo padre</em> si può scegliere solo una voce di primo livello — un sottoconto non può averne altri sotto di sé.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Se aggiornando da una versione precedente trovi una voce con un <strong>triangolo ambra</strong>, è finita al terzo livello quando era ancora possibile: finché resta lì, un piano rate generato includendo tutte le voci <strong>non la addebita</strong>.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Spostala sotto un capitolo di primo livello. Per trovarle tutte: <code class="break-all text-xs">php artisan kondomanager:verifica-struttura-conti</code>.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -59,6 +68,31 @@ defineEmits(['update:open']);
                 </li>
               </ul>
             </div>
+          </section>
+
+          <!-- Il tipo del capitolo -->
+          <section data-testid="guida-tipo-del-capitolo">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+              <FolderTree class="w-5 h-5 text-amber-500" /> Il tipo del capitolo
+            </h3>
+            <ul class="space-y-2 text-[13px] text-slate-600 dark:text-slate-400">
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>La regola</strong>: un capitolo non cambia tipo finché ha sotto voci del suo tipo; spostale prima fuori dal capitolo.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Esempio</strong>: «Manutenzione» con Ascensore e Caldaia di spesa non diventa «Entrata».</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Già al contrario</strong>: il piano dei conti li nomina in un riquadro; «correggi» apre il capitolo, si sceglie «Spesa (uscita)» e si salva.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Con un piano approvato</strong> che lo tiene, prima il piano torna in bozza.</span>
+              </li>
+            </ul>
           </section>
 
           <!-- I TRE NUMERI -->
@@ -73,9 +107,15 @@ defineEmits(['update:open']);
             <div class="space-y-3">
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Preventivo — «quanto avevo previsto»</h4>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  L'importo deliberato per quella voce, <strong>IVA inclusa</strong>: il consuntivo con cui viene confrontato somma il lordo delle fatture, quindi un preventivo scritto al netto risulterebbe sforato appena registrata la prima spesa. Il budget inserito nei sottoconti risale e si somma sul capitolo padre. Si modifica selezionando la voce e usando "Modifica" nel pannello di destra. Se la voce, o un capitolo sopra di lei, è in un piano rate approvato, o se un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei, o la copertura di una spesa pregressa sulla voce, l'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina; lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.
-                </p>
+                <p class="text-[13px] text-slate-600 dark:text-slate-400">L'importo deliberato per quella voce, <strong>IVA inclusa</strong>: il consuntivo con cui viene confrontato somma il lordo delle fatture, quindi un preventivo scritto al netto risulterebbe sforato appena registrata la prima spesa.</p>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Il budget inserito nei sottoconti risale e si somma sul capitolo padre. Si modifica selezionando la voce e usando "Modifica" nel pannello di destra.</p>
+                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400">L'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                  <li>la voce, o un capitolo sopra di lei, è in un piano rate approvato;</li>
+                  <li>un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei;</li>
+                  <li>un piano straordinario approvato finanzia la copertura di una spesa pregressa sulla voce.</li>
+                </ul>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.</p>
               </div>
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
@@ -87,10 +127,24 @@ defineEmits(['update:open']);
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Consuntivo — «quanto ho speso davvero»</h4>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  Comprende le <strong>fatture registrate</strong> — anche quelle non ancora pagate, perché il costo è di competenza dal momento della registrazione — e le <strong>regolazioni immediate</strong>. Le note di credito scomputano, gli storni azzerano. Ci sono anche le commissioni dei pagamenti, sulla voce scelta. Restano fuori le fatture contestate, le spese addebitate a singole unità e le commissioni registrate senza voce. Su una voce di entrata la colonna dice l'incassato: l'affitto dell'antenna, gli interessi, registrati con «Altro incasso», nella pagina degli incassi; se sulla voce ci sono spese registrate prima, la colonna dice il consuntivo, come prima.
-                  Un trattino significa che su quella voce non è ancora stato speso nulla.
-                </p>
+                <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 text-[13px] text-slate-600 dark:text-slate-400">
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Dentro il consuntivo</p>
+                      <p class="mt-1">Comprende le <strong>fatture registrate</strong> — anche quelle non ancora pagate, perché il costo è di competenza dal momento della registrazione — e le <strong>regolazioni immediate</strong>.</p>
+                      <p class="mt-1">Le note di credito scomputano, gli storni azzerano.</p>
+                      <p class="mt-1">Ci sono anche le commissioni dei pagamenti, sulla voce scelta.</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Fuori dal consuntivo</p>
+                      <p class="mt-1">Restano fuori le fatture contestate, le spese addebitate a singole unità e le commissioni registrate senza voce.</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Su una voce di entrata</p>
+                      <p class="mt-1">La colonna dice l'incassato: l'affitto dell'antenna, gli interessi, registrati con «Altro incasso», nella pagina degli incassi.</p>
+                      <p class="mt-1">Se sulla voce ci sono spese registrate prima, la colonna dice il consuntivo, come prima.</p>
+                    </div>
+                </div>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Un trattino significa che su quella voce non è ancora stato speso nulla.</p>
               </div>
             </div>
 
@@ -172,9 +226,14 @@ defineEmits(['update:open']);
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1.5">
                   <AlertTriangle class="w-4 h-4 text-amber-500" /> Quando la ripartizione è bloccata
                 </h4>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  Se la voce, o un capitolo sopra di lei, è in un piano rate approvato, o se un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei, o la copertura di una spesa pregressa sulla voce, le tabelle e le percentuali non si possono più modificare: cambiarle renderebbe i riparti del piano diversi da quelli approvati. Per intervenire occorre prima riportare il piano in bozza dalla sua pagina; con delle rate emesse, prima vanno annullate le emissioni.
-                </p>
+                <p class="text-[13px] text-slate-600 dark:text-slate-400">Le tabelle e le percentuali non si possono più modificare in questi casi:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                  <li>la voce, o un capitolo sopra di lei, è in un piano rate approvato;</li>
+                  <li>un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei;</li>
+                  <li>un piano straordinario approvato finanzia la copertura di una spesa pregressa sulla voce.</li>
+                </ul>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Cambiarle renderebbe i riparti del piano diversi da quelli approvati.</p>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Per intervenire occorre prima riportare il piano in bozza dalla sua pagina; con delle rate emesse, prima vanno annullate le emissioni.</p>
               </div>
             </div>
 
@@ -229,7 +288,7 @@ defineEmits(['update:open']);
               Dal menu "Stampe" in alto a destra:
             </p>
             <ul class="list-disc list-inside space-y-1 text-[13px] text-slate-600 dark:text-slate-400 pl-2">
-              <li><strong>Distinta base:</strong> il riepilogo delle voci con i relativi preventivi. Rispetta l'ordinamento scelto a schermo, nome o codice. Se il piano ha voci di entrata, le mostra con il meno e riporta a parte le spese, le entrate e la somma da ripartire.</li>
+              <li><strong>Distinta base:</strong> il riepilogo delle voci con i relativi preventivi. Rispetta l'ordinamento scelto a schermo, nome o codice. Se il piano ha voci di entrata, le mette sotto il loro titolo, senza il meno, e chiude con il totale delle spese, le entrate e la somma da ripartire.</li>
               <li><strong>Ripartizione spese:</strong> proietta come i preventivi verranno suddivisi per singola unità, con una riga per ogni persona dell'unità e il totale dell'unità accanto — il documento da portare in assemblea per la delibera. Si stampa anche con il piano in bozza.</li>
             </ul>
           </section>

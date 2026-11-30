@@ -175,10 +175,13 @@ test('i saldi di apertura non registrati a giornale entrano nell\'attivo anche a
 
 function spdCassaBanca(int $condominioId, int $contoBanca): void
 {
-    DB::table('casse')->insert([
+    $cassa = DB::table('casse')->insertGetId([
         'condominio_id' => $condominioId, 'conto_contabile_id' => $contoBanca, 'nome' => 'Conto corrente', 'tipo' => 'banca',
         'saldo_iniziale' => 0, 'attiva' => true, 'created_at' => now(), 'updated_at' => now(),
     ]);
+    // Le righe già scritte sul conto della banca hanno la sua cassa, come le scrivono le pagine: una riga sul conto di una cassa senza la cassa
+    // il controllo «Liquidità e cassa» la dice (`VersamentoF24CassaTest`).
+    DB::table('righe_scritture')->where('conto_contabile_id', $contoBanca)->whereNull('cassa_id')->update(['cassa_id' => $cassa]);
 }
 
 test('D18: il risultato di gestione è quote emesse meno costi, non il −costi del motore', function () {
@@ -254,9 +257,10 @@ test('i controlli: R6, R7, R2 quadrano; R8 segnala un vincolo non accantonato e 
     // Senza vincoli dichiarati R8 non mostra «0 = 0»: dice che non c'è nulla da coprire.
     expect($controlli->firstWhere('id', 'R8')['segno'])->toBe('≤')
         ->and($controlli->firstWhere('id', 'R8')['nota'])->toContain('Nessun contributo è dichiarato vincolato');
-    // Esercizio chiuso: R8 non può essere datato e si dichiara, non finge di quadrare.
+    // Esercizio chiuso senza casse fondo e senza vincoli: non c'è niente da confrontare, e il controllo torna (Coda 556, decisione 857). Con un fondo
+    // resta da leggere: più sotto.
     $r8Chiuso = collect($servizio->costruisci($condominio, $es2025, oggi: '2026-09-12')['controlli'])->firstWhere('id', 'R8');
-    expect($r8Chiuso['esito'])->toBe('segnalazione')->and($r8Chiuso['nota'])->toContain('esercizio aperto');
+    expect($r8Chiuso['esito'])->toBe('quadra')->and($r8Chiuso['nota'])->toContain('niente da confrontare');
     // R6 mostra i numeri che compongono l'identità, non «0 = 0»: attività 7.000 + costi 1.500 = passività 8.500
     $r6 = collect($servizio->costruisci($condominio, $es2025, oggi: '2026-09-12')['controlli'])->firstWhere('id', 'R6');
     expect($r6['titolo'])->toBe('Attività + Costi = Passività')
@@ -298,6 +302,10 @@ test('i controlli: R6, R7, R2 quadrano; R8 segnala un vincolo non accantonato e 
         ->and($r8['esito'])->toBe('non_quadra')
         ->and($r8['sinistra'])->toBe(20000)->and($r8['destra'])->toBe(5000)->and($r8['segno'])->toBe('>')
         ->and($r8['azione'])->toBe('giroconti');
+
+    // Con il fondo e il vincolo, l'esercizio chiuso: R8 non può essere datato e si dichiara, non finge di quadrare.
+    $r8Chiuso = collect($servizio->costruisci($condominio, $es2025, oggi: '2026-09-12')['controlli'])->firstWhere('id', 'R8');
+    expect($r8Chiuso['esito'])->toBe('segnalazione')->and($r8Chiuso['nota'])->toContain('esercizio aperto');
 });
 
 test('Via delle Acacie com\'era: un esercizio «2025» con le operazioni del 2026, letto il 12/09/2026 → R2 rosso, le due cause possibili (le date dell\'esercizio sbagliate, o un esercizio che non c\'è), «Modifica l\'esercizio»', function () {
@@ -379,3 +387,34 @@ test('R2 misura lo scarto quando un conto di liquidità non ha una cassa che lo 
 
     expect($r2['sinistra'])->toBe(600000)->and($r2['destra'])->toBe(0)->and($r2['esito'])->toBe('non_quadra');
 });
+
+test('Coda 556: esercizio finito senza casse fondo e senza vincoli, il controllo torna con la frase; con un fondo resta da leggere', function () {
+    [$condominio, $es2025, , $c] = spdScenario();
+    spdCassaBanca($condominio->id, $c['banca']);
+    $servizio = app(\App\Services\Gestionale\StatoPatrimonialePaginaService::class);
+
+    $p = $servizio->costruisci($condominio, $es2025, oggi: '2026-09-12');
+    $r8 = collect($p['controlli'])->firstWhere('id', 'R8');
+    expect($p['stato_esercizio'])->toBe('chiuso')
+        ->and($p['liquidita']['esito_r8'])->toBe('quadra')
+        ->and($p['liquidita']['niente_da_confrontare'])->toBeTrue()
+        ->and($r8['esito'])->toBe('quadra')
+        ->and($r8['nota'])->toBe('Nessuna cassa fondo e nessun vincolo dichiarato: non c\'è niente da confrontare.')
+        ->and($r8['breve'])->toBeNull();
+
+    // La stampa dello stato patrimoniale lo dice con la stessa frase.
+    $html = view('pdf.gestionale.stato_patrimoniale', ['condominio' => $condominio, 'esercizio' => $es2025, 'pagina' => $p, 'parte' => 'situazione',
+        'controlli' => null, 'esito' => null, 'anno_a_cavallo' => null, 'debiti_certi' => null, 'senza_firma' => true,
+        'nota_legale_stampe' => '', 'firma_stampe_absolute_path' => null])->render();
+    expect(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'))->toContain('non c\'è niente da confrontare');
+
+    // Con una cassa fondo, anche vuota, il confronto di un esercizio finito resta da leggere.
+    $contoFondo = spdConto($condominio->id, 'conto_fondo', '1012', 'attivo', 'liquidita');
+    DB::table('casse')->insert(['condominio_id' => $condominio->id, 'conto_contabile_id' => $contoFondo, 'nome' => 'Fondo lavori', 'tipo' => 'fondo',
+        'sottotipo_fondo' => 'vincolato_lavori', 'saldo_iniziale' => 0, 'attiva' => true, 'created_at' => now(), 'updated_at' => now()]);
+    $p = $servizio->costruisci($condominio, $es2025, oggi: '2026-09-12');
+    expect($p['liquidita']['esito_r8'])->toBe('segnalazione')
+        ->and($p['liquidita']['niente_da_confrontare'])->toBeFalse()
+        ->and(collect($p['controlli'])->firstWhere('id', 'R8')['esito'])->toBe('segnalazione');
+});
+

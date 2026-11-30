@@ -114,7 +114,10 @@ describe('la strada a mano nelle guide: il Wallet, con i saldi legati al passagg
     });
 
     test('PianoRateGuide — il cancello del defunto: i saldi legati alla successione o di prima che sono la parte ci sono già, se il piano li applica', () => {
-        expect(testo(PianoRateGuide)).toContain('e la strada — i saldi dal Wallet legati alla successione. Lo ripete a ogni ricalcolo: se il piano applica i saldi del Wallet e i saldi, legati alla successione o di prima, sono la parte di ognuno, dice che ci sono già; con saldi non legati di altra cifra dice che il programma non sa se la comprendono. Se il piano non applica i saldi non legge quelli non legati, e la strada passa da un piano creato di nuovo, che li assorbe; quelli legati alla successione li legge anche lì, e non li chiede di nuovo a chi li ha.');
+        expect(testo(PianoRateGuide)).toContain('e la strada — i saldi dal Wallet legati alla successione.');
+        expect(testo(PianoRateGuide)).toContain('Lo ripete a ogni ricalcolo:');
+        expect(testo(PianoRateGuide)).toContain('Se il piano applica i saldi del Wallet e i saldi, legati alla successione o di prima, sono la parte di ognuno, dice che ci sono già; con saldi non legati di altra cifra dice che il programma non sa se la comprendono.');
+        expect(testo(PianoRateGuide)).toContain('Se il piano non applica i saldi non legge quelli non legati, e la strada passa da un piano creato di nuovo, che li assorbe; quelli legati alla successione li legge anche lì, e non li chiede di nuovo a chi li ha.');
         expect(testo(PianoRateGuide)).toContain('Se un altro piano della stessa gestione, non ancora emesso, li ha già assorbiti, non li chiede di nuovo: dice in quale piano sono e le due strade, eliminare quel piano o registrare quelli di questo dopo aver emesso quell\'altro.');
     });
 
@@ -134,7 +137,9 @@ describe('la strada a mano nelle guide: il Wallet, con i saldi legati al passagg
         const p = testo(PianoRateGuide);
 
         expect(p).toContain('Con due defunti sulla stessa unità i saldi non legati di un erede sono gli stessi in tutte e due le voci: se sono già la sua parte per un defunto, per l\'altro la voce chiede il saldo legato e lo dice; se il programma non sa se comprendono le parti, le voci dopo la prima dicono che le comprendono solo se le comprendono insieme.');
-        expect(p).toContain('Se un defunto è anche erede di un altro defunto e tutte e due le successioni passano l\'arretrato agli eredi, con la sua successione registrata sulla stessa unità la sua parte da erede passa ai suoi eredi per le loro quote: la voce dell\'altro defunto li nomina al posto suo, con le cifre e la strada del Wallet, e chiede di togliere un saldo legato rimasto a suo nome. Con la sua successione su un\'altra unità, o con più successioni sull\'unità e quote diverse, il cancello lo dice: la divisione la decide l\'amministratore e le righe del Wallet non chiudono la voce.');
+        expect(p).toContain('Se un defunto è anche erede di un altro defunto e tutte e due le successioni passano l\'arretrato agli eredi, con la sua successione registrata sulla stessa unità la sua parte da erede passa ai suoi eredi per le loro quote.');
+        expect(p).toContain('La voce dell\'altro defunto li nomina al posto suo, con le cifre e la strada del Wallet, e chiede di togliere un saldo legato rimasto a suo nome.');
+        expect(p).toContain('Con la sua successione su un\'altra unità, o con più successioni sull\'unità e quote diverse, il cancello lo dice: la divisione la decide l\'amministratore e le righe del Wallet non chiudono la voce.');
         expect(p).not.toContain('la sua parte da erede della cifra dell\'altro non passa ai suoi eredi');
     });
 

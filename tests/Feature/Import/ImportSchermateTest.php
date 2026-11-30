@@ -120,7 +120,7 @@ it('accetta tutti i file insieme e riconosce ciascuno', function () {
         ],
     ]);
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
 
     expect($batch)->not->toBeNull()
         ->and($batch->files()->count())->toBe(3);
@@ -141,7 +141,7 @@ it('conserva i file nel disco privato, non fra quelli pubblici', function () {
         'file' => [fileFixture('elenco_unita.xls')],
     ]);
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
     $percorso = $batch->files()->first()->percorso;
 
     expect($percorso)->toStartWith('import/'.$batch->uuid)
@@ -169,7 +169,7 @@ it('non ricarica due volte lo stesso identico file', function () {
         'file' => [fileFixture('elenco_unita.xls'), fileFixture('elenco_unita.xls')],
     ]);
 
-    expect(ImportBatch::latest()->first()->files()->count())->toBe(1);
+    expect(ImportBatch::query()->latest('id')->first()->files()->count())->toBe(1);
 });
 
 it('la schermata di riconoscimento dice cosa manca prima di dire cosa c\'è', function () {
@@ -184,7 +184,7 @@ it('la schermata di riconoscimento dice cosa manca prima di dire cosa c\'è', fu
         'file' => [fileFixture('elenco_unita.xls')],
     ]);
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
 
     $this->actingAs($utente)
         ->get(route('import.riconoscimento', $batch->uuid))
@@ -216,7 +216,7 @@ it('l\'ultima parola sul tipo è dell\'amministratore, e resta scritto che è st
         'file' => [fileFixture('elenco_unita.xls')],
     ]);
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
     $file = $batch->files()->first();
 
     $this->actingAs($chiImporta)
@@ -242,7 +242,7 @@ it('un file si può escludere dall\'importazione', function () {
         'file' => [fileFixture('elenco_unita.xls'), fileFixture('riparto_consuntivo.xls')],
     ]);
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
     $file = $batch->files()->first();
 
     $this->actingAs($chiImporta)

@@ -431,6 +431,9 @@ it('strada (b), B1-2 — la tripla (unità, tipologia, decorrenza) vale solo per
     DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $i1->id, 'immobile_id' => $immobile->id, 'tipologia' => 'inquilino', 'quota' => 100.0, 'attivo' => true, 'data_inizio' => '2020-01-01', 'data_fine' => '2026-02-28']);
     DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $z->id, 'immobile_id' => $immobile->id, 'tipologia' => 'inquilino', 'quota' => 50.0, 'attivo' => true, 'data_inizio' => '2026-03-01']);
     $rigaI2 = DB::table('anagrafica_immobile')->insertGetId(['anagrafica_id' => $i2->id, 'immobile_id' => $immobile->id, 'tipologia' => 'inquilino', 'quota' => 50.0, 'attivo' => true, 'data_inizio' => '2026-06-01']);
+    // La riga «chiuso_passato» (inquilino fino al 30/04) la continua Quinto dal 01/05: un coinquilino che c'era già non la continua, e senza di lui I3
+    // sarebbe il primo dopo una riga che nessuno continua.
+    DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $mk('Quinto')->id, 'immobile_id' => $immobile->id, 'tipologia' => 'inquilino', 'quota' => 50.0, 'attivo' => true, 'data_inizio' => '2026-05-01']);
     // I3 è censito a mano il 1/6, stessa data e stessa tipologia, senza essere parte di quel passaggio (nessuna contiguità con I1).
     DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $i3->id, 'immobile_id' => $immobile->id, 'tipologia' => 'inquilino', 'quota' => 50.0, 'attivo' => true, 'data_inizio' => '2026-06-01']);
     DB::table('subentri')->insert(['condominio_id' => $immobile->condominio_id, 'immobile_id' => $immobile->id, 'anagrafica_uscente_id' => null, 'anagrafica_entrante_id' => $i2->id, 'riga_uscente_id' => null, 'riga_entrante_id' => $rigaI2, 'tipologia' => 'inquilino', 'tipo_passaggio' => 'inizio_locazione', 'decorrenza' => '2026-06-01', 'created_at' => now(), 'updated_at' => now()]);

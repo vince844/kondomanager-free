@@ -2,9 +2,13 @@
 #
 # Si attiva sui tag `v*` (v1.11.0, v1.11.0-beta.33…): il tag comanda, non il ramo. Una stabile
 # (tag senza `-`) esce anche come `latest`; una beta esce solo con il suo numero. Prima del push
-# l'immagine viene avviata davvero con un MySQL di servizio: deve installarsi da sola dalle
-# variabili d'ambiente e rispondere 200 su /up entro due minuti — è lo stesso primo avvio che fa
-# un container di produzione. Se non ci riesce, niente push.
+# l'immagine viene provata con un MySQL di servizio, e se una prova non riesce, niente push:
+#   - la versione dentro l'immagine è quella del tag;
+#   - il primo avvio: si installa da sola dalle variabili d'ambiente e risponde 200 su /up entro
+#     cinque minuti, come un container di produzione;
+#   - l'aggiornamento: la versione pubblicata, poi questa sugli stessi database e volume;
+#   - un avvio che non riesce (password del database sbagliata): resta acceso e dice perché.
+# A mano («Run workflow») si può scegliere da quale versione provare l'aggiornamento.
 #
 # Solo amd64: i server sono amd64 e arm64 sotto emulazione raddoppia i tempi; si aggiunge quando
 # serve. Il file deve stare anche sul ramo di versione: GitHub Actions lo legge dal commit taggato.
@@ -15,6 +19,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      da_versione:
+        description: "Versione pubblicata da cui provare l'aggiornamento, senza la v; vuota = il tag precedente"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -42,7 +51,9 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tutta la storia, per trovare il tag precedente (prova dell'aggiornamento)
 
       # Le librerie con vulnerabilità note: il controllo segnala e non blocca. Un avviso uscito il
       # giorno del tag fermerebbe il rilascio di una correzione che con quella libreria non c'entra;
@@ -70,10 +81,10 @@ jobs:
           esac
           echo "Immagine: $IMMAGINE:$versione (latest: $(grep latest "$GITHUB_OUTPUT" | tail -1))"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build (senza push)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -91,6 +102,32 @@ jobs:
             test ! -d /var/www/node_modules || { echo "node_modules presente"; exit 1; }
             php -m | grep -q pdo_mysql && php -m | grep -q intl && echo "estensioni ok"
           '
+
+      # La versione che il programma dice di sé deve essere quella del tag, altrimenti chi lo avvia (e la pagina degli
+      # aggiornamenti) ne legge un'altra. Su un tag config/app.php, package.json e le novità devono coincidere, o non si
+      # pubblica; fuori da un tag i tre valori si scrivono come avviso nel riepilogo.
+      - name: Versione dentro l'immagine
+        id: dentro
+        run: |
+          letto=$(docker run --rm --entrypoint php "$IMMAGINE:${{ steps.tag.outputs.versione }}" -r '
+            require "vendor/autoload.php";
+            $v = (require "config/app.php")["version"];
+            $npm = json_decode(file_get_contents("package.json"), true)["version"];
+            $mancano = array_filter(["it", "en", "pt"], fn ($l) => ! is_file("resources/data/changelogs/$l/$v.json"));
+            echo $v, " ", $npm, " ", $mancano ? "mancano-" . implode(",", $mancano) : "novita-ok", PHP_EOL;
+          ')
+          read -r programma npm novita <<< "$letto"
+          echo "programma=$programma" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            atteso="${GITHUB_REF_NAME#v}"
+            echo "config/app.php $programma, package.json $npm, $novita (tag $atteso)"
+            if [ "$programma" != "$atteso" ] || [ "$npm" != "$atteso" ] || [ "$novita" != "novita-ok" ]; then
+              echo "::error::la versione dentro l'immagine non è quella del tag $GITHUB_REF_NAME: config/app.php $programma, package.json $npm, $novita"
+              exit 1
+            fi
+          else
+            echo "::warning::versione dentro l'immagine: config/app.php $programma, package.json $npm, $novita"
+          fi
 
       # Coda 677: GD deve leggere i JPG (il logo e la firma dello studio, che l'avviso di convocazione stampa). Nei
       # sorgenti di PHP il JPEG è spento di serie: se il Dockerfile lo perde, l'immagine non si pubblica.
@@ -111,26 +148,107 @@ jobs:
             -e MAIL_MAILER=log \
             "$IMMAGINE:${{ steps.tag.outputs.versione }}"
           # --network host: nginx ascolta su :80 dell'host del runner.
-          # 90 giri da 2 s: il primo avvio fa 160 migrazioni, comuni e ATECO su un runner piccolo.
-          codice=000
-          for i in $(seq 1 90); do
-            codice=$(curl -s -o /tmp/up.json -w '%{http_code}' http://127.0.0.1/up || true)
-            if [ "$codice" = "200" ]; then echo "/up 200 dopo $((i*2)) s"; cat /tmp/up.json; break; fi
-            sleep 2
-          done
-          if [ "$codice" != "200" ]; then
+          # La funzione che aspetta /up serve anche alle prove che seguono. 150 giri da 2 s: il primo avvio fa più di 240
+          # migrazioni, comuni e ATECO su un runner piccolo.
+          cat > "$RUNNER_TEMP/attendi-up.sh" <<'SH'
+          # attendi_up <contenitore>: fino a 300 secondi per /up 200; si ferma prima se l'avvio si è fermato.
+          attendi_up() {
+            codice=000
+            for i in $(seq 1 150); do
+              rm -f /tmp/up.json
+              codice=$(curl -s -o /tmp/up.json -w '%{http_code}' http://127.0.0.1/up || true)
+              if [ "$codice" = "200" ]; then echo "/up 200 dopo $((i*2)) s"; cat /tmp/up.json; echo; return 0; fi
+              if grep -q 'avvio non riuscito' /tmp/up.json 2>/dev/null; then echo "l'avvio si è fermato"; break; fi
+              sleep 2
+            done
             echo "/up non è mai diventato 200 (ultimo: $codice)"
             cat /tmp/up.json 2>/dev/null || true
-            docker logs km 2>&1 | tail -100 || true
-            exit 1
-          fi
+            docker logs "$1" 2>&1 | tail -100 || true
+            return 1
+          }
+          SH
+          . "$RUNNER_TEMP/attendi-up.sh"
+          attendi_up km
           docker exec km sh -c 'runuser -u www-data -- php artisan about --only=environment'
           docker exec km sh -c 'runuser -u www-data -- php artisan kondomanager:stats --json'
           docker rm -f km
 
+      # L'aggiornamento di ogni installazione che esiste: la versione pubblicata installa un database, poi questa immagine
+      # parte sugli stessi database e volume. Nessun passo deve saltare in silenzio.
+      - name: Aggiornamento dalla versione pubblicata
+        env:
+          DA_VERSIONE: ${{ inputs.da_versione }}
+        run: |
+          . "$RUNNER_TEMP/attendi-up.sh"
+          da="${DA_VERSIONE#v}"
+          if [ -z "$da" ]; then
+            da=$(git -c versionsort.suffix=-beta tag --sort=-v:refname --merged HEAD 'v*' | grep -vx "$GITHUB_REF_NAME" | head -1)
+            da="${da#v}"
+          fi
+          test -n "$da" || { echo "::error::nessuna versione precedente da cui aggiornare"; exit 1; }
+          echo "::notice::aggiornamento provato dalla $da"
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE kondo_agg; GRANT ALL PRIVILEGES ON kondo_agg.* TO 'kondo'@'%';"
+          docker pull "$IMMAGINE:$da"
+          chiave="base64:$(head -c 32 /dev/urandom | base64)"
+          avvia() {
+            docker run -d --name km-agg --network host -v km-agg-storage:/var/www/storage \
+              -e APP_KEY="$chiave" -e APP_URL=http://127.0.0.1:8080 \
+              -e DB_HOST=127.0.0.1 -e DB_DATABASE=kondo_agg -e DB_USERNAME=kondo -e DB_PASSWORD=kondo \
+              -e INSTALL_ADMIN_EMAIL=ci@esempio.it -e INSTALL_ADMIN_PASSWORD=ci-password-1 \
+              -e MAIL_MAILER=log \
+              "$1"
+          }
+          avvia "$IMMAGINE:$da"
+          attendi_up km-agg
+          docker rm -f km-agg
+          avvia "$IMMAGINE:${{ steps.tag.outputs.versione }}"
+          attendi_up km-agg
+          docker logs km-agg > /tmp/aggiornamento.log 2>&1
+          cat /tmp/aggiornamento.log
+          if grep -E 'SALTATO|FAIL' /tmp/aggiornamento.log; then
+            echo "::error::un passo dell'aggiornamento dalla $da è saltato o fallito"
+            exit 1
+          fi
+          docker exec km-agg sh -c 'runuser -u www-data -- php artisan kondomanager:stats --json' | tee /tmp/stats.json
+          grep -qF "\"versione\": \"${{ steps.dentro.outputs.programma }}\"" /tmp/stats.json
+          docker rm -f km-agg
+
+      # Un avvio che non riesce non fa uscire il contenitore: qui con la password del database sbagliata. Deve restare
+      # acceso, rispondere 503 con il corpo fisso, dire la causa nel registro e scrivere il diario dell'avvio.
+      - name: Avvio che non riesce
+        run: |
+          docker run -d --name km-fermo --network host -v km-fermo-storage:/var/www/storage \
+            -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" -e APP_URL=http://127.0.0.1:8080 \
+            -e DB_HOST=127.0.0.1 -e DB_DATABASE=kondo -e DB_USERNAME=kondo -e DB_PASSWORD=sbagliata \
+            -e INSTALL_ADMIN_EMAIL=ci@esempio.it -e INSTALL_ADMIN_PASSWORD=ci-password-1 \
+            -e MAIL_MAILER=log \
+            "$IMMAGINE:${{ steps.tag.outputs.versione }}"
+          codice=000
+          for i in $(seq 1 30); do
+            rm -f /tmp/fermo.json
+            codice=$(curl -s -o /tmp/fermo.json -w '%{http_code}' http://127.0.0.1/up || true)
+            [ "$codice" = "503" ] && grep -q 'avvio non riuscito' /tmp/fermo.json && break
+            sleep 2
+          done
+          docker logs km-fermo > /tmp/fermo.log 2>&1
+          cat /tmp/fermo.log
+          test "$codice" = "503"
+          grep -qxF '{"status":"avvio non riuscito"}' /tmp/fermo.json
+          test "$(docker inspect -f '{{.State.Running}}' km-fermo)" = "true"
+          grep -qF "rifiuta l'accesso" /tmp/fermo.log
+          grep -qF 'AVVIO FERMO al passo “Database e installazione”' /tmp/fermo.log
+          docker exec km-fermo cat /var/www/storage/logs/avvio.json | tee /tmp/avvio.json
+          grep -qF '"esito": "fallito"' /tmp/avvio.json
+          # I numeri non si leggono (il database rifiuta), ma l'ultimo avvio sì: il comando esce con errore, si legge l'uscita.
+          docker exec km-fermo sh -c 'runuser -u www-data -- php artisan kondomanager:stats --json' > /tmp/fermo-stats.json || true
+          cat /tmp/fermo-stats.json
+          grep -qF '"passo": "Database e installazione"' /tmp/fermo-stats.json
+          docker stop -t 20 km-fermo
+          docker rm km-fermo
+
       - name: Login su ghcr.io
         if: github.ref_type == 'tag'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

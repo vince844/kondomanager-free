@@ -102,7 +102,7 @@ final class LetterePec
     }
 
     /**
-     * Una ricevuta di consegna inventata (un gestore di prova), sul modello di `tests/fixtures/pec/ricevuta_consegna_rossi.eml`: il `daticert.xml` con il tipo,
+     * Una ricevuta di consegna inventata (un gestore di prova), sul modello di `tests/Fixtures/pec/ricevuta_consegna_rossi.eml`: il `daticert.xml` con il tipo,
      * l'indirizzo della consegna, l'oggetto, il giorno e l'ora dati.
      */
     public static function ricevuta(string $a, string $oggetto, string $giorno, string $ora, string $tipo = 'avvenuta-consegna'): string

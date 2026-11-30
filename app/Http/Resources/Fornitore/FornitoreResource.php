@@ -5,9 +5,13 @@
 
 namespace App\Http\Resources\Fornitore;
 
+use App\Enums\Fiscale\TipoRitenuta;
+use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper;
 use App\Http\Resources\Anagrafica\AnagraficaResource;
 use App\Http\Resources\Fornitore\Categorie\CategoriaFornitoreResource;
+use App\Services\Gestionale\RitenutaService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -60,6 +64,10 @@ class FornitoreResource extends JsonResource
             'giorni_scadenza'            => $this->giorni_scadenza ?? 0,
             'modalita_pagamento_default' => $this->modalita_pagamento_default ?? 'bonifico',
 
+            // La ritenuta che le fatture applicano oggi, letta dal motore che la applica: la scheda in sola lettura la mostra al posto dei campi
+            // grezzi, che con il regime nuovo restano vuoti (i campi grezzi restano per la modifica).
+            'ritenuta_applicata'         => $this->ritenutaApplicata(),
+
             // --- NUOVI CAMPI: Regime Fiscale Ritenuta (V 1.10, Fase 1) ---
             'tipo_ritenuta'                 => $this->tipo_ritenuta?->value,
             'natura_percipiente'            => $this->natura_percipiente?->value,
@@ -76,5 +84,35 @@ class FornitoreResource extends JsonResource
             // --- Relazioni ---
             'referenti'             => AnagraficaResource::collection($this->whenLoaded('referenti')),
         ];
+    }
+
+    /**
+     * Regime, aliquota di oggi, base e codice tributo che `RitenutaService::calcola()` applica a una fattura di oggi; null per un fornitore non
+     * soggetto. Senza un'aliquota da nessuna parte `mancante` lo dice; con il regime forfetario `esclusa` dice il motivo. Il codice dell'appalto senza
+     * la natura del percipiente è da decidere (1019 o 1020): la scheda non ne inventa uno.
+     *
+     * @return array{regime: string, aliquota: ?float, base: ?float, codice_tributo: ?string, mancante: ?string, esclusa: ?string}|null
+     */
+    private function ritenutaApplicata(): ?array
+    {
+        if (! $this->soggetto_ritenuta) {
+            return null;
+        }
+        $tipo = $this->tipo_ritenuta;
+        $regime = $tipo?->label() ?? 'Percentuale scritta sulla scheda';
+        try {
+            $calcolo = app(RitenutaService::class)->calcola($this->resource, [], 10000, true, CarbonImmutable::parse(DateHelper::oggiUtente()));
+        } catch (\DomainException) {
+            return ['regime' => $regime, 'aliquota' => null, 'base' => null, 'codice_tributo' => null, 'mancante' => 'Aliquota mancante', 'esclusa' => null];
+        }
+        if ($calcolo->motivoEsclusione !== null) {
+            return ['regime' => $regime, 'aliquota' => null, 'base' => null, 'codice_tributo' => null, 'mancante' => null, 'esclusa' => $calcolo->motivoEsclusione->label()];
+        }
+        $codice = $calcolo->codiceTributo;
+        if ($codice === null && $tipo !== null) {
+            $codice = $tipo === TipoRitenuta::APPALTO_4 ? 'Da decidere: serve la natura del percipiente' : $tipo->codiceTributo(null);
+        }
+
+        return ['regime' => $regime, 'aliquota' => $calcolo->aliquota, 'base' => $calcolo->percentualeBase, 'codice_tributo' => $codice, 'mancante' => null, 'esclusa' => null];
     }
 }

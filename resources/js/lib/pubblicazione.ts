@@ -56,6 +56,16 @@ export function colorePubblicazione(stato: StatoPubblicazione): string {
 }
 
 /**
+ * Il segno di una segnalazione o di una comunicazione non ancora uscita, per gli elenchi del portale e per le ultime della dashboard
+ * (Coda 389 e 666): «Bozza» se non è pubblicata, «Da approvare» se è pubblicata ma non approvata, niente se è uscita.
+ */
+export function statoNonUscita(entita: EntitaConPrivacy, isPublished: unknown, isApproved: unknown): { chiave: string; dotClass: string } | null {
+    const stato: StatoPubblicazione | null = !Number(isPublished) ? 'draft' : !Number(isApproved) ? 'pending' : null;
+
+    return stato === null ? null : { chiave: `${entita}.publication.${stato}`, dotClass: colorePubblicazione(stato) };
+}
+
+/**
  * Il giorno e l'ora da mostrare per una comunicazione programmata, tagliando la stringa ricevuta.
  * L'ora è già nel fuso dell'installazione e la funzione non fa conti con i fusi.
  */
@@ -83,8 +93,8 @@ export type EntitaPubblicabile = EntitaConPrivacy | 'documenti';
  *
  * La modifica non approva (decisione 127.2: l'approvazione cambia solo dall'interruttore, che avvisa
  * il creatore): su un oggetto in moderazione «Pubblicata» da sola non lo mostra ai condòmini e non
- * fa partire nessun avviso. La riga lo dice; a chi può approvare indica dove (lo scudo nell'elenco,
- * che vede solo chi ha il permesso di approvare quell'entità), a chi non può dice chi lo approva.
+ * fa partire nessun avviso. La riga lo dice; a chi può approvare indica dove (per le comunicazioni lo
+ * scudo nell'elenco, per i documenti «Approva» in alto nella modifica), a chi non può dice chi approva.
  * Restituisce la chiave della riga, o `null` se l'oggetto è approvato.
  */
 export function rigaServeApprovazione(entita: EntitaPubblicabile, isApproved: unknown, puoApprovare: boolean): string | null {

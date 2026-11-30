@@ -55,8 +55,10 @@ defineEmits(['update:open']);
                 il denaro è già uscito.
               </p>
               <ul class="space-y-2 list-disc pl-5">
-                <li>Il <strong>fornitore è facoltativo</strong> ed è solo un'etichetta per la reportistica:
-                    non movimenta il mastro Debiti verso Fornitori.</li>
+                <li>Il <strong>fornitore è facoltativo</strong>: resta scritto sulla registrazione e il registro di contabilità
+                    lo nomina, anche se poi cambi i suoi rappresentanti. Non movimenta il mastro Debiti verso Fornitori.</li>
+                <li>DARE sulla voce, AVERE sulla cassa. La spesa entra nel consuntivo della voce e nel riparto della sua gestione.
+                    A differenza della fattura: niente avviso di sforo, e non si addebita a una sola unità.</li>
                 <li>Il capitolo non mostra il residuo, a differenza della fattura: la spesa alza il consuntivo della voce.</li>
                 <li>Il capitolo è sempre una voce di spesa: un'entrata non si registra qui, perché la regolazione
                     è un'uscita di cassa. L'incasso di un'entrata (l'affitto dell'antenna, gli interessi del conto) si registra
@@ -79,11 +81,11 @@ defineEmits(['update:open']);
           <!-- TAB: Quando NO -->
           <TabsContent value="quando-no" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
             <section>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">I casi in cui serve la fattura, e il sistema te lo dirà</h3>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">I casi in cui serve la fattura</h3>
               <p class="mb-3">
                 La regolazione immediata <strong>affianca</strong> il ciclo fattura → debito → pagamento,
-                non lo sostituisce. Il sistema rifiuta la registrazione — spiegando il perché — quando il
-                fatto richiede la struttura del debito:
+                non lo sostituisce. Il programma ti ferma in un caso solo: un fornitore soggetto a ritenuta.
+                Gli altri due (un debito da pagare più avanti, un documento fiscale vero) li riconosci tu.
               </p>
               <ul class="space-y-3 list-disc pl-5">
                 <li>
@@ -123,9 +125,8 @@ defineEmits(['update:open']);
                 capitolo. Lo trovi nel dettaglio della scrittura, con motivazione obbligatoria che resta agli atti.
               </p>
               <ul class="space-y-2 list-disc pl-5">
-                <li>Lo storno è <strong>sempre ammesso</strong>, anche a distanza di tempo.</li>
-                <li>Se l'esercizio dell'originale è stato chiuso nel frattempo, lo storno si appoggia
-                    all'esercizio aperto, con la provenienza indicata in causale.</li>
+                <li>Lo storno si fa <strong>una volta sola</strong>. Se l'esercizio della registrazione è chiuso, lo storno va
+                    nell'esercizio aperto, con la provenienza indicata in causale; senza un esercizio aperto non si fa.</li>
                 <li>Se la voce dell'originale è di una gestione che l'esercizio aperto non ha (l'ordinaria
                     dell'anno prima, per esempio), lo storno va senza voce, con la voce di allora nella nota:
                     la voce gliela dai dall'elenco «Commissioni e storni senza voce» del rendiconto, scegliendo

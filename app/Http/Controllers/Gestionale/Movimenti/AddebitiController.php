@@ -201,7 +201,7 @@ class AddebitiController extends Controller
     /** La persona dell'estratto conto: le sue unità (dove è o è stata titolare), le spese di una sola unità già fatturate e non chieste, dove si scrive. */
     private function dallaPersona(Condominio $condominio, Request $request, string $oggi): array
     {
-        $persona = Anagrafica::whereKey((int) $request->query('anagrafica_id'))->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->first();
+        $persona = Anagrafica::delCondominio((int) $condominio->id)->whereKey((int) $request->query('anagrafica_id'))->first();
         abort_if($persona === null, 404);
         $unitaIds = DB::table('anagrafica_immobile as ai')->join('immobili as i', 'i.id', '=', 'ai.immobile_id')->where('i.condominio_id', $condominio->id)
             ->where('ai.anagrafica_id', $persona->id)->whereIn('ai.tipologia', ['proprietario', 'nuda_proprietario', 'usufruttuario'])->where('ai.attivo', true)

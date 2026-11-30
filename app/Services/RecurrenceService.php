@@ -5,6 +5,7 @@
 
 namespace App\Services;
 
+use App\Helpers\DateHelper;
 use App\Models\Anagrafica;
 use App\Models\Evento;
 use Carbon\Carbon;
@@ -388,18 +389,17 @@ class RecurrenceService
     }
 
     /**
-     * Conta gli eventi operativi (es. pagamenti o commenti) scaduti e non processati negli ultimi 7 giorni.
+     * La carta «Ultimi 7 giorni»: conta ciò che l'elenco mostra cliccandola, lo stesso intervallo (dai sette giorni prima a oggi) con la
+     * stessa lettura. «Oggi» è il giorno di chi guarda, non quello di Greenwich: la pagina manda le date del suo calendario.
      */
     public function countExpiredEventsLast7Days(): int
     {
-        $now   = Carbon::now();
-        $start = $now->copy()->subDays(7);
+        $oggi = Carbon::parse(DateHelper::oggiUtente());
 
-        return Evento::query()
-            ->whereNull('recurrence_id')
-            ->whereBetween('start_time', [$start, $now])
-            ->where('start_time', '<', $now)
-            ->count();
+        return $this->getEventsInNextDays(filters: [
+            'date_from' => $oggi->copy()->subDays(7)->toDateString(),
+            'date_to'   => $oggi->toDateString(),
+        ])->count();
     }
 
     /**
@@ -411,6 +411,6 @@ class RecurrenceService
         if (!$user) return false;
 
         return $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value])
-            || $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+            || $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
     }
 }

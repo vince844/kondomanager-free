@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { AlertTriangle, ClockAlert, ClockArrowUp, Clock } from 'lucide-vue-next';
+import { History, ClockAlert, ClockArrowUp, Clock } from 'lucide-vue-next';
 import { oggiLocale, piuGiorni } from '@/lib/giorno';
 
 const emit = defineEmits<{
@@ -24,17 +24,18 @@ defineProps<{
 const oggi = oggiLocale();
 
 const displayStats = {
+  // Il periodo, non uno scadenzario: conta ciò che l'elenco mostra cliccandola, anche le cose fatte. Per questo non è rossa.
   expired_last_seven_days: {
-    title: 'Scaduti ultimi 7 giorni',
-    icon: AlertTriangle,
+    title: 'Ultimi 7 giorni',
+    icon: History,
     range: {
       date_from: piuGiorni(oggi, -7),
       date_to: oggi,
     },
-    cardStyle: 'bg-red-50/50 border-red-100 hover:border-red-300 dark:bg-red-900/10 dark:border-red-900/30 dark:hover:border-red-800',
-    titleColor: 'text-red-600/70 dark:text-red-500/70',
-    numberColor: 'text-red-700 dark:text-red-400',
-    iconColor: 'text-red-500'
+    cardStyle: 'bg-slate-50/60 border-slate-200 hover:border-slate-300 dark:bg-slate-900/30 dark:border-slate-800 dark:hover:border-slate-700',
+    titleColor: 'text-slate-500 dark:text-slate-400',
+    numberColor: 'text-slate-700 dark:text-slate-200',
+    iconColor: 'text-slate-400 dark:text-slate-500'
   },
   next_seven_days: {
     title: 'Scadenza prossimi 7 giorni',

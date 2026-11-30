@@ -6,6 +6,7 @@
 namespace App\Livewire\Installer;
 
 use App\Services\Installer\CreaAmministratore;
+use App\Support\Errori\MessaggioPerLaPagina;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -95,7 +96,7 @@ class CreateAdmin extends Component
 
             $this->dispatch('wizard.stepCompleted', ['data' => $data]);
         } catch (\Exception $e) {
-            $this->dispatch('wizard.error', ['message' => "Failed to create admin user: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::di($e, 'installazione: amministratore')]);
         }
     }
 

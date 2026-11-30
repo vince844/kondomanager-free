@@ -8,6 +8,8 @@ namespace App\Http\Controllers\Eventi\Utenti;
 use App\Http\Controllers\Controller;
 use App\Models\Evento;
 use App\Enums\EventoTipo;
+use App\Models\Gestionale\RataQuote;
+use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\InboxService;
 use App\Helpers\MoneyHelper; 
 use Illuminate\Http\Request;
@@ -29,8 +31,9 @@ class PaymentReportingController extends Controller
         if ($currentStatus === 'paid') return back()->with('error', 'Già pagata.');
         if ($currentStatus === 'reported') return back()->with('info', 'Già segnalato.');
 
-        // Su una rata senza niente da versare la segnalazione non ha oggetto: si rifiuta prima di scrivere qualsiasi cosa.
-        if (($rifiuto = $this->nienteDaVersare($evento->meta ?? [])) !== null) {
+        // Su una rata senza niente da versare, o che lo studio non ha ancora emesso, la segnalazione non ha oggetto: si rifiuta prima di scrivere
+        // qualsiasi cosa. «Niente da versare» viene prima: quella rata non si segnala nemmeno dopo l'emissione.
+        if (($rifiuto = $this->nienteDaVersare($evento->meta ?? []) ?? $this->nonEmessa($evento->meta ?? [])) !== null) {
             return back()->withErrors(['evento' => $rifiuto]);
         }
 
@@ -54,15 +57,19 @@ class PaymentReportingController extends Controller
             if ($statoAdesso === 'paid' || $statoAdesso === 'reported') {
                 return $statoAdesso;
             }
-            // Fra l'apertura della richiesta e il lock un incasso può aver già portato il restante a zero.
-            if (($rifiuto = $this->nienteDaVersare($evento->meta ?? [])) !== null) {
-                return 'niente_da_versare';
+            // Fra l'apertura della richiesta e il lock l'emissione può essere stata annullata, o un incasso può aver già portato il restante a zero.
+            if (($rifiuto = $this->nienteDaVersare($evento->meta ?? []) ?? $this->nonEmessa($evento->meta ?? [])) !== null) {
+                return 'non_segnalabile';
             }
 
             // 1. Rileva intento credito dal frontend
             $intentUsaCredito = $request->boolean('intent_usa_credito');
             // Nota: I valori dal frontend arrivano in centesimi
             $creditoRichiestoCentesimi = $intentUsaCredito ? (int) $request->input('credito_richiesto', 0) : 0;
+            // Il credito dichiarato ha un tetto: il credito della Rata 0 ancora spendibile, riletto sotto lock, e il restante della rata.
+            if ($intentUsaCredito && ($rifiuto = $this->creditoFuoriMisura($evento, $persona, $creditoRichiestoCentesimi)) !== null) {
+                return 'credito_fuori_misura';
+            }
 
             // 2. Aggiorna stato evento utente (RESETTA RIFIUTO)
             $meta = $evento->meta;
@@ -72,6 +79,9 @@ class PaymentReportingController extends Controller
             if ($intentUsaCredito) {
                 $meta['intent_usa_credito'] = true;
                 $meta['credito_richiesto'] = $creditoRichiestoCentesimi;
+            } elseif (isset($meta['intent_usa_credito'])) {
+                // Questa segnalazione non chiede credito: quella di prima non tiene più impegnato niente (la cifra resta, dice che cosa era stato chiesto).
+                $meta['intent_usa_credito'] = false;
             }
 
             // PULIZIA: Se era stato rifiutato, rimuoviamo la motivazione
@@ -166,12 +176,55 @@ class PaymentReportingController extends Controller
         });
 
         return match ($esito) {
-            'niente_da_versare' => back()->withErrors(['evento' => $rifiuto]),
+            'non_segnalabile', 'credito_fuori_misura' => back()->withErrors(['evento' => $rifiuto]),
             'paid' => back()->with('error', 'Già pagata.'),
             'reported' => back()->with('info', 'Già segnalato.'),
             'sparito' => back()->with('error', 'Questa rata è cambiata nel frattempo: ricarica la pagina.'),
             default => back()->with('success', 'Segnalazione inviata con successo.'),
         };
+    }
+
+    /**
+     * Il rifiuto del credito dichiarato, o `null` se sta nel tetto. Il tetto è il credito della Rata 0 del piano della rata ancora spendibile
+     * ({@see CreditoService::nettoSpendibile()}, sulle quote rilette con il lock), meno quello che la stessa persona ha già chiesto in segnalazioni ancora in
+     * verifica sullo stesso piano ({@see CreditoService::creditoGiaDichiarato()}), e il restante della rata. Si rifiuta con la cifra, non si taglia:
+     * il condòmino deve sapere che cosa ha segnalato.
+     */
+    private function creditoFuoriMisura(Evento $evento, ?int $persona, int $credito): ?string
+    {
+        if ($credito < 1) {
+            return 'Il credito da usare deve essere più di zero.';
+        }
+        $pianoId = $evento->meta['context']['piano_rate_id'] ?? null;
+        $spendibile = 0;
+        $dichiarato = 0;
+        if ($pianoId !== null && $persona !== null) {
+            $quote = RataQuote::whereHas('rata', fn ($r) => $r->where('piano_rate_id', (int) $pianoId)->where('numero_rata', 0))
+                ->where('anagrafica_id', $persona)->lockForUpdate()->get();
+            $spendibile = CreditoService::nettoSpendibile($quote);
+            $dichiarato = app(CreditoService::class)->creditoGiaDichiarato((int) $pianoId, $persona, (int) $evento->id, conBlocco: true);
+        }
+        $tetto = min(max(0, $spendibile - $dichiarato), max(0, (int) ($evento->meta['importo_restante'] ?? 0)));
+        if ($tetto < 1) {
+            return $spendibile > 0 && $dichiarato >= $spendibile
+                ? "Il tuo credito è già dichiarato su un'altra rata. Ricarica la pagina."
+                : 'Su questa rata il credito non si può usare.';
+        }
+
+        return $credito > $tetto ? 'Puoi usare al massimo ' . MoneyHelper::format($tetto) . ' di credito su questa rata. Ricarica la pagina.' : null;
+    }
+
+    /**
+     * Il rifiuto della segnalazione di una rata non emessa, o `null`. Il portale non la offre, e la lettura è la sua: `is_emitted` falso (anche 0, '0',
+     * 'false'), salvo una segnalazione rifiutata, che il portale lascia rifare. Un promemoria scritto prima del campo non ce l'ha e passa come prima.
+     */
+    private function nonEmessa(array $meta): ?string
+    {
+        if (! array_key_exists('is_emitted', $meta) || ! in_array($meta['is_emitted'], [false, 0, '0', 'false'], true) || ($meta['status'] ?? null) === 'rejected') {
+            return null;
+        }
+
+        return 'La rata non è ancora emessa: la puoi segnalare quando lo studio la emette.';
     }
 
     /**

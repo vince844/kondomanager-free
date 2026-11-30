@@ -15,8 +15,8 @@
  * Ora il portale lo manda alla pagina dove completa i suoi dati, la stessa dove lo porta già
  * l'accesso (`RedirectHelper::userHomeRoute`), e la pagina dice perché. Chi ha il pannello e non ha
  * un'anagrafica trovava la dashboard e gli elenchi del portale nello stesso errore: va alla dashboard
- * del pannello, la sua casa, con una frase che dice perché. Chi ha il pannello e un'anagrafica apre il
- * portale come prima.
+ * del pannello, la sua casa, senza avvisi. Chi ha il pannello e un'anagrafica apre il portale come
+ * prima.
  */
 
 use App\Enums\Permission;
@@ -142,13 +142,13 @@ test('decisione 134 — chi ha un\'anagrafica apre il portale come prima', funct
     $this->actingAs($user)->get(route('user.segnalazioni.show', $this->segnalazione))->assertOk();
 });
 
-test('decisione 134 — chi ha il pannello e non ha un\'anagrafica non trova il portale in errore: va alla dashboard del pannello, e la pagina dice perché', function () {
-    // Prima lo lasciava passare, e la dashboard e gli elenchi del portale rispondevano 500. Non va a
-    // completare i dati: la sua casa è il pannello, che non chiede un'anagrafica.
+test('chi ha il pannello e non ha un\'anagrafica non trova il portale in errore: va alla dashboard del pannello, senza avviso', function () {
+    // Prima lo lasciava passare, e la dashboard e gli elenchi del portale rispondevano 500. Non va a completare i dati: la sua casa
+    // è il pannello, che non chiede un'anagrafica. La frase «usa il pannello», che compariva dove si era già, è tolta
+    // (decisione 838 (6), che cambia la 134.4).
     RuoloSpatie::findOrCreate('Segreteria', 'web')->syncPermissions([
         Permission::ACCESS_ADMIN_PANEL->value, Permission::VIEW_SEGNALAZIONI->value, Permission::VIEW_COMUNICAZIONI->value,
     ]);
-    $frase = "Il portale dei condòmini si apre solo con un'anagrafica collegata all'account, e il tuo non ne ha una: usa il pannello.";
 
     foreach ([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value, 'Segreteria'] as $ruolo) {
         $user = senzaAnagraficaUtente($ruolo);
@@ -156,14 +156,13 @@ test('decisione 134 — chi ha il pannello e non ha un\'anagrafica non trova il 
         foreach (senzaAnagraficaPagine() as $rotta => $parametri) {
             $this->actingAs($user)->get(route($rotta, $parametri))
                 ->assertRedirect(route('admin.dashboard'))
-                ->assertSessionHas('message', ['type' => 'warning', 'message' => $frase]);
+                ->assertSessionMissing('message');
         }
 
-        // La dashboard del pannello si apre e riceve la frase.
         $this->actingAs($user)->get(route('user.dashboard'));
         $pagina = $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
         expect($pagina->viewData('page')['component'])->toBe('dashboard/Dashboard')
-            ->and($pagina->viewData('page')['props']['flash']['message'] ?? null)->toBe(['type' => 'warning', 'message' => $frase]);
+            ->and($pagina->viewData('page')['props']['flash']['message'] ?? null)->toBeNull();
     }
 });
 
@@ -179,11 +178,10 @@ test('decisione 134 — chi ha il pannello e un\'anagrafica apre il portale come
     $this->actingAs($user)->get(route('user.comunicazioni.show', $this->comunicazione))->assertOk();
 });
 
-test('decisione 134 — le frasi sulla pagina dei propri dati e sulla dashboard del pannello esistono in ogni lingua', function () {
+test('la frase sulla pagina dei propri dati esiste in ogni lingua; quella «usa il pannello» non c\'è più', function () {
     foreach (['it', 'en', 'es', 'pt'] as $lingua) {
-        foreach (['account_without_anagrafica', 'panel_without_anagrafica'] as $chiave) {
-            expect(trans("anagrafiche.{$chiave}", [], $lingua))
-                ->not->toBe("anagrafiche.{$chiave}", "{$lingua}: manca {$chiave}");
-        }
+        expect(trans('anagrafiche.account_without_anagrafica', [], $lingua))
+            ->not->toBe('anagrafiche.account_without_anagrafica', "{$lingua}: manca account_without_anagrafica")
+            ->and(trans('anagrafiche.panel_without_anagrafica', [], $lingua))->toBe('anagrafiche.panel_without_anagrafica');
     }
 });

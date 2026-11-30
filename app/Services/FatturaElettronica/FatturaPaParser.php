@@ -13,6 +13,7 @@ use App\DataTransferObjects\FatturaElettronica\FatturaPaRitenuta;
 use App\DataTransferObjects\FatturaElettronica\FatturaPaScadenza;
 use App\Exceptions\FatturaElettronica\FatturaPaParseException;
 use App\Helpers\MoneyHelper;
+use App\Support\XmlInEntrata;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -71,6 +72,8 @@ class FatturaPaParser
      */
     private const MAX_RIGHE = 1000;
 
+    private const DOCTYPE_RIFIUTATO = 'Il file dichiara un DOCTYPE: una FatturaPA non ne ha mai uno, il file non è attendibile.';
+
     /**
      * @return FatturaPaFattura[]
      *
@@ -78,6 +81,7 @@ class FatturaPaParser
      */
     public function parse(string $content, ?string $nomeFile = null): array
     {
+        // Il testo arriva qui già in UTF-8 (XmlInEntrata): i due controlli che seguono leggono le stesse parole che leggerà libxml.
         $xml = $this->estraiXml($content, $nomeFile);
 
         $this->rifiutaDoctype($xml);
@@ -124,6 +128,11 @@ class FatturaPaParser
                 dettaglioTecnico: $primo !== null ? trim($primo->message) : 'errore XML sconosciuto',
                 riga: $primo->line ?? null,
             );
+        }
+
+        // Il documento caricato non ha un DOCTYPE: si guarda l'albero prima di leggere un solo testo.
+        if ($dom->doctype !== null) {
+            throw new FatturaPaParseException(self::DOCTYPE_RIFIUTATO);
         }
 
         $xpath = new DOMXPath($dom);
@@ -227,9 +236,7 @@ class FatturaPaParser
         $prologo = preg_replace('/<!--.*?-->/s', '', substr($xml, 0, $primoElemento));
 
         if (preg_match('/<!DOCTYPE/i', (string) $prologo) === 1) {
-            throw new FatturaPaParseException(
-                'Il file dichiara un DOCTYPE: una FatturaPA non ne ha mai uno, il file non è attendibile.'
-            );
+            throw new FatturaPaParseException(self::DOCTYPE_RIFIUTATO);
         }
     }
 
@@ -248,8 +255,9 @@ class FatturaPaParser
      */
     private function estraiXml(string $content, ?string $nomeFile): string
     {
-        if ($this->sembraXml($content)) {
-            return $content;
+        $testo = $this->inUtf8($content);
+        if ($this->sembraXml($testo)) {
+            return $testo;
         }
 
         $tmpIn = tempnam(sys_get_temp_dir(), 'fpa_in_');
@@ -279,6 +287,7 @@ class FatturaPaParser
             }
 
             $estratto = file_get_contents($tmpOut);
+            $estratto = $estratto === false ? false : $this->inUtf8($estratto);
 
             if ($estratto === false || ! $this->sembraXml($estratto)) {
                 throw new FatturaPaParseException("La busta di {$etichetta} si apre, ma il contenuto estratto non è XML.");
@@ -292,10 +301,23 @@ class FatturaPaParser
     }
 
     /**
+     * Il contenuto in UTF-8 per i controlli e per loadXML(); il file ricevuto resta quello che è.
+     *
+     * @throws FatturaPaParseException se la codifica del file non si legge
+     */
+    private function inUtf8(string $content): string
+    {
+        try {
+            return XmlInEntrata::inUtf8($content);
+        } catch (\UnexpectedValueException $e) {
+            throw new FatturaPaParseException($e->getMessage());
+        }
+    }
+
+    /**
      * Riconosce l'XML saltando BOM e spazi iniziali — ma il chiamante
-     * riceve il contenuto ORIGINALE, che è ciò che loadXML() vuole: un
-     * file con un a capo davanti al prologo è XML legittimo e non va né
-     * rifiutato né mutilato.
+     * riceve il contenuto intero (in UTF-8, da inUtf8()), che è ciò che
+     * loadXML() vuole: BOM e spazi non si tolgono qui.
      */
     private function sembraXml(string $content): bool
     {

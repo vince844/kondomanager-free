@@ -7,6 +7,9 @@ namespace App\Livewire\Installer;
 
 use App\Services\Installer\ControlloDatabaseVuoto;
 use App\Services\Installer\PreparaDatabase;
+use App\Services\Installer\ScriviImpostazioni;
+use App\Support\Errori\CausaDellaConnessione;
+use App\Support\Errori\MessaggioPerLaPagina;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +50,9 @@ class InstallerWizard extends Component
     public bool $skippable = false;
 
     public bool $showWaitScreen = false;
+
+    /** A che punto è il passo in corso (`env`, `migrazioni`, `seeder`): dice quale frase dare se fallisce. */
+    protected string $faseDelPasso = '';
 
     public function mount(string $step)
     {
@@ -132,6 +138,7 @@ class InstallerWizard extends Component
     public function saveStep($payload = [])
     {
         $this->showWaitScreen = true;
+        $this->faseDelPasso = '';
 
         $progressFile = config('installer.options.progress_file');
         $progress = File::exists($progressFile)
@@ -156,6 +163,7 @@ class InstallerWizard extends Component
             // si limita a loggare le email finché non vengono configurate da
             // Impostazioni > Mail.
             if ($this->stepKey === 'mail' && ! empty($payload['data'])) {
+                $this->faseDelPasso = 'env';
                 $this->runMailSetup($payload['data']);
             }
 
@@ -210,7 +218,7 @@ class InstallerWizard extends Component
     {
         if (config('installer.requirements.environment.database')) {
             if (empty($data['db_database'])) {
-                throw new \Exception('DB_DATABASE is missing. Please provide a database name.');
+                throw new \DomainException(__('installer.errors.nome_database_mancante'));
             }
 
             // =====================================================
@@ -242,6 +250,7 @@ class InstallerWizard extends Component
             // leggono sempre le credenziali corrette dal .env anche
             // nei sotto-processi Artisan che rileggono il file dal disco.
             // =====================================================
+            $this->faseDelPasso = 'env';
             $this->updateEnvSettings($data);
 
             Artisan::call('config:clear');
@@ -255,25 +264,20 @@ class InstallerWizard extends Component
             DB::purge('mysql');
             DB::reconnect('mysql');
 
-            // Verifica connessione
-            try {
-                $dbName = DB::connection()->getDatabaseName();
-                if (empty($dbName) || $dbName !== $data['db_database']) {
-                    throw new \Exception("Database '{$data['db_database']}' does not exist or cannot be accessed.");
-                }
-            } catch (\Exception $e) {
-                Log::error('Database connection failed: '.$e->getMessage());
-                throw new \Exception("We couldn't connect to your database. Please check your credentials.");
-            }
-
             // Migrazioni, purge della cache dei permessi, seeder e storage:link vivono in
             // App\Services\Installer\PreparaDatabase, condiviso con `km:install`
             // (1.11.0-beta.32): qui, come sempre, con migrate:fresh — il wizard lavora su un
             // database che dichiara vuoto.
             $prepara = app(PreparaDatabase::class);
+            $this->faseDelPasso = 'migrazioni';
             $prepara->migra(fresh: true, databaseDelWizard: $databaseDelWizard);
             $prepara->pulisciCache(fresh: true);
+            $this->faseDelPasso = 'seeder';
             $prepara->seed();
+            $this->faseDelPasso = '';
+
+            // La tabella delle impostazioni c'è: la risposta a «Dove installi KondoManager?» diventa i due interruttori.
+            $this->scriviDoveInstalli($data['dove_installi'] ?? null);
 
             // Il database è preparato: se il passo si ripete su questo stesso database, non si ferma.
             $controllo->ricordaDatabasePreparato(
@@ -294,6 +298,12 @@ class InstallerWizard extends Component
         // NON richiamare updateEnvSettings qui — già fatto all'inizio del metodo
         $this->progress['raw_env_data'] = $data;
         $this->saveProgress();
+    }
+
+    /** La regola è una sola, condivisa con `km:install`: {@see ScriviImpostazioni::dove()}. Un passo d'ambiente senza risposta non cambia niente. */
+    private function scriviDoveInstalli(?string $dove): void
+    {
+        app(ScriviImpostazioni::class)->dove($dove);
     }
 
     private function runMailSetup(array $data): void
@@ -385,28 +395,35 @@ class InstallerWizard extends Component
         File::put($envPath, trim($env));
     }
 
+    /**
+     * Che cosa leggere nella pagina del wizard, che non chiede l'accesso: le frasi scritte per chi installa, nella sua lingua; per
+     * il resto un riferimento, e il testo di sistema nel solo registro.
+     */
     private function friendlyErrorMessage(\Throwable $th): string
     {
-        $msg = $th->getMessage();
-
-        if ($th instanceof \Exception && ! str_contains($msg, 'SQLSTATE') && ! str_contains($msg, 'PDOException')) {
-            return $msg;
+        // Le frasi che il programma scrive per chi installa (il database non vuoto, il nome mancante) restano come sono.
+        if ($th instanceof \DomainException && ! str_contains($th->getMessage(), 'SQLSTATE')) {
+            return $th->getMessage();
         }
 
-        if (str_contains($msg, 'SQLSTATE') || str_contains($msg, 'Connection refused')) {
-            return 'Unable to connect to the database. Please check your credentials and make sure the database exists.';
+        if ($th instanceof \PDOException || str_contains($th->getMessage(), 'SQLSTATE')) {
+            $chiave = match (CausaDellaConnessione::di($th)['tipo']) {
+                CausaDellaConnessione::CREDENZIALI => 'database_credenziali',
+                CausaDellaConnessione::DATABASE => 'database_inesistente',
+                CausaDellaConnessione::IRRAGGIUNGIBILE, CausaDellaConnessione::HOST, CausaDellaConnessione::SOCKET,
+                CausaDellaConnessione::INTERROTTA, CausaDellaConnessione::TROPPE_CONNESSIONI => 'database_irraggiungibile',
+                default => null,
+            };
+
+            if ($chiave !== null) {
+                return __("installer.errors.{$chiave}");
+            }
         }
 
-        if (str_contains($msg, 'migrate')) {
-            return 'Database migration failed.';
-        }
-        if (str_contains($msg, 'seed')) {
-            return 'Database seeding failed.';
-        }
-        if (str_contains($msg, '.env')) {
-            return 'There was a problem updating the environment file.';
+        if (in_array($this->faseDelPasso, ['env', 'migrazioni', 'seeder'], true)) {
+            return __("installer.errors.{$this->faseDelPasso}");
         }
 
-        return 'An unexpected error occurred.';
+        return MessaggioPerLaPagina::guasto($th, 'installazione: passo '.$this->stepKey);
     }
 }

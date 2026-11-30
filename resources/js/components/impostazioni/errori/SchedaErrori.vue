@@ -12,7 +12,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { debounce } from 'lodash';
+import { useTimeoutFn } from '@vueuse/core';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import { Bug, Calendar as CalendarIcon, Search, SearchX, Send } from 'lucide-vue-next';
@@ -64,7 +64,7 @@ function filtra() {
         },
     });
 }
-const filtraDopo = debounce(filtra, 300);
+const { start: filtraDopo, stop: annullaFiltro } = useTimeoutFn(filtra, 300, { immediate: false });
 watch(cerca, () => filtraDopo());
 
 const haFiltri = computed(() => cerca.value.trim() !== '' || stato.value !== 'tutti' || dal.value !== '' || al.value !== '' || perPage.value !== 10);
@@ -74,7 +74,7 @@ function azzera() {
     dal.value = '';
     al.value = '';
     perPage.value = 10;
-    filtraDopo.cancel();
+    annullaFiltro();
     filtra();
 }
 

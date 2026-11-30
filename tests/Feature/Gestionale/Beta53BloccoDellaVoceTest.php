@@ -11,7 +11,7 @@
  * piano addebiterebbe un'altra cifra. Il rifiuto è lo stesso per i tre campi, sotto il primo cambiato, e dice la strada che dalla pagina si fa davvero:
  * riportare prima il piano in bozza dalla sua pagina, con quello che costa (`BloccoDellaVoce`). L'eliminazione della voce segue la stessa regola.
  *
- * Gli scenari: «Manutenzione» (capitolo) → «Impianti» → «Rimborso», € 100,00 sulla tabella «Proprietà», poi riscritto a −10000 (al terzo livello, dato
+ * Gli scenari: «Manutenzione» (capitolo) → «Impianti» → «Rimborso», € 300,00 sulla tabella «Proprietà», poi riscritto a −10000 (al terzo livello, dato
  * delle versioni fino alla 1.9.1); «Pulizie» (capitolo) → «Scale» € 500,00; le voci di `b53snBase`. Il piano «Preventivo B» tiene le righe date, con le
  * copie date; il piano «Ordinario 2026», in bozza, tiene «Spese generali».
  *
@@ -441,7 +441,7 @@ it('il sottoconto al terzo livello che un piano approvato tiene, salvato con il 
 
     b53snModificaVoce($this, $s, $s['rimborso'], 'spesa', '-100,00', (int) $s['impianti']->id);
 
-    expect(b53snErrori())->toBe(['parent_id' => ['Questa voce si trova al terzo livello, che il piano dei conti non prevede: è un residuo delle versioni precedenti, e '
+    expect(b53snErrori())->toBe(['parent_id' => ['Questa voce è sotto un sottoconto, che il piano dei conti non prevede: è un residuo delle versioni precedenti, e '
         .'l\'importo, il padre, il tipo, la tabella e le percentuali della voce non si cambiano finché il suo capitolo «Impianti» è nel piano «Preventivo B», approvato: riporta prima il piano in '
         .'bozza dalla sua pagina, poi scegli come capitolo padre una voce di primo livello. Riportandolo in bozza si azzerano '
         .'il numero del verbale e la nota dell\'approvazione: annotali prima; con delle rate emesse, prima vanno annullate le emissioni.']]);
@@ -457,7 +457,18 @@ it('controprova — il sottoconto al terzo livello che nessun piano approvato ti
 
     b53snModificaVoce($this, $s, $s['rimborso'], 'spesa', '-100,00', (int) $s['impianti']->id);
 
-    expect(b53snErrori())->toBe(['parent_id' => ['Questa voce si trova al terzo livello, che il piano dei conti non prevede: è un residuo delle versioni precedenti. '
+    expect(b53snErrori())->toBe(['parent_id' => ['Questa voce è sotto un sottoconto, che il piano dei conti non prevede: è un residuo delle versioni precedenti. '
+        .'Per salvare, scegli come capitolo padre una voce di primo livello.']]);
+});
+
+it('Coda 336 — al quarto livello il rifiuto non dice «terzo livello»: dice che la voce è sotto un sottoconto', function () {
+    $s = b53bvScenario($this, ['impianti' => '300,00'], false);
+    $quarto = \App\Models\Gestionale\Conto::create(['piano_conto_id' => $s['pc']->id, 'nome' => 'Rimborso canone', 'tipo' => 'spesa', 'natura_spesa' => 'ordinaria',
+        'importo' => 10000, 'parent_id' => $s['rimborso']->id, 'is_capitolo' => false]);
+
+    b53snModificaVoce($this, $s, $quarto, 'spesa', '100,00', (int) $s['rimborso']->id);
+
+    expect(b53snErrori())->toBe(['parent_id' => ['Questa voce è sotto un sottoconto, che il piano dei conti non prevede: è un residuo delle versioni precedenti. '
         .'Per salvare, scegli come capitolo padre una voce di primo livello.']]);
 });
 

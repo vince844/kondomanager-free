@@ -113,7 +113,7 @@ const fiscalAssistant = computed(() => {
 
     if (semaforoContabile.value === 'ORANGE') {
         const descrizioneDinamica = `La fattura è superiore al debito storico. Restano fuori esattamente ${euro(scopertoAttualeCents.value)} da giustificare.\n\n` +
-                                   `Per poter salvare questa differenza, clicca su "Registra Documento". Si aprirà l'assistente per configurare la copertura (Rata Extra, Conguaglio o Fondo di Riserva).`;
+                                   `Per poter salvare questa differenza, clicca su "Registra Documento": si apre la finestra per scegliere come coprirla: «Attesa conguaglio», «Rata integrativa» o «Usa fondo riserva».`;
 
         return {
             title: 'Quadratura incompleta (Azione Richiesta)',
@@ -254,10 +254,6 @@ const rischioPrescrizione = computed(() => {
                                 <div class="flex justify-between mb-1.5 text-emerald-400">
                                     <span>[-] Debito Storico</span>
                                     <span>{{ euro(debitoSelezionato.importo_disponibile) }}</span>
-                                </div>
-                                <div v-for="(cop, idx) in props.form.coperture" :key="idx" class="flex justify-between mb-1.5 text-blue-400">
-                                    <span class="truncate pr-2">[-] Split extra</span>
-                                    <span>{{ euro((cop.importo || 0) * 100) }}</span>
                                 </div>
                             </div>
                             <div>

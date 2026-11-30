@@ -92,7 +92,10 @@ defineEmits(['update:open']);
             <div class="mt-4 p-4 rounded-lg bg-slate-100 dark:bg-slate-800 flex gap-3 text-[13px]">
               <Info class="w-5 h-5 text-slate-500 shrink-0" />
               <div>
-                <strong>Il campo non accetta il segno meno, ed è voluto.</strong> Prima lo accettava e poi lo ignorava: scrivere <code>-100</code> mentre si modificava un debito non lo trasformava in credito, restava un debito di 100. Un valore rifiutato subito è meglio di uno accettato e cambiato in silenzio. Per invertire il senso di una riga si elimina e si reinserisce dal pulsante giusto.
+                <p><strong>Il campo non accetta il segno meno, ed è voluto.</strong></p>
+                <p class="mt-1">Prima lo accettava e poi lo ignorava: scrivere <code>-100</code> mentre si modificava un debito non lo trasformava in credito, restava un debito di 100.</p>
+                <p class="mt-1">Un valore rifiutato subito è meglio di uno accettato e cambiato in silenzio.</p>
+                <p class="mt-1">Per invertire il senso di una riga si elimina e si reinserisce dal pulsante giusto.</p>
               </div>
             </div>
           </section>
@@ -100,18 +103,20 @@ defineEmits(['update:open']);
           <!-- 3 — A chi è intestato -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">A chi è intestato</h3>
-            <p class="mb-3">
-              Alla creazione scegli se il saldo appartiene all'unità nel suo insieme o a una persona precisa. La scelta cambia chi se lo vedrà addebitato quando le rate vengono emesse. Per ogni gestione ed esercizio l'unità può avere un solo saldo per l'intero immobile e uno per persona, senza contare quelli scritti da un passaggio né quelli legati a un passaggio: dove l'intero immobile ha già il suo, la scelta è spenta e il modulo chiede di modificare quello esistente; il menu della persona offre solo chi non ha già il suo. Con «Legato a un passaggio» il menu offre tutte le persone dell'unità, anche chi ha già il suo.
-            </p>
+            <p class="mb-2">Alla creazione scegli se il saldo appartiene all'unità nel suo insieme o a una persona precisa. La scelta cambia chi se lo vedrà addebitato quando le rate vengono emesse.</p>
+            <p class="mb-1">Per ogni gestione ed esercizio l'unità può avere un solo saldo per l'intero immobile e uno per persona, senza contare quelli scritti da un passaggio né quelli legati a un passaggio:</p>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>dove l'intero immobile ha già il suo, la scelta è spenta e il modulo chiede di modificare quello esistente; il menu della persona offre solo chi non ha già il suo.</li>
+              <li>Con «Legato a un passaggio» il menu offre tutte le persone dell'unità, anche chi ha già il suo.</li>
+            </ul>
             <div class="space-y-3">
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <div class="flex items-center gap-2 mb-1 text-indigo-700 dark:text-indigo-400">
                   <Building2 class="w-4 h-4" />
                   <h4 class="font-bold">Intero immobile (solidale)</h4>
                 </div>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  Il saldo resta dell'unità. Quando il piano rate lo applica viene ripartito <strong>in automatico fra chi ha un diritto reale sull'unità il primo giorno del suo esercizio</strong>, in proporzione alla quota di ciascuno. È la scelta giusta quando il pregresso è dell'appartamento e non di una persona in particolare — ed è il modo in cui il sistema regge la solidarietà del subentro (<strong>art. 63 disp. att. c.c.</strong>).
-                </p>
+                <p class="text-[13px] text-slate-600 dark:text-slate-400">Il saldo resta dell'unità. Quando il piano rate lo applica viene ripartito <strong>in automatico fra chi ha un diritto reale sull'unità il primo giorno del suo esercizio</strong>, in proporzione alla quota di ciascuno.</p>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">È la scelta giusta quando il pregresso è dell'appartamento e non di una persona in particolare — ed è il modo in cui il sistema regge la solidarietà del subentro (<strong>art. 63 disp. att. c.c.</strong>).</p>
                 <ul class="mt-2 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
                   <li>Se l'unità è stata venduta dopo, il saldo resta a chi era titolare quel giorno: chi compra ne risponde in solido verso il condominio, ma il programma non glielo addebita da sé.</li>
                   <li>Se il passaggio è proprio del primo giorno, conta chi era titolare il giorno prima.</li>
@@ -119,9 +124,23 @@ defineEmits(['update:open']);
                   <li>Al defunto solo se è morto dall'inizio dell'esercizio prima di quello del saldo: con una morte di prima, o con una successione registrata senza la scelta sull'arretrato, va agli eredi.</li>
                   <li>Dove un passaggio tocca il saldo, il nuovo piano lo dice e ti lascia scegliere a chi va: la regola, chi era titolare prima o dopo il passaggio, o un riparto a mano.</li>
                 </ul>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400 mt-2">
-                  <strong>L'inquilino non partecipa mai</strong>: verso il condominio non è debitore, il suo rapporto è con il locatore. Fra i titolari decide la natura della gestione — l'ordinaria è dell'usufruttuario (art. 1004 c.c.), la straordinaria del proprietario (art. 1005) —, e su un'unità in parte in piena proprietà il proprietario pieno paga la sua quota sia dell'ordinaria sia della straordinaria. Prima di generare il piano vedi l'anteprima di chi pagherà, e se fra le parti vale un accordo diverso puoi forzare un riparto manuale.
-                </p>
+                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400"><strong>L'inquilino non partecipa mai</strong>: verso il condominio non è debitore, il suo rapporto è con il locatore.</p>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Fra i titolari decide la natura della gestione:</p>
+                  <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Gestione ordinaria</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">È dell'usufruttuario (art. 1004 c.c.).</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Gestione straordinaria</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">È del nudo proprietario (art. 1005 c.c.).</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Unità in parte in piena proprietà</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Il proprietario pieno paga la sua quota sia dell'ordinaria sia della straordinaria.</p>
+                    </div>
+                  </div>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Prima di generare il piano vedi l'anteprima di chi pagherà, e se fra le parti vale un accordo diverso puoi forzare un riparto manuale.</p>
               </div>
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <div class="flex items-center gap-2 mb-1 text-slate-700 dark:text-slate-300">
@@ -176,6 +195,10 @@ defineEmits(['update:open']);
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                 <span><strong>Che cosa fa</strong>: crea un piano con i soli saldi; le voci della gestione restano libere per il piano del preventivo.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Altri esercizi</strong>: il totale conta anche i saldi di altri esercizi della gestione, perché il piano li prende: la riga sotto li dice.</span>
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -249,6 +272,20 @@ defineEmits(['update:open']);
           <!-- 7 — Lucchetto orfano -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Un lucchetto che nessuno rivendica</h3>
+            <ul class="mb-3 space-y-2" data-testid="guida-saldi-lucchetti-senza-piano">
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span>La pagina li conta sopra l'elenco delle unità e dice quali sono.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Che cosa comporta</strong>: finché il lucchetto resta chiuso, nessuna rata li chiede.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Come si riaprono</strong>: il nome dell'unità nel riquadro la apre; poi il lucchetto della riga.</span>
+              </li>
+            </ul>
             <p class="mb-3">
               Su contabilità create con versioni precedenti può capitare di trovare una riga bloccata senza che nessun piano rate la reclami: il piano che l'aveva presa è stato cancellato o ricalcolato, e il lucchetto è rimasto chiuso da solo.
             </p>
@@ -276,18 +313,21 @@ defineEmits(['update:open']);
           <!-- 8 — B2: la coppia del conguaglio di un passaggio -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">La coppia di un passaggio di titolarità</h3>
-            <p class="mb-3">
-              Quando registri un passaggio (vendita, successione, locazione, usufrutto) e su quell'unità ci sono rate già emesse a chi esce, il programma scrive qui <strong>righe di segno opposto che sommano zero, una coppia per ogni persona che entra</strong>: di solito un credito a chi esce e un debito uguale a chi entra (alla fine di una locazione senza un nuovo inquilino, a chi paga al posto dell'inquilino), per la parte di quota che spetta a chi entra in proporzione ai giorni, o il contrario se le rate in bozza che riceve valgono più dei suoi giorni. Portano un lucchetto viola e la dicitura «conguaglio di un passaggio». Se il piano ha emesso a giornale solo alcune rate, quel piano non si ricalcola più: nella vendita e nella successione le sue bozze che scadono dal giorno del passaggio passano a chi entra con lo stesso importo (restano a chi esce le altre, per esempio quelle già pagate), e la coppia regola la differenza.
-            </p>
+            <p class="mb-2">Quando registri un passaggio (vendita, successione, locazione, usufrutto) e su quell'unità ci sono rate già emesse a chi esce, il programma scrive qui <strong>righe di segno opposto che sommano zero, una coppia per ogni persona che entra</strong>:</p>
+            <ul class="mb-2 list-disc space-y-1 pl-5">
+              <li>di solito un credito a chi esce e un debito uguale a chi entra (alla fine di una locazione senza un nuovo inquilino, a chi paga al posto dell'inquilino);</li>
+              <li>per la parte di quota che spetta a chi entra in proporzione ai giorni, o il contrario se le rate in bozza che riceve valgono più dei suoi giorni.</li>
+            </ul>
+            <p class="mb-3">Portano un lucchetto viola e la dicitura «conguaglio di un passaggio».</p>
+            <div class="mb-3 rounded-xl border border-slate-200 p-4 text-[13px] dark:border-slate-800">
+              <p class="font-semibold text-slate-900 dark:text-white">Se il piano ha emesso a giornale solo alcune rate</p>
+              <p class="mt-1">Quel piano non si ricalcola più: nella vendita e nella successione le sue bozze che scadono dal giorno del passaggio passano a chi entra con lo stesso importo (restano a chi esce le altre, per esempio quelle già pagate), e la coppia regola la differenza.</p>
+            </div>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <ul class="space-y-2">
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span><strong>Non si modificano e non si cancellano una alla volta</strong>: la somma non farebbe più zero. Il prossimo piano rate della gestione le assorbe nella Rata 0 come qualunque saldo.</span>
-                </li>
-                <li class="flex gap-2">
-                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Se le parti hanno regolato il conguaglio in un altro modo</strong> (nel prezzo, con un accordo scritto), si annulla dallo storico dell'unità — Titolari → Storico → «Passaggi registrati» — con una nota: le sue righe spariscono insieme. Solo finché nessun piano le ha assorbite; dopo, se il piano non ha emesso nulla, si riporta in bozza e si elimina, altrimenti resta un saldo manuale di segno opposto, legato a quel passaggio. Nella successione con l'arretrato a nome del defunto e alla fine di una locazione, con un nuovo inquilino o senza, quando il conguaglio ha righe da proporre, si sceglie alla registrazione se scriverlo: con «Non scriverlo» le righe non nascono affatto.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -299,6 +339,13 @@ defineEmits(['update:open']);
                 </li>
               </ul>
             </div>
+            <div class="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+              <p class="font-semibold text-slate-900 dark:text-white">Se le parti hanno regolato il conguaglio in un altro modo</p>
+              <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Per esempio nel prezzo, con un accordo scritto:</p>
+              <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">si annulla dallo storico dell'unità — Titolari → Storico → «Passaggi registrati» — con una nota: le sue righe spariscono insieme.</p>
+              <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Solo finché nessun piano le ha assorbite; dopo, se il piano non ha emesso nulla, si riporta in bozza e si elimina, altrimenti resta un saldo manuale di segno opposto, legato a quel passaggio.</p>
+              <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Nella successione con l'arretrato a nome del defunto e alla fine di una locazione, con un nuovo inquilino o senza, quando il conguaglio ha righe da proporre, si sceglie alla registrazione se scriverlo: con «Non scriverlo» le righe non nascono affatto.</p>
+            </div>
           </section>
 
           <!-- 9 — Il saldo legato a un passaggio -->
@@ -308,7 +355,11 @@ defineEmits(['update:open']);
               A volte un passaggio di titolarità lascia una parte che il programma <strong>non sposta da sé</strong>: lo dice con la cifra il pannello «Cosa cambierà» prima di registrarlo, e poi lo storico dell'unità. Quella parte la passi tu, da qui, con <strong>due saldi legati al passaggio</strong>: un credito a chi la deve avere e un debito della stessa cifra a chi la deve pagare.
             </p>
             <div class="p-4 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-[13px] mb-3">
-              <strong>Un esempio.</strong> Ines, inquilina di Ugo, lascia l'appartamento il 1 luglio: con «Scrivi il conguaglio» i giorni dopo la sua uscita passano a Ugo, € 181,48. Il 1 novembre Ugo vende a Elsa. I giorni dal 1 novembre ora sono di Elsa, ma il programma non sposta la coppia della fine della locazione: € 60,16 restano a carico di Ugo, e il pannello della vendita lo dice. Se toccano a Elsa, da qui apri «Aggiungi credito», scegli «Soggetto specifico» e spunta «Legato a un passaggio»: la vendita del 1 novembre, Ugo, € 60,16. Poi «Aggiungi debito»: la stessa vendita, Elsa, € 60,16. Il prossimo piano rate della gestione che applica i saldi li assorbe: a Ugo toglie € 60,16, a Elsa li chiede.
+              <p class="font-semibold">Un esempio.</p>
+              <p class="mt-1">Ines, inquilina di Ugo, lascia l'appartamento il 1 luglio: con «Scrivi il conguaglio» i giorni dopo la sua uscita passano a Ugo, € 181,48.</p>
+              <p class="mt-2">Il 1 novembre Ugo vende a Elsa.</p>
+              <p class="mt-2">I giorni dal 1 novembre ora sono di Elsa, ma il programma non sposta la coppia della fine della locazione: € 60,16 restano a carico di Ugo, e il pannello della vendita lo dice.</p> <p class="mt-2">Se toccano a Elsa, da qui apri «Aggiungi credito», scegli «Soggetto specifico» e spunta «Legato a un passaggio»: la vendita del 1 novembre, Ugo, € 60,16. Poi «Aggiungi debito»: la stessa vendita, Elsa, € 60,16.</p>
+              <p class="mt-2">Il prossimo piano rate della gestione che applica i saldi li assorbe: a Ugo toglie € 60,16, a Elsa li chiede.</p>
             </div>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <ul class="space-y-2">
@@ -324,10 +375,15 @@ defineEmits(['update:open']);
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span><strong>Se annulli il passaggio, si tolgono con lui.</strong> Se un piano rate li ha già assorbiti, il passaggio non si annulla finché quel piano non è eliminato (il lucchetto si riapre).</span>
                 </li>
-                <li class="flex gap-2">
-                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Se la parte poi cambia</strong> (un inizio di locazione che la riduce o la azzera, la fine del conduttore che la fa risalire, l'annullamento di un altro passaggio o del conguaglio), il programma non tocca i saldi: la frase del passaggio dice, per ogni persona, quanto sommano oggi i suoi saldi legati e quanto vale la sua parte, e quali non si modificano più (in un piano che non si riscrive più, o in un esercizio che non è quello aperto). Chi ha un saldo legato che si modifica lo corregge qui; chi non ne ha uno registra qui la differenza con un saldo legato in più. Se la frase non sa a chi spetta la parte (una seconda vendita dopo una fermata: a chi ha le righe della coppia, o a chi esce se la fermata di prima è già stata regolata) li nomina tutti e due; se la parte non si legge da sola (per esempio una seconda vendita dopo una fermata insieme a una fermata normale sulle stesse persone), non la dice e indica che cosa correggere se i saldi non sono la parte.</span>
-                </li>
+              </ul>
+            </div>
+            <div class="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+              <p class="font-semibold text-slate-900 dark:text-white">Se la parte poi cambia</p>
+              <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">La parte può cambiare per un inizio di locazione che la riduce o la azzera, per la fine del conduttore che la fa risalire, o per l'annullamento di un altro passaggio o del conguaglio.</p>
+              <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">In questi casi il programma non tocca i saldi: la frase del passaggio dice, per ogni persona, quanto sommano oggi i suoi saldi legati e quanto vale la sua parte, e quali non si modificano più (in un piano che non si riscrive più, o in un esercizio che non è quello aperto).</p> <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Chi ha un saldo legato che si modifica lo corregge qui; chi non ne ha uno registra qui la differenza con un saldo legato in più.</p>
+              <p class="mt-3 font-semibold text-slate-900 dark:text-white">Quando la frase non può dirlo</p>
+              <ul class="mt-1 list-disc space-y-1.5 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                <li>Se la frase non sa a chi spetta la parte (una seconda vendita dopo una fermata: a chi ha le righe della coppia, o a chi esce se la fermata di prima è già stata regolata) li nomina tutti e due;</li> <li>se la parte non si legge da sola (per esempio una seconda vendita dopo una fermata insieme a una fermata normale sulle stesse persone), non la dice e indica che cosa correggere se i saldi non sono la parte.</li>
               </ul>
             </div>
           </section>
@@ -343,16 +399,44 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Quando si usa.</strong> Accanto a ogni saldo a debito c'è la sua origine. «origine non dichiarata» vuol dire che nessuno l'ha detta: un saldo scritto lasciando «Non dichiarata» nel campo «Origine del pregresso (facoltativa)», o arrivato da un'importazione che non diceva il suo esercizio, o ne diceva uno che il condominio non ha. Senza origine il debito conta come il più vecchio: «oltre 90 giorni», senza un numero di giorni e senza le date dei sei mesi.</span>
+                  <span><strong>Quando si usa.</strong> Accanto a ogni saldo a debito c'è la sua origine.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>«origine non dichiarata» vuol dire che nessuno l'ha detta: un saldo scritto lasciando «Non dichiarata» nel campo «Origine del pregresso (facoltativa)», o arrivato da un'importazione che non diceva il suo esercizio, o ne diceva uno che il condominio non ha.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Senza origine il debito conta come il più vecchio: «oltre 90 giorni», senza un numero di giorni e senza le date dei sei mesi.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span><strong>Per un saldo</strong>: un clic sulla sua origine, accanto alla cifra, apre la finestra con quel saldo già scelto. <strong>Per tanti</strong>: «Dichiara l'origine del pregresso, in blocco», sopra l'elenco, apre la finestra con tutti i saldi a debito dei condòmini, di tutte le unità, senza nessuno già scelto.</span>
                 </li>
-                <li class="flex gap-2">
-                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Le voci del menu «Origine».</strong> Un esercizio del condominio: il debito è di quell'esercizio. «Dovuto con questo piano»: il debito si chiede adesso, con questo piano (per esempio un conguaglio), e i giorni si contano dalla scadenza della rata. «Prima del primo esercizio»: più vecchio del primo esercizio che il programma conosce. «Togli l'origine (non dichiarata)»: il saldo torna senza origine. Nessuna voce è già scelta.</span>
-                </li>
+              </ul>
+              <div class="my-3">
+                  <p class="mb-2 font-semibold text-slate-900 dark:text-white">Le voci del menu «Origine»</p>
+                  <div class=" overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">Un esercizio del condominio</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Il debito è di quell'esercizio.</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">«Dovuto con questo piano»</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Il debito si chiede adesso, con questo piano (per esempio un conguaglio), e i giorni si contano dalla scadenza della rata.</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">«Prima del primo esercizio»</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Più vecchio del primo esercizio che il programma conosce.</p>
+                    </div>
+                    <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                      <p class="font-semibold text-slate-900 dark:text-white">«Togli l'origine (non dichiarata)»</p>
+                      <p class="mt-1 text-[13px] text-slate-600 dark:text-slate-400">Il saldo torna senza origine.</p>
+                    </div>
+                  </div>
+                  <p class="mt-2">Nessuna voce è già scelta.</p>
+              </div>
+              <ul class="space-y-2">
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>Se il saldo contiene debiti di più esercizi, dichiara il più vecchio: l'elenco conta da quello.</span>

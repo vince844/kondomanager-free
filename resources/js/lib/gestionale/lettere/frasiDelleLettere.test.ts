@@ -90,7 +90,7 @@ describe('l\'elenco, l\'accordo, l\'origine', () => {
 
     test('le frasi delle pagine: la coda ferma dice che cosa controllare, la data in evidenza è la più vicina senza una dispensa, i due filtri, il registro', () => {
         const elenco = sorgente('resources/js/pages/gestionale/movimenti/rateScadute/RateScadute.vue');
-        expect(elenco).toContain('sono in coda da più di un\'ora: non sono ancora partite.` }} Di solito vuol dire che sul server non gira il servizio che manda le email in coda');
+        expect(elenco).toContain('sono in coda da più di un\'ora: non sono ancora partite.` }} {{ inCodaDaUnOra(!!email_subito) }}');
         expect(elenco).toContain('La più vicina senza una dispensa è in evidenza;');
         expect(elenco).toContain('Mai scritto (contano le lettere partite o spedite)');
         expect(elenco).toContain('Stampate o scaricate, spedizione da registrare');

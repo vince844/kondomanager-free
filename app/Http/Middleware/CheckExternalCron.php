@@ -25,6 +25,12 @@ class CheckExternalCron
 
     public function handle(Request $request, Closure $next): Response
     {
+        // 0. Dove il pianificatore lo gestisce chi ospita l'installazione la rotta non esiste, prima di ogni controllo: le impostazioni
+        // già salvate (lo scheduler esterno acceso, il token) restano nel database e non si usano.
+        if ((bool) config('kondomanager.pianificatore_dell_installazione', false)) {
+            abort(404);
+        }
+
         // 1. Verifica se abilitato nelle impostazioni
         if (!$this->settings->external_cron_enabled) {
             abort(404);
@@ -59,8 +65,10 @@ class CheckExternalCron
                     Log::critical("SECURITY ALERT: Rilevato Brute-Force su Cron Job!", [
                         'ip' => $incomingIp,
                         'user_agent' => $request->userAgent(),
-                        'wrong_token' => $request->query('token'), 
-                        'headers' => $request->headers->all(),
+                        // Del token sbagliato solo i primi quattro caratteri: per intero, chi legge il registro lo avrebbe, e un token
+                        // quasi giusto (uno vecchio, uno copiato male) direbbe troppo del vero.
+                        'wrong_token' => self::inizioDelToken($request->query('token')),
+                        'headers' => collect($request->headers->all())->except(['cookie', 'authorization'])->all(),
                     ]);
                 }
 
@@ -123,5 +131,15 @@ class CheckExternalCron
 
         Log::critical("CronJob: Accesso bloccato. IP non riconosciuto: {$incomingIp}");
         abort(403, 'Indirizzo IP non autorizzato.');
+    }
+
+    /** I primi quattro caratteri del token ricevuto, e i puntini: mai il token intero nel registro. */
+    public static function inizioDelToken(mixed $token): ?string
+    {
+        if (! is_string($token) || $token === '') {
+            return null;
+        }
+
+        return mb_substr($token, 0, 4).'…';
     }
 }

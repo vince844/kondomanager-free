@@ -9,6 +9,7 @@ use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Gestionale\RegistroInvio;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Notifications\Concerns\FirmaDelloStudio;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
 use App\Services\Gestionale\Ricevute\EmissioneRicevute;
@@ -22,7 +23,8 @@ use Illuminate\Notifications\Messages\MailMessage;
  * stessa persona). Il PDF si fa quando il messaggio parte, dalle righe: il contenuto della ricevuta (quello dell'originale, per una copia) e le
  * scelte (bollo, nota, causale) stanno nella riga, scritti quando l'invio si è accodato; l'impronta del PDF partito si scrive sulle righe.
  *
- * Il testo dice solo il condominio, il numero, la data e l'importo: le rate e il residuo stanno nel PDF. Le righe portano un gettone, che è
+ * Il testo dice solo il condominio, il numero, la data e l'importo (e se l'incasso è annullato, o se è una copia): le rate e il residuo stanno nel
+ * PDF. Le righe portano un gettone, che è
  * l'identificativo della notifica (`$id`): il registro delle email (`LogSentMessage`) lo rilegge dall'evento e le porta a «inviata» quando il
  * server accetta il messaggio; il messaggio non porta niente del registro. Se parte con errore, `failed()` le mette «non partita»; la ricevuta
  * di un incasso annullato prima che il messaggio parta non parte (le altre ricevute del messaggio, se ce ne sono, partono); senza un server di
@@ -33,6 +35,7 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 class RicevutaIncassoNotification extends LocalizedNotification implements ShouldQueue
 {
+    use FirmaDelloStudio;
     use Queueable;
     use TestoScrittoDaAltri;
 
@@ -103,7 +106,7 @@ class RicevutaIncassoNotification extends LocalizedNotification implements Shoul
             RegistroInvio::whereIn('id', $this->invii)->update(['impronta' => hash('sha256', $pdf['pdf'])]);
         }
 
-        $testo = self::testo((string) $condominio->nome, $pdf['contenuti'], $persona?->nome);
+        $testo = self::testo((string) $condominio->nome, $pdf['contenuti'], $persona?->nome, $pdf['copie']);
 
         $messaggio = (new MailMessage)
             ->subject(($this->prova !== null ? 'Prova — ' : '') . $testo['oggetto'])
@@ -116,7 +119,7 @@ class RicevutaIncassoNotification extends LocalizedNotification implements Shoul
             $messaggio->line($riga);
         }
 
-        return $messaggio
+        return self::rispondiAlloStudio($messaggio)
             ->salutation($testo['chiusura'])
             ->attachData($pdf['pdf'], $pdf['nome'], ['mime' => 'application/pdf']);
     }
@@ -125,28 +128,47 @@ class RicevutaIncassoNotification extends LocalizedNotification implements Shoul
      * Il testo del messaggio della ricevuta: l'oggetto, il saluto, le righe, la chiusura. Lo usa il messaggio che il programma manda e la bozza di
      * «Prepara l'email» (decisione 207.1), che l'amministratore manda dal suo programma di posta: le stesse parole.
      *
+     * Di un incasso annullato l'oggetto finisce con «incasso annullato» e la prima riga dice quando e con quale storno. Di una copia l'oggetto dice
+     * «Copia della ricevuta» (l'annullamento vince) e la riga porta il giorno dell'originale.
+     *
      * @param array<int, array<string, mixed>> $contenuti le ricevute del messaggio
+     * @param array<int, ?string> $copieDel per ogni ricevuta, nello stesso ordine, il giorno dell'originale (Y-m-d) se è una copia
      * @return array{oggetto: string, saluto: string, righe: array<int, string>, chiusura: string}
      */
-    public static function testo(string $condominio, array $contenuti, ?string $persona): array
+    public static function testo(string $condominio, array $contenuti, ?string $persona, array $copieDel = []): array
     {
         $euro = fn (int $cents) => '€ ' . number_format($cents / 100, 2, ',', '.');
         $giorno = fn (?string $data) => $data ? \Carbon\Carbon::parse($data)->format('d/m/Y') : '';
         $nomeCondominio = self::testoComeTesto($condominio);
+        $contenuti = array_values($contenuti);
         $una = count($contenuti) === 1;
 
-        $righe = $una
-            ? ["In allegato la ricevuta del versamento di {$euro($contenuti[0]['importo_versato'])} del "
-                . "{$giorno($contenuti[0]['data_versamento'])}, numero {$contenuti[0]['numero']}."]
-            : ['In allegato le ricevute dei versamenti:', ...array_map(fn (array $c) => "n. {$c['numero']} del {$giorno($c['data_versamento'])}: {$euro($c['importo_versato'])}", $contenuti)];
+        if ($una) {
+            $c = $contenuti[0];
+            $copiaDel = $copieDel[0] ?? null;
+            $annullato = ! empty($c['annullato']);
+            $righe = [];
+            if ($annullato) {
+                $storno = $c['storno'] ?? null;
+                $righe[] = 'L\'incasso è stato annullato' . ($storno ? " il {$giorno($storno['data'])} con lo storno n. {$storno['protocollo']}" : '') . '.';
+            }
+            $righe[] = 'In allegato la ' . ($copiaDel !== null ? 'copia della ' : '') . "ricevuta del versamento di {$euro($c['importo_versato'])} del "
+                . "{$giorno($c['data_versamento'])}, numero {$c['numero']}" . ($copiaDel !== null ? "; l'originale è del {$giorno($copiaDel)}." : '.');
+            $oggetto = "{$nomeCondominio} — " . ($copiaDel !== null && ! $annullato ? 'Copia della ricevuta' : 'Ricevuta')
+                . " n. {$c['numero']} del {$giorno($c['data_versamento'])}" . ($annullato ? ' — incasso annullato' : '');
+        } else {
+            $righe = ['In allegato le ricevute dei versamenti:', ...array_map(fn (array $c, int $i) => "n. {$c['numero']} del {$giorno($c['data_versamento'])}: {$euro($c['importo_versato'])}"
+                . (! empty($c['annullato']) ? ' (incasso annullato)' : '')
+                . (($copieDel[$i] ?? null) !== null ? " (copia; l'originale è del {$giorno($copieDel[$i])})" : ''), $contenuti, array_keys($contenuti))];
+            $oggetto = "{$nomeCondominio} — Ricevute di pagamento (" . count($contenuti) . ')';
+        }
 
         return [
-            'oggetto'  => $una
-                ? "{$nomeCondominio} — Ricevuta n. {$contenuti[0]['numero']} del {$giorno($contenuti[0]['data_versamento'])}"
-                : "{$nomeCondominio} — Ricevute di pagamento (" . count($contenuti) . ')',
+            'oggetto'  => $oggetto,
             'saluto'   => $persona !== null ? 'Gentile ' . self::nomeComeTesto($persona) . ',' : 'Buongiorno,',
             'righe'    => $righe,
-            'chiusura' => 'Cordiali saluti, ' . $nomeCondominio,
+            // Lo studio delle impostazioni di stampa, o il condominio: la stessa chiusura delle lettere.
+            'chiusura' => self::chiusuraDelloStudio($condominio),
         ];
     }
 

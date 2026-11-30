@@ -31,9 +31,23 @@ import type { Flash } from '@/types/flash';
 import type { Fornitore } from '@/types/fornitori';
 import type { BreadcrumbItem } from '@/types'; // Assicurati che sia importato
 
+/** La ritenuta che le fatture applicano oggi, letta dal motore (`FornitoreResource::ritenutaApplicata`): null per un fornitore non soggetto. */
+interface RitenutaApplicata {
+  regime: string;
+  aliquota: number | null;
+  base: number | null;
+  codice_tributo: string | null;
+  mancante: string | null;
+  esclusa: string | null;
+}
+
 const props = defineProps<{
-  fornitore: Fornitore;
+  fornitore: Fornitore & { ritenuta_applicata?: RitenutaApplicata | null };
 }>()
+
+const ritenuta = computed(() => props.fornitore.ritenuta_applicata ?? null);
+// Le cifre con la virgola, senza gli zeri in fondo: 20, 11,5, 4,6.
+const percentuale = (v: number | null) => (v === null ? '—' : `${String(Number(v.toFixed(2))).replace('.', ',')}%`);
 
 // Il modulo di modifica chiede «Modifica anagrafiche» (`FornitorePolicy::update`, Coda 402): senza, il comando non compare.
 const { generatePath, generateRoute, hasPermission } = usePermission();
@@ -272,18 +286,20 @@ const statoDot = computed(() => {
                     <Percent class="w-3.5 h-3.5" />
                     Ritenuta d'Acconto
                   </div>
-                  <div class="grid grid-cols-3 gap-2">
+                  <p v-if="ritenuta" class="mb-2 text-xs text-amber-800 dark:text-amber-300" data-test="regime-ritenuta">{{ ritenuta.regime }}</p>
+                  <p v-if="ritenuta?.esclusa" class="text-sm text-amber-900 dark:text-amber-400" data-test="ritenuta-esclusa">Esclusa: {{ ritenuta.esclusa }}</p>
+                  <div v-else class="grid grid-cols-3 gap-2">
                     <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-[9px] font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Aliquota</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400">{{ fornitore.perc_ritenuta || '0' }}%</span>
+                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Aliquota</span>
+                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="aliquota-ritenuta">{{ ritenuta?.mancante ?? percentuale(ritenuta?.aliquota ?? null) }}</span>
                     </div>
                     <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-[9px] font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Impon.</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400">{{ fornitore.perc_imponibile_ritenuta || '100' }}%</span>
+                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Impon.</span>
+                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="base-ritenuta">{{ percentuale(ritenuta?.base ?? null) }}</span>
                     </div>
                     <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-[9px] font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Tributo</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400">{{ fornitore.codice_tributo || '—' }}</span>
+                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Tributo</span>
+                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="tributo-ritenuta">{{ ritenuta?.codice_tributo ?? 'Non indicato' }}</span>
                     </div>
                   </div>
                 </div>

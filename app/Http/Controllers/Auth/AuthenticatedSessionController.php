@@ -5,11 +5,13 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\TwoFactorAuth\TogliLaVerificaSeIlSegretoNonSiLegge;
 use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Settings\GeneralSettings;
+use App\Support\PortaleCondomini;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +30,8 @@ class AuthenticatedSessionController extends Controller
     {
         return Inertia::render('auth/Login', [
             'canResetPassword' => Route::has('password.request'),
-            'can_register'     => $settings->user_frontend_registration,
+            // Portale spento: niente «Registrati», la registrazione è chiusa (`CheckUserRegistration`).
+            'can_register'     => $settings->user_frontend_registration && PortaleCondomini::acceso(),
             'status'           => $request->session()->get('status'),
             // I rifiuti (link non più buono, invito già usato o scaduto) in un riquadro loro: lo
             // `status` è verde ed è per le conferme (1.11.0-beta.45).
@@ -61,16 +64,20 @@ class AuthenticatedSessionController extends Controller
                 ]);
             }
 
-            // Lo stato «password giusta» per la sfida: chi, se ricordarlo, da quando (vale dieci minuti,
-            // `EnsureTwoFactorChallengeSession`) e quanti codici sbagliati ha già speso (cinque lo chiudono).
-            $request->session()->put([
-                'login.id' => $user->getKey(),
-                'login.remember' => $request->boolean('remember'),
-                'login.at' => now()->getTimestamp(),
-                'login.tentativi' => 0,
-            ]);
+            // Chiave dell'applicazione cambiata: il segreto non si legge più e nessun codice può andare bene. Qui la password è giusta e l'account non è
+            // sospeso, quindi la verifica si toglie e l'accesso prosegue come per chi non l'ha.
+            if (! app(TogliLaVerificaSeIlSegretoNonSiLegge::class)($user)) {
+                // Lo stato «password giusta» per la sfida: chi, se ricordarlo, da quando (vale dieci minuti,
+                // `EnsureTwoFactorChallengeSession`) e quanti codici sbagliati ha già speso (cinque lo chiudono).
+                $request->session()->put([
+                    'login.id' => $user->getKey(),
+                    'login.remember' => $request->boolean('remember'),
+                    'login.at' => now()->getTimestamp(),
+                    'login.tentativi' => 0,
+                ]);
 
-            return redirect()->route('two-factor.challenge');
+                return redirect()->route('two-factor.challenge');
+            }
         }
 
         // Otherwise, proceed with normal authentication

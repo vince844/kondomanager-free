@@ -78,8 +78,8 @@ it('la scheda: le cinque parti con i fatti proposti, nessuno tenuto di serie; ti
     $s = nssdViaVerdi($this);
     $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.nota', [$s['c'], $s['e']]))->assertOk()
         ->assertInertia(fn (AssertableInertia $p) => $p->component('gestionale/movimenti/rendiconto/NotaSintetica')
-            ->where('nota.parti.0.chiave', 'criteri')->where('nota.parti.4.chiave', 'altre')->where('nota.vuota', true)
-            ->where('nota.parti.1.fatti.0.chiave', 'G1')->where('nota.parti.1.fatti.0.stato', 'proposto')
+            ->where('nota.parti.0.chiave', 'gestione')->where('nota.parti.4.chiave', 'criteri')->where('nota.vuota', true)
+            ->where('nota.parti.0.fatti.0.chiave', 'G1')->where('nota.parti.0.fatti.0.stato', 'proposto')
             ->where('stato_rendiconto.stato', 'bozza'));
     // Nessun fatto tenuto: la stampa non ha niente.
     expect(nssdStampa($s))->toBe([]);
@@ -99,16 +99,16 @@ it('la scheda: le cinque parti con i fatti proposti, nessuno tenuto di serie; ti
 it('il fatto riscritto: quando le cifre cambiano la pagina dice che cosa direbbe oggi, e la stampa tiene la frase dell\'amministratore; il fatto che non c\'è più sparisce', function () {
     $s = nssdViaVerdi($this);
     $nota = app(NotaSinteticaDelRendiconto::class);
-    $oggi = collect($nota->perLaScheda($s['c'], $s['e'], $nota->letture($s['c'], $s['e']))['parti'][1]['fatti'])->firstWhere('chiave', 'G1')['testo_di_oggi'];
+    $oggi = collect($nota->perLaScheda($s['c'], $s['e'], $nota->letture($s['c'], $s['e']))['parti'][0]['fatti'])->firstWhere('chiave', 'G1')['testo_di_oggi'];
     nssdSalva($this, $s, ['fatti' => ['G1' => ['stato' => 'tenuto', 'riscritto' => 'Abbiamo speso € 200,00 più delle quote.', 'proposto' => $oggi, 'il' => '2027-03-01'],
         'Q8' => ['stato' => 'tenuto']]])->assertSessionHasNoErrors();
-    $prima = collect($nota->perLaScheda($s['c'], $s['e'], $nota->letture($s['c'], $s['e']))['parti'][1]['fatti'])->firstWhere('chiave', 'G1');
+    $prima = collect($nota->perLaScheda($s['c'], $s['e'], $nota->letture($s['c'], $s['e']))['parti'][0]['fatti'])->firstWhere('chiave', 'G1');
     expect($prima['cambiato'])->toBeFalse();
 
     // Una fattura di Manutenzioni di € 60,00 scritta nel 2026: le spese passano a € 4.260,00.
     cpmSpesa($s, $s['giornale'], $s['manutenzioni'], 6000, []);
     $scheda = $nota->perLaScheda($s['c'], $s['e'], $nota->letture($s['c'], $s['e']));
-    $g1 = collect($scheda['parti'][1]['fatti'])->firstWhere('chiave', 'G1');
+    $g1 = collect($scheda['parti'][0]['fatti'])->firstWhere('chiave', 'G1');
     expect($g1['cambiato'])->toBeTrue()
         ->and($g1['testo_di_oggi'])->toContain('€'."\u{a0}".'4.260,00')->toContain('€'."\u{a0}".'260,00 (disavanzo)')
         ->and($g1['proposto_allora'])->toBe($oggi)

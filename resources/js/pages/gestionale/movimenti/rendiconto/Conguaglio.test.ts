@@ -67,6 +67,29 @@ const monta = (extra: Record<string, unknown> = {}) => {
 const testo = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 afterEach(() => { w?.unmount(); w = null; });
 
+describe('la spiegazione corta e l\'inquilino senza rate', () => {
+    const nora = { gestione_id: 7, immobile_id: 12, inquilino_id: 8, inquilino: 'Nora', a_chi: 'Bianchi', parte: 19055, giorni: 184, scelta: 'proprietario_rimborsa',
+        salvata: false, importo_inquilino: 0, importo_salvato: null, nota: null, chiuso: false, base_a_chi: -13055, altre_non_salvate: [],
+        frase: 'Di cui € 190,55 di Nora (senza rate): li rimborsa a Bianchi (proposta).' };
+
+    test('a esercizio aperto due righe: a oggi, e la formula con «Come si legge»; il testo lungo è nella guida', () => {
+        const base = props();
+        const p = monta({ conguaglio: { ...base.conguaglio, data: { alla: '2026-11-29', finito: false, calcolato_il: '29/11/2026 alle 14:24', frase: 'Esercizio aperto…' } } });
+        expect(testo(p.find('[data-test="data"]').html())).toBe('A oggi, 29/11/2026 alle 14:24: cambia a ogni registrazione.');
+        expect(testo(p.find('[data-test="come-leggere"]').html())).toBe('Conguaglio = spese + personali non chieste − quote dei piani · Saldo finale = rate + saldi fuori rate + conguaglio · + da versare · − a credito · Come si legge');
+        expect(p.find('[data-test="come-si-legge"]').exists()).toBe(true);
+    });
+
+    test('la riga sotto chi ha la cifra, con «Cambia» che apre la finestra', async () => {
+        const base = props();
+        const righe = [{ ...base.conguaglio.righe[0], senza_rate: [nora] }];
+        const p = monta({ conguaglio: { ...base.conguaglio, righe } });
+        expect(testo(p.find('[data-test="senza-rate"]').html())).toBe('Di cui € 190,55 di Nora (senza rate): li rimborsa a Bianchi (proposta). Cambia');
+        await p.find('[data-test="cambia-senza-rate"]').trigger('click');
+        expect((p.vm as any).senzaRate.riga.inquilino).toBe('Nora');
+    });
+});
+
 describe('la scheda «Conguaglio»', () => {
     test('le righe del server con il segno, i giorni, la nota sotto la riga, «non disponibile», il foglio e l\'estratto conto, la riga del condominio', () => {
         const p = monta();

@@ -31,6 +31,12 @@ class RigaFattura extends Model
         return $this->belongsTo(Conto::class);
     }
 
+    /** La voce scelta sulla riga addebitata a una sola unità (`conto_addebito_id`): la voce comune (`conto`) lì resta vuota. */
+    public function contoAddebito()
+    {
+        return $this->belongsTo(Conto::class, 'conto_addebito_id');
+    }
+
     public function immobile()
     {
         return $this->belongsTo(Immobile::class);

@@ -179,3 +179,24 @@ it('eUnSospeso: la fattura con una delibera approvata viva non è più un sospes
         'punto_id' => $a->punti()->where('chiave_fonte', 'fattura:' . $fattura->id)->value('id'), 'testo' => 'Ratificata', 'esito' => 'approvata', 'deliberata_il' => '2026-12-15']);
     expect(ProposteDellOrdineDelGiorno::eUnSospeso($fattura))->toBeFalse();
 });
+
+it('quando lo sforo è una parte della spesa la proposta dice il totale e quanto è oltre il preventivo (Coda 774)', function (?int $oltre, string $inizio) {
+    $s = ViaRoma12::nuovo($this)->tabella('Proprietà', ['A' => 1000])->gestione('Ordinaria 2026', 'ordinaria')
+        ->voce('Ordinaria 2026', 'Manutenzione', 150000, ['Proprietà' => 100]);
+    $fattura = ViaRoma12::fatturaInSforo($s);
+    if ($oltre !== null) {
+        $fattura->forceFill(['dati_extra' => ['override_budget' => ['importo_sforo' => $oltre]]])->save();
+    }
+
+    $sforo = collect(ProposteDellOrdineDelGiorno::per($s->c, null))->firstWhere('chiave', 'dal_programma')['punti'][0];
+    $per = ' per riparazione della colonna dell\'acqua';
+
+    expect($sforo['testo_pubblico'])->toBe($inizio . $per)
+        ->and($sforo['testo'])->toBe($inizio . $per . ' (fattura n. 45 di Idraulica Bianchi)')
+        // L'importo del punto resta il totale: la delibera ratifica la spesa, non solo lo sforo.
+        ->and($sforo['importo'])->toBe(180000);
+})->with([
+    'sforo parziale' => [30000, 'Ratifica della spesa di € 1.800,00, di cui € 300,00 oltre il preventivo,'],
+    'tutta la spesa è sforo' => [180000, 'Ratifica della spesa oltre il preventivo di € 1.800,00'],
+    'fattura di prima, senza l\'importo dello sforo' => [null, 'Ratifica della spesa oltre il preventivo di € 1.800,00'],
+]);

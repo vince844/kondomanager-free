@@ -62,54 +62,54 @@ const righeOrdinate = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-md border border-slate-200 bg-white overflow-hidden">
+  <div class="rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden">
     <Table>
       <TableHeader>
-        <TableRow class="hover:bg-transparent bg-slate-50/50">
+        <TableRow class="hover:bg-transparent bg-slate-50/50 dark:bg-slate-900/50">
           <TableHead class="w-1/3 font-bold text-xs">Conto contabile</TableHead>
           <TableHead class="font-bold text-xs">Dettaglio</TableHead>
-          <TableHead class="text-right font-bold text-xs text-emerald-700 w-32">Dare</TableHead>
-          <TableHead class="text-right font-bold text-xs text-blue-700 w-32">Avere</TableHead>
+          <TableHead class="text-right font-bold text-xs text-emerald-700 dark:text-emerald-400 w-32">Dare</TableHead>
+          <TableHead class="text-right font-bold text-xs text-blue-700 dark:text-blue-400 w-32">Avere</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        <TableRow v-for="riga in righeOrdinate" :key="riga.id" class="hover:bg-slate-50/50 transition-colors">
+        <TableRow v-for="riga in righeOrdinate" :key="riga.id" class="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
           <TableCell>
             <div class="flex flex-col gap-0.5">
               <Link
                 v-if="riga.conto"
                 :href="linkMastrino(riga.conto.id)"
-                class="text-xs font-bold text-slate-800 underline decoration-dotted decoration-slate-300 underline-offset-4 hover:text-primary hover:decoration-primary w-fit"
+                class="text-xs font-bold text-slate-800 dark:text-slate-100 underline decoration-dotted decoration-slate-300 underline-offset-4 hover:text-primary hover:decoration-primary w-fit"
                 title="Apri il mastrino: tutti i movimenti di questo conto"
               >{{ riga.conto.nome }}</Link>
-              <span v-else class="text-xs font-bold text-slate-800">Conto non specificato</span>
-              <span v-if="riga.conto?.codice" class="text-[10px] text-slate-400 tabular-nums">{{ riga.conto.codice }}</span>
+              <span v-else class="text-xs font-bold text-slate-800 dark:text-slate-100">Conto non specificato</span>
+              <span v-if="riga.conto?.codice" class="text-[10px] text-slate-400 dark:text-slate-400 tabular-nums">{{ riga.conto.codice }}</span>
             </div>
           </TableCell>
           <TableCell>
             <div class="flex flex-col gap-0.5">
-              <span v-if="riga.cassa" class="text-xs text-slate-500 flex items-center gap-1">
-                <Landmark class="w-3 h-3 text-slate-400" />{{ riga.cassa.nome }}
+              <span v-if="riga.cassa" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Landmark class="w-3 h-3 text-slate-400 dark:text-slate-400" />{{ riga.cassa.nome }}
               </span>
-              <span v-if="riga.voce_spesa" class="text-xs text-slate-500 flex items-center gap-1">
-                <FileText class="w-3 h-3 text-slate-400" />{{ riga.voce_spesa.nome }}
+              <span v-if="riga.voce_spesa" class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <FileText class="w-3 h-3 text-slate-400 dark:text-slate-400" />{{ riga.voce_spesa.nome }}
               </span>
-              <span v-if="riga.note" class="text-xs text-slate-400 italic">{{ riga.note }}</span>
-              <span v-if="!riga.cassa && !riga.voce_spesa && !riga.note" class="text-xs text-slate-400 italic">
+              <span v-if="riga.note" class="text-xs text-slate-400 dark:text-slate-400 italic">{{ riga.note }}</span>
+              <span v-if="!riga.cassa && !riga.voce_spesa && !riga.note" class="text-xs text-slate-400 dark:text-slate-400 italic">
                 Nessun dettaglio aggiuntivo
               </span>
             </div>
           </TableCell>
           <TableCell class="text-right">
-            <span v-if="riga.tipo_riga === 'dare'" class="font-black text-xs text-emerald-700">{{ euro(riga.importo) }}</span>
+            <span v-if="riga.tipo_riga === 'dare'" class="font-black text-xs text-emerald-700 dark:text-emerald-400">{{ euro(riga.importo) }}</span>
           </TableCell>
           <TableCell class="text-right">
-            <span v-if="riga.tipo_riga === 'avere'" class="font-black text-xs text-blue-700">{{ euro(riga.importo) }}</span>
+            <span v-if="riga.tipo_riga === 'avere'" class="font-black text-xs text-blue-700 dark:text-blue-400">{{ euro(riga.importo) }}</span>
           </TableCell>
         </TableRow>
       </TableBody>
     </Table>
-    <div class="px-4 py-2 border-t border-slate-100 bg-slate-50/40">
+    <div class="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40">
       <Link
         :href="linkDettaglio()"
         class="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"

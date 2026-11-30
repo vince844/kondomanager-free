@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { useDateConverter } from '@/composables/useDateConverter';
-import { Mail, Wallet, ArrowDownCircle, ArrowUpCircle, Building2, Landmark, FileText, Banknote, HelpCircle, RotateCcw, CheckCircle2, AlertCircle, PieChart, Coins, Info, XCircle, ChevronDown, ShieldCheck, Zap, Receipt, Plus, Clock } from 'lucide-vue-next';
+import { Mail, Wallet, ArrowLeftRight, ArrowDownCircle, ArrowUpCircle, Building2, Landmark, FileText, Banknote, HelpCircle, RotateCcw, CheckCircle2, AlertCircle, PieChart, Coins, Info, XCircle, ChevronDown, ShieldCheck, Zap, Receipt, Plus, Clock, Calendar } from 'lucide-vue-next';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -37,6 +39,7 @@ import AccordiDellaPersona from '@/components/gestionale/accordi/AccordiDellaPer
 import AddebitiDellaPersona, { type AddebitoDellaPersona } from '@/components/gestionale/addebiti/AddebitiDellaPersona.vue';
 import NuovoAddebitoDialog, { type OrigineAddebito } from '@/components/gestionale/addebiti/NuovoAddebitoDialog.vue';
 import AddebitaSpesaDialog from '@/components/gestionale/addebiti/AddebitaSpesaDialog.vue';
+import FinestraStampaEstratto, { type SaldoDellaStampa } from '@/components/gestionale/pianiRate/FinestraStampaEstratto.vue';
 import EstrattoContoGuide from '@/components/guides/EstrattoContoGuide.vue';
 import { riepilogoAddebiti, testoRiepilogoAddebiti } from '@/lib/gestionale/addebiti/addebiti';
 import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
@@ -48,18 +51,44 @@ import type { AccordoRientro } from '@/lib/gestionale/debiti/accordiRientro';
 
 const props = defineProps<{
   condominio: Building;
-  esercizio: Esercizio;
+  /** L'esercizio in testa: il più recente fra quelli scelti nel menu (di serie quello di oggi). Null se il condominio non ne ha. */
+  esercizio: Esercizio | null;
+  /** Il menu degli esercizi nell'intestazione: gli esercizi del condominio, dal più recente. */
+  esercizi?: Array<{ id: number; nome: string; stato: 'aperto' | 'chiuso' | string; anno?: string }>;
+  esercizio_aperto_id?: number | null;
+  /** Gli esercizi scelti nel menu (`?esercizi=12,11`), dal più recente; di serie il solo esercizio di oggi. */
+  esercizi_scelti?: number[];
+  /** L'esercizio che la pagina legge di serie: l'aperto più recente, altrimenti l'ultimo. */
+  esercizio_di_oggi_id?: number | null;
+  /** Un blocco per esercizio scelto, dal più recente: l'apertura, le righe in ordine di data, la chiusura. */
+  blocchi?: BloccoDellEstratto[];
+  /** L'esercizio chiuso in testa: si legge com'era alla sua fine, e la fascia dice la cifra di oggi. */
+  fascia_chiuso?: FasciaChiuso | null;
+  /** Le chiusure degli esercizi che la pagina non mostra, per la finestra di stampa: arrivano solo quando si apre. */
+  saldi_per_stampa?: SaldoDellaStampa[];
+  /** La riga quando il condominio non ha un esercizio aperto (si legge l'ultimo) o non ne ha nessuno. */
+  avviso_esercizio?: string | null;
+  /** Movimenti in un esercizio dopo quello di oggi non scelto nel menu: le cifre di oggi non li contano, e la riga lo dice. */
+  avviso_dopo?: string | null;
   anagrafica: Anagrafica & { immobili: any[] };
   timeline: any[];
   stats: {
     totale_addebiti: string;
     totale_versamenti: string;
+    /** Le righe sotto i due totali (Coda 422): quanta parte è di compensazioni e di rimborsi. */
+    addebiti_frase?: string;
+    versato_frase?: string;
     saldo_finale: string;
     saldo_raw: number;
     saldo_iniziale: string;
     saldo_iniziale_raw: number;
-    /** Il credito netto della persona sulle rate emesse (`CreditoService::nettoDellaPersona`). */
+    /** Quanto del saldo iniziale viene dagli esercizi prima, nascosti: «di cui € 60,00 dagli esercizi precedenti». */
+    saldo_iniziale_precedenti?: string | null;
+    /** Il credito netto della persona: le rate emesse, la rata 0 e il riporto delle altre rate in bozza (`CreditoService::nettoDellaPersona`). */
     credito_disponibile: string;
+    /** Il credito che le rate non emesse hanno già scontato (decisione 870): non è disponibile, ma si dice. */
+    credito_scontato?: string;
+    credito_scontato_raw?: number;
     credito_disponibile_raw: number;
     /** Il debito netto della persona sulle rate emesse, quando il suo credito non lo copre. */
     credito_da_versare?: string;
@@ -74,14 +103,27 @@ const props = defineProps<{
     compensabile_raw: number;
     compensabile_frase: string;
     compensabile_rata_id: number | null;
+    /** Quante rate il credito copre: «copre 3 rate» nella riga della scheda. */
+    compensabile_rate?: number;
+    /** Il conguaglio di un passaggio non ancora assorbito da un piano, già dentro il netto: «compreso il conguaglio del passaggio: − € 90,14». */
+    credito_conguaglio?: string | null;
+    credito_conguaglio_raw?: number;
+    /** Il versato su rate in bozza, che il saldo conta senza la rata: «di cui € 40,00 versati su una rata non ancora emessa». */
+    versato_su_bozze_raw?: number;
+    versato_su_bozze_frase?: string | null;
   };
   /** B2, S6: ciò che serve al modulo «Rimborsa il credito». */
   rimborso: {
-    quote: Array<{ id: number; rata: number | null; piano: string | null; gestione: string | null; immobile: string | null; origine: 'saldi' | 'entrate' | 'misto' | 'eccedenza'; conto: 'passate_gestioni' | 'crediti_condomini'; a_giornale: boolean; credito_cents: number; credito_formattato: string; credito_euro: string }>;
+    /** `credito_cents` è ciò che si rimborsa oggi (quello che è già nei conti); `in_attesa_cents` le entrate dell'anno che aspettano l'emissione della rata. */
+    quote: Array<{ id: number; rata: number | null; piano: string | null; gestione: string | null; immobile: string | null; origine: 'saldi' | 'entrate' | 'misto' | 'eccedenza'; conto: 'passate_gestioni' | 'crediti_condomini'; a_giornale: boolean; credito_cents: number; credito_formattato: string; credito_euro: string; in_attesa_cents?: number; frase_in_attesa?: string | null }>;
     casse: Array<{ id: number; nome: string; tipo: string; saldo_cents: number; saldo_formattato: string }>;
     /** Il credito di chi esce ancora in `saldi` (coppia del passaggio non assorbita): non è ancora una quota. */
     credito_in_saldi: number;
     rate_da_pagare?: number;
+    /** Le entrate dell'anno sulle rate non ancora emesse: si rimborsano dopo l'emissione. */
+    in_attesa_cents?: number;
+    /** La pagina legge un esercizio che non è quello aperto: il rimborso si registra solo nell'esercizio aperto. */
+    altro_esercizio?: boolean;
   };
   /**
    * B2, S7: la solidarietà dell'art. 63 co. 4 verso questa persona come entrante — nota, non quota. Dalla beta.51 (Coda 172)
@@ -108,6 +150,35 @@ const props = defineProps<{
   fascicoli?: FascicoloPreparato[];
 }>();
 
+interface BloccoDellEstratto {
+    esercizio: { id: number; nome: string; anno: string; stato: string; inizio: string | null; fine: string | null };
+    di_oggi: boolean;
+    apertura_raw: number;
+    apertura: string;
+    dai_precedenti_raw: number;
+    /** L'esercizio subito prima, e se è anche lui nella pagina. */
+    precedente: { id: number; anno: string; mostrato: boolean } | null;
+    righe: any[];
+    chiusura_raw: number;
+    chiusura: string;
+    etichetta_chiusura: string;
+    totale_addebiti_raw?: number;
+    totale_versamenti_raw?: number;
+    /** La differenza fra la chiusura del blocco sotto e l'apertura di questo, quando c'è. */
+    differenza: { raw: number; frase: string } | null;
+}
+interface FasciaChiuso {
+    anno: string;
+    fine: string | null;
+    oggi_raw: number;
+    oggi: string;
+    frase_oggi: string;
+    /** L'esercizio di oggi, quando in testa c'è un altro. */
+    di_oggi: { id: number; anno: string } | null;
+    credito_al_raw: number;
+    credito_al: string;
+}
+
 // Le lettere: «Prepara una lettera» apre la finestra per questa persona sola.
 const finestraLettera = ref(false);
 
@@ -119,7 +190,7 @@ const finestraAddebito = ref(false);
 const finestraSpese = ref(false);
 const origineAddebito: OrigineAddebito = { tipo: 'persona', anagraficaId: Number(props.anagrafica.id) };
 const personaDelleSpese = [Number(props.anagrafica.id)];
-const dopoUnAddebito = () => router.reload({ only: ['addebiti', 'timeline', 'stats'] });
+const dopoUnAddebito = () => router.reload({ only: ['addebiti', 'timeline', 'stats', 'blocchi'] });
 // La card: il totale e quanti sono, dalla stessa lista dell'elenco.
 const riepilogo = computed(() => riepilogoAddebiti(props.addebiti ?? []));
 
@@ -236,11 +307,78 @@ const goBack = () => {
 
 const rateScaduteDellaPersona = computed(() => route(generateRoute('gestionale.rate-scadute.index'), { condominio: props.condominio.id, anagrafica_id: props.anagrafica.id }));
 
-const printPDF = () => {
+// Gli esercizi della pagina: di serie il solo esercizio di oggi; dal menu dell'intestazione se ne scelgono altri, a caselle, e la stampa legge gli
+// stessi. Ziggy mette un parametro che la rotta non ha nella query: `?esercizi=12,11`, solo quando la scelta non è quella di serie.
+const sceltiDellaPagina = computed<number[]>(() => props.esercizi_scelti?.length ? props.esercizi_scelti : (props.esercizio ? [props.esercizio.id] : []));
+const diOggi = computed(() => props.esercizio_di_oggi_id ?? props.esercizio_aperto_id ?? props.esercizio?.id ?? null);
+/** In ordine, dal più recente: l'ordine del menu. */
+const inOrdine = (ids: number[]) => (props.esercizi ?? []).filter(e => ids.includes(e.id)).map(e => e.id);
+const parametroEsercizi = (ids: number[]) => ids.length === 1 && ids[0] === diOggi.value ? {} : { esercizi: inOrdine(ids).join(',') };
+const annoDi = (id: number) => { const e = (props.esercizi ?? []).find(x => x.id === id); return e?.anno ?? e?.nome ?? String(id); };
+/** Il testo del pulsante del menu: «2026», o «2026 + 2025». */
+const etichettaEsercizi = computed(() => inOrdine(sceltiDellaPagina.value).map(annoDi).join(' + '));
+const vaiAgliEsercizi = (ids: number[]) => {
+    if (!ids.length) return;
+    router.visit(route(generateRoute('gestionale.anagrafiche.estratto-conto'), { condominio: props.condominio.id, anagrafica: props.anagrafica.id, ...parametroEsercizi(ids) }),
+        { preserveState: true, preserveScroll: true });
+};
+/** Una casella del menu: almeno un esercizio resta spuntato. */
+const cambiaEsercizio = (id: number, spuntato: boolean | 'indeterminate') => {
+    const ora = sceltiDellaPagina.value;
+    const nuovi = spuntato === true ? [...ora.filter(x => x !== id), id] : ora.filter(x => x !== id);
+    if (nuovi.length === 0) return;
+    vaiAgliEsercizi(nuovi);
+};
+/** «Mostra i movimenti» dell'esercizio nascosto nell'apertura, «Nascondi» su un blocco passato. */
+const mostraEsercizio = (id: number) => vaiAgliEsercizi([...sceltiDellaPagina.value, id]);
+const nascondiEsercizio = (id: number) => vaiAgliEsercizi(sceltiDellaPagina.value.filter(x => x !== id));
+
+// I blocchi della pagina. Senza `blocchi` (una pagina di prima) un blocco solo, con le righe e le cifre delle schede.
+const blocchiDellaPagina = computed<BloccoDellEstratto[]>(() => {
+    if (props.blocchi?.length) return props.blocchi;
+    if (!props.esercizio) return [];
+    return [{
+        esercizio: { id: props.esercizio.id, nome: props.esercizio.nome, anno: '', stato: (props.esercizio as any).stato ?? '', inizio: toItalian((props.esercizio as any).data_inizio), fine: null },
+        di_oggi: true, apertura_raw: props.stats.saldo_iniziale_raw, apertura: props.stats.saldo_iniziale, dai_precedenti_raw: 0, precedente: null,
+        righe: props.timeline, chiusura_raw: props.stats.saldo_raw, chiusura: props.stats.saldo_finale, etichetta_chiusura: 'Saldo a oggi', differenza: null,
+    }];
+});
+/** L'esercizio chiuso in testa: si legge, non si modifica. Niente addebiti nuovi, niente rimborso né compensazione. */
+const soloLettura = computed(() => !!props.fascia_chiuso);
+const apriEsercizioDiOggi = () => router.visit(route(generateRoute('gestionale.anagrafiche.estratto-conto'), { condominio: props.condominio.id, anagrafica: props.anagrafica.id }));
+const colore = (cents: number) => cents > 0 ? 'text-red-600' : (cents < 0 ? 'text-emerald-600' : 'text-gray-500 dark:text-slate-400');
+
+// La finestra di stampa: quali esercizi mettere nel PDF, con il saldo di ognuno. Quelli a video hanno già la chiusura del loro blocco; gli altri si
+// leggono dal server solo quando la finestra si apre.
+const finestraStampa = ref(false);
+const saldiInArrivo = ref(false);
+const eserciziDellaStampa = computed(() => props.esercizi?.length ? props.esercizi
+    : (props.esercizio ? [{ id: props.esercizio.id, nome: props.esercizio.nome, stato: (props.esercizio as any).stato ?? '' }] : []));
+const saldiDellaStampa = computed<SaldoDellaStampa[]>(() => {
+    const aVideo = blocchiDellaPagina.value.map(b => ({ id: b.esercizio.id, di_oggi: b.di_oggi, fine: b.esercizio.fine, chiusura_raw: b.chiusura_raw, chiusura: b.chiusura }));
+
+    return [...aVideo, ...(props.saldi_per_stampa ?? []).filter(x => !aVideo.some(a => a.id === x.id))];
+});
+const apriLaStampa = () => {
+    finestraStampa.value = true;
+    if (eserciziDellaStampa.value.every(e => blocchiDellaPagina.value.some(b => b.esercizio.id === e.id))) return;
+    saldiInArrivo.value = true;
+    router.reload({ only: ['saldi_per_stampa'], onFinish: () => { saldiInArrivo.value = false; } });
+};
+// Le unità della persona, in breve, sotto il suo nome.
+const unitaInBreve = computed(() => {
+    const unita = [...new Map(((props.anagrafica.immobili ?? []) as any[]).map(i => [i.id, i.interno ? `Int. ${i.interno}` : (i.nome || 'Unità')])).values()];
+    if (!unita.length) return null;
+
+    return unita.length > 2 ? `${unita.length} unità` : unita.join(' e ');
+});
+const printPDF = (ids: number[]) => {
     const url = route('admin.gestionale.anagrafiche.estratto-conto.print', {
         condominio: props.condominio.id,
         anagrafica: props.anagrafica.id,
+        ...parametroEsercizi(ids),
     });
+    finestraStampa.value = false;
     window.open(url, '_blank');
 };
 
@@ -263,7 +401,8 @@ const backUrlString = computed(() => {
     if (precedente) {
         return precedente;
     }
-    // Fallback alla lista dei piani rate dell'esercizio corrente
+    // Fallback alla lista dei piani rate dell'esercizio della pagina; senza esercizio, la pagina dei piani rate del condominio.
+    if (!props.esercizio) return generatePath('gestionale/:condominio/piani-rate', { condominio: props.condominio.id });
     return route('admin.gestionale.esercizi.piani-rate.index', { 
         condominio: props.condominio.id, 
         esercizio: props.esercizio.id 
@@ -283,6 +422,22 @@ const urlCompensazione = computed(() => {
         params.set('prefill_rata_id', String(props.stats.compensabile_rata_id));
     }
     return `${route(generateRoute('gestionale.movimenti-rate.create'), { condominio: props.condominio.id })}?${params}`;
+});
+
+// La scheda «Credito disponibile» in breve (una riga), con la «i» che porta le spiegazioni lunghe: le schede restano basse e uguali.
+const rigaDelCredito = computed(() => {
+    const parti: string[] = [];
+    if ((props.stats.credito_lordo_raw ?? props.stats.credito_disponibile_raw) > 0) parti.push(`${props.stats.credito_lordo ?? props.stats.credito_disponibile} sulle quote`);
+    const rate = props.stats.compensabile_rate ?? 0;
+    if (rate > 0) parti.push(`copre ${rate === 1 ? '1 rata' : `${rate} rate`}`);
+    if (parti.length) return parti.join(' · ');
+    // Il credito o il debito che viene solo dal conguaglio di un passaggio: la riga sotto lo dice.
+    return (props.stats.credito_conguaglio_raw ?? 0) !== 0 ? 'nessun credito sulle quote' : 'Nessun credito attivo';
+});
+// Le entrate dell'anno sulle rate non ancora emesse: compensabili con un incasso, rimborsabili dopo l'emissione.
+const fraseInAttesa = computed(() => {
+    const c = props.rimborso?.in_attesa_cents ?? 0;
+    return c > 0 ? `${euro(c / 100)} delle entrate dell'anno, su rate non ancora emesse, si potranno rimborsare quando le rate saranno emesse.` : null;
 });
 
 const breadcrumbs = computed(() => [
@@ -372,13 +527,39 @@ const getImportoStyle = (riga: any) => {
                 :guides="pageGuides"
                 :breadcrumbs="breadcrumbs"
                 :condominio="condominio"
-                :esercizio="esercizio"
+                :esercizio="null"
                 :backUrl="backUrlString"
                 backText="Indietro"
                 has-text-guide
                 text-guide-title="Guida"
                 @open-text-guide="mostraGuida = true"
             >
+                <template #esercizio>
+                    <!-- Gli esercizi da leggere e stampare, a caselle: di serie quello di oggi; almeno uno resta spuntato. Un pulsante come gli altri
+                         dell'intestazione, con gli anni scelti. Il rimborso si registra solo nell'esercizio aperto. -->
+                    <Popover v-if="esercizio">
+                        <PopoverTrigger as-child>
+                            <button type="button" data-testid="menu-esercizi"
+                                class="inline-flex h-8 items-center justify-center gap-2 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap">
+                                <Calendar class="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                                <span data-testid="esercizi-scelti">{{ etichettaEsercizi }}</span>
+                                <ChevronDown class="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                            </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" class="w-64 max-w-[calc(100vw-2rem)] p-2" data-testid="voci-esercizi">
+                            <p class="px-2 pt-1 pb-2 text-xs font-semibold text-slate-800 dark:text-slate-200">Esercizi da leggere e stampare</p>
+                            <label v-for="e in esercizi ?? []" :key="e.id" :data-testid="`voce-esercizio-${e.id}`"
+                                class="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
+                                <Checkbox :model-value="sceltiDellaPagina.includes(e.id)"
+                                    :disabled="sceltiDellaPagina.length === 1 && sceltiDellaPagina.includes(e.id)"
+                                    @update:model-value="(v: boolean | 'indeterminate') => cambiaEsercizio(e.id, v)" />
+                                <span class="min-w-0 flex-1 truncate text-xs font-medium text-slate-800 dark:text-slate-200">{{ e.nome }}</span>
+                                <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-xs"
+                                    :class="e.stato === 'aperto' ? 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300' : 'border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500'">{{ e.stato }}</span>
+                            </label>
+                        </PopoverContent>
+                    </Popover>
+                </template>
                 <template #actions>
                     <!-- Le lettere, gli addebiti e la stampa in un menu solo, a gruppi: con un pulsante per ognuno la fila andava a capo. -->
                     <DropdownMenu>
@@ -412,6 +593,8 @@ const getImportoStyle = (riga: any) => {
                                     </div>
                                 </Link>
                             </DropdownMenuItem>
+                            <!-- Un esercizio chiuso si legge e non si modifica: niente addebiti nuovi. -->
+                            <template v-if="!soloLettura">
                             <DropdownMenuSeparator class="bg-slate-100 dark:bg-slate-800" />
                             <DropdownMenuLabel class="text-xs text-slate-400 uppercase tracking-widest px-2 py-1.5 font-bold">Addebiti</DropdownMenuLabel>
                             <DropdownMenuItem
@@ -434,11 +617,12 @@ const getImportoStyle = (riga: any) => {
                                     <div class="text-xs text-slate-400">Le spese per un pagamento in ritardo</div>
                                 </div>
                             </DropdownMenuItem>
+                            </template>
                             <DropdownMenuSeparator class="bg-slate-100 dark:bg-slate-800" />
                             <DropdownMenuLabel class="text-xs text-slate-400 uppercase tracking-widest px-2 py-1.5 font-bold">Stampe</DropdownMenuLabel>
                             <DropdownMenuItem
                                 data-testid="stampa-estratto-conto"
-                                @click="printPDF"
+                                @click="apriLaStampa"
                                 class="cursor-pointer flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-indigo-50 focus:bg-indigo-50 dark:hover:bg-indigo-950/40 dark:focus:bg-indigo-950/40 text-slate-700 dark:text-slate-200">
                                 <FileText class="w-3.5 h-3.5 text-indigo-500" />
                                 <div>
@@ -450,6 +634,28 @@ const getImportoStyle = (riga: any) => {
                     </DropdownMenu>
                 </template>
             </PageHeaderGuide>
+
+        <!-- Senza un esercizio aperto si legge l'ultimo; senza nessun esercizio la pagina lo dice. -->
+        <p v-if="avviso_esercizio" data-testid="avviso-esercizio"
+            class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+            <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0" /> {{ avviso_esercizio }}
+        </p>
+
+        <!-- Movimenti dopo l'esercizio di oggi che le cifre non contano: sotto il menu degli esercizi, da dove si aggiungono. -->
+        <p v-if="avviso_dopo" data-testid="avviso-dopo"
+            class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+            <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0" /> {{ avviso_dopo }}
+        </p>
+
+        <!-- L'esercizio chiuso in testa: com'era alla sua fine, si legge e non si modifica; la cifra di oggi e la strada per l'esercizio di oggi. -->
+        <div v-if="fascia_chiuso" data-testid="fascia-chiuso"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+            <span class="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">Esercizio chiuso</span>
+            <span>Il {{ fascia_chiuso.anno }} com'era il {{ fascia_chiuso.fine }}: si legge, non si modifica.</span>
+            <span v-if="fascia_chiuso.di_oggi" class="font-semibold text-slate-900 dark:text-slate-100" data-testid="fascia-oggi">{{ fascia_chiuso.frase_oggi }}</span>
+            <button v-if="fascia_chiuso.di_oggi" type="button" data-testid="apri-esercizio-di-oggi" @click="apriEsercizioDiOggi"
+                class="font-semibold text-indigo-600 hover:underline underline-offset-2 dark:text-indigo-400">Apri il {{ fascia_chiuso.di_oggi.anno }} →</button>
+        </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
             <!-- Sei card in due file. Le cifre delle prime cinque vengono dal server (`stats`); quella degli addebiti personali dalla lista dell'elenco. -->
@@ -464,6 +670,8 @@ const getImportoStyle = (riga: any) => {
                         <p class="text-xs uppercase font-bold mt-1 tracking-wide" :class="saldoInizialeColorClass">
                             {{ stats.saldo_iniziale_raw > 0 ? 'A DEBITO' : (stats.saldo_iniziale_raw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
                         </p>
+                        <!-- Gli esercizi prima di quelli mostrati stanno qui dentro: quanto. -->
+                        <p v-if="stats.saldo_iniziale_precedenti" data-testid="saldo-iniziale-precedenti" class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ stats.saldo_iniziale_precedenti }}</p>
                     </div>
                 </div>
                 <div class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800" data-testid="card-totale-addebiti">
@@ -474,42 +682,101 @@ const getImportoStyle = (riga: any) => {
                     <div class="p-4 pt-0">
                         <div class="text-xl font-bold text-gray-900 dark:text-slate-100">{{ stats.totale_addebiti }}</div>
                         <!-- Un addebito personale è emesso quando si registra, con la sua riga in DARE sulla posizione della persona: è dentro questa cifra. -->
-                        <p class="text-xs text-muted-foreground mt-1">Rate emesse e addebiti</p>
+                        <p class="text-xs text-muted-foreground mt-1">{{ stats.addebiti_frase ?? 'Rate emesse e addebiti' }}</p>
                     </div>
                 </div>
                 <div class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800">
                     <div class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
-                        <h3 class="text-xs font-medium uppercase text-muted-foreground tracking-wider">Totale Versato</h3>
+                        <h3 class="text-xs font-medium uppercase text-muted-foreground tracking-wider">Totale versato</h3>
                         <ArrowUpCircle class="h-4 w-4 text-emerald-500" />
                     </div>
                     <div class="p-4 pt-0">
                         <div class="text-xl font-bold text-emerald-600">{{ stats.totale_versamenti }}</div>
-                        <p class="text-xs text-muted-foreground mt-1">Incassi registrati</p>
+                        <p class="text-xs text-muted-foreground mt-1">{{ stats.versato_frase ?? 'Incassi registrati' }}</p>
                     </div>
                 </div>
                 <div class="rounded-lg border shadow-sm border-gray-200" :class="{'bg-red-50 border-red-200 dark:bg-red-950/20 dark:border-red-900/50': stats.saldo_raw > 0, 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900/50': stats.saldo_raw < 0, 'bg-white dark:bg-card dark:border-slate-800': stats.saldo_raw === 0}">
                     <div class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
                         <!-- Uno zero è grigio: né rosso né verde. -->
-                        <h3 class="text-xs font-medium uppercase tracking-wider" :class="stats.saldo_raw > 0 ? 'text-red-500' : (stats.saldo_raw < 0 ? 'text-emerald-500' : 'text-slate-500 dark:text-slate-400')">Saldo Finale</h3>
+                        <h3 class="text-xs font-medium uppercase tracking-wider" :class="stats.saldo_raw > 0 ? 'text-red-500' : (stats.saldo_raw < 0 ? 'text-emerald-500' : 'text-slate-500 dark:text-slate-400')" data-testid="titolo-saldo-finale">{{ fascia_chiuso ? `Saldo al ${fascia_chiuso.fine}` : 'Saldo Finale' }}</h3>
                         <Wallet class="h-4 w-4" :class="stats.saldo_raw > 0 ? 'text-red-500' : (stats.saldo_raw < 0 ? 'text-emerald-500' : 'text-slate-400')" />
                     </div>
                     <div class="p-4 pt-0">
                         <div class="text-2xl font-bold" :class="saldoColorClass">{{ stats.saldo_finale }}</div>
                         <p class="text-xs uppercase font-bold mt-1 tracking-wide" :class="stats.saldo_raw > 0 ? 'text-red-600' : (stats.saldo_raw < 0 ? 'text-emerald-600' : 'text-slate-500 dark:text-slate-400')">
-                            {{ stats.saldo_raw > 0 ? 'DA VERSARE' : (stats.saldo_raw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
+                            {{ stats.saldo_raw > 0 ? (fascia_chiuso ? 'A DEBITO' : 'DA VERSARE') : (stats.saldo_raw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
                         </p>
+                        <!-- Il versato su una rata ancora in bozza: il saldo lo conta, la rata no, finché non è emessa. -->
+                        <p v-if="stats.versato_su_bozze_frase && !fascia_chiuso" data-testid="versato-su-bozze" class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ stats.versato_su_bozze_frase }}</p>
                     </div>
                 </div>
-                <div class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800">
+                <!-- L'esercizio chiuso: il credito di quella data (zero se a debito), senza «Compensa» né «Rimborsa». -->
+                <div v-if="fascia_chiuso" class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800" data-testid="card-credito-al">
+                    <div class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
+                        <h3 class="text-xs font-medium uppercase text-muted-foreground tracking-wider">Credito al {{ fascia_chiuso.fine }}</h3>
+                        <Coins class="h-4 w-4 text-blue-500" />
+                    </div>
+                    <div class="p-4 pt-0">
+                        <div class="text-xl font-bold" :class="fascia_chiuso.credito_al_raw > 0 ? 'text-blue-600' : 'text-gray-400'">{{ fascia_chiuso.credito_al }}</div>
+                        <p class="mt-1 text-xs text-muted-foreground">{{ fascia_chiuso.credito_al_raw > 0 ? 'a credito alla fine dell\'esercizio' : 'nessun credito' }}</p>
+                    </div>
+                </div>
+                <div v-else class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800" data-testid="card-credito">
                     <div class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
                         <h3 class="text-xs font-medium uppercase text-muted-foreground tracking-wider">Credito disponibile</h3>
                         <Coins class="h-4 w-4 text-blue-500" />
                     </div>
                     <div class="p-4 pt-0">
                         <div class="flex items-center gap-1.5">
-                            <div v-if="stats.credito_disponibile_raw <= 0 && (stats.credito_da_versare_raw ?? 0) > 0 && (stats.credito_lordo_raw ?? 0) > 0" class="text-xl font-bold text-gray-900 dark:text-slate-100" data-testid="credito-da-versare">{{ stats.credito_da_versare }} <span class="text-xs font-semibold uppercase tracking-wide text-red-600">da versare</span></div>
+                            <div v-if="stats.credito_disponibile_raw <= 0 && (stats.credito_da_versare_raw ?? 0) > 0 && ((stats.credito_lordo_raw ?? 0) > 0 || (stats.credito_conguaglio_raw ?? 0) !== 0)" class="text-xl font-bold text-gray-900 dark:text-slate-100" data-testid="credito-da-versare">{{ stats.credito_da_versare }} <span class="text-xs font-semibold uppercase tracking-wide text-red-600">da versare</span></div>
                             <div v-else class="text-xl font-bold" :class="stats.credito_disponibile_raw > 0 ? 'text-blue-600' : 'text-gray-400'">{{ stats.credito_disponibile }}</div>
                         </div>
+                        <p v-if="(stats.credito_scontato_raw ?? 0) > 0" class="mt-1 text-xs text-muted-foreground" data-testid="credito-scontato">{{ stats.credito_scontato }} già scontati sulle rate non emesse.</p>
+                        <!-- La scheda in breve, bassa come le altre: il credito sulle quote e quante rate copre, in una riga; le spiegazioni lunghe
+                             nella «i», senza perderne nessuna. -->
+                        <div class="mt-1 flex items-center gap-1 text-xs text-muted-foreground" data-testid="riga-del-credito">
+                            <span class="min-w-0">{{ rigaDelCredito }}</span>
+                            <TooltipProvider :delay-duration="100">
+                                <Tooltip>
+                                    <TooltipTrigger as-child>
+                                        <button type="button" aria-label="Che cosa vuol dire" data-testid="spiegazione-del-credito"
+                                            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                                            <Info class="h-3.5 w-3.5" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom" class="max-w-xs">
+                                        <div class="space-y-1 text-xs leading-snug" data-testid="note-del-credito">
+                                            <p v-if="stats.credito_per_gestione.length > 1">Il credito di una gestione copre le rate della stessa gestione.</p>
+                                            <!-- Il lordo, quando non coincide con il netto: comprende le quote a credito delle rate in bozza, e quelle già tolte dal debito. -->
+                                            <p v-if="(stats.credito_lordo_raw ?? 0) > 0 && stats.credito_lordo_raw !== stats.credito_disponibile_raw" data-testid="credito-lordo">
+                                                {{ stats.credito_lordo }} di credito sulle sue quote. Quello già nei conti è tolto dal debito della stessa gestione.
+                                            </p>
+                                            <p v-if="(stats.credito_lordo_raw ?? stats.credito_disponibile_raw) > 0 && stats.compensabile_frase">{{ stats.compensabile_frase }}</p>
+                                            <p v-else-if="(stats.credito_lordo_raw ?? stats.credito_disponibile_raw) <= 0 && !stats.credito_conguaglio">Nessun credito attivo</p>
+                                            <p v-if="stats.credito_conguaglio">Il conguaglio di un passaggio di proprietà sta nei saldi della gestione finché il prossimo piano rate non lo assorbe: il saldo e questa scheda lo contano già.</p>
+                                            <!-- Coda 227: con rate ancora da pagare quel credito può andare prima su quelle (con «Compensa»); si rimborsa quello che avanza. «Può»: fra
+                                                 le rate da pagare ci sono anche quelle non ancora scadute, e lì decide l'amministratore (art. 1243 c.c., debiti esigibili). -->
+                                            <p v-if="rimborso && rimborso.quote.length === 0 && rimborso.credito_in_saldi > 0" class="text-xs" data-testid="credito-in-saldi">
+                                                <template v-if="(rimborso.rate_da_pagare ?? 0) > 0">
+                                                    {{ euro(rimborso.credito_in_saldi / 100) }} di credito dal passaggio di titolarità sono ancora nei saldi della gestione:
+                                                    quando il prossimo piano rate li assorbe diventano una quota a credito.
+                                                    {{ anagrafica.nome }} ha ancora {{ euro((rimborso.rate_da_pagare ?? 0) / 100) }} di rate da pagare: quel credito può andare prima
+                                                    su quelle, con «Compensa»; si rimborsa quello che avanza.
+                                                </template>
+                                                <template v-else>
+                                                    {{ euro(rimborso.credito_in_saldi / 100) }} di credito dal passaggio di titolarità sono ancora nei saldi della gestione:
+                                                    diventano una quota rimborsabile quando il prossimo piano rate li assorbe.
+                                                </template>
+                                            </p>
+                                            <p v-if="fraseInAttesa" data-testid="credito-in-attesa">{{ fraseInAttesa }}</p>
+                                            <p v-if="rimborso?.altro_esercizio" data-testid="rimborso-esercizio-aperto">Il credito si rimborsa dall'esercizio aperto: qui si legge un altro esercizio.</p>
+                                        </div>
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        </div>
+                        <!-- Il conguaglio di un passaggio, già dentro la cifra: una riga in più. -->
+                        <p v-if="stats.credito_conguaglio" data-testid="credito-conguaglio" class="mt-0.5 text-xs text-muted-foreground">compreso il conguaglio del passaggio: {{ stats.credito_conguaglio }}</p>
                         <!-- Con credito e debito su gestioni diverse, una riga per gestione, a vista: il credito di una gestione copre da sé solo le rate
                              della sua, quindi non si toglie dal debito di un'altra. Dentro la stessa gestione il netto resta. -->
                         <div v-if="stats.credito_per_gestione.length > 1" class="mt-2 space-y-1" data-testid="credito-per-gestione">
@@ -518,47 +785,17 @@ const getImportoStyle = (riga: any) => {
                                 <span class="shrink-0 whitespace-nowrap font-semibold tabular-nums" :class="(g.da_versare_cents ?? 0) > 0 ? 'text-red-600' : 'text-blue-600'">{{ g.frase ?? g.importo_formatted }}</span>
                             </div>
                         </div>
-                        <!-- Le note del credito, in un blocco solo e alla stessa grandezza. -->
-                        <div class="mt-2 space-y-1 text-xs leading-snug text-muted-foreground" data-testid="note-del-credito"
-                             :class="stats.credito_per_gestione.length > 1 ? 'border-t border-gray-100 pt-2 dark:border-slate-800' : ''">
-                            <p v-if="stats.credito_per_gestione.length > 1">Il credito di una gestione copre le rate della stessa gestione.</p>
-                            <!-- Il lordo, quando non coincide con il netto: comprende le quote a credito delle rate in bozza, e quelle già tolte dal debito. -->
-                            <p v-if="(stats.credito_lordo_raw ?? 0) > 0 && stats.credito_lordo_raw !== stats.credito_disponibile_raw" data-testid="credito-lordo">
-                                {{ stats.credito_lordo }} di credito sulle sue quote, anche di rate non ancora emesse: sulle rate emesse è già tolto dal debito della stessa gestione.
-                            </p>
-                            <p v-if="(stats.credito_lordo_raw ?? stats.credito_disponibile_raw) > 0">
-                                {{ stats.compensabile_frase }}
-                                <a
-                                    v-if="stats.compensabile_rata_id"
-                                    :href="urlCompensazione"
-                                    class="text-blue-600 hover:text-blue-700 underline underline-offset-2 font-medium"
-                                >Compensa</a>
-                            </p>
-                            <p v-else>Nessun credito attivo</p>
+                        <!-- «Compensa» porta all'incasso con la rata che il credito copre; «Rimborsa» apre il modulo, con ciò che è già nei conti. -->
+                        <div v-if="stats.compensabile_rata_id || (rimborso && rimborso.quote.length > 0)" class="mt-2 flex flex-wrap gap-1.5" data-testid="azioni-del-credito">
+                            <a v-if="stats.compensabile_rata_id" :href="urlCompensazione" data-testid="compensa"
+                                class="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50">
+                                <ArrowLeftRight class="w-3.5 h-3.5" /> Compensa
+                            </a>
+                            <button v-if="rimborso && rimborso.quote.length > 0" type="button" data-testid="rimborsa" @click="apriRimborso"
+                                class="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50">
+                                <Banknote class="w-3.5 h-3.5" /> Rimborsa
+                            </button>
                         </div>
-                        <!-- B2, S6: il rimborso — denaro che esce a fronte della quota a credito, per chi non ha più rate da compensare -->
-                        <button
-                            v-if="rimborso && rimborso.quote.length > 0"
-                            type="button"
-                            @click="apriRimborso"
-                            class="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50"
-                        >
-                            <Banknote class="w-3.5 h-3.5" /> Rimborsa il credito
-                        </button>
-                        <!-- Coda 227: con rate ancora da pagare quel credito può andare prima su quelle (con «Compensa»); si rimborsa quello che avanza. «Può»: fra
-                             le rate da pagare ci sono anche quelle non ancora scadute, e lì decide l'amministratore (art. 1243 c.c., debiti esigibili). -->
-                        <p v-else-if="rimborso && rimborso.credito_in_saldi > 0" class="text-xs text-blue-700/80 mt-2 leading-snug" data-testid="credito-in-saldi">
-                            <template v-if="(rimborso.rate_da_pagare ?? 0) > 0">
-                                {{ euro(rimborso.credito_in_saldi / 100) }} di credito dal passaggio di titolarità sono ancora nei saldi della gestione:
-                                quando il prossimo piano rate li assorbe diventano una quota a credito.
-                                {{ anagrafica.nome }} ha ancora {{ euro((rimborso.rate_da_pagare ?? 0) / 100) }} di rate da pagare: quel credito può andare prima
-                                su quelle, con «Compensa»; si rimborsa quello che avanza.
-                            </template>
-                            <template v-else>
-                                {{ euro(rimborso.credito_in_saldi / 100) }} di credito dal passaggio di titolarità sono ancora nei saldi della gestione:
-                                diventano una quota rimborsabile quando il prossimo piano rate li assorbe.
-                            </template>
-                        </p>
                     </div>
                 </div>
                 <!-- Gli addebiti a questa persona sola: il totale e quanti sono, e le due finestre. Nel posto vuoto della seconda fila. -->
@@ -569,8 +806,8 @@ const getImportoStyle = (riga: any) => {
                     </div>
                     <div class="p-4 pt-0">
                         <div class="text-xl font-bold" :class="riepilogo.numero > 0 ? 'text-gray-900 dark:text-slate-100' : 'text-gray-400'" data-testid="totale-addebiti-personali">{{ euroTesto(riepilogo.totale) }}</div>
-                        <p class="text-xs text-muted-foreground mt-1" data-testid="quanti-addebiti-personali">{{ testoRiepilogoAddebiti(riepilogo.numero) }}</p>
-                        <div class="mt-2 flex flex-wrap gap-1.5">
+                        <p class="text-xs text-muted-foreground mt-1" data-testid="quanti-addebiti-personali">{{ testoRiepilogoAddebiti(riepilogo.numero, fascia_chiuso?.anno) }}</p>
+                        <div v-if="!soloLettura" class="mt-2 flex flex-wrap gap-1.5">
                             <button type="button" data-testid="card-nuovo-addebito" @click="finestraAddebito = true"
                                 class="inline-flex h-7 items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50">
                                 <Plus class="w-3.5 h-3.5" /> Nuovo
@@ -666,7 +903,7 @@ const getImportoStyle = (riga: any) => {
 
             <!-- Gli addebiti a questa persona sola, solo quando ce n'è almeno uno: la causale, la natura, «Annulla» o il perché resta. Le due finestre
                  sono quelle della pagina, qui sotto. -->
-            <AddebitiDellaPersona :condominio-id="Number(condominio.id)" :persona="{ id: Number(anagrafica.id), nome: anagrafica.nome }" :addebiti="addebiti ?? []"
+            <AddebitiDellaPersona v-if="!soloLettura" :condominio-id="Number(condominio.id)" :persona="{ id: Number(anagrafica.id), nome: anagrafica.nome }" :addebiti="addebiti ?? []"
                 @nuovo="finestraAddebito = true" @spese="finestraSpese = true" @fatto="dopoUnAddebito" />
 
             <!-- B2, S7: la nota calcolata dell'art. 63 co. 4 — chi è entrato risponde in solido con chi è uscito. Non è una quota né un sollecito. -->
@@ -714,7 +951,7 @@ const getImportoStyle = (riga: any) => {
             <div class="flex flex-col gap-y-1.5 p-4 pb-3 border-b bg-gray-50/30 dark:bg-slate-900/40 dark:border-slate-800">
                 <div class="flex items-center justify-between">
                     <h3 class="tracking-tight text-base font-semibold">Movimenti contabili</h3>
-                    <div class="text-xs text-muted-foreground">{{ esercizio.nome }}</div>
+                    <div class="text-xs text-muted-foreground" data-testid="esercizi-della-tabella">{{ blocchiDellaPagina.map(b => b.esercizio.nome).join(' + ') }}<template v-if="fascia_chiuso"> · fino al {{ fascia_chiuso.fine }}</template></div>
                 </div>
             </div>
             <div class="p-0">
@@ -723,31 +960,51 @@ const getImportoStyle = (riga: any) => {
                         <thead class="text-xs text-gray-500 uppercase bg-gray-50/50 border-b dark:bg-slate-900/60 dark:text-slate-400 dark:border-slate-800">
                             <tr>
                                 <th class="px-4 py-3 w-[50px] text-center">Tipo</th>
-                                <th class="px-4 py-3 w-[120px]">Data</th>
+                                <th class="px-4 py-3 w-[150px]">Data</th>
                                 <th class="px-4 py-3">Descrizione</th>
                                 <th class="px-4 py-3 text-right text-gray-700 w-[140px] dark:text-slate-300">Addebiti <span class="block text-xs text-gray-400 font-normal normal-case dark:text-slate-500">(Dare)</span></th>
                                 <th class="px-4 py-3 text-right text-gray-700 w-[140px] dark:text-slate-300">Pagamenti <span class="block text-xs text-gray-400 font-normal normal-case dark:text-slate-500">(Avere)</span></th>
                                 <th class="px-4 py-3 text-right bg-gray-50 text-gray-800 w-[160px] dark:bg-slate-900 dark:text-slate-200">Saldo</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100 dark:divide-slate-800">
-                            
-                            <tr class="bg-yellow-50/30 dark:bg-yellow-950/20">
+                        <!-- Un blocco per esercizio, il più recente in alto: il titolo, il saldo iniziale, le righe in ordine di data con il saldo progressivo,
+                             il saldo di chiusura; fra due blocchi la differenza, quando c'è. -->
+                        <tbody v-for="(blocco, indice) in blocchiDellaPagina" :key="blocco.esercizio.id" class="divide-y divide-gray-100 dark:divide-slate-800"
+                            :data-testid="`blocco-${blocco.esercizio.id}`">
+                            <tr v-if="blocchi?.length" class="bg-slate-50 dark:bg-slate-900/70" data-testid="titolo-blocco">
+                                <td colspan="6" class="px-4 py-2">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">{{ blocco.esercizio.nome }} · {{ blocco.esercizio.stato }}</span>
+                                        <button v-if="!blocco.di_oggi && blocchiDellaPagina.length > 1" type="button" :data-testid="`nascondi-${blocco.esercizio.id}`"
+                                            @click="nascondiEsercizio(blocco.esercizio.id)"
+                                            class="text-xs font-semibold text-slate-700 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Nascondi</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr class="bg-yellow-50/30 dark:bg-yellow-950/20" data-testid="apertura-blocco">
                                 <td class="px-4 py-4 text-center">
                                     <div class="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center mx-auto text-yellow-600 shadow-sm border border-yellow-200 dark:bg-yellow-950/40 dark:border-yellow-900/60"><Landmark class="w-4 h-4" /></div>
                                 </td>
-                                <td class="px-4 py-4 text-sm font-medium text-gray-700 dark:text-slate-300">{{ toItalian(esercizio.data_inizio) }}</td>
-                                <td class="px-4 py-4 font-semibold text-gray-800 text-sm dark:text-slate-200">Saldo iniziale esercizio</td>
+                                <td class="px-4 py-4 text-sm font-medium text-gray-700 dark:text-slate-300">{{ blocco.esercizio.inizio }}</td>
+                                <td class="px-4 py-4">
+                                    <div class="font-semibold text-gray-800 text-sm dark:text-slate-200">{{ blocchi?.length ? 'Saldo iniziale' : 'Saldo iniziale esercizio' }}</div>
+                                    <!-- Da dove viene: l'esercizio prima, qui sotto, o nascosto con la strada per mostrarlo. -->
+                                    <div v-if="blocco.precedente" class="mt-0.5 text-xs text-gray-500 dark:text-slate-400" data-testid="riportato-da">
+                                        Riportato dall'esercizio {{ blocco.precedente.anno }}<template v-if="blocco.precedente.mostrato">, qui sotto</template><template v-else> ·
+                                        <button type="button" :data-testid="`mostra-${blocco.precedente.id}`" @click="mostraEsercizio(blocco.precedente.id)"
+                                            class="font-semibold text-slate-800 underline underline-offset-2 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white">Mostra i movimenti</button></template>
+                                    </div>
+                                </td>
                                 <td class="px-4 py-4 text-right text-gray-300 dark:text-slate-600">-</td>
                                 <td class="px-4 py-4 text-right text-gray-300 dark:text-slate-600">-</td>
-                                <td class="px-4 py-4 text-right font-bold" :class="saldoInizialeColorClass">{{ stats.saldo_iniziale }}</td>
+                                <td class="px-4 py-4 text-right font-bold tabular-nums" :class="colore(blocco.apertura_raw)">{{ blocco.apertura }}</td>
                             </tr>
 
-                            <tr v-if="timeline.length === 0">
+                            <tr v-if="blocco.righe.length === 0">
                                 <td colspan="6" class="px-6 py-12 text-center text-muted-foreground">Nessun movimento registrato.</td>
                             </tr>
 
-                            <tr v-for="riga in timeline" :key="riga.id" class="hover:bg-gray-50 transition-colors group dark:hover:bg-slate-900/60">
+                            <tr v-for="riga in blocco.righe" :key="riga.id" class="hover:bg-gray-50 transition-colors group dark:hover:bg-slate-900/60">
                                 <td class="px-4 py-3 align-top">
                                     <div class="flex justify-center mt-1">
                                         <div v-if="riga.tipo_icona === 'bill'" class="w-8 h-8 rounded-full bg-white flex items-center justify-center text-gray-500 border border-gray-200 shadow-sm dark:border-slate-800 dark:text-slate-400 dark:bg-slate-900"><FileText class="w-4 h-4" /></div>
@@ -763,7 +1020,8 @@ const getImportoStyle = (riga: any) => {
                                     <div class="text-sm font-medium text-gray-700 dark:text-slate-300">{{ riga.data }}</div>
                                     <!-- Coda 317: la data è quella del movimento (competenza); il giorno in cui è stato inserito arriva solo se è diverso, ed è per l'amministratore: il PDF non lo stampa. -->
                                     <div v-if="riga.data_registrazione" class="text-xs text-gray-400 leading-tight mt-0.5 dark:text-slate-500">Registrata il {{ riga.data_registrazione }}</div>
-                                    <div v-if="riga.protocollo" class="mt-1"><Badge variant="outline" class="text-xs px-1 h-4 tabular-nums text-gray-400 border-gray-200 dark:border-slate-800 dark:text-slate-500">{{ riga.protocollo }}</Badge></div>
+                                    <!-- Il protocollo su una riga, dentro il suo riquadro. -->
+                                    <div v-if="riga.protocollo" class="mt-1"><Badge variant="outline" class="text-xs px-1 h-4 whitespace-nowrap tabular-nums text-gray-400 border-gray-200 dark:border-slate-800 dark:text-slate-500" data-testid="protocollo">{{ riga.protocollo }}</Badge></div>
                                 </td>
                                 <td class="px-4 py-3 align-top">
                                     <div class="flex items-center gap-2 mb-1">
@@ -879,6 +1137,15 @@ const getImportoStyle = (riga: any) => {
                                     <span class="tabular-nums font-bold text-sm" :class="riga.saldo > 0 ? 'text-red-600' : (riga.saldo < 0 ? 'text-emerald-600' : 'text-gray-400')">{{ euro(riga.saldo / 100) }}</span>
                                 </td>
                             </tr>
+                            <!-- La chiusura del blocco: «Saldo a oggi», o il saldo alla fine dell'esercizio e dove è riportato. -->
+                            <tr v-if="blocchi?.length" data-testid="chiusura-blocco">
+                                <td colspan="5" class="px-4 py-3 text-right text-xs font-semibold text-slate-800 dark:text-slate-200">{{ blocco.etichetta_chiusura }}</td>
+                                <td class="px-4 py-3 text-right font-bold tabular-nums text-sm bg-gray-50 border-l border-gray-100 dark:bg-slate-900 dark:border-slate-800" :class="colore(blocco.chiusura_raw)">{{ blocco.chiusura }}</td>
+                            </tr>
+                            <!-- Fra questo blocco e quello sotto resta una differenza: non si nasconde. -->
+                            <tr v-if="blocco.differenza && indice < blocchiDellaPagina.length - 1" data-testid="differenza-blocchi">
+                                <td colspan="6" class="px-4 py-2.5 text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300">{{ blocco.differenza.frase }}</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -936,6 +1203,8 @@ const getImportoStyle = (riga: any) => {
                             <template v-else-if="quotaScelta.origine === 'misto' || quotaScelta.origine === 'entrate'">Credito delle entrate dell'anno (le entrate del piano superano la spesa di questa quota), con la sua quota non ancora a giornale: in contabilità esce da «Crediti verso condomini», e la scrittura della quota, quando va a giornale, lo chiude.</template>
                             <template v-else>Credito da un versamento in eccesso: in contabilità rovescia l'accredito su «Crediti verso condomini».</template>
                         </p>
+                        <!-- Si rimborsa ciò che è già nei conti: le entrate dell'anno di una rata in bozza aspettano l'emissione. -->
+                        <p v-if="quotaScelta?.frase_in_attesa" data-testid="quota-in-attesa" class="text-xs text-amber-700 leading-snug dark:text-amber-300">{{ quotaScelta.frase_in_attesa }}</p>
                         <p v-if="formRimborso.errors.rata_quote_id" class="text-xs text-red-600">{{ formRimborso.errors.rata_quote_id }}</p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -999,6 +1268,9 @@ const getImportoStyle = (riga: any) => {
         <!-- Le due finestre degli addebiti, una volta sola: le aprono il menu «Azioni», la card «Addebiti personali» e l'elenco degli addebiti. -->
         <NuovoAddebitoDialog v-model:open="finestraAddebito" :condominio-id="Number(condominio.id)" :origine="origineAddebito" @fatto="dopoUnAddebito" />
         <AddebitaSpesaDialog v-model:open="finestraSpese" :condominio-id="Number(condominio.id)" :persone="personaDelleSpese" @fatto="dopoUnAddebito" />
+
+        <FinestraStampaEstratto v-model:open="finestraStampa" :persona="anagrafica.nome" :unita="unitaInBreve" :esercizi="eserciziDellaStampa"
+            :scelti="sceltiDellaPagina" :saldi="saldiDellaStampa" :caricamento="saldiInArrivo" @stampa="printPDF" />
 
         <EstrattoContoGuide v-model:open="mostraGuida" />
 

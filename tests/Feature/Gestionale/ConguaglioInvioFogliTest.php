@@ -687,7 +687,12 @@ it('la scheda porta i fogli in coda da più di un\'ora, e il foglio di chi è us
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.conguaglio', [$s['c'], $s['e']]))->assertOk()->viewData('page')['props'];
 
     expect($props['invio_fogli']['in_coda_da_tempo'])->toBe(3)
-        ->and($props['invio_fogli']['da_rimandare'])->toBe(0);
+        ->and($props['invio_fogli']['da_rimandare'])->toBe(0)
+        // Se le email partono mentre la pagina aspetta (coda `sync`), l'avviso dei fogli rimasti in coda dice un'altra cosa.
+        ->and($props['invio_fogli']['email_subito'])->toBeTrue();
+    config(['queue.default' => 'database']);
+    expect(app(InvioDeiFogli::class)->perLaScheda($s['c'], $s['e'], [])['email_subito'])->toBeFalse();
+    config(['queue.default' => 'sync']);
     $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.conguaglio.foglio', [$s['c'], $s['e'], $s['persone']['Bianchi']->id]))->assertOk();
 });
 

@@ -26,6 +26,9 @@
 # seeder mirati), costruisce le cache e solo allora avvia i processi. `/up`
 # risponde 200 solo a installazione fatta e migrazioni applicate (App\Http\Controllers\System\
 # SaluteController): è ciò che HEALTHCHECK, e chi orchestra i container, interrogano.
+# Un avvio che si ferma a un passo non fa uscire il container: dice quale nel registro, e un nginx
+# risponde 503 con {"status":"avvio non riuscito"} finché non lo si riavvia (avvio.sh;
+# KM_DOPO_UN_AVVIO_FERMO=esci per farlo uscire).
 # Le variabili che l'immagine legge: .env.example le documenta tutte.
 
 # ---------------------------------------------------------------------------------------------
@@ -81,8 +84,9 @@ RUN composer dump-autoload --no-dev --optimize --no-interaction
 # assets: il bundle Vite. Ha bisogno di vendor/tightenco/ziggy (alias `ziggy-js` in vite.config.ts)
 # e di lang/ (il plugin i18n compila le traduzioni PHP dentro il bundle), quindi copia il sorgente
 # intero più quel pacchetto dallo stadio vendor. Picco di memoria misurato: ~1,1 GB.
-# Node 22: è la linea che le dipendenze del frontend chiedono (jsdom ^22.22.2) e quella con cui si
-# costruisce il pacchetto; la linea si cambia a mano, insieme alle dipendenze.
+# Node 22: le dipendenze del frontend chiedono almeno questa linea (jsdom vuole Node ^22.22.2 o più
+# nuovo, vite almeno 22.12), ed è quella con cui si costruisce il pacchetto; la linea si cambia a
+# mano, insieme alle dipendenze, anche nelle due stack di sviluppo.
 # ---------------------------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS assets
 
@@ -102,13 +106,19 @@ FROM base AS runtime
 
 # Valori di default sicuri: un'immagine di produzione non va mai in debug per dimenticanza.
 # Chi la avvia li può sovrascrivere; APP_KEY invece non ha default di proposito — senza,
-# l'entrypoint si ferma con un messaggio, ed è la cosa giusta.
+# l'avvio si ferma al primo passo con un messaggio, ed è la cosa giusta.
 # DB_CONNECTION=mysql: senza, il default di Laravel è sqlite, che in un container senza volume
 # significa un database che sparisce alla ricreazione — in silenzio.
 # Cache, sessioni e code sul database: un container solo, nessun servizio in più da tenere su;
 # la tabella `cache` la pulisce lo scheduler una volta a settimana (routes/console.php).
-# INSTALLER_ENABLED=false: niente wizard (l'installazione la fa l'entrypoint), niente controllo
-# né aggiornamento automatico (l'aggiornamento è un'immagine nuova).
+# INSTALLER_ENABLED=false: niente wizard (l'installazione la fa l'entrypoint), niente
+# aggiornamento automatico (l'aggiornamento è un'immagine nuova).
+# CONTROLLO_VERSIONE_NUOVA=true: una volta al giorno il programma chiede il solo latest.json a
+# kondomanager.com e, se è uscita una versione nuova, lo dice («aggiorna l'immagine»). La
+# richiesta non porta dati del programma. Si spegne con CONTROLLO_VERSIONE_NUOVA=false; con
+# KM_UPDATE_CHANNEL=managed (gli aggiornamenti li fa chi gestisce l'installazione) non gira mai.
+# PIANIFICATORE_DELL_INSTALLAZIONE=1 (facoltativa, di serie spenta): il pianificatore lo
+# gestisce chi ospita, e la scheda «Automazione cloud» non c'è.
 # TRUSTED_PROXIES=PRIVATE_SUBNETS: davanti c'è sempre un proxy (Traefik, Coolify, il router di
 # casa) che si connette da rete privata; da internet non è falsificabile.
 # KM_CONTAINER=1: dice al programma che è nell'immagine. L'unica conseguenza: i documenti su disco
@@ -122,6 +132,7 @@ ENV APP_ENV=production \
     SESSION_DRIVER=database \
     QUEUE_CONNECTION=database \
     INSTALLER_ENABLED=false \
+    CONTROLLO_VERSIONE_NUOVA=true \
     TRUSTED_PROXIES=PRIVATE_SUBNETS \
     KM_CONTAINER=1
 
@@ -137,6 +148,9 @@ COPY docker/production/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/production/supervisord.conf /etc/supervisor/supervisord.conf
 COPY docker/production/entrypoint.sh /usr/local/bin/kondomanager-entrypoint
 RUN chmod 755 /usr/local/bin/kondomanager-entrypoint
+# Le funzioni dei passi dell'avvio, e il nginx che risponde 503 quando un passo fallisce (Coda 236).
+COPY docker/production/avvio.sh /usr/local/lib/kondomanager/avvio.sh
+COPY docker/production/nginx-avvio-fermo.conf /etc/nginx/avvio-fermo.conf
 
 COPY . .
 COPY --from=vendor /var/www/vendor ./vendor
@@ -157,10 +171,11 @@ RUN mkdir -p storage/app/private storage/app/public storage/framework/cache/data
     && chmod 755 artisan
 
 # /up (App\Http\Controllers\System\SaluteController): 200 solo se l'installazione è chiusa, il
-# database risponde e non ci sono migrazioni da applicare; 503 altrimenti. start-period copre il
-# primo avvio: attesa del database, installazione e cache — durante quel tempo i fallimenti non
-# contano.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+# database risponde e non ci sono migrazioni da applicare; 503 altrimenti, anche quando un avvio si
+# è fermato (nginx-avvio-fermo.conf). start-period copre il primo avvio e un aggiornamento lungo
+# (attesa del database fino a 600 s, KM_ATTESA_DATABASE, poi migrazioni e cache): durante quel tempo
+# i fallimenti non contano, e chi orchestra non toglie il contenitore a metà delle migrazioni.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=600s --retries=3 \
     CMD curl -fsS http://127.0.0.1/up > /dev/null || exit 1
 
 EXPOSE 80

@@ -116,7 +116,7 @@ const props = defineProps<{
       /** «expired» solo per gli scaduti della regola di `FasceDeiCompiti`: le segnalazioni e i bonifici segnalati non scadono. */
       status: string;
       days_pending?: number;
-      /** Il giorno del compito, i giorni da oggi, il gruppo («scaduti», «segnalazioni», «bonifici», «avanti»). */
+      /** Il giorno del compito, i giorni da oggi, il gruppo («da_decidere», «scaduti», «segnalazioni», «bonifici», «da_moderare», «avanti»). */
       giorno?: string;
       giorni?: number;
       gruppo?: Gruppo;
@@ -170,7 +170,7 @@ const numeriSchede = computed(() => {
         tutti: agenda.tutti + compitiSeiMesi.value.length,
         scaduti: agenda.scaduti + seiMesiScaduti,
         in_arrivo: agenda.in_arrivo + compitiSeiMesi.value.length - seiMesiScaduti,
-        // Le segnalazioni e i bonifici segnalati, che non scadono: né in «Scadute» né in «In arrivo».
+        // I compiti senza scadenza (le email ferme, le segnalazioni, i bonifici segnalati, da moderare): né in «Scadute» né in «In arrivo».
         fuori: Math.max(0, agenda.tutti - agenda.scaduti - agenda.in_arrivo),
     };
 });
@@ -913,15 +913,15 @@ onUnmounted(() => {
                                              <div class="flex items-center gap-2 mt-0.5">
                                                 <span class="text-xs text-slate-500 font-medium">Doc. {{ fat.numero }}</span>
                                                 <span v-if="fat.strategia === 'rata_integrativa'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-600 text-white">
                                                     Rata integrativa
                                                 </span>
                                                 <span v-else-if="fat.strategia === 'conguaglio_fine_anno'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-indigo-600 text-white">
                                                     A conguaglio
                                                 </span>
                                                 <span v-else-if="fat.strategia === 'fondo_riserva'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-emerald-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-emerald-600 text-white">
                                                     Fondo riserva
                                                 </span>
                                             </div>
@@ -943,7 +943,7 @@ onUnmounted(() => {
                                                     </div>
                                                     <div>
                                                         <span class="font-bold text-slate-700 dark:text-slate-300">{{ riga.descrizione }}</span><br>
-                                                        <span class="text-slate-500 text-[10px]">{{ riga.dettaglio }}</span>
+                                                        <span class="text-slate-500 text-[11px]">{{ riga.dettaglio }}</span>
                                                     </div>
                                                 </div>
                                                 <span class="font-mono text-slate-600 font-bold bg-slate-50 px-2 py-0.5 rounded border">{{ euro(riga.importo) }}</span>
@@ -952,13 +952,13 @@ onUnmounted(() => {
                                         
                                         <div class="mt-4 flex justify-end items-center">
                                             <span v-if="fat.strategia === 'conguaglio_fine_anno' || fat.strategia === 'fondo_riserva'" 
-                                                class="text-[10px] font-bold text-slate-400 mr-auto">
+                                                class="text-[11px] font-bold text-slate-400 mr-auto">
                                                 {{ fat.strategia === 'fondo_riserva' 
                                                     ? 'Coperta dal fondo patrimoniale — nessuna rata richiesta' 
                                                     : 'Entra nel conguaglio per persona, calcolato nel rendiconto' }}
                                             </span>
                                             <Link v-else :href="generatePath('gestionale/:condominio/esercizi/:esercizio/piani-rate/create', { condominio: condominio.id, esercizio: esercizio.id }) + `?tipo=straordinario&origine=dashboard&gestione_id=${fat.gestione_id}&fatture[]=${fat.id}`">
-                                                <Button size="sm" class="h-8 text-[10px] uppercase font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm">
+                                                <Button size="sm" class="h-8 text-[11px] uppercase font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm">
                                                     Finanzia spesa <ArrowRight class="w-3.5 h-3.5 ml-1.5" />
                                                 </Button>
                                             </Link>
@@ -996,23 +996,23 @@ onUnmounted(() => {
                                             <div class="flex items-center gap-2 mt-0.5">
                                                 <span class="text-xs text-slate-500 font-medium">{{ orfano.gestione }}</span>
                                                 <span v-if="orfano.strategia === 'fondo_riserva'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-emerald-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-emerald-600 text-white">
                                                     Fondo riserva
                                                 </span>
                                                 <span v-else-if="orfano.strategia === 'conguaglio'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-indigo-600 text-white">
                                                     A consuntivo
                                                 </span>
                                                 <span v-else-if="orfano.strategia === 'rata_integrativa'" 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-600 text-white">
                                                     Rata integrativa
                                                 </span>
                                                 <span v-else-if="orfano.spesa_negativa"
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-rose-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-rose-600 text-white">
                                                     Importo negativo
                                                 </span>
                                                 <span v-else 
-                                                    class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-rose-600 text-white">
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-rose-600 text-white">
                                                     Sforo aperto
                                                 </span>
                                             </div>
@@ -1055,13 +1055,13 @@ onUnmounted(() => {
                                             <!-- La frase dice dove si legge il conguaglio: la porta alla scheda «Conguaglio» del rendiconto dell'esercizio. -->
                                             <Link v-if="orfano.strategia === 'conguaglio'" data-test="apri-conguaglio"
                                                 :href="generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto/conguaglio', { condominio: condominio.id, esercizio: esercizio.id })">
-                                                <Button size="sm" variant="outline" class="h-8 text-[10px] uppercase font-bold shrink-0">
+                                                <Button size="sm" variant="outline" class="h-8 text-[11px] uppercase font-bold shrink-0">
                                                     Apri il conguaglio <ArrowRight class="w-3.5 h-3.5 ml-1.5" />
                                                 </Button>
                                             </Link>
                                             <Link v-else-if="!['conguaglio', 'fondo_riserva'].includes(orfano.strategia) && !orfano.spesa_negativa"
                                                 :href="generatePath('gestionale/:condominio/esercizi/:esercizio/piani-rate/create', { condominio: condominio.id, esercizio: esercizio.id }) + `?tipo=ordinario&origine=dashboard&gestione_id=${orfano.gestione_id ?? ''}&conto_id=${orfano.id}`">
-                                                <Button size="sm" class="h-8 text-[10px] uppercase font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm shrink-0">
+                                                <Button size="sm" class="h-8 text-[11px] uppercase font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm shrink-0">
                                                     Gestisci sforo <ArrowRight class="w-3.5 h-3.5 ml-1.5" />
                                                 </Button>
                                             </Link>

@@ -184,8 +184,17 @@ class AnteprimaPassaggioRequest extends FormRequest
             'voci_da_tenere.*' => ['integer'],
             // Rilievo S1: l'impronta dell'elenco delle voci che il pannello ha mostrato (`VociDaSpostare::impronta()`).
             'ordinaria_impronta' => ['nullable', 'string', 'max:64'],
-            // Chi vende e va tolto dalle persone del condominio con la registrazione (`chiEsceDallaVendita`): solo nella vendita, solo fra chi esce.
-            'togli_dal_condominio' => ['nullable', 'array', Rule::prohibitedIf(fn () => $tipo !== 'vendita')],
+            // La spesa che l'amministratore ha dato nel piano a chi esce («chi indico io»): come va dopo l'atto, con i due importi se a mano e la nota del
+            // perché. Nella vendita, nella donazione e nell'usufrutto; nella successione e nella locazione la scelta non c'è.
+            'spese_assegnate' => ['nullable', 'array', Rule::prohibitedIf(fn () => in_array($tipo, ['successione', 'inizio_locazione', 'fine_locazione'], true))],
+            'spese_assegnate.*.riga_fattura_id' => ['required', 'integer'],
+            'spese_assegnate.*.scelta' => ['required', Rule::in(\App\Models\Gestionale\SceltaSpesaNelPassaggio::SCELTE)],
+            'spese_assegnate.*.importo_uscente' => ['nullable', 'regex:/^\d{1,9}([.,]\d{1,2})?$/'],
+            'spese_assegnate.*.importo_entrante' => ['nullable', 'regex:/^\d{1,9}([.,]\d{1,2})?$/'],
+            'spese_assegnate.*.nota' => ['nullable', 'string', 'max:2000'],
+            // Chi esce e va tolto dalle persone del condominio con la registrazione (`chiEsceDalPassaggio`): solo nei passaggi dove qualcuno esce
+            // (vendita, successione, fine della locazione, estinzione dell'usufrutto), solo fra chi esce.
+            'togli_dal_condominio' => ['nullable', 'array', Rule::prohibitedIf(fn () => ! self::qualcunoEsce($tipo, $sottotipo))],
             'togli_dal_condominio.*' => ['integer', 'distinct'],
         ];
     }
@@ -214,15 +223,15 @@ class AnteprimaPassaggioRequest extends FormRequest
 
     public function withValidator(Validator $validator): void
     {
-        // Chi si toglie dal condominio è fra chi vende con questo passaggio: un id che arriva dal browser non toglie nessun altro.
+        // Chi si toglie dal condominio è fra chi esce con questo passaggio: un id che arriva dal browser non toglie nessun altro.
         $validator->after(function (Validator $v) {
             $ids = array_map('intval', array_filter((array) $this->input('togli_dal_condominio', []), 'is_numeric'));
             if ($ids === [] || $v->errors()->has('togli_dal_condominio') || $v->errors()->has('decorrenza')) {
                 return;
             }
-            $venditori = array_column($this->chiEsceDallaVendita(), 'id');
-            if (array_diff($ids, $venditori) !== []) {
-                $v->errors()->add('togli_dal_condominio', 'Si toglie dal condominio solo chi vende con questo passaggio.');
+            $escono = array_column($this->chiEsceDalPassaggio(), 'id');
+            if (array_diff($ids, $escono) !== []) {
+                $v->errors()->add('togli_dal_condominio', 'Si toglie dal condominio solo chi esce con questo passaggio.');
             }
         });
         $validator->after(function (Validator $v) {
@@ -867,6 +876,9 @@ class AnteprimaPassaggioRequest extends FormRequest
     {
         return [
             'copia_autentica_il.required_if' => 'Indica il giorno in cui hai ricevuto la copia autentica del titolo.',
+            'spese_assegnate.*.importo_uscente.regex' => 'Scrivi l\'importo in euro, da zero in su: per esempio 250,00.',
+            'spese_assegnate.*.importo_entrante.regex' => 'Scrivi l\'importo in euro, da zero in su: per esempio 50,00.',
+            'spese_assegnate.prohibited' => 'In questo passaggio la spesa data a una persona nel piano resta a chi l\'aveva: la scelta non c\'è.',
             'data_fine_locazione.after' => 'La scadenza del contratto deve essere successiva alla data di inizio della locazione.',
             'tipologia.in' => 'Questo ruolo non è ammesso per il tipo di passaggio scelto.',
             'copia_autentica_il.before_or_equal' => 'La copia autentica non può essere stata ricevuta in un giorno futuro.',
@@ -1200,19 +1212,28 @@ class AnteprimaPassaggioRequest extends FormRequest
     }
 
     /**
-     * Chi vende con questo passaggio e che cosa gli resta nel condominio dopo l'atto, per la scelta «Togli Mario Rossi dal condominio» del modulo:
+     * I passaggi dove qualcuno esce dall'unità: la vendita (chi vende), la successione (il defunto), la fine della locazione (il conduttore),
+     * l'estinzione dell'usufrutto (l'usufruttuario). Nella costituzione dell'usufrutto e nell'inizio della locazione chi c'era resta.
+     */
+    public static function qualcunoEsce(string $tipo, ?string $sottotipo): bool
+    {
+        return in_array($tipo, ['vendita', 'successione', 'fine_locazione'], true) || ($tipo === 'usufrutto' && $sottotipo === 'estinzione');
+    }
+
+    /**
+     * Chi esce con questo passaggio e che cosa gli resta nel condominio dopo l'atto, per la scelta «Togli Mario Rossi dal condominio» del modulo:
      * spuntata di serie se non gli resta niente (`resta` vuoto), e la decide l'amministratore. Gli resta un'unità dove ha un'altra riga in corso il
-     * giorno dell'atto o dopo (una sua riga di questa unità che il passaggio non chiude, un'altra unità, una pertinenza che non vende), e quest'unità
+     * giorno dell'atto o dopo (una sua riga di questa unità che il passaggio non chiude, un'altra unità, una pertinenza che non passa), e quest'unità
      * se tiene l'usufrutto (la riserva). Solo chi oggi è fra le persone del condominio: per gli altri non c'è
-     * niente da togliere. Il debito rimasto si incassa lo stesso (`Anagrafica::delCondominio`). Vuoto se il passaggio non è una vendita.
+     * niente da togliere. Il debito rimasto si incassa lo stesso (`Anagrafica::delCondominio`). Vuoto se nel passaggio nessuno esce (`qualcunoEsce`).
      *
      * @return list<array{id: int, nome: string, resta: list<string>}>
      */
-    public function chiEsceDallaVendita(): array
+    public function chiEsceDalPassaggio(): array
     {
         /** @var Immobile $immobile */
         $immobile = $this->route('immobile');
-        if ($this->testo('tipo') !== 'vendita' || $immobile === null) {
+        if (! self::qualcunoEsce($this->testo('tipo'), $this->testo('sottotipo')) || $immobile === null) {
             return [];
         }
         $righe = array_values(array_filter($this->insieme() ? $this->righeUscenti() : [$this->rigaUscente()]));
@@ -1235,7 +1256,7 @@ class AnteprimaPassaggioRequest extends FormRequest
             if ($riserva) {
                 $resta[] = (string) $immobile->nome;
             }
-            // Le altre righe della persona nel condominio, in corso il giorno dell'atto o dopo, tranne quelle che questa vendita chiude: la sua riga
+            // Le altre righe della persona nel condominio, in corso il giorno dell'atto o dopo, tranne quelle che questo passaggio chiude: la sua riga
             // di quest'unità e, con lo stesso ruolo, quelle delle pertinenze spuntate.
             $altre = DB::table('anagrafica_immobile')->join('immobili', 'immobili.id', '=', 'anagrafica_immobile.immobile_id')
                 ->where('immobili.condominio_id', $immobile->condominio_id)->where('anagrafica_immobile.anagrafica_id', $id)->where('anagrafica_immobile.attivo', true)
@@ -1328,6 +1349,8 @@ class AnteprimaPassaggioRequest extends FormRequest
             'ordinaria_dopo_atto' => $d['ordinaria_dopo_atto'] ?? null,
             'voci_da_tenere' => array_map('intval', $d['voci_da_tenere'] ?? []),
             'ordinaria_impronta' => $d['ordinaria_impronta'] ?? null,
+            // Le scelte sulle spese date nel piano a chi esce, per riga di fattura; gli importi a mano in centesimi, convertiti qui una volta sola.
+            'spese_assegnate' => self::speseAssegnate((array) ($d['spese_assegnate'] ?? [])),
             // Decisione 65: gli eredi con la quota che ereditano, il legato, l'arretrato, l'erede di riferimento.
             'eredi' => $d['tipo'] === 'successione' ? $this->eredi($d) : [],
             'legato' => $d['tipo'] === 'successione' && ($d['sottotipo'] ?? null) === Subentro::LEGATO,
@@ -1340,6 +1363,25 @@ class AnteprimaPassaggioRequest extends FormRequest
             // Decisioni 493 (14) e 494 (2): null quando valgono le regole del condominio.
             'interessi_eredi' => $d['tipo'] === 'successione' ? \App\Services\Gestionale\Accessori\RegoleDegliEredi::normalizzaCambiate($d['interessi_eredi'] ?? null) : null,
         ];
+    }
+
+    /**
+     * Le scelte sulle spese date nel piano a chi esce, per riga di fattura: la scelta, i due importi in centesimi (solo con «due importi a mano»; null se
+     * mancano) e la nota.
+     *
+     * @return array<int, array{scelta: string, uscente: ?int, entrante: ?int, nota: ?string}>
+     */
+    private static function speseAssegnate(array $righe): array
+    {
+        $esito = [];
+        foreach ($righe as $r) {
+            $aMano = ($r['scelta'] ?? null) === \App\Models\Gestionale\SceltaSpesaNelPassaggio::A_MANO;
+            $cents = fn (string $campo) => $aMano && isset($r[$campo]) && $r[$campo] !== '' ? \App\Helpers\MoneyHelper::toCents((string) $r[$campo]) : null;
+            $esito[(int) $r['riga_fattura_id']] = ['scelta' => (string) $r['scelta'], 'uscente' => $cents('importo_uscente'), 'entrante' => $cents('importo_entrante'),
+                'nota' => isset($r['nota']) && trim((string) $r['nota']) !== '' ? trim((string) $r['nota']) : null];
+        }
+
+        return $esito;
     }
 
     /**

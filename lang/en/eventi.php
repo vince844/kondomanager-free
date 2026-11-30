@@ -14,6 +14,8 @@ return [
     'success_delete_event'                => "The agenda event has been deleted successfully.",
     'success_update_event'                => "The agenda event has been updated successfully.",
     'error_update_event'                  => "An error occurred while updating the agenda event.",
+    'success_approve_event'              => "The agenda event has been approved successfully.",
+    'error_approve_event'                => "An error occurred while approving the agenda event.",
 
     /* ------------------------------------------------------------------
      | Front-end strings

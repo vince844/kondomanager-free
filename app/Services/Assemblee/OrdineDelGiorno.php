@@ -248,7 +248,7 @@ final class OrdineDelGiorno
         }
         $rischio = self::MATERIE_DI_TUTTI[$materia] . ' di tutto il condominio: con i soli condòmini del gruppo la delibera è annullabile da chi non è convocato.';
         if (! filter_var($dati['mettilo_lo_stesso'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-            throw ValidationException::withMessages(['materia' => $rischio . ' Mettilo in un\'assemblea di tutto il condominio, o premi «Mettilo lo stesso».']);
+            throw ValidationException::withMessages(['materia' => $rischio . ' Mettilo in un\'assemblea di tutto il condominio, o premi «Mettilo lo stesso».' . self::fraIProposti($assemblea, $gruppo, $materia, $punto !== null)]);
         }
 
         return $rischio;
@@ -337,6 +337,28 @@ final class OrdineDelGiorno
             ->riepilogo((new \App\Services\RegistroModifiche\Schede\PuntoNelRegistro())->nome($punto) . ': messo lo stesso nell\'assemblea dei condòmini della '
                 . 'tabella «' . $nome . '». ' . $rischio);
         RegistroModifiche::scrivi($gesto->perLaRiga());
+    }
+
+    /**
+     * Coda 792: il rendiconto (o il preventivo) di una gestione del gruppo scritto a mano non porta gli oggetti, e si ferma. Se fra i punti proposti
+     * c'è quello della gestione, la riga dice dove trovarlo, con il nome; la gestione non si indovina dal testo scritto. Stringa vuota se non c'è.
+     */
+    private static function fraIProposti(Assemblea $assemblea, int $gruppo, string $materia, bool $riscrivendo): string
+    {
+        if ($materia !== MateriaPunto::RENDICONTO->value && $materia !== MateriaPunto::PREVENTIVO->value) {
+            return '';
+        }
+        $chiavi = collect(ProposteDellOrdineDelGiorno::per($assemblea->condominio, $assemblea, false))->flatMap(fn (array $g) => $g['punti'])->pluck('chiave_fonte');
+        $nomi = collect(self::gestioniDelGruppo((int) $assemblea->condominio_id, $gruppo))->filter(fn (array $g) => $chiavi->contains($materia . '_gestione:' . $g['id']))
+            ->map(fn (array $g) => '«' . $g['nome'] . '»')->values()->all();
+        if ($nomi === []) {
+            return '';
+        }
+        $ultimo = array_pop($nomi);
+        $elenco = $nomi === [] ? $ultimo : implode(', ', $nomi) . ' o ' . $ultimo;
+
+        // «qui sopra» solo aggiungendo: nella finestra di un punto che si riscrive i proposti non ci sono.
+        return ' Se è il ' . $materia . ' di ' . $elenco . ', lo trovi fra i punti proposti' . ($riscrivendo ? '.' : ' qui sopra.');
     }
 
     /** Un'assemblea si cambia solo in preparazione. */

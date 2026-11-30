@@ -17,7 +17,6 @@ return [
 
     // The portal of an account without a resident record (CheckHasAnagrafica): the page with one's own details says why one lands there.
     'account_without_anagrafica' => 'Your account is not linked to a resident record yet: to use the portal, fill in your details here.',
-    'panel_without_anagrafica' => 'The residents\' portal only opens with a resident record linked to the account, and yours has none: use the admin panel.',
 
     // The panel's resident record pages and actions, for those without the permission (AnagraficaPolicy).
     'permessi' => [

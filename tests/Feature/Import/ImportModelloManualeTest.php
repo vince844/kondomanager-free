@@ -834,7 +834,7 @@ it('non cancella gli errori del modello quando nel lotto c\'è anche un file di 
     $this->actingAs($utente)->post(route('import.store'), ['file' => $files]);
 
     $esiti = app(App\Services\Import\ImportVerificaService::class)
-        ->verifica(ImportBatch::latest()->first())['esiti'];
+        ->verifica(ImportBatch::query()->latest('id')->first())['esiti'];
 
     $codici = array_map(fn ($r) => $r->codice, $esiti['saldi']->rilievi);
 
@@ -859,10 +859,10 @@ it('non cancella gli errori del modello quando nel lotto c\'è anche un file di 
 | un'informazione affidabile.
 */
 
-it('non lascia che due colonne con lo stesso nome ne cancellino una', function () {
+it('non lascia che due colonne con lo stesso nome ne cancellino una: entrano tutte e due, la seconda come «SCALE (2)»', function () {
     // ⚠️ `$quote` è indicizzato per colonna, `$tabelle` per **nome**: la seconda «SCALE»
-    // sovrascriveva la prima e i millesimi entravano ribaltati, con zero rilievi. Nemmeno il
-    // totale di controllo se ne accorgeva, perché veniva confrontato con la superstite.
+    // sovrascriveva la prima e i millesimi entravano ribaltati, con zero rilievi. Fino alla 1.12.0-beta.15 si teneva la prima;
+    // ora sono due ripartizioni, e l'avviso dice di rinominarle.
     $letto = leggiModello(modelloDiProva([
         'tabelle' => [
             'nomi' => ['SCALE', 'SCALE'],
@@ -870,11 +870,9 @@ it('non lascia che due colonne con lo stesso nome ne cancellino una', function (
         ],
     ]));
 
-    $scale = $letto['tabelle']['SCALE'];
-
-    expect($letto['tabelle'])->toHaveCount(1)
-        // Vince la prima, come per i fogli: le colonne si leggono da sinistra.
-        ->and($scale->partecipanti())->toBe(2)
+    expect(array_keys($letto['tabelle']))->toBe(['SCALE', 'SCALE (2)'])
+        ->and($letto['tabelle']['SCALE']->partecipanti())->toBe(2)
+        ->and($letto['tabelle']['SCALE (2)']->partecipanti())->toBe(1)
         ->and(array_map(fn ($r) => $r->codice, $letto['esiti']['tabelle']->rilievi))
         ->toContain('modello.tabelle_omonime');
 });
@@ -1049,7 +1047,7 @@ it('lo mostra invece a chi importa da Danea, dove quella stampa esiste', functio
 
     $this->actingAs($utente)->post(route('import.store'), ['file' => $files]);
 
-    $this->actingAs($utente)->get(route('import.verifica', ImportBatch::latest()->first()->uuid))
+    $this->actingAs($utente)->get(route('import.verifica', ImportBatch::query()->latest('id')->first()->uuid))
         ->assertInertia(fn ($p) => $p
             ->has('passi', 8)
             ->where('passi', fn ($passi) => collect($passi)->pluck('chiave')->contains('capitoli'))

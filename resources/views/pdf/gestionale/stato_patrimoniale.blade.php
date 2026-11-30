@@ -305,6 +305,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @if($db['saldo_erario'] !== 0)
 <p class="eq">Debiti verso l'Erario <b>{{ $fmt($db['saldo_erario']) }}</b>@if($db['erario_su_fatture_non_pagate'] !== 0), di cui <b>{{ $fmt($db['erario_su_fatture_non_pagate']) }}</b> di ritenute su fatture non ancora pagate: fino al pagamento sono un debito verso il fornitore @endif.</p>
 @endif
+{{-- Le ritenute segnate versate con un altro F24 senza registrazioni: ancora sul conto, ma già pagate. --}}
+@foreach($db['erario_versate_fuori'] ?? [] as $v)
+<p class="eq">{{ $v['frase_per_la_stampa'] }}</p>
+@endforeach
+{{-- Le ritenute rimaste da una fattura compensata con una nota di credito senza ritenuta: la stessa lettura della pagina, con le parole della nota sintetica. --}}
+@foreach($db['erario_da_compensazioni'] ?? [] as $c)
+<p class="eq">{{ \App\Services\Gestionale\FattiDellaNota::fraseRitenuteDaCompensazione($c) }}</p>
+@endforeach
 {{-- Gli altri debiti certi, che non sono fatture: sotto la riga, fuori dal giornale e dai totali; li ha scritti l'amministratore nella nota sintetica. --}}
 @if(! empty($debiti_certi))
 <p class="eq">Altri debiti certi, che non sono fatture: non sono nel giornale né nei totali, li ha scritti l'amministratore nella nota sintetica.
@@ -361,7 +369,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     <tfoot><tr><td>Accantonato nelle casse fondo</td><td class="n">{{ $fmt($lq['in_fondi']) }}</td></tr></tfoot>
 </table>
 <p class="d" style="margin: 4px 0 0;">
-    @if($lq['esito_r8'] === 'scoperto') Un fondo ha meno di quanto gli è stato assegnato: mancano {{ $fmt($lq['scoperto_fondi']) }}. Accantona con un giroconto dalla banca, o correggi il vincolo dichiarato.
+    @if($lq['niente_da_confrontare'] ?? false) {{ \App\Services\Gestionale\StatoPatrimonialePaginaService::FRASE_NIENTE_VINCOLI }}
+    @elseif($lq['esito_r8'] === 'scoperto') Un fondo ha meno di quanto gli è stato assegnato: mancano {{ $fmt($lq['scoperto_fondi']) }}. Accantona con un giroconto dalla banca, o correggi il vincolo dichiarato.
     @elseif($lq['esito_r8'] === 'non_accantonato') {{ $fmt($lq['vincolo_non_accantonato']) }} dichiarati vincolati stanno in banca, non in un fondo: il vincolo esiste, l'accantonamento no.
     @elseif($lq['esito_r8'] === 'segnalazione') {{ $frase(\App\Services\Gestionale\StatoPatrimonialePaginaService::NOTA_VINCOLI_A_OGGI) }}
     @elseif($lq['vincolo_registrato'] === 0) Nessun contributo è dichiarato vincolato: i fondi tengono {{ $fmt($lq['in_fondi']) }} senza vincoli da coprire.
@@ -497,7 +506,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             <td><b>{{ $c['nome'] }}</b> — {{ $c['titolo'] }}<br><span class="d">{{ $frase($c['nota']) }}</span>@if($c['rimedio'])<br><span class="d"><b>Che cosa si fa:</b> {{ $frase($c['rimedio']) }}</span>@endif</td>
             {{-- Trappola di Blade: «zero@else» non è una direttiva (la @ preceduta da una lettera non viene compilata). Spazi attorno. --}}
             {{-- I controlli del conguaglio: quando la stampa non ha la lettura non hanno cifre; i due per unità dicono quante non tornano su quante. --}}
-            <td class="n">{{ $banca !== null ? $banca : (! empty($c['non_letto']) ? '—' : (in_array($c['id'], ['CU', 'CB'], true) ? $c['sinistra'].' unità su '.$c['destra'].' non '.($c['sinistra'] === 1 ? 'torna' : 'tornano') : ($c['id'] === 'CN' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'cassa' : 'casse').' sotto zero'.(($c['liberi'] ?? 0) > 0 ? '; '.$c['liberi'].' '.($c['liberi'] === 1 ? 'parte libera' : 'parti libere').' sotto zero' : '') : ($c['id'] === 'AC' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'registrazione' : 'registrazioni') : ($c['id'] === 'GE' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'fattura' : 'fatture') : $fmt($c['sinistra']).' '.$segno.' '.$fmt($c['destra'])))))) }}</td>
+            <td class="n">{{ $banca !== null ? $banca : (! empty($c['cifra_testo']) ? $c['cifra_testo'] : (! empty($c['non_letto']) ? '—' : (in_array($c['id'], ['CU', 'CB'], true) ? $c['sinistra'].' unità su '.$c['destra'].' non '.($c['sinistra'] === 1 ? 'torna' : 'tornano') : ($c['id'] === 'CN' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'cassa' : 'casse').' sotto zero'.(($c['liberi'] ?? 0) > 0 ? '; '.$c['liberi'].' '.($c['liberi'] === 1 ? 'parte libera' : 'parti libere').' sotto zero' : '') : ($c['id'] === 'AC' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'registrazione' : 'registrazioni') : ($c['id'] === 'GE' ? $c['sinistra'].' '.($c['sinistra'] === 1 ? 'fattura' : 'fatture') : $fmt($c['sinistra']).' '.$segno.' '.$fmt($c['destra'])))))) ) }}</td>
             <td style="text-align: right;"><span class="badge {{ $esitoClasse[$c['esito']] }}">{{ $esitoTesto[$c['esito']] }}</span>@if($c['esito'] === 'segnalazione')<br><span class="d">l'amministratore lo spiega in assemblea</span>@endif</td>
         </tr>
     @endforeach

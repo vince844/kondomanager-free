@@ -53,6 +53,17 @@ final class MessaggioPerLaPagina
             return $e->getMessage();
         }
 
+        return self::guasto($e, $operazione, $contesto);
+    }
+
+    /**
+     * La frase con il riferimento per un guasto, anche quando il suo tipo passerebbe per una regola: la usa chi non può mostrare
+     * nessun testo che non ha scritto per la pagina (il wizard d'installazione, che non chiede l'accesso).
+     *
+     * @param  array<string, mixed>  $contesto
+     */
+    public static function guasto(Throwable $e, string $operazione, array $contesto = []): string
+    {
         $riferimento = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
 
         Log::error($operazione, array_merge($contesto, [

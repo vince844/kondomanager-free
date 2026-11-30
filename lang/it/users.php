@@ -156,7 +156,7 @@ return [
     'dialogs' => [
         'no_users_created'         => 'Nessun utente ancora creato',
         'delete_user_title'        => 'Sei sicuro di volere eliminare questo utente?',
-        'delete_user_description'  => 'Questa azione non è reversibile. Eliminerà l\'utente e tutti i dati ad esso associati: anche le comunicazioni e le segnalazioni che ha scritto spariscono, per tutti.',
+        'delete_user_description'  => 'Questa azione non è reversibile. Le sue segnalazioni e comunicazioni restano, con autore «utente eliminato».',
         'invite_user_title'        => 'Sei sicuro di volere invitare nuovamente questo utente?',
         'invite_user_description'  => 'L\'utente riceverà una email con un nuovo link per la creazione di una nuova password.',
     ],

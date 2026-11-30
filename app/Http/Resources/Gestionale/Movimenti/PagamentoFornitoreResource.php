@@ -31,6 +31,8 @@ class PagamentoFornitoreResource extends JsonResource
             'bonifico_parlante'      => $this->bonifico_parlante,
             'tipo_detrazione'        => $this->tipo_detrazione?->value ?? $this->tipo_detrazione,
             'storno_cross_esercizio' => $this->storno_cross_esercizio,
+            // Il motivo scritto confermando lo scoperto del conto o il pagamento oltre il residuo: il dettaglio lo mostra, «Modifica» parte con lui.
+            'note_override'          => $this->note_override,
             'fornitore'              => $this->whenLoaded('fornitore', function () {
                 return [
                     'id'              => $this->fornitore->id,

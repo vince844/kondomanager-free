@@ -3,6 +3,12 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
+use App\Models\User;
+use App\Services\UpdateService;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Spatie\Permission\Models\Role;
+
 /**
  * I requisiti dichiarati non possono stare **sotto** quelli che il codice pretende davvero.
  *
@@ -36,6 +42,9 @@
  *
  * Il conto lo fa `composer.lock`, che è la fotografia esatta di ciò che è installato — non
  * `composer.json`, che dichiara le intenzioni.
+ *
+ * Dalla 1.12.0-beta.16 (Code 81 e 760 (5)) la lista è **una**, `config/installer.php`: il wizard, il ripiego dell'aggiornamento e della sua
+ * pagina, il comando `kondomanager:requisiti` (per `latest.json` e per il file di setup) e i tre README leggono quella.
  */
 
 /**
@@ -102,10 +111,11 @@ function phpMinimoRichiesto(): array
  */
 function estensioniNonGarantite(): array
 {
+    // `dom`, `simplexml`, `xmlreader`, `xmlwriter` e `iconv` non sono qui: su Debian e Ubuntu arrivano con pacchetti a parte e
+    // possono mancare (`dom` e le altre sono nel pacchetto `php-xml`), e le pretende l'importatore dei fogli di calcolo.
     $sempre = [
         'core', 'ctype', 'date', 'filter', 'hash', 'json', 'libxml', 'pcre', 'phar',
-        'reflection', 'session', 'spl', 'standard', 'tokenizer', 'dom', 'simplexml',
-        'xml', 'xmlreader', 'xmlwriter', 'zlib', 'openssl', 'iconv',
+        'reflection', 'session', 'spl', 'standard', 'tokenizer', 'xml', 'zlib', 'openssl',
     ];
 
     $lock  = json_decode(file_get_contents(base_path('composer.lock')), true);
@@ -162,25 +172,92 @@ it('l\'installer non lascia entrare chi sta sotto il PHP che il codice pretende'
     );
 });
 
-it('il ripiego dell\'aggiornamento non è più permissivo del vero', function () {
-    // ⚠️ Il ripiego di `UpdateService` vale quando il manifest remoto tace, ed è il caso in cui un
-    // errore fa più danno: si scrivono i file e poi si scopre che l'ambiente non regge.
-    [$soglia, $chi] = phpMinimoRichiesto();
-    $richiesto = implode('.', $soglia);
+/** I requisiti che `prepareForUpgrade()` passa al ponte per questa release, letti dal file di scambio; i due file che scrive si tolgono. */
+function requisitiPassatiAlPonte(array $release): array
+{
+    config(['installer.run_installer' => true]);
+    $residui = [base_path('storage/app/update_bridge.json'), public_path('km-update.php')];
+    File::delete($residui);
 
-    $sorgente = file_get_contents(base_path('app/Services/UpdateService.php'));
+    try {
+        app(UpdateService::class)->prepareForUpgrade($release + ['version' => '99.0.0', 'url' => 'https://example.test/k.zip', 'hash' => str_repeat('a', 64)]);
 
-    preg_match_all("/'php'\s*=>\s*'([\d.]+)'|\?\?\s*'([\d.]+)'/", $sorgente, $m, PREG_SET_ORDER);
-    $trovati = array_values(array_filter(array_map(fn ($x) => $x[1] ?: ($x[2] ?? ''), $m)));
-
-    expect($trovati)->not->toBeEmpty('Nessuna soglia PHP trovata in UpdateService: il ripiego è sparito o ha cambiato forma.');
-
-    foreach ($trovati as $dichiarato) {
-        expect(version_compare($dichiarato, $richiesto, '>='))->toBeTrue(
-            "UpdateService ripiega su PHP {$dichiarato}, ma {$chi} pretende {$richiesto}."
-        );
+        return json_decode(File::get($residui[0]), true)['requirements'];
+    } finally {
+        File::delete($residui);
     }
+}
+
+it('quando il manifest tace, l\'aggiornamento ripiega sulla configurazione, la stessa soglia e la stessa lista', function () {
+    expect(requisitiPassatiAlPonte([]))->toBe([
+        'php' => config('installer.requirements.php'),
+        'extensions' => config('installer.requirements.extensions'),
+    ]);
 });
+
+it('quando il manifest dice solo il PHP, le estensioni restano quelle della configurazione', function () {
+    expect(requisitiPassatiAlPonte(['requirements' => ['php' => '8.4.2']]))->toBe([
+        'php' => '8.4.2',
+        'extensions' => config('installer.requirements.extensions'),
+    ]);
+});
+
+it('il ripiego della pagina di aggiornamento è la stessa lista', function (array $release) {
+    config(['installer.requirements.extensions' => [...config('installer.requirements.extensions'), 'estensione_che_non_esiste']]);
+    Role::firstOrCreate(['name' => 'amministratore', 'guard_name' => 'web']);
+    $admin = User::factory()->create();
+    $admin->assignRole('amministratore');
+    $finto = Mockery::mock(UpdateService::class)->makePartial();
+    $finto->shouldReceive('isAutoUpdateEnabled')->andReturn(true);
+    $finto->shouldReceive('checkRemoteVersion')->andReturn($release + ['version' => '99.0.0']);
+    $finto->shouldReceive('isUpgradeInProgress')->andReturn(false);
+    app()->instance(UpdateService::class, $finto);
+
+    $this->actingAs($admin)->get(route('system.upgrade.index'))
+        ->assertInertia(fn ($page) => $page->where('requisiti.estensioni', ['estensione_che_non_esiste']));
+})->with([
+    'manifest senza requisiti' => [[]],
+    'manifest con il solo PHP' => [['requirements' => ['php' => '8.0.0']]],
+]);
+
+it('la lista ha il driver di MySQL e `curl` (il ponte), e non `posix`, che il programma non usa', function () {
+    expect(config('installer.requirements.extensions'))->toContain('pdo_mysql', 'curl', 'dom', 'simplexml', 'xmlreader', 'xmlwriter', 'iconv')
+        ->not->toContain('posix');
+});
+
+it('`kondomanager:requisiti` stampa il blocco del manifest, esattamente come la configurazione', function () {
+    expect(Artisan::call('kondomanager:requisiti'))->toBe(0);
+
+    expect(json_decode('{'.Artisan::output().'}', true))->toBe(['requirements' => [
+        'php' => config('installer.requirements.php'),
+        'extensions' => config('installer.requirements.extensions'),
+    ]]);
+});
+
+it('`kondomanager:requisiti --php` stampa l\'array da incollare nel file di setup', function () {
+    Artisan::call('kondomanager:requisiti', ['--php' => true]);
+    $uscita = Artisan::output();
+
+    $lista = implode(', ', array_map(fn ($e) => "'{$e}'", config('installer.requirements.extensions')));
+    expect($uscita)->toContain("define('MIN_PHP_VERSION', '".config('installer.requirements.php')."');")
+        ->toContain("\$requiredExt = [{$lista}];");
+});
+
+it('la soglia 8.4.0, sotto la vera, non è più scritta da nessuna parte nei controlli', function (string $file) {
+    expect(file_get_contents(base_path($file)))->not->toContain("'8.4.0'");
+})->with([
+    'app/Livewire/Installer/ServerRequirements.php',
+    'app/Livewire/Installer/Welcome.php',
+    'resources/installer/index.php',
+]);
+
+it('i tre README nominano tutte le estensioni della configurazione', function (string $file) {
+    $testo = file_get_contents(base_path($file));
+
+    $mancanti = array_values(array_filter(config('installer.requirements.extensions'), fn ($ext) => ! str_contains($testo, '`'.$ext.'`')));
+
+    expect($mancanti)->toBe([], "{$file} non nomina: ".implode(', ', $mancanti));
+})->with(['README.md', 'README.en.md', 'README.pt-br.md']);
 
 it('l\'installer chiede tutte le estensioni che un PHP standard non garantisce', function () {
     // ★ È la guardia che avrebbe preso `gd`. Lo pretende mpdf, cioè il motore di **ogni** PDF del
@@ -192,18 +269,6 @@ it('l\'installer chiede tutte le estensioni che un PHP standard non garantisce',
     $mancanti = array_values(array_diff($necessarie, $dichiarate));
 
     expect($mancanti)->toBe([], 'Estensioni pretese da un pacchetto di runtime e non dichiarate: '.implode(', ', $mancanti));
-});
-
-it('anche il ripiego dell\'aggiornamento le elenca', function () {
-    $necessarie = estensioniNonGarantite();
-    $sorgente   = file_get_contents(base_path('app/Services/UpdateService.php'));
-
-    $mancanti = array_values(array_filter(
-        $necessarie,
-        fn ($ext) => ! str_contains($sorgente, "'{$ext}'")
-    ));
-
-    expect($mancanti)->toBe([], 'Estensioni assenti dal ripiego di UpdateService: '.implode(', ', $mancanti));
 });
 
 /**

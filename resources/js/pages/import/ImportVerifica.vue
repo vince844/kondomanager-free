@@ -139,7 +139,7 @@ const frasiDaDecidere = computed(() => {
   }
   if (altre > 0 || frasi.length === 0) {
     const n = frasi.length === 0 ? totali.value.da_decidere : altre;
-    frasi.push(`Restano ${n} ${n === 1 ? 'decisione' : 'decisioni'} da prendere: le rispondi nella schermata di conferma, dove vedi anche cosa cambia.`);
+    frasi.push(`${n === 1 ? 'Resta 1 decisione' : `Restano ${n} decisioni`} da prendere: le rispondi nella schermata di conferma, dove vedi anche cosa cambia.`);
   }
 
   // «Nessun errore» stona quando i saldi non entrerebbero: la conferma piena è chiusa, e la scelta è fra correggere il file e importare il

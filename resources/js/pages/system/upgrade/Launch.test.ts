@@ -47,7 +47,7 @@ describe('la schermata di avvio dell aggiornamento', () => {
         const wrapper = mount(Launch, { props });
 
         expect(wrapper.text()).toContain("L'aggiornamento richiede qualche minuto: non chiudere la pagina.");
-        expect(wrapper.text()).toContain('Avvio Aggiornamento v1.11.0');
+        expect(wrapper.text()).toContain("Avvio dell'aggiornamento 1.11.0");
 
         wrapper.unmount();
     });

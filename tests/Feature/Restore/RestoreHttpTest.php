@@ -845,6 +845,23 @@ test('Coda 261 — le prove della password dell\'account non consumano quelle de
         ->status())->not->toBe(429);
 });
 
+test('Coda 760 — con un backup in corso il ripristino non parte, e il messaggio dice come se ne esce', function () {
+    $user = restoreAdmin();
+    $backup = backupDaRipristinare();
+    \Illuminate\Support\Facades\Storage::fake('backups');
+    \Illuminate\Support\Facades\Storage::disk('backups')->put('x.zip', 'zip');
+    Backup::create(['status' => BackupStatus::DUMPING_DATABASE, 'started_at' => now()]);
+
+    $this->actingAs($user)
+        ->postJson("/impostazioni/backups/{$backup->uuid}/ripristina", [
+            'account_password' => 'la-mia-password', 'password' => null, 'safety_backup' => true, 'adopt_app_key' => false,
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.archive.0', 'Un backup è in corso: aspetta che finisca, o annullalo dalla sua riga.');
+
+    expect(app(RestoreMode::class)->active())->toBeFalse();
+});
+
 test('le rotte del ripristino a token rispondono anche quando le impostazioni generali non si leggono, a metà dell\'import', function () {
     // La lingua dell'installazione si legge nel database; a metà dell'import la tabella può non esserci. La lingua
     // gira prima dei limiti di rotta (`bootstrap/app.php`), e sulle rotte del token resta un ripiego, non un errore.

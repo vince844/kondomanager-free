@@ -181,7 +181,7 @@ export function schedaDellaBozza(piu: Partial<SchedaDellaConvocazione> = {}): Sc
         bacheca: { acceso: true, adesso: 'pubblicato il 03/12. Dice che non vale come convocazione; lo leggono anche gli inquilini, quindi la frase non ha dati personali.', si_puo: true, perche: null, url: '/comunicazioni/9' },
         prova: { attivo: true, perche: null },
         foglio: { quante: 2 },
-        email_semplice: 'L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).',
+        email_semplice: 'L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3).',
         riconvoca: { si_puo: true, perche: null, costo: 'Ventisette avvisi da rifare: le raccomandate che non arrivano più in tempo per il 14/12 spostano l\'assemblea.' },
         gestisce: true,
         rotte: {

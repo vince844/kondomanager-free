@@ -53,7 +53,7 @@ const CASELLA = { stato: 'provata', parola: 'Provata', adesso: 'Adesso: impostat
     sola_lettura: false };
 
 function monta(settings: Record<string, unknown> = { mail_driver: 'smtp' }, passwordSet = false) {
-    const casella = shallowMount(Posta, { props: { settings, passwordSet, casella: CASELLA, aperta: true } });
+    const casella = shallowMount(Posta, { props: { settings, passwordSet, casella: CASELLA } });
 
     return casella.vm as unknown as Stato;
 }

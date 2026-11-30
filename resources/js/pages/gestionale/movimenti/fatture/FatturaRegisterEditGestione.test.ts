@@ -116,3 +116,41 @@ describe('la modifica tiene il segno «Fuori preventivo» (B1)', () => {
         expect(w.find('[data-segno="fuori-preventivo"]').exists()).toBe(false);
     });
 });
+
+describe('cambiando l\'esercizio, la gestione proposta è dell\'esercizio nuovo (Coda 195, decisione 788)', () => {
+    const E2026 = { id: 41, nome: '2026', stato: 'aperto' };
+    const E2027 = { id: 42, nome: '2027', stato: 'aperto' };
+
+    function renderDueEsercizi(gestioni: Record<string, unknown>[], dataDocumento = '2027-03-10') {
+        const f = { ...fattura({ conto_id: null, is_sopravvenienza: false }), gestione_id: 35, data_documento: dataDocumento };
+
+        return mount(FatturaRegisterEdit, {
+            props: {
+                condominio: { id: 28, nome: 'Condominio Demo KM' }, condomini: [{ id: 28, nome: 'Condominio Demo KM' }],
+                esercizio: E2026, esercizi: [E2026, E2027], gestioni, fornitori: [f.fornitore], conti: [], banche: [], immobili: [],
+                debiti_patrimoniali: [], fatture_pregresse_registrate: [], fondi_riserva: [], capienza_rata_zero: 0, incassato_rata_zero: 0, fattura: f, nota_storno_originale: null,
+            },
+            global: { stubs, mocks: { route: (n: string) => `/${n}` } },
+        });
+    }
+
+    test('passando al 2027 propone l\'ordinaria del 2027, non la prima del condominio', async () => {
+        const w = renderDueEsercizi([ORDINARIA, { id: 37, nome: 'Ordinaria 2027', tipo: 'ordinaria', esercizio_ids: [42] }]);
+        form(w).esercizio_id = 42;
+        await w.vm.$nextTick();
+
+        expect(form(w).gestione_id).toBe(37);
+    });
+
+    test('con due ordinarie nel 2027 e la data dentro tutte e due non propone niente', async () => {
+        const w = renderDueEsercizi([
+            ORDINARIA,
+            { id: 37, nome: 'Ordinaria 2027', tipo: 'ordinaria', esercizio_ids: [42], data_inizio: '2027-01-01', data_fine: '2027-12-31' },
+            { id: 38, nome: 'Ordinaria 2026/27', tipo: 'ordinaria', esercizio_ids: [42], data_inizio: '2026-11-01', data_fine: '2027-10-31' },
+        ]);
+        form(w).esercizio_id = 42;
+        await w.vm.$nextTick();
+
+        expect(form(w).gestione_id).toBeNull();
+    });
+});

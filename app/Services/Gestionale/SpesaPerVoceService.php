@@ -252,6 +252,8 @@ class SpesaPerVoceService
         $righe = $this->queryBase($esercizio)
             ->where('rs.voce_spesa_id', $voceId)
             ->leftJoin('anagrafiche as an', 'an.id', '=', 'rs.anagrafica_id')
+            // La regolazione immediata ricorda il suo fornitore sulla registrazione, non sulla persona della riga.
+            ->leftJoin('fornitori as frn', 'frn.id', '=', 'sc.fornitore_id')
             ->orderByDesc('sc.data_competenza')
             ->orderByDesc('sc.id')
             // Una voce con centinaia di movimenti renderebbe la modale lenta e
@@ -269,7 +271,7 @@ class SpesaPerVoceService
                 'rs.tipo_riga',
                 'rs.importo',
                 'rs.note',
-                'an.nome as controparte',
+                DB::raw('COALESCE(frn.ragione_sociale, an.nome) as controparte'),
             ])
             ->get();
 

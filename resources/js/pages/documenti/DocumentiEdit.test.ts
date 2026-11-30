@@ -13,6 +13,7 @@
  *   corpo che viaggia davvero, passato dalla stessa conversione del router.
  * - **La riga sotto la tendina** (decisione 127.2): su un documento non approvato «Pubblicato» da solo
  *   non lo mostra ai condòmini, e la pagina lo dice.
+ * - **«Da approvare» e «Approva»** (Coda 593): accanto al titolo e in alto, solo finché non è approvato.
  * - Aperto e mandato senza toccare niente, il modulo manda i dati ricevuti.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave, e si leggono le chiavi.
@@ -180,17 +181,16 @@ describe('DocumentiEdit — la riga sotto la tendina «Pubblicato» (decisione 1
 });
 
 describe('DocumentiEdit — la riga sotto la tendina dice dove si approva solo a chi può approvare', () => {
-    // Lo scudo dell'elenco lo vede solo chi ha «Approva documenti archivio» (`components/documenti/columns.ts`): a chi
-    // non ce l'ha — il collaboratore di serie, per segnalazioni e comunicazioni — la riga dice chi
-    // approva, come la frase dei residenti di una privata.
-    test('chi approva legge lo scudo', () => {
+    // «Approva» lo vede solo chi ha «Approva documenti archivio», come lo scudo dell'elenco (`components/documenti/columns.ts`): a chi
+    // non ce l'ha la riga dice chi approva, come la frase dei residenti di una privata.
+    test('chi approva legge dove si approva', () => {
         permessi.concessi = ['Approva documenti archivio'];
         const testo = monta({ is_approved: false, is_published: true }).text();
         expect(testo).toContain('documenti.publication.needs_approval');
         expect(testo).not.toContain('documenti.publication.waiting_approver');
     });
 
-    test('chi non approva legge chi approva, non lo scudo', () => {
+    test('chi non approva legge chi approva, non dove', () => {
         permessi.concessi = [];
         for (const pagina of [monta({ is_approved: false, is_published: true }), monta({ is_approved: 0, is_published: 0 })]) {
             const testo = pagina.text();
@@ -252,5 +252,58 @@ describe('DocumentiEdit — un destinatario che non è più nel palazzo', () => 
         expect(corpoInviato().dati).toEqual(primaDelRitorno);
         expect(corpoInviato().dati.condomini_ids).toEqual([3]);
         expect(vi.mocked(axios.get)).not.toHaveBeenCalled();
+    });
+});
+
+describe('DocumentiEdit — «Da approvare» e «Approva» nella modifica (Coda 593)', () => {
+    // Il badge sta accanto al titolo e il pulsante fra le azioni dell'intestazione: si leggono dagli slot di `PageHeaderGuide`.
+    const intestazione = {
+        PageHeaderGuide: { template: '<div><div data-titolo><slot name="accanto-al-titolo" /></div><div data-azioni><slot name="actions" /></div></div>' },
+        Button: { template: '<button><slot /></button>' },
+        Badge: { template: '<span data-badge><slot /></span>' },
+    };
+    const montaIntestazione = (campi: Record<string, unknown> = {}) => shallowMount(DocumentiEdit, {
+        props: { limiteFile: '2 MB', documento: documento(campi), condomini: [], categories: [], anagrafiche: [] as never },
+        global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` }, stubs: intestazione },
+    });
+    const approva = (pagina: ReturnType<typeof montaIntestazione>) => pagina.find('[data-azioni] [data-approva]');
+
+    test('un documento da approvare ha il badge e, per chi approva, il pulsante «Approva»', () => {
+        const pagina = montaIntestazione({ is_approved: false, is_published: false });
+
+        expect(pagina.find('[data-titolo]').text()).toContain('documenti.publication.pending');
+        expect(approva(pagina).exists()).toBe(true);
+        expect(approva(pagina).text()).toContain('documenti.actions.approve');
+    });
+
+    test('chi non approva vede il badge, non il pulsante', () => {
+        permessi.concessi = [];
+        const pagina = montaIntestazione({ is_approved: false });
+
+        expect(pagina.find('[data-titolo]').text()).toContain('documenti.publication.pending');
+        expect(approva(pagina).exists()).toBe(false);
+    });
+
+    test('un documento approvato non ha né badge né pulsante', () => {
+        const pagina = montaIntestazione({ is_approved: true });
+
+        expect(pagina.find('[data-titolo]').text()).toBe('');
+        expect(approva(pagina).exists()).toBe(false);
+    });
+
+    test('«Approva» chiama l\'approvazione soltanto, e dopo il modulo non spubblica più il documento approvato', async () => {
+        const pagina = montaIntestazione({ is_approved: false, is_published: false });
+        vi.mocked(router.put).mockImplementation((_url, _dati, opzioni) => {
+            (opzioni as { onSuccess: (p: unknown) => void }).onSuccess({ props: { documento: { is_published: true, is_approved: true } } });
+
+            return undefined as never;
+        });
+
+        await approva(pagina).trigger('click');
+
+        const [url, dati] = vi.mocked(router.put).mock.calls.at(-1)!;
+        expect(url).toBe('/documenti.toggle-approval');
+        expect(dati).toEqual({ solo_approva: true });
+        expect(stato(pagina as never).form.is_published).toBe(true);
     });
 });

@@ -50,7 +50,7 @@ defineEmits(['update:open']);
                         <SheetTitle class="text-2xl font-extrabold tracking-tight">Guida: pagare un fornitore</SheetTitle>
                     </div>
                     <SheetDescription class="text-base text-slate-600 dark:text-slate-400">
-                        Come si compone un pagamento, cosa fanno le note di credito, e i quattro
+                        Come si compone un pagamento, cosa fanno le note di credito, e i
                         controlli che possono fermarti prima della conferma.
                     </SheetDescription>
                 </SheetHeader>
@@ -106,10 +106,12 @@ defineEmits(['update:open']);
                             <p class="mt-2">
                                 La commissione va sulla <strong>voce di spesa</strong> che scegli: una voce della gestione
                                 delle fatture, o di una gestione ordinaria dello stesso esercizio (per esempio le spese
-                                bancarie dell'ordinaria, anche per i lavori di una straordinaria). Entra nel consuntivo di
-                                quella voce, come una regolazione immediata. Il modulo propone la voce dell'ultima
-                                commissione di quella gestione.
+                                bancarie dell'ordinaria, anche per i lavori di una straordinaria).
                             </p>
+                            <ul class="ml-5 mt-2 list-disc space-y-1">
+                                <li>Entra nel consuntivo di quella voce, come una regolazione immediata.</li>
+                                <li>Il modulo propone la voce dell'ultima commissione di quella gestione.</li>
+                            </ul>
                             <p class="mt-2 text-xs text-slate-500">
                                 Le commissioni registrate prima senza voce restano fuori dal consuntivo delle voci:
                                 negli esercizi aperti puoi assegnare loro la voce dall'elenco «Commissioni senza voce».
@@ -170,22 +172,35 @@ defineEmits(['update:open']);
                             </div>
                         </div>
 
+                        <section data-testid="guida-nota-senza-ritenuta">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Una nota senza ritenuta con una fattura con la ritenuta</h3>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li><strong>Quando si ferma:</strong> la nota non ha la ritenuta, la fattura dello stesso fornitore sì.</li>
+                                <li><strong>Che cosa vedi:</strong> il bonifico, la ritenuta del pagamento e ciò che resta verso l'Erario, così com'è e con la nota corretta.</li>
+                                <li><strong>Correggi la nota:</strong> apri la nota, accendi la ritenuta, poi torna a pagare. Il fornitore riceve il giusto.</li>
+                                <li><strong>Paga comunque:</strong> se la nota è giusta così (per esempio corregge solo l'IVA). Scrivi il perché: resta nel pagamento.</li>
+                            </ul>
+                        </section>
+
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Dove si controlla cosa verrà scritto</h3>
                             <p>
                                 Nel pannello scuro in basso a destra, «Dettaglio allocazioni»: è l'elenco esatto delle
                                 righe che stanno per essere registrate. Una fattura coperta in parte compare
-                                <strong>due volte</strong> — una riga «Pagamento» per la parte che esce dalla banca e
-                                una «Compensazione» per la parte coperta dalla nota. Non è un doppione: è il modo in
-                                cui la partita doppia tiene distinte le due cose.
+                                <strong>due volte</strong>:
                             </p>
+                            <ul class="ml-5 mt-2 list-disc space-y-1">
+                                <li>una riga «Pagamento» per la parte che esce dalla banca;</li>
+                                <li>una «Compensazione» per la parte coperta dalla nota.</li>
+                            </ul>
+                            <p class="mt-2">Non è un doppione: è il modo in cui la partita doppia tiene distinte le due cose.</p>
                         </section>
                     </TabsContent>
 
                     <!-- ── CONTROLLI ───────────────────────────────────────────── -->
                     <TabsContent value="controlli" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
                         <p>
-                            Quattro controlli possono fermare la registrazione. Tre si superano confermando, uno no.
+                            Alcuni controlli fermano la registrazione. Quasi tutti si superano confermando o scrivendo il motivo; il limite dei contanti no.
                         </p>
 
                         <section>
@@ -206,7 +221,8 @@ defineEmits(['update:open']);
                             <p>
                                 Stessa fattura, stesso importo, stesso tipo, entro <strong>ventiquattro ore</strong>:
                                 il programma te lo segnala prima di scrivere. Capita di premere due volte, o di
-                                registrare qualcosa che aveva già registrato un collega.
+                                registrare qualcosa che aveva già registrato un collega. Un pagamento stornato non conta:
+                                dopo lo storno lo stesso importo si rifà senza la domanda.
                             </p>
                         </section>
 
@@ -225,26 +241,54 @@ defineEmits(['update:open']);
                                 <p>
                                     <strong>Contanti da € 5.000,00 in su: vietati, e non si superano.</strong> Non è
                                     una scelta del programma, è il limite del D.Lgs. 231/2007 sull'uso del contante.
-                                    L'unico modo di procedere è cambiare metodo di pagamento.
+                                    Vale anche per l'uscita dalla cassa dei contanti. L'unico modo di procedere è pagare dal conto.
                                 </p>
                                 <p>
-                                    <strong>Allocare più del residuo</strong> di una fattura è possibile, ma richiede
-                                    di scrivere il perché, e quel testo resta agli atti del pagamento.
+                                    <strong>Pagare più del residuo</strong> di una fattura è un pagamento in più da recuperare dal
+                                    fornitore, non un anticipo: richiede di scrivere il perché, la fattura risulta pagata e la
+                                    differenza compare fra i «pagati in più» della situazione patrimoniale. Il perché, come quello
+                                    del conto in rosso, si legge nel dettaglio del pagamento («Motivo della conferma»).
                                 </p>
                             </div>
                         </div>
+
+                        <section data-testid="guida-contanti">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Pagamento in contanti</h3>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li><strong>Quando si ferma:</strong> il metodo è «Contanti», o il denaro esce dalla cassa dei contanti (anche con «Bonifico»).</li>
+                                <li><strong>Che cosa scrivi:</strong> il motivo, almeno tre caratteri. Resta nel pagamento e si legge nel dettaglio.</li>
+                                <li><strong>Per chi:</strong> ogni fattura pagata così, con o senza ritenuta. Non le piccole spese e la regolazione immediata.</li>
+                                <li><strong>In modifica:</strong> si chiede quando il pagamento diventa in contanti.</li>
+                            </ul>
+                            <p class="mt-2 font-semibold text-slate-900 dark:text-slate-100">Perché te lo chiedo</p>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>I pagamenti del condominio passano dal suo conto corrente (art. 1129 c. 7 c.c.).</li>
+                                <li>
+                                    Con la ritenuta d'appalto il pagamento va fatto dal conto del condominio con un mezzo tracciabile
+                                    (art. 25-ter c. 2-ter DPR 600/1973; dal 1° gennaio 2027 art. 40 del D.Lgs. 33/2025).
+                                    La sanzione è quella dell'art. 11 c. 1 D.Lgs. 471/1997.
+                                </li>
+                                <li>Questa regola sulla ritenuta non vale per i professionisti.</li>
+                            </ul>
+                        </section>
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">La spesa aveva sforato il budget</h3>
                             <p>
                                 Una fattura registrata sopra il preventivo del suo capitolo resta in attesa: sulla sua
                                 riga compare «Ratifica richiesta» e non si sceglie finché non usi uno dei due pulsanti.
-                                «Paga per l'urgenza» la sblocca con il motivo dell'urgenza: si paga subito e se ne
-                                riferisce alla prima assemblea (art. 1135 c. 2 c.c.), e la fattura resta da ratificare.
-                                «Ratifica» sceglie la delibera dell'assemblea che l'ha ratificata, con il giorno della
-                                riunione. Il motivo resta scritto con la fattura, e il programma propone la spesa fra i
-                                punti della prossima assemblea.
                             </p>
+                            <div class="mt-3 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                                <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">«Paga per l'urgenza»</p>
+                                    <p>La sblocca con il motivo dell'urgenza: si paga subito e se ne riferisce alla prima assemblea (art. 1135 c. 2 c.c.), e la fattura resta da ratificare.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">«Ratifica»</p>
+                                    <p>Sceglie la delibera dell'assemblea che l'ha ratificata, con il giorno della riunione.</p>
+                                </div>
+                            </div>
+                            <p class="mt-2">Il motivo resta scritto con la fattura, e il programma propone la spesa fra i punti della prossima assemblea.</p>
                         </section>
                     </TabsContent>
 
@@ -262,6 +306,11 @@ defineEmits(['update:open']);
                                 Tutto avviene in un colpo solo: se una qualsiasi parte non quadra, non viene scritto
                                 niente. Non esistono pagamenti registrati a metà.
                             </p>
+                            <p class="mt-2">
+                                La scrittura porta due date: quella del pagamento, che è la data del fatto, e quella di oggi, in cui
+                                lo annoti. Il registro di contabilità le confronta: oltre trenta giorni lo segna (art. 1130 n. 7 c.c.).
+                                Modificando la data del pagamento cambia la prima, non la seconda.
+                            </p>
                         </section>
 
                         <section>
@@ -270,6 +319,10 @@ defineEmits(['update:open']);
                                 Sui fornitori soggetti a ritenuta il bonifico è il <strong>netto</strong>: la
                                 trattenuta non esce dal conto adesso, resta come debito verso l'erario e si versa con
                                 il modello F24. Il fornitore risulta comunque pagato per intero.
+                            </p>
+                            <p class="mt-2">
+                                Se storni un pagamento la cui ritenuta è già stata versata e lo rifai, il pagamento rifatto della stessa
+                                fattura riconosce la ritenuta versata: non entra in una delega nuova, e il messaggio lo dice.
                             </p>
                         </section>
 

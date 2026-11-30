@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 class CommentoModificatoInAttesaNotification extends LocalizedNotification implements ShouldQueue
 {
     use Queueable;
+    use RispettaLaPreferenzaDelCommento;
     use TestoScrittoDaAltri;
 
     public function __construct(public Commento $commento)
@@ -38,7 +39,9 @@ class CommentoModificatoInAttesaNotification extends LocalizedNotification imple
         }
 
         $commento = Commento::find($this->commento->id);
-        if (! $commento || $commento->stato !== 'in_attesa') {
+        if (! $commento || $commento->stato !== 'in_attesa'
+            || ! $this->preferenzaAncoraAccesa($notifiable, 'modificato_in_attesa', $commento->commentable instanceof Comunicazione)
+        ) {
             return false;
         }
 

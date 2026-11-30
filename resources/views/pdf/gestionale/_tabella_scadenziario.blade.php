@@ -48,8 +48,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     </th>
                 @endforeach
             @endif
-            <th rowspan="{{ $righeTesta }}" style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 70px; text-align: right;">Totale del soggetto</th>
-            <th rowspan="{{ $righeTesta }}" style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 70px; text-align: right;">Totale dell'unità</th>
+            <th rowspan="{{ $righeTesta }}" style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 80px; text-align: right;">Totale del soggetto</th>
+            <th rowspan="{{ $righeTesta }}" style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 80px; text-align: right;">Totale dell'unità</th>
         </tr>
         @if($conPiani)
             <tr style="background-color: #dce6f1; color: #1e3a5f; text-align: center;">
@@ -108,13 +108,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         @endforeach
     </tbody>
     <tfoot>
+        {{-- Le cifre del piede non vanno a capo: «€» su una riga e il numero sotto (Coda 794). --}}
         <tr style="background-color: #dce6f1; font-weight: bold; color: #1e3a5f;">
             <td colspan="3" style="padding: 5px 6px; border: 1px solid #b0c4de; text-align: right; font-size: 8pt;">TOTALI</td>
             @foreach($colonneRate as $chiave => $datiRata)
-                <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de;">€ {{ number_format($totaliPerRata[$chiave] / 100, 2, ',', '.') }}</td>
+                <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de; white-space: nowrap;">€ {{ number_format($totaliPerRata[$chiave] / 100, 2, ',', '.') }}</td>
             @endforeach
-            <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de; background-color: #c8d8ee;">€ {{ number_format($granTotale / 100, 2, ',', '.') }}</td>
-            <td style="padding: 5px 4px; text-align: right; border: 2px solid #1e3a5f; background-color: #c8d8ee; color: #1e3a5f;">€ {{ number_format($granTotale / 100, 2, ',', '.') }}</td>
+            <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de; background-color: #c8d8ee; white-space: nowrap;">€ {{ number_format($granTotale / 100, 2, ',', '.') }}</td>
+            <td style="padding: 5px 4px; text-align: right; border: 2px solid #1e3a5f; background-color: #c8d8ee; color: #1e3a5f; white-space: nowrap;">€ {{ number_format($granTotale / 100, 2, ',', '.') }}</td>
         </tr>
     </tfoot>
 </table>
@@ -136,7 +137,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     <span style="font-weight: normal; font-size: 6.5pt;">{{ $datiRata['scadenza'] }}</span>
                 </th>
             @endforeach
-            <th style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 75px; text-align: right;">
+            <th style="padding: 5px 4px; border: 1px solid #b0c4de; background-color: #c8d8ee; width: 80px; text-align: right;">
                 TOTALE (€)
             </th>
         </tr>
@@ -194,11 +195,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 TOTALI
             </td>
             @foreach($colonneRate as $numero => $datiRata)
-                <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de;">
+                <td style="padding: 5px 4px; text-align: right; border: 1px solid #b0c4de; white-space: nowrap;">
                     € {{ number_format($totaliPerRata[$numero] / 100, 2, ',', '.') }}
                 </td>
             @endforeach
-            <td style="padding: 5px 4px; text-align: right; border: 2px solid #1e3a5f; background-color: #c8d8ee; color: #1e3a5f;">
+            <td style="padding: 5px 4px; text-align: right; border: 2px solid #1e3a5f; background-color: #c8d8ee; color: #1e3a5f; white-space: nowrap;">
                 € {{ number_format($granTotale / 100, 2, ',', '.') }}
             </td>
         </tr>

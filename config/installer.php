@@ -15,6 +15,10 @@ $impostazioni = [
     'app_name' => 'KondoManager',
     'run_installer' => false,
 
+    // Il segno di una copia dei sorgenti presa con git (la cartella `.git`, o il file `.git` di un worktree): se c'è, con
+    // l'aggiornamento dal pannello spento la pagina degli aggiornamenti dice di usare il comando del README, non il file di setup.
+    'segno_dei_sorgenti' => base_path('.git'),
+
     /*
     |--------------------------------------------------------------------------
     | Lingue disponibili per la selezione al momento dell'installazione
@@ -88,12 +92,19 @@ $impostazioni = [
     |--------------------------------------------------------------------------
     */
     /*
-     * ⚠️ **Queste due liste sono un cancello: chi sta sotto viene respinto, e chi non c'è passa.**
+     * ⚠️ **Questa è l'unica lista dei requisiti: chi sta sotto viene respinto, e chi non c'è passa.**
      *
-     * Non si scrivono a mano. Il minimo vero si legge da `composer.lock` — tutto Symfony chiede
-     * `>=8.4.1` — e le estensioni sono quelle che i pacchetti di **runtime** dichiarano `ext-*` e
-     * che un PHP standard non garantisce. `tests/Feature/System/RequisitiDichiaratiTest.php` rifà
-     * quel conto a ogni esecuzione della suite e fallisce se questa lista scende sotto il vero.
+     * La leggono il passo «Requisiti del server» e il benvenuto del wizard, il ripiego dell'aggiornamento
+     * e della sua pagina (`UpdateService::requisiti()`) e il comando `kondomanager:requisiti`, che la stampa
+     * per `latest.json` e per il file di setup. I tre README la ripetono.
+     *
+     * Il minimo vero si legge da `composer.lock` — tutto Symfony chiede `>=8.4.1` — e fra le estensioni ci
+     * sono quelle che i pacchetti di **runtime** dichiarano `ext-*` e che un PHP standard non garantisce.
+     * `tests/Feature/System/RequisitiDichiaratiTest.php` rifà quel conto a ogni esecuzione della suite e
+     * fallisce se questa lista scende sotto il vero. In più: `pdo_mysql` (il database), `curl` (il file
+     * dell'aggiornamento e il file di setup scaricano il pacchetto con curl), `dom`, `simplexml`,
+     * `xmlreader`, `xmlwriter` e `iconv` (l'importazione dei fogli di calcolo; su Debian e Ubuntu arrivano
+     * a parte).
      *
      * `gd` mancava fino alla beta.77, e lo pretende **mpdf**, cioè il motore di ogni PDF del
      * programma: un hosting senza `gd` superava questo controllo e poi falliva su ogni stampa.
@@ -101,17 +112,24 @@ $impostazioni = [
     'requirements' => [
         'php' => '8.4.1',
         'extensions' => [
-            'openssl',
-            'pdo',
-            'mbstring',
-            'tokenizer',
-            'xml',
-            'ctype',
-            'json',
             'bcmath',
+            'ctype',
+            'curl',
+            'dom',
             'fileinfo',
             'gd',
+            'iconv',
             'intl',
+            'json',
+            'mbstring',
+            'openssl',
+            'pdo',
+            'pdo_mysql',
+            'simplexml',
+            'tokenizer',
+            'xml',
+            'xmlreader',
+            'xmlwriter',
             'zip',
         ],
         'permissions' => [

@@ -3,30 +3,33 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { CircleArrowUp, CircleArrowRight, CircleArrowDown, CircleAlert, CircleCheck, CircleX, Clock, FileText, Lock } from 'lucide-vue-next';
+import { trans } from 'laravel-vue-i18n';
 import type { PriorityType, PublishedType } from '@/types/comunicazioni';
   
+  // Le etichette delle tendine (priorità, stato, pubblicazione) sono lette (getter): la tendina cerca nella parola che si legge, non nella chiave di
+  // traduzione, e si rileggono quando arrivano le traduzioni.
   export const priorityConstants: PriorityType[] = [
     { 
       value: 'bassa', 
-      label: 'comunicazioni.priority.low', 
+      get label() { return trans('comunicazioni.priority.low') }, 
       icon: CircleArrowDown,
       colorClass: 'text-green-500 bg-transparent'
     },
     { 
       value: 'media', 
-      label: 'comunicazioni.priority.medium', 
+      get label() { return trans('comunicazioni.priority.medium') }, 
       icon: CircleArrowRight,
       colorClass: 'text-blue-500 bg-transparent'
     },
     { 
       value: 'alta', 
-      label: 'comunicazioni.priority.high', 
+      get label() { return trans('comunicazioni.priority.high') }, 
       icon: CircleArrowUp,
       colorClass: 'text-orange-500 bg-transparent'
     },
     { 
       value: 'urgente', 
-      label: 'comunicazioni.priority.urgent', 
+      get label() { return trans('comunicazioni.priority.urgent') }, 
       icon: CircleAlert, 
       colorClass: 'text-red-500 bg-transparent'
     }
@@ -37,13 +40,13 @@ import type { PriorityType, PublishedType } from '@/types/comunicazioni';
   export const publishedConstants: PublishedType[] = [
     { 
       value: false, 
-      label: 'comunicazioni.publication.draft',
+      get label() { return trans('comunicazioni.publication.draft') },
       icon: CircleX, 
       colorClass: 'text-red-500 bg-transparent'
     },
     { 
       value: true, 
-      label: 'comunicazioni.publication.published',
+      get label() { return trans('comunicazioni.publication.published') },
       icon: CircleCheck, 
       colorClass: 'text-green-500 bg-transparent'
     }

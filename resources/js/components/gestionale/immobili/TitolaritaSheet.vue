@@ -252,6 +252,11 @@ function tratto(r: RigaStorico): string {
                   <template v-if="p.documento_url"> · <a :href="p.documento_url" class="text-indigo-600 dark:text-indigo-400 hover:underline">titolo (PDF)</a></template>
                 </p>
                 <p v-if="p.pertinenze.length" class="text-[11px] text-slate-500 dark:text-slate-400">Insieme a: {{ p.pertinenze.join(', ') }}.</p>
+                <!-- Le note scritte registrando il passaggio: testo di un utente, mai come pagina. -->
+                <div v-if="p.nota || p.nota_cancello" class="space-y-0.5 text-[12px] text-slate-700 dark:text-slate-300 break-words">
+                  <p v-if="p.nota" data-testid="nota-passaggio"><span class="font-semibold">Nota:</span> «{{ p.nota }}»</p>
+                  <p v-if="p.nota_cancello" data-testid="nota-cancello"><span class="font-semibold">Perché è stato registrato così:</span> «{{ p.nota_cancello }}»</p>
+                </div>
 
                 <div v-if="!p.annullato" class="text-[11px] text-slate-600 dark:text-slate-400 space-y-1.5">
                   <!-- Coda 245: con «Non scriverlo» alla fine di una locazione, dopo «nessuna riga in saldi» le cifre che le parti si regolano fra loro (`fra_le_parti`, dal registro). -->

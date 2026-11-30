@@ -7,6 +7,7 @@ use App\Http\Controllers\Allegati\AllegatoController;
 use App\Http\Controllers\Anagrafiche\AnagraficaController;
 use App\Http\Controllers\Anagrafiche\FetchAnagraficheController;
 use App\Http\Controllers\Api\TestContabilitaController;
+use App\Http\Controllers\Coda\EmailFermeController;
 use App\Http\Controllers\Commenti\CommentiPaginaController;
 use App\Http\Controllers\Comunicazioni\ComunicazioneApprovalController;
 use App\Http\Controllers\Comunicazioni\ComunicazioneCommentoController;
@@ -69,6 +70,11 @@ Route::prefix('admin')->as('admin.')
     Route::post('/admin/inbox/{task}/risposta', [ActionInboxController::class, 'risposta'])
         ->name('inbox.risposta');
 
+    // Le email ferme da più di 72 ore: l'elenco per la finestra del compito e le due scelte, controllate per riga nel controller.
+    Route::get('/email-ferme', [EmailFermeController::class, 'index'])->name('email-ferme.index');
+    Route::post('/email-ferme/manda', [EmailFermeController::class, 'manda'])->name('email-ferme.manda');
+    Route::post('/email-ferme/non-mandare', [EmailFermeController::class, 'nonMandare'])->name('email-ferme.non-mandare');
+
     /*
     |--------------------------------------------------------------------------
     | Anagrafiche e fornitori routes
@@ -129,6 +135,7 @@ Route::prefix('admin')->as('admin.')
         ]);
 
     Route::resource('fornitori.documenti', FornitoreDocumentoController::class)
+        ->except(['show'])   // mai scritta
         ->parameters([
             'fornitori' => 'fornitore',
             'documenti' => 'documento'
@@ -172,6 +179,7 @@ Route::prefix('admin')->as('admin.')
         ->only(['index', 'update', 'destroy']);
 
     Route::resource('eventi', EventoController::class)
+        ->except(['show'])   // mai scritta
         ->parameters([
             'eventi' => 'evento'
         ]);

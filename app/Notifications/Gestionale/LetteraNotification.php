@@ -9,6 +9,7 @@ use App\Helpers\DateHelper;
 use App\Models\Condominio;
 use App\Models\Documento;
 use App\Models\Gestionale\RegistroInvio;
+use App\Notifications\Concerns\FirmaDelloStudio;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
 use App\Services\Documenti\ArchivioDocumenti;
@@ -33,7 +34,8 @@ use Illuminate\Notifications\Messages\MailMessage;
  *   notifica rilegge le rate della lettera con la lettura dei debiti di oggi: se una qualunque è cambiata (il residuo è sceso o salito, la
  *   rata non c'è più perché la sua emissione è stata annullata, un accordo di rientro registrato dopo ne copre una parte), il messaggio non
  *   parte e la riga lo dice. «Riprova» non rimanda la stessa
- *   lettera: la rifà con le cifre di oggi. Una lettera che non parte non chiede mai una cifra che non è più vera.
+ *   lettera: la rifà con le cifre di oggi. Una lettera che non parte non chiede mai una cifra che non è più vera. Lo stesso per il termine:
+ *   una lettera «entro il [data]» che parte quando quel giorno è già arrivato non parte, e la riga dice che il termine è passato.
  * - Senza un server di posta il messaggio non parte.
  * - **Rispondere**: se lo studio ha un'email nelle impostazioni di stampa, la risposta va lì.
  *
@@ -41,6 +43,7 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 class LetteraNotification extends LocalizedNotification implements ShouldQueue
 {
+    use FirmaDelloStudio;
     use Queueable;
     use TestoScrittoDaAltri;
 
@@ -86,14 +89,28 @@ class LetteraNotification extends LocalizedNotification implements ShouldQueue
             return true;
         }
 
-        $cambiate = RegistroInvio::whereIn('id', $this->invii)->where('stato', RegistroInvio::STATO_IN_CODA)->get()
-            ->filter(fn (RegistroInvio $r) => self::debitoCambiato($r))->pluck('id');
+        $inCoda = RegistroInvio::whereIn('id', $this->invii)->where('stato', RegistroInvio::STATO_IN_CODA)->get();
+        // Il termine «entro il [data]» già passato (una lettera ferma oltre quella data): un atto con un termine scaduto non parte.
+        $scadute = $inCoda->filter(fn (RegistroInvio $r) => self::terminePassato($r))->pluck('id');
+        if ($scadute->isNotEmpty()) {
+            RegistroInvio::whereIn('id', $scadute)->update(['stato' => RegistroInvio::STATO_NON_PARTITA, 'errore' => EmissioneLettere::TERMINE_PASSATO]);
+        }
+        $cambiate = $inCoda->whereNotIn('id', $scadute->all())->filter(fn (RegistroInvio $r) => self::debitoCambiato($r))->pluck('id');
         if ($cambiate->isNotEmpty()) {
             RegistroInvio::whereIn('id', $cambiate)->update(['stato' => RegistroInvio::STATO_NON_PARTITA, 'errore' => self::CAMBIATO_PRIMA_DELL_INVIO]);
         }
         $this->invii = RegistroInvio::whereIn('id', $this->invii)->where('stato', RegistroInvio::STATO_IN_CODA)->pluck('id')->all();
 
         return $this->invii !== [];
+    }
+
+    /** Vero se la lettera ha il termine a data («entro il 25/03») e quel giorno è già arrivato: la stessa regola di chi rifà la lettera. */
+    public static function terminePassato(RegistroInvio $riga): bool
+    {
+        $dati = (array) $riga->dati;
+
+        return TestiLettere::formaDelTermine($dati) === 'data' && (string) ($dati['termine_data'] ?? '') !== ''
+            && (string) $dati['termine_data'] <= DateHelper::oggiUtente();
     }
 
     /**
@@ -153,12 +170,7 @@ class LetteraNotification extends LocalizedNotification implements ShouldQueue
         foreach ($testo['righe'] as $riga) {
             $messaggio->line($riga);
         }
-        $studio = EmissioneLettere::studio();
-        if ($studio['email'] !== null && filter_var($studio['email'], FILTER_VALIDATE_EMAIL) !== false) {
-            $messaggio->replyTo($studio['email'], $studio['nome']);
-        }
-
-        return $messaggio
+        return self::rispondiAlloStudio($messaggio)
             ->salutation($testo['chiusura'])
             ->attachData($pdf, EmissioneLettere::nomeFile($condominio, (string) $voce['tipo'], \Illuminate\Support\Str::slug((string) ($voce['persona']['nome'] ?? '')), $giorno), ['mime' => 'application/pdf']);
     }
@@ -195,7 +207,6 @@ class LetteraNotification extends LocalizedNotification implements ShouldQueue
     {
         $nomeCondominio = self::testoComeTesto($condominio);
         $tipo = (string) ($voce['tipo'] ?? 'sollecito');
-        $studio = EmissioneLettere::studio();
 
         return [
             'oggetto'  => $nomeCondominio . ' — ' . (EmissioneLettere::NOMI[$tipo] ?? $tipo),
@@ -206,7 +217,7 @@ class LetteraNotification extends LocalizedNotification implements ShouldQueue
                     . ': le rate e il totale sono nel PDF.',
                 'Se ha già versato, non tenga conto di questo messaggio.',
             ],
-            'chiusura' => 'Cordiali saluti, ' . ($studio['nome'] !== null ? self::testoComeTesto($studio['nome']) : $nomeCondominio),
+            'chiusura' => self::chiusuraDelloStudio($condominio),
         ];
     }
 

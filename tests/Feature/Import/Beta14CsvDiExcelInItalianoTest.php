@@ -23,9 +23,10 @@ use Spatie\Permission\Models\Permission;
  * forma italiana, ma nessuna prova lo percorreva dentro un CSV. Qui i tre file di Danea salvati come li salverebbe Excel in italiano:
  * gli importi del riparto con il punto delle migliaia e due decimali, i millesimi con la virgola, e una tabella con «1.000,00».
  *
- * Resta fuori, e lo dice il rapporto: un intero con il punto delle migliaia senza decimali («1.000») è ambiguo anche in un CSV con il
- * punto e virgola (i millesimi con tre decimali scritti con il punto, «166.667», hanno la stessa forma) e si legge come lo scrive il
- * lettore del foglio, cioè 1.
+ * Un intero con il punto delle migliaia senza decimali («1.000») ha la stessa forma dei millesimi con tre decimali scritti con il punto
+ * («166.667»). Dalla 1.12.0-beta.16 nel CSV con il punto e virgola arriva ai lettori come testo: negli importi è mille, nei millesimi è
+ * mille se il file scrive i decimali con la virgola, e se non si capisce l'importazione si ferma. Le prove sono in
+ * `MilleConIlPuntoNelCsvTest.php`.
  */
 function b14ciUtente(): User
 {

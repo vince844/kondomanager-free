@@ -22,6 +22,7 @@ use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Rata;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Models\RiquadroChiuso;
 use App\Services\Gestionale\InboxService;
 use App\Services\Gestionale\IncassoRateService;
 use App\Traits\HandleFlashMessages;
@@ -94,7 +95,7 @@ class IncassoRateController extends Controller
         );
 
         $pagina = $query
-            ->tap(fn ($q) => $this->ordina($q, $ordinamento, self::colonneOrdinabili(), predefinita: 'data_registrazione', versoPredefinito: 'desc'))
+            ->tap(fn ($q) => $this->ordina($q, $ordinamento, self::colonneOrdinabili(), predefinita: 'data_competenza', versoPredefinito: 'desc'))
             ->paginate($ordinamento['per_page'])
             ->withQueryString();
         // Decisione 539 (5): chi ha pagato davvero, con le stesse regole del dettaglio (538), letto in blocco per la pagina. Solo per i versamenti che hanno
@@ -109,6 +110,7 @@ class IncassoRateController extends Controller
         });
 
         $listaPalazzi = CondominioResource::collection($this->getCondomini())->resolve();
+        $riallineamento = $this->riallineamentoCrediti($condominio);
 
         // Nessuna persona della rubrica: la pagina dell'elenco non ne legge (Coda 408).
         $esercizio = $this->getEsercizioCorrente($condominio);
@@ -121,10 +123,11 @@ class IncassoRateController extends Controller
             'totale_incassi' => ScritturaContabile::where('condominio_id', $condominio->id)
                 ->where('tipo_movimento', 'incasso_rata')
                 ->count(),
+            // Per data del versamento, come l'elenco e i suoi filtri.
             'incassi_mese' => ScritturaContabile::where('condominio_id', $condominio->id)
                 ->where('tipo_movimento', 'incasso_rata')
-                ->whereMonth('data_registrazione', DateHelper::adessoUtente()->month)
-                ->whereYear('data_registrazione', DateHelper::adessoUtente()->year)
+                ->whereMonth('data_competenza', DateHelper::adessoUtente()->month)
+                ->whereYear('data_competenza', DateHelper::adessoUtente()->year)
                 ->count(),
             // StornoIncassoRateAction sigilla la scrittura originale con stato='annullata'
             // (giornale append-only: la scrittura resta, viene solo marcata). 'stornato'
@@ -149,7 +152,9 @@ class IncassoRateController extends Controller
             // La card «Crediti da riallineare» (decisioni 75.1 e 76.1, 1.11.0-beta.49): compare solo se il rilevamento trova
             // qualcosa da scrivere, una rata da emettere o una voce che resta com'è (questa in sola lettura: rilievo LDA-8 della
             // Fase 1-bis). Fatte le rettifiche ed emesse le rate, sparisce da sola; le voci che restano come sono la tengono accesa.
-            'riallineamento_crediti' => $this->riallineamentoCrediti($condominio),
+            'riallineamento_crediti' => $riallineamento,
+            // Se il riquadro si può chiudere e se chi guarda l'ha chiuso (Coda 285).
+            'riquadro_crediti' => $riallineamento === null ? null : $this->chiusuraDelRiquadro($request, $condominio, $riallineamento),
             // Accanto al pulsante «Ricevute»: quante ricevute mancano, contate come la pagina che si apre (i versamenti dal primo del mese
             // scorso), con il giorno da cui conta (decisione 201).
             'ricevute_mancanti' => app(\App\Services\Gestionale\Ricevute\ElencoRicevute::class)->senzaRicevuta($condominio),
@@ -166,6 +171,57 @@ class IncassoRateController extends Controller
         $rilevato = $servizio->rileva($condominio);
 
         return $servizio->vuoto($rilevato) ? null : $rilevato;
+    }
+
+    /**
+     * Si chiude solo il riquadro in sola lettura: niente da scrivere e niente da emettere. L'impronta fotografa le voci che restano come sono; la
+     * chiusura vale finché quella dell'utente combacia con quella di oggi.
+     *
+     * @param array<string, mixed> $rilevato {@see \App\Services\Gestionale\RiallineaCreditiService::rileva()}
+     * @return array{impronta: ?string, chiuso: bool}
+     */
+    private function chiusuraDelRiquadro(Request $request, Condominio $condominio, array $rilevato): array
+    {
+        $servizio = app(\App\Services\Gestionale\RiallineaCreditiService::class);
+        if ($servizio->daScrivere($rilevato) > 0 || $rilevato['da_emettere'] !== []) {
+            return ['impronta' => null, 'chiuso' => false];
+        }
+
+        $voci = [
+            ...array_map(fn (array $v) => ['x', $v['rata_id'] ?? null, $v['scrittura_id'] ?? null, $v['motivo']], $rilevato['restano']),
+            ...array_map(fn (array $v) => ['p', $v['rata_id'], $v['immobile_id'], $v['importo'], $v['motivo']], $rilevato['ad_personam'] ?? []),
+            ...array_map(fn (array $v) => ['n', $v['piano_id'], $v['motivo']], $rilevato['ad_personam_non_calcolabili'] ?? []),
+        ];
+        $righe = array_map(fn (array $v) => json_encode($v, JSON_THROW_ON_ERROR), $voci);
+        sort($righe);
+        $impronta = hash('sha256', implode("\n", $righe));
+
+        $chiusa = RiquadroChiuso::query()
+            ->where('user_id', $request->user()->id)
+            ->where('condominio_id', $condominio->id)
+            ->where('riquadro', RiquadroChiuso::CREDITI_DA_RIALLINEARE)
+            ->value('impronta');
+
+        return ['impronta' => $impronta, 'chiuso' => $chiusa === $impronta];
+    }
+
+    /**
+     * «Chiudi» sul riquadro «Crediti da riallineare»: per questo utente e questo condominio, con l'impronta delle voci che aveva davanti. Se nel
+     * frattempo le voci sono cambiate, l'impronta non combacia e il riquadro resta aperto. Due invii uguali scrivono una riga sola.
+     */
+    public function chiudiRiquadroCrediti(Request $request, Condominio $condominio): \Illuminate\Http\RedirectResponse
+    {
+        $impronta = $request->validate(
+            ['impronta' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/']],
+            ['impronta.*' => 'Non riesco a chiudere il riquadro: ricarica la pagina e riprova.'],
+        )['impronta'];
+
+        RiquadroChiuso::query()->updateOrCreate(
+            ['user_id' => $request->user()->id, 'condominio_id' => $condominio->id, 'riquadro' => RiquadroChiuso::CREDITI_DA_RIALLINEARE],
+            ['impronta' => $impronta, 'chiuso_il' => now()],
+        );
+
+        return back();
     }
 
     /**
@@ -474,6 +530,8 @@ class IncassoRateController extends Controller
             'emissioni'        => RicevuteIncassiController::emissioniDi($scrittura),
             // Gli invii della ricevuta che «Riprova» può ancora rimandare: senza, il pulsante non c'è.
             'da_riprovare'     => app(\App\Services\Gestionale\Ricevute\EmissioneRicevute::class)->daRiprovare($condominio, [(int) $scrittura->id])->count(),
+            // Con la coda `sync` le email partono dentro la richiesta: l'avviso di un invio rimasto in coda lo dice.
+            'email_subito'     => \App\Services\Gestionale\Ricevute\EmissioneRicevute::tettoMessaggi() !== null,
         ]);
     }
 

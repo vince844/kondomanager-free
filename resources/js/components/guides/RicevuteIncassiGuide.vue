@@ -52,10 +52,10 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><ListFilter class="w-4 h-4" /> I filtri</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Ricevuta</strong>: mai emessa, già stampata, già inviata o in coda, tutte.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Ricevuta</strong>: mai emessa, già stampata o scaricata, già inviata o in coda, tutte.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Versamento dal</strong> e <strong>al</strong>: la data del versamento.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Gestione</strong> e <strong>Cassa</strong>: la gestione dell'incasso e la cassa in cui è entrato il denaro.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Email</strong>: se la persona ha l'indirizzo primario o il secondario. La PEC qui non conta.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Email</strong>: con l'indirizzo primario o il secondario, senza, o «Solo PEC».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Importo</strong>: sopra € 77,47 o fino a € 77,47. Conta il denaro versato.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Persone</strong>: le ricevute di chi ne è la posizione o ha versato. Vuoto vale tutte. Nella riga, «solo questa persona» fa lo stesso con un clic.</span></li>
                             </ul>
@@ -96,7 +96,7 @@ defineEmits(['update:open']);
                         </p>
                         <p class="mb-3">
                             L'ordine è per persona, per unità o per data del versamento. Le ricevute della stessa persona restano insieme, con l'indirizzo sulla
-                            prima: una busta per persona. Senza indirizzo postale il riquadro della busta resta vuoto, e la finestra dice di chi.
+                            prima: una busta per persona. Senza indirizzo postale, in alto restano «Gentile» e il nome, senza indirizzo, e la finestra dice di chi.
                         </p>
                         <p>
                             In un PDF stanno al massimo 200 ricevute. Oltre, si stampano in parti, una per volta, senza dividere una persona (salvo chi da sola ne
@@ -108,8 +108,12 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Archive class="w-4 h-4" /> PDF per persona</h3>
                         <p>
                             Per chi manda le ricevute dal suo programma di posta. Si scarica un archivio .zip: un PDF per persona, e il file «Indirizzi email.txt»
-                            con gli indirizzi di ognuna. Ogni ricevuta risulta stampata. In un archivio stanno al massimo 200 ricevute: oltre, restringi i filtri,
+                            con gli indirizzi di ognuna. Ogni ricevuta risulta scaricata. In un archivio stanno al massimo 200 ricevute: oltre, restringi i filtri,
                             per esempio il periodo.
+                        </p>
+                        <p class="mt-3">
+                            Nel registro si legge «Scaricata» (lo .zip) o «PDF preparato per l'email» («Prepara l'email»). I PDF scaricati con le versioni di prima restano
+                            «Stampata».
                         </p>
                     </section>
 
@@ -125,7 +129,8 @@ defineEmits(['update:open']);
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>Se fra le scelte ce ne sono già inviate o in coda, la casella «Escludi le N già inviate o in coda» di serie è spuntata: restano fuori.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>«Manda anche a chi ha versato per conto di altri» manda la ricevuta anche a chi ha pagato per un'altra persona.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>«Mostra chi riceve che cosa» elenca persone, indirizzi e ricevute. Da lì togli una persona dall'invio.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>«Mandane una a me» manda al tuo indirizzo il messaggio della prima persona, con la scritta PROVA. Non conta come ricevuta inviata.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>«Mandane una a me» manda al tuo indirizzo il messaggio della prima persona che lo riceverà, con la scritta PROVA. Non conta come ricevuta inviata.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span>L'email di una ricevuta rimandata dice che è una copia, con il giorno dell'originale; quella di un incasso annullato lo dice nell'oggetto.</span></li>
                             </ul>
                         </div>
                         <p class="mt-3 mb-3">
@@ -147,7 +152,7 @@ defineEmits(['update:open']);
                         </p>
                         <p>
                             Se ha un indirizzo di un altro tipo, la finestra lo dice: spuntalo per raggiungerlo. Nell'elenco, nella colonna «Email», chi non ce l'ha porta
-                            «No: stampala per la posta».
+                            «No: stampala per la posta»; chi ha solo la PEC, «Ha solo la PEC».
                         </p>
                     </section>
 
@@ -155,7 +160,8 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><AlertTriangle class="w-4 h-4" /> Gli avvisi in testa alla pagina</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>La coda ferma.</strong> Se una ricevuta resta in coda più di un'ora, la pagina lo dice. Di solito sul server non gira il servizio che manda le email in coda: chi gestisce l'installazione controlla che sia attivo.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>La coda ferma.</strong> Se una ricevuta resta in coda più di un'ora, la pagina lo dice, con che cosa fare.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Ferma da più di 3 giorni.</strong> La ricevuta non parte da sola: la pagina dice da quando è ferma e porta all'Action inbox, dove scegli se mandarla.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Le non partite.</strong> Accanto a ogni ricevuta c'è l'errore del server. «Riprova le non partite» le rimanda, dopo una conferma.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Le annullate da comunicare.</strong> L'incasso è stato annullato dopo l'uscita della ricevuta. La ricevuta si ristampa o, se era partita per email, si rimanda: esce con «INCASSO ANNULLATO». Se e come dirlo alla persona lo decidi tu: se non serve, «Non serve comunicarla» toglie l'avviso.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Gli annullati dopo l'avviso di compensazione.</strong> Il programma non rifà l'avviso. Anche qui decidi tu; «Non serve comunicarla» toglie la riga.</span></li>

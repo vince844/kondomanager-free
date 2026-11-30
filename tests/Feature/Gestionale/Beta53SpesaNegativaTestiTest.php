@@ -720,7 +720,7 @@ it('T297.55 la voce di spesa negativa al terzo livello: le frasi dicono di scegl
 
     // La correzione con il padre di adesso il server la rifiuta; con un capitolo padre di primo livello passa.
     b53snModificaVoce($this, $s, $s['rimborso'], $tipo, '100,00', (int) $s['impianti']->id);
-    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce si trova al terzo livello');
+    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce è sotto un sottoconto');
     b53snModificaVoce($this, $s, $s['rimborso'], $tipo, '100,00', (int) $s['capitolo']->id)->assertSessionHasNoErrors();
 
     $voce = \App\Models\Gestionale\Conto::find($s['rimborso']->id);
@@ -743,7 +743,7 @@ it('T297.55 la voce al terzo livello in un piano approvato che non la addebita: 
 
     // Con il piano approvato si rifiutano il padre com'è, il padre nuovo con il provento e la correzione.
     b53snModificaVoce($this, $s, $s['rimborso'], 'entrata', '-100,00', (int) $s['impianti']->id);
-    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce si trova al terzo livello');
+    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce è sotto un sottoconto');
     b53snModificaVoce($this, $s, $s['rimborso'], 'entrata', '-100,00', (int) $s['capitolo']->id);
     expect(b53snErrori()['tipo'][0] ?? '')->toStartWith('Modifica inibita');
     b53snModificaVoce($this, $s, $s['rimborso'], 'spesa', '100,00', (int) $s['capitolo']->id);
@@ -774,7 +774,7 @@ it('T297.55 la voce di spesa negativa al quarto livello: la frase dice che è so
 
     // La strada della frase: con il padre di adesso il server rifiuta, con un capitolo padre di primo livello la correzione passa.
     b53snModificaVoce($this, $s, $s['rimborso'], 'spesa', '100,00', (int) $ascensori->id);
-    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce si trova al terzo livello');
+    expect(b53snErrori()['parent_id'][0] ?? '')->toStartWith('Questa voce è sotto un sottoconto');
     b53snModificaVoce($this, $s, $s['rimborso'], 'spesa', '100,00', (int) $s['capitolo']->id)->assertSessionHasNoErrors();
 
     $voce = \App\Models\Gestionale\Conto::find($s['rimborso']->id);
@@ -787,4 +787,31 @@ it('controprova — T297.55 il sottoconto di secondo livello resta con la correz
 
     expect(b53snVoceDelSelettore($this, $s, $s['rimborso']->id)['note'])->toBe(B53SN_NOTA_RIMBORSO_FUORI)
         ->and(b53snSpeseNegative($this, $s)[0]['terzo_livello'] ?? null)->toBeFalse();
+});
+
+it('Coda 335: il piano con la voce negativa al terzo livello: l\'avviso della pagina e il fermo della creazione dicono prima il capitolo padre di primo livello', function () {
+    $s = b53snTerzoLivello($this);
+    // Il fermo della creazione: il capitolo di primo livello porta con sé la voce negativa due livelli sotto.
+    b53snCrea($this, $s, ['capitoli_ids' => [$s['capitolo']->id], 'capitoli_config' => [['id' => $s['capitolo']->id, 'importo' => '', 'note' => '']]], 'Manutenzioni');
+    $fermo = (string) (b53snFlash()['message'] ?? collect(b53snErrori())->flatten()->first());
+
+    // L'avviso della pagina: il piano creato con la voce ancora positiva, poi riscritta con il meno.
+    b53snRiscrivi($s['rimborso'], 10000);
+    $piano = b52tPiano($this, $s, ['capitoli_ids' => [$s['capitolo']->id], 'capitoli_config' => [['id' => $s['capitolo']->id, 'importo' => '', 'note' => '']]], 'Manutenzioni 2026');
+    b53snRiscrivi($s['rimborso'], -10000);
+    $avviso = app(\App\Services\Riparto\AvvisoSpeseNegative::class)->perLaPagina($piano->fresh());
+
+    expect($fermo)->toStartWith('Il piano non si crea')->toContain(B53SN_TERZO_LIVELLO)
+        ->and($avviso['strade'])->toContain(B53SN_TERZO_LIVELLO)
+        ->and(implode(' ', $avviso['strade']))->not->toContain('Correggi l\'importo della voce nel piano dei conti');
+});
+
+it('Coda 335: con la voce negativa al secondo livello la strada resta quella di prima', function () {
+    $s = b53snTerzoLivello($this);
+    \Illuminate\Support\Facades\DB::table('conti')->where('id', $s['rimborso']->id)->update(['parent_id' => $s['capitolo']->id]);
+    b53snCrea($this, $s, ['capitoli_ids' => [$s['capitolo']->id], 'capitoli_config' => [['id' => $s['capitolo']->id, 'importo' => '', 'note' => '']]], 'Manutenzioni');
+    $fermo = (string) (b53snFlash()['message'] ?? collect(b53snErrori())->flatten()->first());
+
+    expect($fermo)->toContain('Correggi l\'importo della voce nel piano dei conti: se è un provento, scegli «Entrata» e scrivi l\'importo senza il segno.')
+        ->not->toContain('sotto un sottoconto');
 });

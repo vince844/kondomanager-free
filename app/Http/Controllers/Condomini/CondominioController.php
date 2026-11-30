@@ -169,14 +169,6 @@ class CondominioController extends Controller
     }
 
     /**
-     * Display the specified resource.
-     */
-    public function show(Condominio $condominio)
-    {
-        //
-    }
-
-    /**
      * Show the form for editing the specified condominio.
      *
      * This method ensures that the user is authorized to update the specified condominio,

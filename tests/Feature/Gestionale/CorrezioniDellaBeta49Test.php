@@ -150,7 +150,12 @@ function c49EmettiComeLa110(array $s, array $numeri, string $data): void
     });
 }
 
-it('la nota che il riallineamento salva sull\'emissione della quota a credito rimasta fuori non porta la versione; la competenza è quella dell\'emissione che corregge, la registrazione è di oggi', function () {
+it('la nota che il riallineamento salva sull\'emissione della quota a credito rimasta fuori non porta la versione; la competenza è quella dell\'emissione che corregge, la registrazione è di oggi', function (?string $adesso) {
+    // Coda 813: «oggi» è il giorno dell'amministratore (Europe/Rome), non quello UTC. Il secondo caso ferma l'orologio alle 23:30 UTC
+    // del 29/11, che a Roma è già il 30/11: il confronto con `now()` sbagliava solo fra mezzanotte e l'una (due ore d'estate).
+    if ($adesso !== null) {
+        $this->travelTo(\Illuminate\Support\Carbon::parse($adesso, 'UTC'));
+    }
     $s = c49Scenario();
     c49EmettiComeLa110($s, [1, 2], '2026-02-28');
     $quotaUgo = RataQuote::where('rata_id', Rata::where('piano_rate_id', $s['piano']->id)->where('numero_rata', 1)->value('id'))
@@ -174,6 +179,9 @@ it('la nota che il riallineamento salva sull\'emissione della quota a credito ri
         // giorno in cui si scrive. È questo che la conferma della card deve dire, non «nella data della scrittura che
         // correggono».
         ->and($em->data_competenza->toDateString())->toBe('2026-02-28')
-        ->and(\Illuminate\Support\Carbon::parse($em->data_registrazione)->toDateString())->toBe(now()->toDateString())
+        ->and(\Illuminate\Support\Carbon::parse($em->data_registrazione)->toDateString())->toBe(\App\Helpers\DateHelper::oggiUtente())
         ->and((int) $quotaUgo->fresh()->scrittura_contabile_id)->toBe((int) $em->id);
-});
+})->with([
+    'adesso' => [null],
+    'fra mezzanotte e l\'una di Roma' => ['2026-11-29 23:30:00'],
+]);

@@ -10,9 +10,10 @@
  * Sono emesse le rate 1 e 2. Il riquadro diceva «Credito disponibile € 120,00» accanto a un saldo da versare: contava le quote a credito anche
  * delle rate in bozza, e non toglieva il debito delle altre quote. Il rimborso offriva 12 quote, 10 di rate in bozza.
  *
- * La regola: il riquadro dice il netto della persona sulle rate emesse (€ 1.000,00 di debito, € 20,00 di credito: € 980,00 da versare), con il
- * credito lordo sotto in piccolo (€ 120,00). Il rimborso a chi ha debiti aperti chiede una conferma nella pagina (la prova è nel vitest della
- * pagina, `EstrattoContoCreditoNetto.test.ts`).
+ * La regola: il riquadro dice il netto della persona sulle rate emesse, con il credito lordo sotto in piccolo (€ 120,00). Delle rate in bozza conta
+ * la sola parte già nei conti, il riporto che «Rimborsa» offre (Coda 848 (3)): qui il saldo iniziale a credito è tutto riporto, quindi € 1.000,00
+ * di debito delle rate emesse meno € 120,00 di credito: € 880,00 da versare, come il saldo dell'estratto. Il rimborso a chi ha debiti aperti chiede
+ * una conferma nella pagina (la prova è nel vitest della pagina, `EstrattoContoCreditoNetto.test.ts`).
  *
  * Lo scenario è quello di `Beta59EstrattoScenari.php`, con la persona chiamata Bice Neri.
  */
@@ -71,26 +72,28 @@ function cdnPagina($test, array $s): array
     return $test->actingAs($s['admin'])->get(route('admin.gestionale.anagrafiche.estratto-conto', [$s['c'], $s['mario']]))->assertOk()->viewData('page')['props'];
 }
 
-it('il riquadro dice € 980,00 da versare, non «Credito disponibile € 120,00», e sotto il credito lordo di € 120,00', function () {
+it('il riquadro dice € 880,00 da versare, come il saldo, non «Credito disponibile € 120,00», e sotto il credito lordo di € 120,00', function () {
     $s = cdnScenario($this);
 
     $stats = cdnPagina($this, $s)['stats'];
 
     expect($stats['credito_disponibile_raw'])->toBe(0)
-        ->and($stats['credito_da_versare_raw'])->toBe(98000)
-        ->and($stats['credito_da_versare'])->toBe('€ 980,00')
+        ->and($stats['credito_da_versare_raw'])->toBe(88000)
+        ->and($stats['credito_da_versare'])->toBe('€ 880,00')
+        ->and($stats['saldo_raw'])->toBe(88000)
         ->and($stats['credito_lordo_raw'])->toBe(12000)
         ->and($stats['credito_lordo'])->toBe('€ 120,00');
 });
 
-it('controprova — con il debito delle rate emesse pagato, il riquadro dice il credito netto delle rate emesse e niente da versare', function () {
+it('controprova — con il debito delle rate emesse pagato, il riquadro dice il credito netto, con il riporto delle rate in bozza, e niente da versare', function () {
     $s = cdnScenario($this);
     b59eIncassa($s, 1, '2026-01-10', '500.00');
     b59eIncassa($s, 2, '2026-02-10', '500.00');
 
     $stats = cdnPagina($this, $s)['stats'];
 
-    expect($stats['credito_disponibile_raw'])->toBe(2000)
+    expect($stats['credito_disponibile_raw'])->toBe(12000)
+        ->and($stats['saldo_raw'])->toBe(-12000)
         ->and($stats['credito_da_versare_raw'])->toBe(0)
         ->and($stats['credito_lordo_raw'])->toBe(12000);
 });

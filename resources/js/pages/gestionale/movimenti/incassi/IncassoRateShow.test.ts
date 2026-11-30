@@ -34,7 +34,7 @@ const stubs = {
     Head: { template: '<span />' },
 };
 
-function apri(dettagli: any[]) {
+function apri(dettagli: any[], altro: Record<string, unknown> = {}) {
     return mount(IncassoRateShow, {
         props: {
             condominio: { data: { id: 28, nome: 'Condominio Demo' } },
@@ -48,6 +48,7 @@ function apri(dettagli: any[]) {
             },
             utenteCreatore: 'Admin',
             utenteStornatore: null,
+            ...altro,
         },
         global: { stubs, mocks: { route: (name: string) => `/${name}` } },
     });
@@ -87,5 +88,20 @@ describe('la colonna del tipo, nel dettaglio di un incasso', () => {
 
         expect(testo).toContain('Credito pregresso');
         expect(testo).not.toContain('Denaro versato');
+    });
+});
+
+describe('un invio della ricevuta in coda da più di un\'ora', () => {
+    const emissioni = [{ id: 4, canale: 'email', stato: 'in_coda', quando: '2026-10-01 10:00', destinatario: 'ugo@x.it', errore: null, tipo_indirizzo: 'email',
+        in_coda_da_tempo: true, manda_a: 'ugo@x.it', ferma: null }];
+    const avviso = (email_subito: boolean) => apri([], { emissioni, email_subito }).get('[data-testid="emissione-in-coda"]').text().replace(/\s+/g, ' ');
+
+    test('con una coda vera guarda il pianificatore', () => {
+        expect(avviso(false)).toContain('In coda da più di un\'ora. Di solito vuol dire che il pianificatore non gira');
+    });
+
+    test('quando le email partono mentre la pagina aspetta non nomina il pianificatore', () => {
+        expect(avviso(true)).toContain('In coda da più di un\'ora. Questa installazione manda le email mentre la pagina aspetta');
+        expect(avviso(true)).not.toContain('pianificatore');
     });
 });

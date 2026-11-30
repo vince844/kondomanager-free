@@ -118,7 +118,7 @@ it('avvisa quando il file dichiara un esercizio straordinario', function () {
     ]);
 
     $letto = app(App\Services\Import\ImportVerificaService::class)
-        ->verifica(ImportBatch::latest()->first());
+        ->verifica(ImportBatch::query()->latest('id')->first());
 
     expect($letto['canonici']['esercizi']->tipo)->toBe('straordinario');
 
@@ -145,7 +145,7 @@ it('non avvisa su un esercizio ordinario, che è il caso di tutti i file veri', 
     ]);
 
     $letto = app(App\Services\Import\ImportVerificaService::class)
-        ->verifica(ImportBatch::latest()->first());
+        ->verifica(ImportBatch::query()->latest('id')->first());
 
     $codici = collect($letto['esiti'])->flatMap(fn ($e) => $e->rilievi)->pluck('codice');
     expect($codici)->not->toContain('esercizio.straordinario_in_gestione_dedicata');

@@ -20,7 +20,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Head, InfiniteScroll, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import {
@@ -48,6 +48,8 @@ import {
 } from '@/lib/inbox/actionInbox';
 import { FRASE_NORMA_CARD, contoSeiMesi, type CondominioBreve } from '@/lib/gestionale/debiti/seiMesiDelloStudio';
 import type { Flash } from '@/types/flash';
+import EmailFermeDialog from '@/components/coda/EmailFermeDialog.vue';
+import { richiestaDalCompito, richiestaDallIndirizzo, type RichiestaFerme } from '@/lib/coda/emailFerme';
 
 // I grafici con Chart.js si caricano solo qui, a parte.
 const GraficoDellInbox = defineAsyncComponent(() => import('@/components/inbox/GraficoDellInbox.vue'));
@@ -146,15 +148,15 @@ function cercaDopo() {
     attesa = setTimeout(cercaSubito, 400);
 }
 
-/** «e altri N»: la scheda del gruppo; per le segnalazioni, i bonifici e ciò che è da moderare, che non hanno una scheda, il loro tipo. */
+/** «e altri N»: la scheda del gruppo; i gruppi senza una scheda (da decidere, le segnalazioni, i bonifici, da moderare) il loro tipo. */
 const apriGruppo = (g: Gruppo) => vai(g === 'scaduti' ? { quando: 'scaduti' } : g === 'avanti' ? { quando: 'in_arrivo' }
-    : { tipo: g === 'segnalazioni' ? 'segnalazione_guasto' : g === 'da_moderare' ? 'da_moderare' : 'verifica_pagamento' });
-/** Il pallino del gruppo: rosso gli scaduti, arancio le segnalazioni, azzurro i bonifici, indaco gli altri. */
-const PALLINI: Record<Gruppo, string> = { scaduti: 'bg-red-500', segnalazioni: 'bg-orange-500', bonifici: 'bg-sky-500', da_moderare: 'bg-amber-500', avanti: 'bg-indigo-500' };
+    : { tipo: g === 'da_decidere' ? 'email_ferme' : g === 'segnalazioni' ? 'segnalazione_guasto' : g === 'da_moderare' ? 'da_moderare' : 'verifica_pagamento' });
+/** Il pallino del gruppo: viola ciò che è da decidere, rosso gli scaduti, arancio le segnalazioni, azzurro i bonifici, ambra da moderare, indaco gli altri. */
+const PALLINI: Record<Gruppo, string> = { da_decidere: 'bg-violet-500', scaduti: 'bg-red-500', segnalazioni: 'bg-orange-500', bonifici: 'bg-sky-500', da_moderare: 'bg-amber-500', avanti: 'bg-indigo-500' };
 
 const vociDellElenco = computed(() => righeConIGruppi(props.tasks?.data ?? [], props.gruppi));
 const mostrateInAnteprima = computed(() => props.anteprima.reduce((n, g) => n + g.righe.length, 0));
-const totaleElenco = computed(() => props.tasks?.total ?? props.gruppi.scaduti + (props.gruppi.segnalazioni ?? 0) + props.gruppi.bonifici + (props.gruppi.da_moderare ?? 0) + props.gruppi.avanti);
+const totaleElenco = computed(() => props.tasks?.total ?? (props.gruppi.da_decidere ?? 0) + props.gruppi.scaduti + (props.gruppi.segnalazioni ?? 0) + props.gruppi.bonifici + (props.gruppi.da_moderare ?? 0) + props.gruppi.avanti);
 const vuoto = computed(() => (props.modo === 'anteprima' ? props.anteprima.length === 0 : (props.tasks?.data ?? []).length === 0));
 const massimoDove = computed(() => Math.max(1, ...props.dove.map((d) => d.valore)));
 
@@ -166,6 +168,36 @@ const fraseSegnalazioni = computed(() => {
 
 /** Il valore di una voce del menu dell'ordine, per l'indirizzo. */
 const valoreDellOrdine = (o: { valore: string }) => o.valore;
+
+/**
+ * Le email ferme: «Scegli quali mandare» del compito apre la finestra con l'elenco del suo condominio (o dello studio); la apre anche l'indirizzo con
+ * `email_ferme` (il collegamento «decidi nell'Action inbox» del registro degli invii). Chiusa, l'indirizzo torna senza; scelto, l'elenco si rilegge.
+ */
+const ferme = ref<RichiestaFerme>({ condominio: null });
+const fermeAperta = ref(false);
+const esitoFerme = ref<string | null>(null);
+function apriLeFerme(r: RigaCompito) {
+    ferme.value = richiestaDalCompito(r.azione.url ?? r.context?.action_url, r.condominio_id);
+    fermeAperta.value = true;
+}
+onMounted(() => {
+    const dallIndirizzo = typeof window === 'undefined' ? null : richiestaDallIndirizzo(window.location.search);
+    if (dallIndirizzo) {
+        ferme.value = dallIndirizzo;
+        fermeAperta.value = true;
+    }
+});
+watch(fermeAperta, (aperta) => {
+    if (aperta || typeof window === 'undefined') return;
+    const indirizzo = new URL(window.location.href);
+    if (!indirizzo.searchParams.has('email_ferme')) return;
+    indirizzo.searchParams.delete('email_ferme');
+    window.history.replaceState(window.history.state, '', indirizzo.toString());
+});
+function decisoSulleFerme(frase: string) {
+    esitoFerme.value = frase;
+    router.reload({ preserveScroll: true });
+}
 
 // Le colonne fisse dell'elenco da xl: le stesse in `RigaDelCompito.vue`.
 const COLONNE = 'xl:grid-cols-[2.25rem_minmax(0,1fr)_10rem_7.5rem_11.5rem_2rem]';
@@ -179,6 +211,9 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
         <div class="mx-auto max-w-[1440px] space-y-5 px-4 py-7 sm:px-6">
             <div v-if="flashMessage">
                 <Alert :key="giroFlash" :message="flashMessage.message" :type="flashMessage.type" />
+            </div>
+            <div v-if="esitoFerme" data-testid="esito-email-ferme">
+                <Alert :message="esitoFerme" type="success" />
             </div>
 
             <!-- L'intestazione: il titolo con il numero dei compiti aperti, la descrizione; «Guida», il condominio, «Dashboard», alti uguali. -->
@@ -305,7 +340,7 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
                                 <span class="h-1.5 w-1.5 rounded-full" :class="PALLINI[g.gruppo]"></span>
                                 <p class="text-[11px] font-bold uppercase tracking-widest" :class="g.gruppo === 'scaduti' ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">{{ titoloDelGruppo(g.gruppo) }}</p> <span class="text-xs font-bold tabular-nums" :class="g.gruppo === 'scaduti' ? 'text-red-600 dark:text-red-400' : 'text-slate-500'">{{ numero(g.numero) }}</span>
                             </div>
-                            <RigaDelCompito v-for="r in g.righe" :key="r.id" :riga="r" :puo-chiudere="puoChiudere" @rispondi="(v) => rispondi(v, r)" />
+                            <RigaDelCompito v-for="r in g.righe" :key="r.id" :riga="r" :puo-chiudere="puoChiudere" @rispondi="(v) => rispondi(v, r)" @apri-finestra="apriLeFerme(r)" />
                             <button v-if="g.numero > g.righe.length" type="button" data-testid="e-altri"
                                 class="flex w-full items-center gap-2 border-b border-slate-100 px-5 py-2.5 text-left text-xs text-slate-500 hover:bg-slate-50 hover:text-indigo-700 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/40 dark:hover:text-indigo-300"
                                 @click="apriGruppo(g.gruppo)">
@@ -323,7 +358,7 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
                                 <span class="h-1.5 w-1.5 rounded-full" :class="PALLINI[v.gruppo]"></span>
                                 <p class="text-[11px] font-bold uppercase tracking-widest" :class="v.gruppo === 'scaduti' ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">{{ v.titolo }}</p> <span class="text-xs font-bold tabular-nums" :class="v.gruppo === 'scaduti' ? 'text-red-600 dark:text-red-400' : 'text-slate-500'">{{ numero(v.numero) }}</span>
                             </div>
-                            <RigaDelCompito v-else :riga="v.riga" :puo-chiudere="puoChiudere" @rispondi="(voce) => rispondi(voce, v.riga)" />
+                            <RigaDelCompito v-else :riga="v.riga" :puo-chiudere="puoChiudere" @rispondi="(voce) => rispondi(voce, v.riga)" @apri-finestra="apriLeFerme(v.riga)" />
                         </template>
                         <template #next="{ fetch, hasMore, loading }">
                             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
@@ -421,6 +456,7 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
             </DialogContent>
         </Dialog>
         <RisposteDelCompito ref="risposte" :oggi="oggi ?? ''" />
+        <EmailFermeDialog v-model:open="fermeAperta" :richiesta="ferme" @deciso="decisoSulleFerme" />
     </AppLayout>
 </template>
 

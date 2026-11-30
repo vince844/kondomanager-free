@@ -365,3 +365,72 @@ it('decisione 529, dopo il piano non ancora emesso: l\'avviso dice di incassare 
     idePianoNuovo($this, $s, emissione: null);
     idrVersaSuEttore($this, $s, 10000, '2026-12-01', null, null, '2026-12-01')->assertSessionHasErrors(['agli_eredi' => 'Il debito di Ettore Fabbri su questa unità è passato a Elena e Marco con la successione del 17/11/2026, ed è nella Rata 1 — Preventivo 2027 di Elena e Marco: incassalo da lì quando è emessa. Se questo versamento resta comunque a Ettore Fabbri, scegli «Resta a Ettore Fabbri»: il versamento va sulla sua rata, gli eredi devono ancora la loro rata nuova, e a Ettore Fabbri resterà un credito.']);
 });
+
+// Il versamento «per il debito degli eredi» (Coda 859): il legame sulle righe dice di chi è il debito, non chi ha pagato. Il giornale e il registro di
+// contabilità dicono chi ha pagato, come lo scrive la riga di cassa.
+
+/** Il nome sotto la causale del libro giornale (elenco e dettaglio) e la controparte del registro sulla riga di cassa: devono essere la stessa cosa. */
+function idrChiHaPagato($test, array $s, \App\Models\Gestionale\ScritturaContabile $sc): array
+{
+    $elenco = $test->actingAs($test->user)->get(route('admin.gestionale.esercizi.scritture.index', [$s['c'], $s['e']]))->assertOk()
+        ->viewData('page')['props']['scritture']['data'];
+    $dettaglio = $test->actingAs($test->user)->get(route('admin.gestionale.scritture.show', [$s['c'], $sc]))->assertOk()
+        ->viewData('page')['props']['scrittura']['persona'] ?? null;
+    $registro = collect(app(\App\Services\Gestionale\RegistroContabilitaService::class)->registro($s['e']))->firstWhere('scrittura_id', $sc->id);
+
+    return [collect(json_decode(json_encode($elenco), true))->firstWhere('id', $sc->id)['persona'], $dettaglio, $registro['controparte'] ?? null];
+}
+
+/** Il versamento di Ettore «per il debito degli eredi», poi lo storno: i nomi prima e dopo. */
+function idrPerGliEredi($test, ?string $versatoDa, string $data = '2026-11-25'): array
+{
+    $s = ideCaso($test);
+    ideRegistra($test, $s, ideSuccessione($s));
+    idrVersaSuEttore($test, $s, 10000, $data, true, $versatoDa)->assertSessionHasNoErrors();
+    $sc = \App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'incasso_rata')->latest('id')->firstOrFail();
+
+    return [$s, $sc];
+}
+
+it('859: «per il debito degli eredi», il giornale e il registro dicono chi ha pagato, e così lo storno', function (?string $versatoDa, string $data, string $atteso) {
+    [$s, $sc] = idrPerGliEredi($this, $versatoDa, $data);
+    expect(idrChiHaPagato($this, $s, $sc))->toBe([$atteso, $atteso, $atteso]);
+
+    app(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::class)->execute($sc, $s['c'], \App\Enums\NaturaStorno::VERSAMENTO_TORNATO);
+    $storno = \App\Models\Gestionale\ScritturaContabile::where('scrittura_padre_id', $sc->id)->where('tipo_movimento', 'rettifica')->firstOrFail();
+    expect(idrChiHaPagato($this, $s, $storno))->toBe([$atteso, $atteso, $atteso]);
+})->with([
+    'dal conto del defunto' => [null, '2026-11-25', 'Ettore Fabbri'],
+    'da una persona che non è erede' => ['Bianchi', '2026-11-25', 'Bianchi per conto di Ettore Fabbri'],
+    'da un erede' => ['Elena', '2026-11-25', 'Elena per conto di Ettore Fabbri'],
+    'dal conto del defunto, con la data di prima del decesso' => [null, '2026-11-10', 'Ettore Fabbri'],
+    'da un erede, con la data di prima del decesso' => ['Elena', '2026-11-10', 'Elena per conto di Ettore Fabbri'],
+]);
+
+it('859: chi versa «per il debito degli eredi» più di quanto serve è il pagante, e la parte in più resta a suo nome', function () {
+    $s = ideCaso($this);
+    ideRegistra($this, $s, ideSuccessione($s));
+    $this->travelTo('2026-11-25 11:00:00');
+    $this->actingAs($this->user)->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
+        'pagante_id' => $s['persone']['Neri']->id, 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-11-25', 'importo_totale' => '350.00',
+        'descrizione' => 'Bonifico', 'eccedenza' => '50.00', 'gestione_id' => $s['g']->id, 'versato_da_id' => $s['persone']['Bianchi']->id, 'agli_eredi' => '1',
+        'dettaglio_pagamenti' => [['rata_id' => idrQuotaEttore($s)->id, 'importo' => '300.00']],
+    ])->assertSessionHasNoErrors();
+    $sc = \App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'incasso_rata')->latest('id')->firstOrFail();
+    $nome = $s['persone']['Bianchi']->nome.' per conto di Ettore Fabbri';
+    expect(idrChiHaPagato($this, $s, $sc))->toBe([$nome, $nome, $nome]);
+
+    // Nei mastrini dei crediti: le righe del debito dicono «per conto di», quella della parte in più, intestata a chi ha versato, solo lui.
+    $parteInPiu = (int) $sc->righe()->where('anagrafica_id', $s['persone']['Bianchi']->id)->where('tipo_riga', 'avere')->sole()->conto_contabile_id;
+    $righe = collect(app(\App\Services\Gestionale\RegistroContabilitaService::class)->mastrino(
+        $s['e'], \App\Models\Gestionale\ContoContabile::findOrFail($parteInPiu))['righe'])->where('scrittura_id', $sc->id);
+    expect($righe->pluck('controparte')->unique()->sort()->values()->all())->toBe(collect([$s['persone']['Bianchi']->nome, $nome])->sort()->values()->all());
+});
+
+it('859: la ricerca del giornale trova chi ha pagato anche quando non sta sulle righe del debito', function () {
+    [$s, $sc] = idrPerGliEredi($this, 'Bianchi');
+    $trovate = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.scritture.index', [$s['c'], $s['e'], 'search' => 'Bianchi']))->assertOk()
+        ->viewData('page')['props']['scritture']['data'];
+
+    expect(collect(json_decode(json_encode($trovate), true))->pluck('id')->all())->toContain($sc->id);
+});

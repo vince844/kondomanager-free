@@ -31,10 +31,12 @@ import { valueUpdater } from '@/lib/utils'
 import DataTablePagination from '@/components/inviti/DataTablePagination.vue';
 import DataTableToolbar from '@/components/inviti/DataTableToolbar.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     columns: ColumnDef<Invito, any>[]
     data: Invito[]
-}>()
+    /** Falso col portale dei condòmini spento: «Nuovo invito» non c'è (la pagina dice perché). */
+    puoInvitare?: boolean
+}>(), { puoInvitare: true })
 
 const columnFilters = ref<ColumnFiltersState>([])
 const sorting = ref<SortingState>([])
@@ -57,7 +59,7 @@ const table = useVueTable({
 
 <template>
     <div class="flex items-center">
-      <DataTableToolbar :table="table" />
+      <DataTableToolbar :table="table" :puo-invitare="props.puoInvitare" />
     </div>
   
   <div class="border rounded-md">

@@ -28,6 +28,8 @@ import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 import { oggiLocale } from '@/lib/giorno';
+import FinestraContanti from '@/components/gestionale/movimenti/pagamenti/FinestraContanti.vue';
+import type { DatiContanti } from '@/lib/gestionale/pagamenti/finestreDelPagamento';
 import {
     ETICHETTA_LASCIA_SENZA_VOCE, FRASE_SENZA_VOCE, FRASE_VOCI_OFFERTE, LASCIA_SENZA_VOCE, mancaLaVoce, puoLasciareSenzaVoce, voceDaInviare, vociOfferte, type VoceCommissione,
 } from '@/lib/gestionale/pagamenti/voceCommissione';
@@ -148,6 +150,8 @@ const form = useForm({
     iban_confermato_manualmente:    false,
     conferma_duplicato_verificato:  false,
     note_override:                  props.pagamento.note_override || null,
+    // Il motivo dei contanti, quando la modifica porta il pagamento in contanti (il metodo o la cassa): lo chiede la sua finestra.
+    motivo_contanti:                null as string | null,
     causale_bonifico:               (props.pagamento as any).causale_bonifico || '',
     riferimento_bancario:           (props.pagamento as any).riferimento_bancario || '',
 });
@@ -173,6 +177,12 @@ const showOverpaymentModal = ref(false);
 const overpaymentMsg = ref('');
 const overpaymentData = ref({ allocato_cents: 0, residuo_cents: 0, num_fattura: '' });
 const overpaymentNote = ref('');
+
+// ── Il pagamento portato in contanti: la finestra del motivo ──
+const showContantiModal = ref(false);
+const datiContanti = ref<DatiContanti>({ importo_cents: 0, fornitore: '', documenti: '', dalla_cassa: false });
+const motivoContanti = ref('');
+const erroreMotivoContanti = ref<string | null>(null);
 
 // ── Modali errori di dominio — non bypassabili ──
 const showModificaVietataModal = ref(false);
@@ -222,6 +232,8 @@ const CHIAVI_CON_FINESTRA_PROPRIA = [
     'modifica_vietata', 'error',
     // Il rifiuto della voce della commissione si mostra sotto il suo campo.
     'voce_commissione_id',
+    // Il pagamento portato in contanti ha la sua finestra, con l'errore del motivo sotto il campo.
+    'contanti_motivo', 'contanti_motivo_data', 'motivo_contanti',
 ];
 
 /** I motivi del rifiuto che nessuna finestra dedicata mostrerebbe. */
@@ -253,7 +265,7 @@ const metodiPagamento = [
 ];
 
 const tipiDetrazione = [
-    { value: 'ristrutturazione', label: 'Ristrutturazione edilizia (50%)' },
+    { value: 'ristrutturazione', label: 'Ristrutturazione edilizia' },
     { value: 'ecobonus',         label: 'Ecobonus / Riqualificazione energetica' },
     { value: 'sismabonus',       label: 'Sismabonus' },
     { value: 'superbonus',       label: 'Superbonus' },
@@ -304,7 +316,8 @@ const bankForecast = computed(() => {
 
 const isDataPagamentoVecchia = computed(() => {
     if (!form.data_pagamento) return false;
-    const diffTime = Math.abs(new Date().getTime() - new Date(form.data_pagamento).getTime());
+    // I trenta giorni contano dal pagamento verso oggi: una data futura non è «oltre 30 giorni fa».
+    const diffTime = new Date().getTime() - new Date(form.data_pagamento).getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     return diffDays > 30;
 });
@@ -374,6 +387,18 @@ const handleSubmit = () => {
                 showOverpaymentModal.value = true;
                 return;
             }
+            // ── Con il motivo: il pagamento portato in contanti ──
+            if (errors.contanti_motivo || errors.motivo_contanti) {
+                if (errors.contanti_motivo_data) {
+                    try {
+                        datiContanti.value = JSON.parse(errors.contanti_motivo_data);
+                    } catch { /* resta la finestra di prima */ }
+                }
+                erroreMotivoContanti.value = errors.motivo_contanti ?? null;
+                form.motivo_contanti = null;
+                showContantiModal.value = true;
+                return;
+            }
             // ── Non bypassabili ──
             if (errors.modifica_vietata) {
                 modificaVietataMsg.value = errors.modifica_vietata;
@@ -432,10 +457,21 @@ const confirmDuplicate = () => {
     handleSubmit();
 };
 
+/**
+ * Il motivo di una conferma si aggiunge alle note del pagamento, una volta sola: quello dei contanti, se c'è, resta, e la stessa conferma ripetuta
+ * dopo un altro rifiuto del server non scrive la frase due volte.
+ */
+const aggiungiAlleNote = (motivo: string) => {
+    const righe = (form.note_override ?? '').split('\n').map((r) => r.trim()).filter(Boolean);
+    const nuova = motivo.trim();
+    if (nuova && !righe.includes(nuova)) righe.push(nuova);
+    form.note_override = righe.length ? righe.join('\n') : null;
+};
+
 // Override saldo insufficiente: l'admin assume responsabilità con nota obbligatoria
 const confirmOverdraft = () => {
     form.allow_overdraft = true;
-    form.note_override = overdraftNote.value;
+    aggiungiAlleNote(overdraftNote.value);
     showInsufficientFundsModal.value = false;
     handleSubmit();
 };
@@ -443,10 +479,24 @@ const confirmOverdraft = () => {
 // Override overpayment: l'admin conferma l'eccedenza con nota obbligatoria
 const confirmOverpayment = () => {
     form.allow_overpayment = true;
-    form.note_override = overpaymentNote.value;
+    aggiungiAlleNote(overpaymentNote.value);
     showOverpaymentModal.value = false;
     handleSubmit();
 };
+
+// Il pagamento portato in contanti: con il motivo si salva; «Torna al bonifico» rimette il metodo, «Torna alla pagina» (la cassa dei contanti) chiude.
+const confermaContanti = () => {
+    form.motivo_contanti = motivoContanti.value.trim();
+    showContantiModal.value = false;
+    handleSubmit();
+};
+const tornaDaiContanti = () => {
+    if (!datiContanti.value.dalla_cassa) form.metodo_pagamento = 'bonifico';
+    showContantiModal.value = false;
+};
+
+// Il motivo dei contanti vale per il metodo e il conto per cui è stato scritto.
+watch(() => [form.metodo_pagamento, form.conto_corrente_id], () => { form.motivo_contanti = null; });
 
 // ---------------------------------------------------------------------------
 // Computed
@@ -1068,11 +1118,11 @@ const pageGuides: never[] = [];
                             <div class="flex items-start gap-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 rounded-xl p-4">
                                 <Info class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                 <div>
-                                    <p class="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">Implicazione contabile — Partita Doppia</p>
-                                    <p class="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
-                                        Un pagamento eccedente il residuo crea un credito vs. fornitore non controllato nel piano dei conti.
-                                        Questo è ammissibile solo se concordato con il fornitore (es. anticipo su lavori futuri).
-                                        Documenta il motivo per giustificare la scrittura contabile.
+                                    <p class="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">Un pagamento in più, non un anticipo</p>
+                                    <p class="text-xs text-amber-700 dark:text-amber-400 leading-relaxed" data-test="pagato-in-piu">
+                                        Il pagamento oltre il residuo è un pagamento in più, da recuperare dal fornitore: la fattura risulta pagata e la
+                                        differenza compare fra i «pagati in più» della situazione patrimoniale. Non è un anticipo: un anticipo vuole la
+                                        fattura d'acconto del fornitore, da registrare prima di pagarla. Scrivi il motivo.
                                     </p>
                                 </div>
                             </div>
@@ -1415,6 +1465,9 @@ const pageGuides: never[] = [];
                 </div>
             </Transition>
         </Teleport>
+
+        <FinestraContanti v-model:open="showContantiModal" v-model:motivo="motivoContanti" :dati="datiContanti" :errore="erroreMotivoContanti"
+            azione="Salva in contanti" @torna="tornaDaiContanti" @conferma="confermaContanti" />
 
     </GestionaleLayout>
 </template>

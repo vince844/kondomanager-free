@@ -43,6 +43,11 @@ it('le varianti per la stampa della banca e delle registrazioni fuori da ogni es
 
 it('la pagina dei controlli del fascicolo: il titolo del dettaglio, «da leggere» con che cosa vuol dire, e in fondo la frase delle date', function () {
     $s = vrmScenario($this);
+    // Una cassa fondo: senza fondi e senza vincoli il controllo dei vincoli torna (Coda 556), e qui serve uno «da leggere».
+    $fondo = \App\Models\Gestionale\ContoContabile::create(['condominio_id' => $s['c']->id, 'codice' => '10.90', 'nome' => 'Fondo lavori', 'tipo' => 'attivo',
+        'ruolo' => 'conto_fondo', 'categoria' => 'liquidita']);
+    \App\Models\Gestionale\Cassa::create(['condominio_id' => $s['c']->id, 'conto_contabile_id' => $fondo->id, 'nome' => 'Fondo lavori', 'tipo' => 'fondo',
+        'sottotipo_fondo' => 'vincolato_lavori', 'attiva' => true, 'saldo_iniziale' => 0]);
     vrmGiorno($this, '2027-01-15');
     $t = vrmTestiDelFascicolo($s, $s['e'], ['controlli'], false);
     $testo = $t['controlli']['testo'];

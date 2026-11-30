@@ -106,10 +106,11 @@ it('l\'ordinamento su un campo diverso dal nome non si confonde con l\'ordine di
 
 it('senza ordinamento chiesto ne applica uno stabile, e non lascia decidere al database', function () {
     // ⚠️ Senza `orderBy` MySQL non garantisce nulla fra le pagine: la stessa riga può comparire
-    // a pagina 1 e a pagina 2 mentre un'altra non compare affatto. L'elenco unità ordina per
-    // nome quando nessuno ha chiesto niente.
-    expect(primaPagina())->toBe(['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo',
-        'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett']);
+    // a pagina 1 e a pagina 2 mentre un'altra non compare affatto. L'elenco unità si apre per ubicazione
+    // (palazzina, scala, interno a numero: decisione 860): qui nessuna ha palazzina e scala, conta l'interno,
+    // che è assegnato al contrario del nome.
+    expect(primaPagina())->toBe(['Oscar', 'Lima', 'Papa', 'Kilo', 'Quebec',
+        'Juliett', 'Romeo', 'India', 'Sierra', 'Hotel']);
 });
 
 it('una colonna non consentita viene ignorata, non interpolata nella query', function () {

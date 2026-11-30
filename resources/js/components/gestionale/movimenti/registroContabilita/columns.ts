@@ -75,7 +75,7 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
       size: 76,
       // Il «numero operazione» è il primo dei dati minimi che la fonte citata al §2 di
       // docs/registri_contabili.md elenca per questo registro, prima ancora della data.
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums text-slate-400' }, row.original.numero),
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums text-slate-400 dark:text-slate-400' }, row.original.numero),
     },
     {
       accessorKey: 'data',
@@ -84,14 +84,14 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
       cell: ({ row }) => {
         const r = row.original
         return h('div', { class: 'flex flex-col gap-0.5' }, [
-          h('span', { class: 'font-bold text-slate-800 tabular-nums flex items-center gap-1.5' }, [
-            h(Calendar, { class: 'w-3 h-3 text-slate-400' }),
+          h('span', { class: 'font-bold text-slate-800 dark:text-slate-100 tabular-nums flex items-center gap-1.5' }, [
+            h(Calendar, { class: 'w-3 h-3 text-slate-400 dark:text-slate-400' }),
             formatData(r.data),
           ]),
           h('span', {
             class: [
               'text-[10px] tabular-nums flex items-center gap-1',
-              r.oltre_trenta_giorni ? 'text-amber-600 font-semibold' : 'text-slate-400',
+              r.oltre_trenta_giorni ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-400 dark:text-slate-400',
             ],
             title: r.oltre_trenta_giorni
               ? 'Annotato oltre i trenta giorni previsti dall\'art. 1130, comma 1, n. 7 c.c.'
@@ -118,7 +118,7 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
           // riga a tre linee e rendeva l'elenco irregolare da scorrere — e questo registro esiste
           // per essere consultato a colpo d'occhio. Il testo per intero non si perde: sta nel
           // `title`, e comunque per intero è nella stampa, dove lo spazio c'è.
-          h('span', { class: 'block truncate text-slate-800', title: r.descrizione }, r.descrizione),
+          h('span', { class: 'block truncate text-slate-800 dark:text-slate-100', title: r.descrizione }, r.descrizione),
           h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
             h('span', { class: `${badgeBase} ${COLORI_CATEGORIA[categoria]}` }, r.tipo_movimento_label),
             // Lo stato in riga solo quando è una notizia: una scrittura «registrata» è la norma e
@@ -133,7 +133,7 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
           ]),
           // Il protocollo sotto i badge e non in mezzo a loro: è un riferimento da leggere, non
           // un'etichetta da scorrere.
-          h('span', { class: 'text-[10px] text-slate-400 tabular-nums' }, r.protocollo),
+          h('span', { class: 'text-[10px] text-slate-400 dark:text-slate-400 tabular-nums' }, r.protocollo),
         ])
       },
     },
@@ -154,7 +154,7 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
       // dei 133px utili, e «Cassa conto corrente» restava troncato. L'intestazione della colonna
       // dice già che è una cassa; l'icona non aggiungeva informazione, toglieva lettere.
       cell: ({ row }) => h('div', {
-        class: 'truncate text-[12px] text-slate-600',
+        class: 'truncate text-[12px] text-slate-600 dark:text-slate-300',
         title: row.original.cassa,
       }, row.original.cassa),
     },
@@ -168,12 +168,12 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
         // debitore. Su due righe si leggono tutti e due; la controparte intera resta nel `title`, nel PDF e nella ricerca.
         if (r.versato_da && r.per_conto_di) {
           return h('div', { class: 'min-w-0 leading-tight', title: r.controparte ?? '' }, [
-            h('div', { class: 'truncate text-slate-700' }, r.versato_da),
-            h('div', { class: 'truncate text-[11px] text-slate-500' }, `per conto di ${r.per_conto_di}`),
+            h('div', { class: 'truncate text-slate-700 dark:text-slate-200' }, r.versato_da),
+            h('div', { class: 'truncate text-[11px] text-slate-500 dark:text-slate-400' }, `per conto di ${r.per_conto_di}`),
           ])
         }
         return r.controparte
-          ? h('div', { class: 'truncate text-slate-700', title: r.controparte }, r.controparte)
+          ? h('div', { class: 'truncate text-slate-700 dark:text-slate-200', title: r.controparte }, r.controparte)
           : h('span', { class: 'text-slate-300 italic' }, '—')
       },
     },
@@ -181,14 +181,14 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
       accessorKey: 'entrata',
       header: () => h('div', { class: 'text-right w-full' }, 'Entrata'),
       size: 105,
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-emerald-700' },
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-emerald-700 dark:text-emerald-400' },
         row.original.entrata !== null ? euro(row.original.entrata) : ''),
     },
     {
       accessorKey: 'uscita',
       header: () => h('div', { class: 'text-right w-full' }, 'Uscita'),
       size: 105,
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-rose-700' },
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-rose-700 dark:text-rose-400' },
         row.original.uscita !== null ? euro(row.original.uscita) : ''),
     },
     {
@@ -198,7 +198,7 @@ export function createColumns(): ColumnDef<RegistroRow>[] {
       cell: ({ row }) => h('div', {
         class: [
           'text-right tabular-nums font-bold',
-          row.original.saldo_progressivo < 0 ? 'text-rose-600' : 'text-slate-700',
+          row.original.saldo_progressivo < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200',
         ],
         title: 'Saldo complessivo di tutte le casse reali. Il saldo della singola cassa è nel dettaglio della riga.',
       }, euro(row.original.saldo_progressivo)),

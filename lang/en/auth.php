@@ -27,6 +27,8 @@ return [
     'too_many_2fa_attempts'     => 'Too many two-factor authentication attempts. Try again in :seconds seconds.',
     'two_factor_expired'        => 'The code check has expired: enter your email and password again.',
     'two_factor_restart'        => 'Too many wrong codes: enter your email and password again.',
+    'two_factor_key_changed'    => 'The key of this installation has changed: the code cannot be checked. Whoever manages the installation has to put the previous key back.',
+    'two_factor_key_restart'    => 'The key of this installation has changed: enter your email and password again.',
     
     /* ------------------------------------------------------------------
      | Headers, Titles and Descriptions

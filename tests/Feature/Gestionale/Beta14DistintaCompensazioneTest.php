@@ -13,7 +13,7 @@
  * l'uscita di cassa.
  *
  * La distinta dice per ogni riga come si chiude, la nota con il meno, e il piede ha due cifre: «Uscito dal conto» (€ 1.037,00, uguale
- * al «Netto pagato» del riepilogo e alla riga in avere della banca) e «Chiuso con note di credito» (€ 183,00). Letta con `pdftotext`,
+ * all'«Importo pagato al fornitore» del riepilogo e alla riga in avere della banca) e «Chiuso con note di credito» (€ 183,00). Letta con `pdftotext`,
  * dalla rotta del pagamento e da quella della distinta.
  */
 
@@ -115,7 +115,7 @@ it('R3: la distinta dice € 1.037,00 usciti dal conto e € 183,00 chiusi con l
         ->and($testo)->not->toContain('Totale Allocato')
         ->and(b14dcRiga($righe, 'Uscito dal conto'))->toContain('€ 1.037,00')
         ->and(b14dcRiga($righe, 'Chiuso con note di credito'))->toContain('€ 183,00')
-        ->and(b14dcRiga($righe, 'Netto pagato'))->toContain('€ 1.037,00');
+        ->and(b14dcRiga($righe, 'Importo pagato al fornitore'))->toContain('€ 1.037,00');
 
     // Per ogni riga, come si chiude: la fattura pagata, la fattura compensata con la nota, la nota usata con il meno.
     $pagata = collect($righe)->first(fn ($r) => str_contains($r, 'FT-12') && str_contains($r, 'Pagamento'));
@@ -142,6 +142,36 @@ it('la controprova: due fatture senza note, il totale uscito dal conto è la som
     $righe = b14dcDistinta($this, $ctx, $pagamento);
 
     expect(b14dcRiga($righe, 'Uscito dal conto'))->toContain('€ 1.830,00')
-        ->and(b14dcRiga($righe, 'Netto pagato'))->toContain('€ 1.830,00')
+        ->and(b14dcRiga($righe, 'Importo pagato al fornitore'))->toContain('€ 1.830,00')
         ->and(b14dcRiga($righe, 'Chiuso con note di credito'))->toBeNull();
+});
+
+it('R29 (Coda 578): il riepilogo somma: pagato al fornitore € 1.037,00, commissioni € 2,50, totale uscito dal conto € 1.039,50; senza «Netto pagato»', function () {
+    $ctx = setupPagamentiHttp();
+    $fattura = registraFatturaServiceTest($ctx, ['numero_documento' => 'FT-30']);
+    $pagamento = b14dcPaga($this, $ctx, [[$fattura, TipoAllocazioneFattura::PAGAMENTO, 103700]]);
+    // La commissione come la scrive la registrazione del pagamento (la distinta la legge dal pagamento).
+    $pagamento->forceFill(['importo_commissione' => 250])->save();
+
+    $righe = b14dcDistinta($this, $ctx, $pagamento);
+
+    expect(b14dcRiga($righe, 'Importo pagato al fornitore'))->toContain('€ 1.037,00')
+        ->and(b14dcRiga($righe, 'Commissioni bancarie:'))->toContain('+ € 2,50')
+        ->and(b14dcRiga($righe, 'Totale uscito dal conto'))->toContain('€ 1.039,50')
+        ->and(b14dcRiga($righe, 'Netto pagato'))->toBeNull()
+        ->and(b14dcRiga($righe, 'Importo lordo'))->toBeNull();
+});
+
+it('R29: con la ritenuta il riepilogo parte dall\'importo prima della ritenuta, e senza commissioni il totale è il pagato al fornitore', function () {
+    $ctx = setupPagamentiHttp();
+    $fattura = registraFatturaServiceTest($ctx, ['numero_documento' => 'FT-31']);
+    $pagamento = b14dcPaga($this, $ctx, [[$fattura, TipoAllocazioneFattura::PAGAMENTO, 100000]]);
+    $pagamento->forceFill(['importo_ritenuta' => 4000, 'importo_lordo' => 104000])->save();
+
+    $righe = b14dcDistinta($this, $ctx, $pagamento);
+
+    expect(b14dcRiga($righe, 'Importo prima della ritenuta'))->toContain('€ 1.040,00')
+        ->and(b14dcRiga($righe, 'Ritenuta d\'acconto'))->toContain('- € 40,00')
+        ->and(b14dcRiga($righe, 'Importo pagato al fornitore'))->toContain('€ 1.000,00')
+        ->and(b14dcRiga($righe, 'Totale uscito dal conto'))->toBeNull();
 });

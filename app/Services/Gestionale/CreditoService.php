@@ -5,10 +5,14 @@
 
 namespace App\Services\Gestionale;
 
+use App\Enums\EventoTipo;
 use App\Helpers\MoneyHelper;
 use Carbon\Carbon;
+use App\Models\Evento;
+use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\RataQuote;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class CreditoService
 {
@@ -23,6 +27,12 @@ class CreditoService
      * @var array<string,int>
      */
     private array $memoRataZero = [];
+
+    /** Memoria della richiesta per `creditoGiaDichiarato()`: «piano:anagrafica» => le segnalazioni con il credito. @var array<string,array{aperte: array<int,array{chiesto:int, dal:?string}>, rate: list<int>}> */
+    private array $memoDichiarato = [];
+
+    /** Memoria della richiesta per `creditoUsatoAltrove()`. @var array<string,int> */
+    private array $memoUsatoAltrove = [];
 
     /**
      * Credito disponibile di una singola anagrafica in un condominio,
@@ -79,13 +89,15 @@ class CreditoService
      * rate emesse della stessa persona, in tutte le sue unità, **gestione per gestione**: il credito di una gestione copre da sé solo le rate della
      * sua, quindi € 120,00 di credito sull'ordinaria e € 200,00 da pagare sui lavori restano «€ 120,00 di credito» e «€ 200,00 da versare», non
      * «€ 80,00 da versare». Il «Credito disponibile» è la somma dei crediti che restano nelle gestioni, il «da versare» la somma dei debiti.
-     * Il credito di un'altra persona non entra mai: le quote sono tutte di questa anagrafica. Una rata in bozza non è ancora a giornale, e
-     * non pesa né da una parte né dall'altra; il suo credito resta nel lordo. La rata 0 conta anche in bozza: porta il pregresso degli
-     * esercizi passati, debito o credito che c'è già.
+     * Il credito di un'altra persona non entra mai: le quote sono tutte di questa anagrafica. Di una rata in bozza, che non è ancora a giornale,
+     * conta la sola parte già nei conti: a credito quello che «Rimborsa» offre (il riporto da un esercizio passato o il versato oltre la quota), a
+     * debito quello che resta del riporto; il resto del suo credito resta nel lordo. La rata 0 conta intera anche in bozza: porta il pregresso
+     * degli esercizi passati, debito o credito che c'è già.
      *
      * @return array<string,mixed> le chiavi di `perAnagrafica()`, più `lordo_cents`, `netto_cents` (il credito netto, mai negativo),
      *                             `da_versare_cents` (il debito netto, mai negativo), in centesimi, e `netto_per_gestione` (una riga per gestione
-     *                             con `credito_cents`, `da_versare_cents` e la `frase`)
+     *                             con `credito_cents`, `da_versare_cents` e la `frase`), e `conguaglio_cents`, la parte che viene dal conguaglio
+     *                             dei passaggi non ancora assorbito (con il segno dei saldi)
      */
     public function nettoDellaPersona(int $condominioId, int $anagraficaId): array
     {
@@ -110,6 +122,62 @@ class CreditoService
             $gestioni[$id] ??= ['nome' => $d['gestione_id'] === null ? null : $d['gestione_nome'], 'credito' => 0, 'debito' => 0];
             $gestioni[$id]['debito'] += (int) $d['residuo_cents'];
         }
+        // Delle altre rate in bozza conta la sola parte già nei conti (Coda 848): a credito è quello che «Rimborsa» offre
+        // (`RataQuote::creditoRimborsabile`: il riporto a credito non ancora usato, o il versato oltre la quota), a debito quello che resta del
+        // riporto da un esercizio passato, che il saldo dell'estratto conta già, qualunque sia il segno della quota: anche se le entrate dell'anno la
+        // portano a zero o sotto. La spesa dell'anno e le entrate dell'anno aspettano l'emissione. Il riporto a credito che una quota ha già scontato
+        // (quello che «Rimborsa» non offre) non è credito disponibile, ma toglie dal riporto a debito delle altre rate in bozza della stessa gestione:
+        // si compensano rata per rata, e il saldo li conta insieme.
+        $contoPassate = ContoContabile::where('condominio_id', $condominioId)->where('ruolo', 'passate_gestioni')->whereNull('deleted_at')->value('id');
+        $contoPassate = $contoPassate === null ? null : (int) $contoPassate;
+        $quoteInBozza = RataQuote::whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominioId))
+            ->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')->where('numero_rata', '!=', 0))
+            ->where('anagrafica_id', $anagraficaId)
+            ->with(['rata.pianoRate.gestione:id,nome'])
+            ->get();
+        $riportoInBozza = [];
+        $totaleScontato = 0;
+        foreach ($quoteInBozza as $q) {
+            $aCredito = $q->creditoRimborsabile($contoPassate);
+            $riporto = $q->componenti()['riporto'];
+            // Un versato negativo su una quota di spesa è denaro uscito (un rimborso scritto su una rata non emessa): il saldo lo conta, e conta anche qui.
+            $aDebito = $riporto > 0 || (int) $q->importo > 0 ? max(0, $riporto - (int) $q->importo_pagato) : 0;
+            $scontato = 0;
+            if ($riporto < 0 && $q->scrittura_contabile_id === null) {
+                $uscito = $contoPassate === null ? 0 : $q->creditoUscitoDaPassate($contoPassate);
+                $scontato = max(0, -$riporto - $uscito - $q->creditoSuPassate($contoPassate));
+            }
+            if ($aCredito === 0 && $aDebito === 0 && $scontato === 0) {
+                continue;
+            }
+            $id = (int) ($q->rata->pianoRate->gestione_id ?? 0);
+            $gestioni[$id] ??= ['nome' => $q->rata->pianoRate->gestione->nome ?? null, 'credito' => 0, 'debito' => 0];
+            $gestioni[$id]['credito'] += $aCredito;
+            $riportoInBozza[$id] ??= ['debito' => 0, 'scontato' => 0];
+            $riportoInBozza[$id]['debito'] += $aDebito;
+            $riportoInBozza[$id]['scontato'] += $scontato;
+            $totaleScontato += $scontato;
+        }
+        // Il credito scontato oltre il debito non si aggiunge al «Credito disponibile»: non si può né rimborsare né compensare.
+        foreach ($riportoInBozza as $id => $r) {
+            $gestioni[$id]['debito'] += max(0, $r['debito'] - $r['scontato']);
+        }
+        // Il conguaglio di un passaggio di proprietà che nessun piano ha ancora assorbito: sta nei saldi della gestione, e il saldo dell'estratto
+        // lo conta già. Senza, la scheda diceva «€ 60,00 da versare» a chi, con il conguaglio, è a credito. Le righe della coppia del passaggio
+        // (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`), con il loro segno: positivo è un debito, negativo un credito. Tutte,
+        // anche quelle dell'arretrato di una successione: pareggiano la quota che il piano calcola ancora per il defunto, come nel saldo.
+        $conguaglio = 0;
+        $saldiDelPassaggio = \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
+            ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
+            ->with('gestione:id,nome')
+            ->get(['id', 'gestione_id', 'saldo_iniziale']);
+        foreach ($saldiDelPassaggio as $saldo) {
+            $id = (int) ($saldo->gestione_id ?? 0);
+            $gestioni[$id] ??= ['nome' => $saldo->gestione?->nome, 'credito' => 0, 'debito' => 0];
+            $importo = (int) $saldo->saldo_iniziale;
+            $gestioni[$id][$importo > 0 ? 'debito' : 'credito'] += abs($importo);
+            $conguaglio += $importo;
+        }
 
         $perGestione = [];
         foreach ($gestioni as $id => $g) {
@@ -133,9 +201,13 @@ class CreditoService
 
         return $credito + [
             'lordo_cents'        => (int) $credito['totale_cents'],
+            // Il credito che le rate non emesse hanno già scontato: non è disponibile, ma la scheda lo dice (decisione 870).
+            'scontato_cents'     => $totaleScontato,
             'netto_cents'        => (int) array_sum(array_column($perGestione, 'credito_cents')),
             'da_versare_cents'   => (int) array_sum(array_column($perGestione, 'da_versare_cents')),
             'netto_per_gestione' => $perGestione,
+            // Quanto del netto viene dal conguaglio dei passaggi, con il segno dei saldi (negativo: a credito della persona).
+            'conguaglio_cents'   => $conguaglio,
         ];
     }
 
@@ -192,6 +264,86 @@ class CreditoService
         $valore = self::nettoSpendibile($quote);
 
         return $this->memoRataZero[$chiave] = $valore;
+    }
+
+    /**
+     * Il credito di un piano che una persona ha chiesto di usare in segnalazioni ancora in verifica (né registrate né rifiutate) e che sta ancora sulla Rata 0,
+     * in centesimi: senza toglierlo si dichiarerebbe una volta per rata. Una segnalazione di una rata con l'emissione annullata non conta finché la rata non è
+     * riemessa. Se dopo la segnalazione il credito è stato usato (o restituito) senza toccare la rata segnalata, che per questo resta in verifica, quella parte
+     * non si toglie una seconda volta ({@see creditoUsatoAltrove()}). `$tranneEvento` è il promemoria che si sta guardando o segnalando. Con `$conBlocco` le
+     * righe si rileggono sotto lock, senza la memoria della richiesta: è la lettura di chi scrive.
+     */
+    public function creditoGiaDichiarato(int $pianoRateId, int $anagraficaId, ?int $tranneEvento = null, bool $conBlocco = false): int
+    {
+        $chiave = "{$pianoRateId}:{$anagraficaId}";
+        $letto = $conBlocco ? null : ($this->memoDichiarato[$chiave] ?? null);
+
+        if ($letto === null) {
+            // Solo gli eventi della persona, e il resto si filtra qui: una condizione sul `meta` sotto lock leggerebbe, e bloccherebbe, tutti gli eventi.
+            // Con il lock gli id si leggono prima, così le righe si prendono per chiave; senza, è una lettura sola (la pagina ne serve molte).
+            $suoi = DB::table('anagrafica_evento')->where('anagrafica_id', $anagraficaId)->select('evento_id');
+            $conCredito = Evento::whereIn('id', $conBlocco ? $suoi->pluck('evento_id')->all() : $suoi)
+                ->when($conBlocco, fn ($q) => $q->lockForUpdate())
+                ->get(['id', 'meta'])
+                ->filter(fn (Evento $e) => ($e->meta['type'] ?? null) === EventoTipo::SCADENZA_RATA_CONDOMINO->value
+                    && isset($e->meta['credito_richiesto']) && (int) ($e->meta['context']['piano_rate_id'] ?? 0) === $pianoRateId);
+            $letto = [
+                'aperte' => $conCredito->filter(fn (Evento $e) => ($e->meta['status'] ?? null) === 'reported' && ! empty($e->meta['intent_usa_credito'])
+                        && ($e->meta['is_emitted'] ?? null) !== false)
+                    ->mapWithKeys(fn (Evento $e) => [(int) $e->id => ['chiesto' => max(0, (int) $e->meta['credito_richiesto']), 'dal' => $e->meta['reported_at'] ?? null]])
+                    ->all(),
+                // Le rate con una richiesta di credito non rifiutata: il credito arrivato su di loro è di quella richiesta.
+                'rate' => $conCredito->reject(fn (Evento $e) => ($e->meta['status'] ?? null) === 'rejected')
+                    ->map(fn (Evento $e) => (int) ($e->meta['context']['rata_id'] ?? 0))->filter()->unique()->values()->all(),
+            ];
+            if (! $conBlocco) {
+                $this->memoDichiarato[$chiave] = $letto;
+            }
+        }
+
+        $aperte = collect($letto['aperte'])->except([(int) $tranneEvento]);
+        $chiesto = (int) $aperte->sum('chiesto');
+        $dal = $aperte->pluck('dal')->filter()->map(fn ($d) => Carbon::parse((string) $d)->utc()->format('Y-m-d H:i:s'))->min();
+        if ($chiesto === 0 || $dal === null) {
+            return $chiesto;
+        }
+
+        $memo = "{$chiave}:{$dal}";
+        $altrove = $conBlocco ? null : ($this->memoUsatoAltrove[$memo] ?? null);
+        if ($altrove === null) {
+            $altrove = $this->creditoUsatoAltrove($pianoRateId, $anagraficaId, $dal, $letto['rate']);
+            if (! $conBlocco) {
+                $this->memoUsatoAltrove[$memo] = $altrove;
+            }
+        }
+
+        return max(0, $chiesto - $altrove);
+    }
+
+    /**
+     * Il credito uscito dalla Rata 0 della persona con le scritture di `$dal` in poi ancora registrate (una stornata non conta), meno quello arrivato sulle rate
+     * con una richiesta di credito: ciò che resta è stato usato su altre rate, o restituito.
+     *
+     * @param list<int> $rateSegnalate
+     */
+    private function creditoUsatoAltrove(int $pianoRateId, int $anagraficaId, string $dal, array $rateSegnalate): int
+    {
+        return (int) DB::table('quota_scrittura as qs')
+            ->join('scritture_contabili as s', 's.id', '=', 'qs.scrittura_contabile_id')
+            ->join('rate_quote as q', 'q.id', '=', 'qs.rate_quota_id')
+            ->join('rate as r', 'r.id', '=', 'q.rata_id')
+            ->where('q.anagrafica_id', $anagraficaId)
+            ->where('r.piano_rate_id', $pianoRateId)
+            ->where('s.stato', 'registrata')
+            ->where('s.created_at', '>=', $dal)
+            ->get(['s.id as scrittura', 'r.id as rata', 'r.numero_rata', 'qs.importo_pagato'])
+            ->groupBy('scrittura')
+            ->sum(function (Collection $righe) use ($rateSegnalate) {
+                $uscito = -(int) $righe->filter(fn ($x) => (int) $x->numero_rata === 0 && (int) $x->importo_pagato < 0)->sum('importo_pagato');
+                $suSegnalate = (int) $righe->filter(fn ($x) => (int) $x->importo_pagato > 0 && in_array((int) $x->rata, $rateSegnalate, true))->sum('importo_pagato');
+
+                return max(0, $uscito - $suSegnalate);
+            });
     }
 
     /**

@@ -122,6 +122,12 @@ function riassunto(i: number): string {
         </p>
       </section>
 
+      <!-- La spesa che l'amministratore ha dato nel piano a una persona che esce: come va con la scelta del riquadro, e la cifra del suo conguaglio. -->
+      <section v-for="s in (dati.spese_assegnate ?? [])" :key="`spesa-${s.riga_fattura_id}-${s.uscente}`" class="p-5 space-y-1.5" data-testid="pannello-spesa-assegnata">
+        <h4 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Spesa che hai assegnato a {{ s.uscente }}</h4>
+        <p v-for="(f, i) in s.frasi" :key="i" :class="f.startsWith('Nota:') ? 'text-xs text-slate-500 dark:text-slate-400' : 'text-sm text-slate-800 dark:text-slate-200 leading-relaxed'"><FraseConImporti :testo="f" /></p>
+      </section>
+
       <!-- 2. Rate già emesse: una parte per persona che esce, e «In tutto» -->
       <section class="p-5 space-y-3">
         <h4 class="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
@@ -165,7 +171,7 @@ function riassunto(i: number): string {
             <Checkbox :model-value="rinuncia" @update:model-value="(v: boolean | 'indeterminate') => rinuncia = v === true" class="mt-0.5" />
             <span class="text-sm text-slate-700 dark:text-slate-300 leading-snug">
               <span class="font-medium">Le parti hanno regolato il conguaglio fra loro</span>: non scrivere le righe in saldi.
-              <span class="block text-xs text-slate-500 dark:text-slate-400">Vale per tutte le persone che escono, fra chi vende e chi compra («salvo diverso accordo», Cass. 11199/2021), non verso il condominio. La ragione resta in ogni passaggio. Se ha regolato una persona sola, registra due passaggi.</span>
+              <span class="block text-xs text-slate-500 dark:text-slate-400">Vale per tutte le persone che escono, fra chi vende e chi compra, non verso il condominio. La ragione resta in ogni passaggio. Se ha regolato una persona sola, registra due passaggi.</span>
               <span v-if="dati.totale.bozze > 0" class="block text-xs text-slate-500 dark:text-slate-400">Le rate in bozza passano comunque a chi entra: la rinuncia riguarda solo le righe in saldi.</span>
             </span>
           </label>
@@ -199,5 +205,8 @@ function riassunto(i: number): string {
         </ul>
       </section>
     </div>
+
+    <!-- Quello che la pagina aggiunge in fondo al pannello (nella vendita, la frase sui fondi). -->
+    <slot name="in-fondo" />
   </aside>
 </template>

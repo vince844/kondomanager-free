@@ -124,6 +124,9 @@ class ActionInboxController extends Controller
         if ($tipo !== RispostePromemoria::RICORDAMELO && $this->eUnaSegnalazione($task)) {
             throw ValidationException::withMessages(['tipo' => CompitoDellaSegnalazione::FRASE_SOLO_RICORDAMELO]);
         }
+        if ($tipo !== RispostePromemoria::RICORDAMELO) {
+            $this->nonPerLeEmailFerme($task, 'tipo');
+        }
 
         if ($tipo === RispostePromemoria::FATTO) {
             $this->fattoNonPerIlMemo($task);
@@ -171,6 +174,7 @@ class ActionInboxController extends Controller
         if ($this->eUnaSegnalazione($task)) {
             throw ValidationException::withMessages(['reason' => CompitoDellaSegnalazione::FRASE_SOLO_RICORDAMELO]);
         }
+        $this->nonPerLeEmailFerme($task, 'reason');
 
         $request->validate([
             'reason' => 'required|string|max:255', 
@@ -197,6 +201,7 @@ class ActionInboxController extends Controller
         if ($this->eUnaSegnalazione($task)) {
             throw ValidationException::withMessages(['tipo' => CompitoDellaSegnalazione::FRASE_SOLO_RICORDAMELO]);
         }
+        $this->nonPerLeEmailFerme($task, 'tipo');
         $this->fattoNonPerIlMemo($task);
         $this->fattoSoloDopoLIncasso($task);
 
@@ -216,6 +221,14 @@ class ActionInboxController extends Controller
     {
         if (($task->meta['type'] ?? $task->tipo?->value) === \App\Services\Assemblee\MemoriaDelCondominio::TIPO_DEL_COMPITO) {
             throw ValidationException::withMessages(['tipo' => self::FRASE_MEMO_SENZA_FATTO]);
+        }
+    }
+
+    /** Il compito delle email ferme si chiude da solo, quando sono decise: chiuso a mano, le email resterebbero ferme senza un posto che lo dica. */
+    private function nonPerLeEmailFerme(Evento $task, string $campo): void
+    {
+        if (($task->meta['type'] ?? $task->tipo?->value) === \App\Services\Coda\EmailFerme::TIPO) {
+            throw ValidationException::withMessages([$campo => \App\Services\Coda\EmailFerme::FRASE_SOLO_RICORDAMELO]);
         }
     }
 

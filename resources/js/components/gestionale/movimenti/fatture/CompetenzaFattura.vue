@@ -219,18 +219,18 @@ const fraseDeiLavori = computed(() => {
         <p v-if="errore" class="text-xs font-medium text-red-600 dark:text-red-400">{{ errore }}</p>
 
         <p class="text-xs leading-relaxed text-slate-500 dark:text-slate-400" data-testid="competenza-spiegazione">
-            Conta quando la fattura va in un piano rate straordinario, anche su una gestione ordinaria. Si sceglie prima: in un piano approvato non si cambia più.
+            Conta quando la fattura va in un piano rate straordinario, anche su una gestione ordinaria, e nel conguaglio del rendiconto: dice chi era titolare quando il costo è maturato. Si sceglie prima: in un piano approvato non si cambia più.
         </p>
         <!-- Coda 155 (1.11.0-beta.34): sulla straordinaria la data che decide per legge è la delibera, e «Costo maturato»
              è il primo gradino (decisione 12, non si tocca) — la scavalca. Il pannello lo dice; la pregressa no, perché lì
              il periodo di maturazione è proprio ciò che serve (caso reale del 23/09/2026, `richieste_utenti.md`). -->
         <p v-if="gestioneStraordinaria && !pregressa && modo === 'periodo'" class="text-xs leading-relaxed text-amber-700 dark:text-amber-400">
-            Sulla straordinaria decide la delibera che approva lavori e prezzo (art. 63 disp. att. c.c.; Cass. 24654/2010).
+            Sulla straordinaria decide la delibera che approva lavori e prezzo (art. 63 disp. att. c.c.).
             «Costo maturato» la scavalca: con una vendita nel mezzo paga chi era titolare in questo periodo, non chi lo era
             il giorno della delibera. Se la spesa è stata deliberata, usa «Spesa deliberata il …».
         </p>
         <p v-else-if="gestioneStraordinaria && !pregressa && modo !== 'lavori'" class="text-xs leading-relaxed text-slate-500">
-            Sulla straordinaria decide la delibera che approva lavori e prezzo (art. 63 disp. att. c.c.; Cass. 24654/2010):
+            Sulla straordinaria decide la delibera che approva lavori e prezzo (art. 63 disp. att. c.c.):
             se la dichiari qui, il modo è «Spesa deliberata il …».
         </p>
         <!-- Coda 688: sulla voce di un piano d'urgenza non c'è una delibera da aspettare: il conguaglio dell'opera usa il giorno dei lavori del piano. -->

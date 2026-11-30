@@ -10,6 +10,7 @@ use App\Models\Invito;
 use App\Models\User;
 use App\Services\UserRegistrationService;
 use App\Support\ModuloFirmato;
+use App\Support\PortaleCondomini;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,11 +79,17 @@ class InvitoRegisteredUserController extends Controller
     /**
      * Un invito che non si può più usare rimanda al login con un messaggio che dice cosa fare,
      * invece di un 403 muto o di un errore sotto il campo email, che l'invitato non può modificare.
-     * L'ordine conta: un invito già usato lo dice per primo, e un account che esiste già vale anche
-     * a invito scaduto, perché chi ce l'ha può comunque accedere.
+     * L'ordine conta: a portale dei condòmini spento la registrazione è chiusa e lo si dice prima di
+     * tutto (l'invito non si tocca e torna buono quando il portale si riaccende); poi un invito già
+     * usato, e un account che esiste già vale anche a invito scaduto, perché chi ce l'ha può comunque
+     * accedere.
      */
     private function invitoNonUsabile(Invito $invito): ?RedirectResponse
     {
+        if (PortaleCondomini::spento()) {
+            return redirect()->route('login')->with('avviso', PortaleCondomini::REGISTRAZIONE_CHIUSA);
+        }
+
         $messaggio = match (true) {
             $invito->isAccepted() => 'notifications.invite_user.already_used',
             User::where('email', Str::lower($invito->email))->exists() => 'notifications.invite_user.account_exists',

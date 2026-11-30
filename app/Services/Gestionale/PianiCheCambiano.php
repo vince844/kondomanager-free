@@ -35,7 +35,7 @@ final class PianiCheCambiano
 
     /**
      * @return list<array{piano_rate_id:int, nome:string, esercizio_id:int, stato:string, righe:list<array{anagrafica_id:int, nome:string, prima:int, dopo:int, differenza:int}>,
-     *     totale:array{prima:int, dopo:int, differenza:int}, addebiti:list<array{anagrafica_id:int, nome:string, importo:int}>}>
+     *     totale:array{prima:int, dopo:int, differenza:int}, fermo:?string, addebiti:list<array{anagrafica_id:int, nome:string, importo:int}>}>
      */
     public function perUnita(Immobile $immobile): array
     {
@@ -94,6 +94,8 @@ final class PianiCheCambiano
             // Il piano di soli saldi si rilegge di soli saldi, come al suo ricalcolo: le voci libere nate dopo di lui non sono sue.
             : $motore->calcolaPerGestione($piano->gestione, $piano, soloLettura: true, periodo: $periodo,
                 diSoliSaldi: $piano->tipo !== 'straordinario' && $piano->eDiSoliSaldi());
+        // La spesa data a una persona che non è più titolare dell'unità: «Ricalcola» si fermerebbe con questa frase. Il piano entra nell'elenco con lei.
+        $fermo = array_column($motore->getScelteNonValide(), 'frase')[0] ?? null;
 
         $somma = fn (array $per) => (int) array_sum(array_map('array_sum', $per));
         $totPrima = $somma($prima);
@@ -125,7 +127,7 @@ final class PianiCheCambiano
             $cambia = $cambia || $p !== $d;
             $righe[] = ['anagrafica_id' => (int) $aid, 'prima' => $p, 'dopo' => $d, 'differenza' => $d - $p];
         }
-        if (! $cambia) {
+        if (! $cambia && $fermo === null) {
             return null;
         }
 
@@ -142,6 +144,9 @@ final class PianiCheCambiano
             'stato' => $stato,
             'righe' => $righe,
             'totale' => ['prima' => $totPrima, 'dopo' => $totDopo, 'differenza' => $totDopo - $totPrima],
+            // Con una frase qui «Ricalcola» si ferma: la pagina dell'unità la mostra al posto della strada (per scegliere di nuovo a chi va la spesa
+            // il piano si ricrea dal carrello).
+            'fermo' => $fermo,
             // Con incassi: un addebito individuale per chi paga di più.
             'addebiti' => $stato === self::CON_INCASSI
                 ? array_values(array_map(fn ($r) => ['anagrafica_id' => $r['anagrafica_id'], 'nome' => $r['nome'], 'importo' => $r['differenza']], array_filter($righe, fn ($r) => $r['differenza'] > 0)))
@@ -151,6 +156,15 @@ final class PianiCheCambiano
 
     /** In bozza (nessuna rata emessa), emesso senza incassi, o con incassi (una quota del piano ha un versato). */
     private function stato(PianoRate $piano): string
+    {
+        return self::statoDi($piano);
+    }
+
+    /**
+     * Lo stato del piano per la strada da indicare (in bozza «Ricalcola»; emesso, prima annullare le emissioni; con incassi, un addebito): lo leggono anche
+     * i riquadri della pagina del piano che dicono una cifra che nessun piano chiede (il già versato tolto più di una volta).
+     */
+    public static function statoDi(PianoRate $piano): string
     {
         $rate = DB::table('rate')->where('piano_rate_id', $piano->id);
         if (! (clone $rate)->where('stato', 'emessa')->exists()) {

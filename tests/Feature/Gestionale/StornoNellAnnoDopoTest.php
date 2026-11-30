@@ -531,3 +531,75 @@ it('la pagina dell\'elenco del 2027 riceve lo storno con la sua natura, le voci 
     expect($pagina()['frase_chiuso'])->toBe('L\'esercizio «Esercizio 2027» è chiuso: le commissioni senza voce restano come sono, e il suo rendiconto le mostra in una riga '
         .'loro. Gli storni senza voce restano fra i costi non classificati. La voce si assegna solo negli esercizi aperti.');
 });
+
+/**
+ * Una regolazione di € 50,00 il 30/06/2026 su «Spese generali», voce ancorata al conto di sistema «Spese bancarie»; il 2026 chiuso, il 2027 con la sua
+ * «Ordinaria 2027», lo storno il 10/02/2027. La riga dello storno va senza voce sul conto di sistema: è lo storno di una registrazione, non una commissione.
+ */
+function sadSulContoDiSistema($test): array
+{
+    $test->travelTo(Carbon::parse('2026-06-30 10:00', 'Europe/Rome'));
+    $s = be52Scenario($test);
+    app(\App\Actions\Cassa\RegistraAperturaCassaAction::class)->execute($s['cassa']->fresh());
+    $s['sistema'] = (int) \App\Models\Gestionale\ContoContabile::where('condominio_id', $s['c']->id)->where('ruolo', 'spese_bancarie')->value('id');
+    DB::table('conti')->where('id', $s['spesa']->id)->update(['conto_contabile_id' => $s['sistema']]);
+    $test->actingAs($test->user)->post(route('admin.gestionale.regolazioni-immediate.store', [$s['c']]), [
+        'gestione_id' => $s['g']->id, 'esercizio_id' => $s['e']->id, 'conto_id' => $s['spesa']->id, 'cassa_id' => $s['cassa']->id, 'fornitore_id' => null,
+        'data_operazione' => '2026-06-30', 'causale' => 'Commissione tenuta conto', 'importo' => 50.00,
+    ])->assertSessionHasNoErrors();
+    $s['regolazione'] = ScritturaContabile::where('condominio_id', $s['c']->id)->latest('id')->firstOrFail();
+    $s['e27'] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
+    $s['o27'] = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2027', 'tipo' => 'ordinaria', 'attiva' => true, 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
+    legaAEsercizio($s['e27'], $s['o27']->id);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    $test->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
+
+    return $s;
+}
+
+it('lo storno nel 2027 di una regolazione su una voce ancorata alle «Spese bancarie» di sistema è uno storno di una registrazione: sta nell\'elenco e si assegna, il riepilogo lo conta fra i non classificati e non fra le commissioni, la Sintesi ha la fascia degli storni e non quella delle commissioni', function () {
+    $s = sadSulContoDiSistema($this);
+    $x = sadStorna($this, $s, 'regolazione');
+    $riga = $x['righe']->first(fn ($r) => (int) $r->conto_contabile_id === $s['sistema']);
+    $e = sadElenco($s, $x);
+    $fasce = collect(app(SintesiDelRendiconto::class)->perEsercizio($s['c'], $s['e27']->fresh(), '2027-02-10')['fasce']);
+
+    expect($riga)->not->toBeNull()->and($riga->voce_spesa_id)->toBeNull()->and($riga->tipo_riga)->toBe('avere')
+        ->and($e['voce'])->not->toBeNull()
+        ->and([$e['voce']['natura'], $e['voce']['assegnabile'], $e['voce']['importo']])->toBe(['registrazione', true, -5000])
+        ->and($e['elenco']['storni_assegnabili'])->toBe(['numero' => 1, 'importo' => -5000])
+        ->and([$x['r']['riconciliazione']['commissioni_senza_voce'], $x['r']['riconciliazione']['non_classificati'], $x['r']['riconciliazione']['storni_senza_voce'],
+            $x['r']['riconciliazione']['differenza']])->toBe([0, -5000, -5000, 0])
+        ->and($fasce->firstWhere('tipo', 'commissioni'))->toBeNull()
+        ->and([$e['fascia']['importo'], $e['fascia']['da_assegnare']])->toBe([-5000, 1])
+        ->and($e['cr']['esito'])->toBe('quadra');
+
+    // Assegnato a una voce dell'«Ordinaria 2027»: la voce ha € −50,00, gli storni senza voce tornano a zero, il controllo dei costi quadra.
+    $voce = sadVoceDel2027($this, $s, $s['o27'], 'Spese bancarie 2027');
+    $this->actingAs($this->user)->post(route('admin.gestionale.esercizi.commissioni-senza-voce.assegna', [$s['c'], $s['e27']]),
+        ['commissioni' => [(int) $riga->id], 'voce_id' => $voce->id])->assertSessionHasNoErrors();
+    $r = app(RiepilogoPerCompetenza::class)->perEsercizio($s['c'], $s['e27']->fresh(), '2027-02-10');
+    $cr = collect(app(ControlliDelRendiconto::class)->perEsercizio($s['c'], $s['e27']->fresh(), '2027-02-10')['controlli'])->firstWhere('id', 'CR');
+
+    expect((int) ((new SpesaPerVoceService)->perEsercizio($s['e27']->fresh())[$voce->id] ?? 0))->toBe(-5000)
+        ->and([$r['riconciliazione']['storni_senza_voce'], $r['riconciliazione']['non_classificati'], $r['riconciliazione']['commissioni_senza_voce'], $r['riconciliazione']['differenza']])
+        ->toBe([0, 0, 0, 0])
+        ->and($cr['esito'])->toBe('quadra');
+});
+
+it('una commissione senza voce di un pagamento, sulle «Spese bancarie» di sistema, resta fra le commissioni senza voce del riepilogo e non fra gli storni', function () {
+    $this->travelTo(Carbon::parse('2026-06-30 10:00', 'Europe/Rome'));
+    $s = be52Scenario($this);
+    $sistema = (int) \App\Models\Gestionale\ContoContabile::where('condominio_id', $s['c']->id)->where('ruolo', 'spese_bancarie')->value('id');
+    $cassa = (int) $s['cassa']->conto_contabile_id;
+    $sc = ScritturaContabile::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'gestione_id' => $s['g']->id, 'tipo_movimento' => 'pagamento_fornitore',
+        'data_registrazione' => '2026-06-30', 'data_competenza' => '2026-06-30', 'causale' => 'Pagamento con commissione', 'stato' => 'registrata']);
+    DB::table('righe_scritture')->insert([
+        ['scrittura_id' => $sc->id, 'conto_contabile_id' => $sistema, 'tipo_riga' => 'dare', 'importo' => 250, 'created_at' => now(), 'updated_at' => now()],
+        ['scrittura_id' => $sc->id, 'conto_contabile_id' => $cassa, 'tipo_riga' => 'avere', 'importo' => 250, 'created_at' => now(), 'updated_at' => now()],
+    ]);
+    $r = app(RiepilogoPerCompetenza::class)->perEsercizio($s['c'], $s['e']->fresh(), '2026-06-30');
+
+    expect([$r['riconciliazione']['commissioni_senza_voce'], $r['riconciliazione']['non_classificati'], $r['riconciliazione']['storni_senza_voce']])->toBe([250, 0, 0])
+        ->and($r['fuori_capitoli']['commissioni_senza_voce']['numero'])->toBe(1);
+});

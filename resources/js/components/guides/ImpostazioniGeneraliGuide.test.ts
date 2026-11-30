@@ -62,12 +62,14 @@ const CAMPI: Record<string, string> = {
     errori_avviso_dalla_pagina: 'Avvisa lo studio',
     due_fattori_obbligatoria_pannello: 'Verifica in due passaggi',
     default_per_page: 'Righe per pagina',
+    portale_condomini: 'Portale dei condòmini',
+    pianificatore_interno: 'Pianificatore interno',
 };
 
 describe('la guida delle impostazioni generali', () => {
     test('aperta mostra le sue parti; chiusa non c\'è', async () => {
         const t = await apri();
-        for (const parte of ['Guida: impostazioni generali', 'Il programma', 'Chi si registra', 'Segnalazioni, comunicazioni e allegati', 'Sicurezza ed errori']) {
+        for (const parte of ['Guida: impostazioni generali', 'Questa installazione', 'Il programma', 'Chi si registra', 'Segnalazioni, comunicazioni e allegati', 'Sicurezza ed errori']) {
             expect(t).toContain(parte);
         }
         w!.unmount();
@@ -109,6 +111,10 @@ describe('la guida delle impostazioni generali', () => {
         expect(t).toContain('e non può toglierla. Condòmini e fornitori non cambiano.');
         expect(t).toContain('I collaboratori dello studio tengono «Avvisa l\'amministratore» anche da spento.');
         expect(t).toContain('Gli interruttori e i campi cambiano solo con «Salva impostazioni».');
+        expect(t).toContain('Spento, una comunicazione si salva come bozza, nessun condòmino la vede e non parte nessuna email');
+        expect(t).toContain('non pubblica le bozze e non manda niente');
+        expect(t).toContain('Non bloccano: decidi tu.');
+        expect(t).toContain('Con Docker l\'interruttore è fermo: il pianificatore lo fa girare il contenitore.');
         expect(t).toContain('non registra «Apri condominio al login», che è tua, né la cancellazione delle aperture.');
     });
 

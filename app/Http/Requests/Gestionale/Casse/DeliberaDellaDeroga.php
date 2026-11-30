@@ -23,7 +23,8 @@ trait DeliberaDellaDeroga
     /** Prima della validazione: con la delibera, la motivazione comincia con la sua frase. */
     protected function prepareForValidation(): void
     {
-        if (! $this->boolean('is_override_assemblea')) {
+        // Un elenco al posto della motivazione resta com'è: lo ferma la regola `string` del campo.
+        if (! $this->boolean('is_override_assemblea') || ! is_scalar($this->input('motivazione_override') ?? '')) {
             return;
         }
         $delibera = DeliberaNelleSchede::dallaRichiesta($this, $this->route('condominio'));

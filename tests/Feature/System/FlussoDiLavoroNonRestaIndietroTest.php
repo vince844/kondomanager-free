@@ -95,6 +95,16 @@
  * leggono quindi il flusso e lo storico insieme. Lo storico che manca non fa saltare niente: si guarda il solo flusso, come prima.
  * Limite: la guardia non dice in quale dei due file la sezione sta, né che la casella della lezione sia nel flusso. Quella è la
  * Fase 0.3, a mano.
+ *
+ * ## La quarta guardia, dalla 1.12.0-beta.16: il documento della chiusura dell'esercizio (Coda 797)
+ *
+ * `docs/chiusura_esercizio_vincoli.md` raccoglie, beta per beta, ciò che il futuro modulo della chiusura dovrà rispettare. La casella
+ * della Fase 2 del flusso chiede la sezione «(dalla x.y.z-beta.N …» della beta appena chiusa; la .13 e la .14 l'hanno dimenticata
+ * (decisione 735). La guardia chiede la sezione della beta precedente a quella di `config/app.php`, con la versione intera; basta anche
+ * «nessuna voce» nel titolo, che dice che la domanda è stata posta.
+ * Cosa NON copre: controlla che la sezione **ci sia**, non che sia buona né completa; non guarda i buchi storici (la .2, la .3, la .7,
+ * la .8 e la .11 della 1.12 non hanno la loro sezione e restano così); non dice che la voce sia nella sezione giusta del documento. Su
+ * una macchina senza `docs/` si salta, come le altre.
  */
 
 use Illuminate\Support\Facades\Artisan;
@@ -115,6 +125,43 @@ function documentoDiProcesso(): string
 function documentoDelleLezioni(): string
 {
     return dirname(__DIR__, 3).'/docs/flusso_storico_riletture.md';
+}
+
+/** Il documento dei vincoli della chiusura dell'esercizio (quarta guardia). */
+function documentoDellaChiusura(): string
+{
+    return dirname(__DIR__, 3).'/docs/chiusura_esercizio_vincoli.md';
+}
+
+/**
+ * Le beta che nel documento della chiusura hanno una sezione, con la versione intera: da un titolo (da due a sei `#`, fuori dai blocchi di
+ * codice) che contiene «(dalla x.y.z-beta.N». Il `(?!\d)` tiene la .15 distinta dalla .150, come in `intestazioneNomina()`.
+ *
+ * @return list<string>
+ */
+function betaConSezioneDellaChiusura(string $testo): array
+{
+    $trovate = [];
+    $dentroIlCodice = false;
+
+    foreach (explode("\n", $testo) as $riga) {
+        if (str_starts_with(ltrim($riga), '```')) {
+            $dentroIlCodice = ! $dentroIlCodice;
+
+            continue;
+        }
+        if ($dentroIlCodice || ! preg_match('/^#{2,6}\s/', $riga)) {
+            continue;
+        }
+        if (preg_match_all('#\(dalla\s+(\d+\.\d+\.\d+-beta\.\d+)(?!\d)#u', $riga, $m)) {
+            array_push($trovate, ...$m[1]);
+        }
+    }
+
+    $trovate = array_values(array_unique($trovate));
+    sort($trovate, SORT_NATURAL);
+
+    return $trovate;
 }
 
 /**
@@ -403,6 +450,28 @@ it('ha la sezione delle lezioni della beta precedente', function () {
     );
 })->skip(fn () => ! file_exists(documentoDiProcesso()), 'docs/ è gitignorato: il documento non è su questa macchina');
 
+it('il documento della chiusura ha la sezione della beta precedente', function () {
+    $beta = betaInSviluppo();
+
+    if ($beta === null || $beta <= 1) {
+        expect(true)->toBeTrue();
+
+        return;
+    }
+
+    $precedente = cicloInSviluppo().'-beta.'.($beta - 1);
+    $sezioni = betaConSezioneDellaChiusura(file_get_contents(documentoDellaChiusura()));
+
+    expect(in_array($precedente, $sezioni, true))->toBeTrue(
+        "La versione in sviluppo è la beta.{$beta}, ma in `docs/chiusura_esercizio_vincoli.md` non c'è una sezione della\n".
+        "{$precedente}: il modulo della chiusura leggerebbe un documento senza i suoi vincoli.\n\n".
+        "Da fare adesso (è la casella della Fase 2 del flusso): in fondo alla sezione 11, un titolo\n".
+        "«### Titolo (dalla {$precedente}, …)» con i vincoli che la beta ha aggiunto. Se non ne ha aggiunti, lo stesso\n".
+        "titolo e una riga: «nessuna voce».\n\n".
+        "Sezioni presenti oggi: ".implode(', ', $sezioni)
+    );
+})->skip(fn () => ! file_exists(documentoDellaChiusura()), 'docs/ è gitignorato: il documento non è su questa macchina');
+
 it("l'intestazione di stato nomina la versione in sviluppo", function () {
     $beta = betaInSviluppo();
 
@@ -654,4 +723,31 @@ it('la guardia delle lezioni della Fase 5 non conta un titolo scritto dentro un 
 
     expect(storicoHaLeLezioniDellaFase5($dentro, 9))->toBeFalse()
         ->and(storicoHaLeLezioniDellaFase5($dentro."### Le lezioni della Fase 5 della 1.12.0-beta.9\n", 9))->toBeTrue();
+});
+
+it('la guardia della chiusura morde: vale la sezione di questa beta e di questo ciclo, in un titolo e fuori dal codice', function () {
+    // Passa dalla **stessa funzione** del test vero (lezione 3 della beta.60). Ogni caso è un documento finto a sé, così un
+    // riconoscimento sbagliato si vede sul caso che lo produce.
+    $vale = fn (string $testo) => in_array('1.12.0-beta.15', betaConSezioneDellaChiusura($testo), true);
+
+    expect($vale("### Le voci nuove (dalla 1.12.0-beta.15, tappa 1; 24/11/2026)\n"))->toBeTrue()
+        // «Nessuna voce» soddisfa la guardia, ed è voluto: dice che la domanda è stata posta.
+        ->and($vale("### Nessuna voce (dalla 1.12.0-beta.15: la beta non tocca gli esercizi)\n"))->toBeTrue()
+        ->and($vale("## Al secondo livello (dalla 1.12.0-beta.15)\n"))->toBeTrue()
+        ->and($vale("###### Al sesto livello (dalla 1.12.0-beta.15)\n"))->toBeTrue()
+        // Un altro ciclo con la stessa cifra, e la .150 che comincia con la .15.
+        ->and($vale("### Una voce vecchia (dalla 1.11.0-beta.15)\n"))->toBeFalse()
+        ->and($vale("### Una voce lontana (dalla 1.12.0-beta.150)\n"))->toBeFalse()
+        // Fuori dai titoli e dentro un blocco di codice non conta.
+        ->and($vale("```\n### Dentro il codice (dalla 1.12.0-beta.15)\n```\n"))->toBeFalse()
+        ->and($vale("Una riga del testo che nomina (dalla 1.12.0-beta.15, tappa 1).\n"))->toBeFalse()
+        ->and($vale("- (dalla 1.12.0-beta.15) in un elenco\n"))->toBeFalse()
+        // Il primo livello è il titolo del documento, non una sezione.
+        ->and($vale("# Il documento (dalla 1.12.0-beta.15)\n"))->toBeFalse()
+        // Un titolo che nomina la versione senza «dalla» non è una sezione di vincoli.
+        ->and($vale("### Il ripristino della 1.12.0-beta.15\n"))->toBeFalse();
+
+    // Dopo la chiusura di un blocco di codice si torna a contare, e le versioni escono intere, ordinate e senza ripetizioni.
+    $testo = "```\n### (dalla 1.12.0-beta.9)\n```\n### B (dalla 1.12.0-beta.10)\n### A (dalla 1.12.0-beta.2)\n### Ancora (dalla 1.12.0-beta.10)\n";
+    expect(betaConSezioneDellaChiusura($testo))->toBe(['1.12.0-beta.2', '1.12.0-beta.10']);
 });

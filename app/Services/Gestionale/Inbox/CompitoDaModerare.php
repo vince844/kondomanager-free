@@ -454,7 +454,7 @@ final class CompitoDaModerare
     }
 
     /**
-     * Di chi è il compito: di chi ha creato l'elemento, che vive quanto lui (le chiavi esterne di `created_by` sono in cascata), mai di chi ha scritto il
+     * Di chi è il compito: di chi ha creato l'elemento (eliminato l'autore, l'elemento e il compito restano, senza autore), mai di chi ha scritto il
      * commento o caricato l'allegato. Con l'autore, eliminare quel condòmino portava via il compito anche se altro aspettava ancora.
      */
     private function creatore(Model $elemento): int

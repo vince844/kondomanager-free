@@ -101,7 +101,7 @@ class SeiMesiRisposteController extends Controller
             'nota' => ['required', 'string', 'min:3', 'max:500'],
         ], self::messaggi(self::FRASE_SCRIVI_IL_GIORNO));
         $ids = array_values(array_unique(array_map('intval', $dati['persone'])));
-        abort_unless(Anagrafica::whereIn('id', $ids)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count() === count($ids), 404);
+        abort_unless(Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $ids)->count() === count($ids), 404);
         $aperte = $seiMesi->aperteDellaRiga($condominio, (int) $esercizio->id);
         if (array_diff($ids, array_keys($aperte)) !== []) {
             throw ValidationException::withMessages(['persone' => self::FRASE_NON_NELLA_RIGA]);
@@ -165,7 +165,7 @@ class SeiMesiRisposteController extends Controller
     /** La persona, se è di questo condominio; altrimenti 404. */
     private function personaDelCondominio(Condominio $condominio, int $id): Anagrafica
     {
-        $persona = Anagrafica::whereKey($id)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->first();
+        $persona = Anagrafica::delCondominio((int) $condominio->id)->whereKey($id)->first();
         abort_if($persona === null, 404);
 
         return $persona;

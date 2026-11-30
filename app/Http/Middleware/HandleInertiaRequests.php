@@ -120,9 +120,10 @@ class HandleInertiaRequests extends Middleware
                 $updateService = app(UpdateService::class);
 
                 return [
+                    // Senza aggiornamento automatico (nel contenitore) il solo controllo della versione nuova.
                     'available' => $updateService->isAutoUpdateEnabled()
                         ? $updateService->hasUpdateAvailable()
-                        : false,
+                        : $updateService->versioneNuova() !== null,
                     'new_version' => $updateService->getRemoteVersion(),
                     'current_version' => config('app.version'),
                 ];

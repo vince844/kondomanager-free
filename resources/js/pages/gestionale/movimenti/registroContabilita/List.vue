@@ -11,6 +11,7 @@ import type { Flash } from '@/types/flash';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import MovimentiLayout from '@/layouts/gestionale/MovimentiLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import RegistroContabilitaGuide from '@/components/guides/RegistroContabilitaGuide.vue';
 import DataTable from '@/components/gestionale/movimenti/registroContabilita/Datatable.vue';
 import { createColumns } from '@/components/gestionale/movimenti/registroContabilita/columns';
 import { usePermission } from '@/composables/permissions';
@@ -158,6 +159,8 @@ const formatData = (iso: string) => {
  * sarebbe rumore.
  */
 const piuCasse = computed(() => props.riepilogo.saldi_per_cassa.length > 1);
+const guidaAperta = ref(false);
+
 const dettaglioSaldoAperto = ref(false);
 // «Come è composta», chiuso di serie: le voci che fanno il saldo della cassa filtrata.
 const composizione = computed(() => props.riepilogo.composizione ?? null);
@@ -197,7 +200,7 @@ function stampaRegistro(conAnnotazioni = false) {
 const pageGuides = [
     {
         title: 'Registro di contabilità',
-        description: 'Le entrate e le uscite reali dell\'esercizio, in ordine cronologico, come richiesto dall\'art. 1130, comma 1, n. 7 c.c. — non le scritture in partita doppia: quelle sono nel Libro Giornale. Il saldo parte dal riporto: la cassa all\'inizio dell\'esercizio, come la lasciano i registri degli anni prima (nel primo esercizio, il saldo di apertura, che non è un\'entrata).',
+        description: 'Le entrate e le uscite vere dell\'esercizio, in ordine di data, come chiede l\'art. 1130, n. 7 c.c.',
         icon: BookOpenCheck,
         colorVariant: 'blue' as const,
         // Il rimando al Libro Giornale era testuale in una scheda che dichiara la differenza fra
@@ -217,8 +220,8 @@ const pageGuides = [
     // banca. Al netto resta solo il denaro mai passato dalla cassa banca (un fondo aperto con un
     // saldo suo). Le ragioni vere per cui non coincide: registro unico su tutte le casse reali (un
     // prelievo verso i contanti compare due volte) e, per un movimento con la data di un altro anno, il registro per esercizio contro la cassa per data.
-    { title: 'Solo denaro che si muove davvero', description: 'Compaiono i movimenti su banca e contanti. Un accantonamento verso un fondo di riserva non è né un\'entrata né un\'uscita — il denaro resta sullo stesso conto corrente — e non compare: la riga della banca continua a contarlo, come la banca. Il saldo in testa somma tutte le casse reali e parte dal riporto. Un movimento con la data di un altro anno conta nel registro dell\'esercizio in cui è scritto, una volta sola: per il confronto con l\'estratto conto della banca a una data vale il saldo della cassa nella situazione patrimoniale, che taglia per data.', icon: Landmark, colorVariant: 'emerald' as const },
-    { title: 'Due date per ogni riga', description: 'La data del movimento, su cui il registro è ordinato, e accanto la data in cui è stato annotato: la norma dà trenta giorni, e uno scarto più lungo è segnalato.', icon: Scale3D, colorVariant: 'amber' as const },
+    { title: 'Solo denaro che si muove davvero', description: 'Banca e contanti, a partire dal riporto. Un accantonamento in un fondo resta sullo stesso conto e non compare.', icon: Landmark, colorVariant: 'emerald' as const },
+    { title: 'Due date per ogni riga', description: 'La data del movimento e quella in cui l\'hai annotato. Oltre trenta giorni il ritardo è segnalato.', icon: Scale3D, colorVariant: 'amber' as const },
 ];
 </script>
 
@@ -235,15 +238,19 @@ const pageGuides = [
                 :condomini="(props.condomini as any)"
                 :esercizio="(props.esercizio as any)"
                 :esercizi="(props.esercizi as any)"
+                :back-url="daSchedaCassa ? hrefSchedaCassa : hrefRendiconto"
+                :back-text="daSchedaCassa ? 'Cassa' : 'Rendiconto'"
+                has-text-guide
+                esercizio-breve
+                una-fila
+                una-fila-sempre
+                @open-text-guide="guidaAperta = true"
             >
                 <template #actions>
-                    <Button as-child variant="outline" class="h-8 px-3 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
-                        <Link :href="daSchedaCassa ? hrefSchedaCassa : hrefRendiconto" data-test="torna-al-rendiconto">{{ daSchedaCassa ? 'Torna alla scheda Cassa' : 'Torna al rendiconto' }}</Link>
-                    </Button>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
-                                <Printer class="w-4 h-4" />
+                            <Button variant="outline" class="h-8 px-3 rounded-lg text-xs border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
+                                <Printer class="w-3.5 h-3.5" />
                                 <span class="hidden sm:inline">Stampa</span>
                                 <ChevronDown class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                             </Button>
@@ -261,6 +268,8 @@ const pageGuides = [
                     </DropdownMenu>
                 </template>
             </PageHeaderGuide>
+
+            <RegistroContabilitaGuide v-model:open="guidaAperta" />
 
             <div class="w-full">
                 <section class="w-full space-y-4">

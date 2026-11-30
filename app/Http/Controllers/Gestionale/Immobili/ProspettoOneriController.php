@@ -35,13 +35,16 @@ class ProspettoOneriController extends Controller
             ? Esercizio::find((int) $request->query('esercizio'))
             : $this->getEsercizioCorrente($condominio);
         abort_unless($esercizio !== null && (int) $esercizio->condominio_id === (int) $condominio->id, 404);
+        // Sul preventivo (le cifre del piano rate approvato) o sul consuntivo (la spesa registrata, divisa per i giorni). Il menu della pagina la manda
+        // sempre; un indirizzo senza resta sul preventivo, come prima.
+        $base = $request->validate(['base' => ['nullable', 'in:preventivo,consuntivo']])['base'] ?? 'preventivo';
 
         $mpdf = $pdfService->generate('pdf.gestionale.prospetto_oneri_accessori', [
             'gruppo_carta' => GruppoCarta::PER_LA_PERSONA,
             'condominio' => $condominio,
             'esercizio'  => $esercizio,
             'immobile'   => $immobile,
-            'prospetto'  => $prospetto->calcola($immobile, $esercizio),
+            'prospetto'  => $prospetto->calcola($immobile, $esercizio, $base),
         ], [
             'orientation' => 'P',
             // 32 come la stampa del piano rate: con 30 l'intestazione del condominio scende sotto il margine, e dalla
@@ -50,7 +53,7 @@ class ProspettoOneriController extends Controller
         ]);
 
         // La forma della casa: libro, condominio, anno, e l'unità in coda (vedi `PdfService::nomeFile`).
-        $nomeFile = PdfService::nomeFile('prospetto-oneri', $condominio->nome, $esercizio->data_inizio?->format('Y'), Str::slug($immobile->nome ?? ('unita-' . $immobile->id)));
+        $nomeFile = PdfService::nomeFile($base === 'consuntivo' ? 'prospetto-oneri-consuntivo' : 'prospetto-oneri', $condominio->nome, $esercizio->data_inizio?->format('Y'), Str::slug($immobile->nome ?? ('unita-' . $immobile->id)));
 
         return response($mpdf->Output($nomeFile, \Mpdf\Output\Destination::STRING_RETURN))
             ->header('Content-Type', 'application/pdf')

@@ -32,7 +32,9 @@ return [
     'backup_error_generic' => 'Ocorreu um erro durante o backup. Tente novamente.',
     'backup_error_encryption_unsupported' => 'Este servidor não suporta a cifragem de arquivos zip: os backups só podem ser criados sem palavra-passe.',
     'backup_error_no_saved_password' => 'Nenhuma palavra-passe de proteção definida: defina uma nas configurações de backup antes de criar um backup cifrado.',
+    'backup_error_description_max' => 'A descrição pode ter no máximo 200 caracteres.',
     'success_remove_backup_password' => 'Palavra-passe de proteção dos backups removida',
+    'success_save_backup_description' => 'Descrição guardada',
     'backup_success_completed' => 'Backup concluído com sucesso. Descarregue-o e guarde-o num local seguro.',
 
     'restore_error_generic' => 'Ocorreu um erro durante o restauro. Tente novamente.',
@@ -51,6 +53,10 @@ return [
         'reconfigure_backup_password' => 'Foi adotada a chave de cifragem do backup: volte a definir a palavra-passe de proteção dos backups nas configurações.',
         'title_failed' => 'Restauro falhado',
         'failed_guidance' => 'A aplicação permanece em modo de restauro por segurança. No ecrã de espera pode retomar o restauro ou desbloquear a aplicação; em alternativa restaure a cópia de segurança se tiver criado uma.',
+        'title_aborted' => 'Restauro anulado',
+        'aborted_guidance' => 'A aplicação está desbloqueada, mas a base de dados está a meio. A cópia feita antes do restauro é o último ficheiro em storage/app/backups: reponha-a à mão (base de dados em db/database.sql, documentos na pasta files).',
+        'aborted_guidance_untouched' => 'A aplicação está desbloqueada. A base de dados não foi tocada: o programa está como estava.',
+        'aborted_guidance_no_copy' => 'A aplicação está desbloqueada, mas a base de dados está a meio e não há uma cópia feita antes. Reponha à mão o arquivo que estava a restaurar (base de dados em db/database.sql, documentos na pasta files).',
         'title_none' => 'Nenhum restauro recente',
         'subtitle_none' => 'Não existe nenhum restauro em curso ou recém-concluído.',
         'go_to_login' => 'Ir para o login',
@@ -78,6 +84,7 @@ return [
         'resume' => 'Retomar o restauro',
         'unlock' => 'Desbloquear a aplicação',
         'unlock_note' => 'A base de dados pode ficar incompleta.',
+        'no_response' => 'Sem resposta do servidor: tente de novo daqui a pouco.',
         'database_untouched' => 'O restauro não alterou a base de dados: ao desbloquear, a aplicação volta com os dados que tinha.',
         'working' => 'Aguarde…',
         'resume_progress' => 'Restauro em curso…',
@@ -113,7 +120,8 @@ return [
         'driver_unsupported' => 'A cópia de segurança usa um tipo de base de dados não suportado (:driver).',
         'driver_mismatch' => 'A cópia de segurança foi criada com :driver, mas esta instalação usa :current: o restauro entre bases de dados diferentes não é suportado.',
         'restore_running' => 'Já está em curso um restauro.',
-        'backup_running' => 'Está em curso uma cópia de segurança: aguarde que termine antes de restaurar.',
+        'backup_running' => 'Está em curso uma cópia: aguarde que termine, ou anule-a na sua linha.',
+        'sqlite_manual' => 'A cópia de uma instalação SQLite repõe-se à mão: copie o ficheiro db/database.sqlite do arquivo para o lugar da base de dados.',
         'restore_busy' => 'Outro pedido está a iniciar um restauro: tente novamente dentro de alguns segundos.',
         'archive_missing' => 'Depois do início do restauro, o arquivo da cópia de segurança já não se encontra no servidor: verifique se não foi movido ou eliminado.',
         'extract_write_failed' => 'Não é possível escrever os ficheiros do arquivo na pasta temporária do restauro: verifique o espaço livre e as permissões de escrita no servidor.',
@@ -169,7 +177,7 @@ return [
         'general_settings_title' => 'Configurações gerais',
         'general_settings_description' => 'Nesta página pode gerir as configurações gerais da aplicação.',
         'cron_settings_title' => 'Automação cloud (Cron externo)',
-        'cron_settings_description' => 'Utilize esta função se o seu alojamento não suporta cron jobs a cada minuto. Serviços suportados: cron-job.org',
+        'cron_settings_description' => 'Aqui vê se os trabalhos automáticos do programa (comunicados agendados, lembretes das convocatórias, e-mails) estão a ser executados. Se o seu alojamento não permite programá-los, o site gratuito cron-job.org pode iniciá-los.',
         'mail_settings_title' => 'Configuração de email',
         'mail_settings_description' => 'Configure o método de envio para recibos, avisos e comunicações aos condóminos.',
         'backups_settings_description' => 'Crie, descarregue e faça a gestão dos backups completos da aplicação: base de dados, documentos e configuração.',
@@ -212,6 +220,17 @@ return [
         'print_admin_signature_tooltip' => '<strong>Tamanho recomendado:</strong> cerca de 400 × 150 pixels, retangular.<br>Recorte a imagem rente ao traço: as margens brancas fazem a assinatura parecer pequena. Um fundo transparente continua transparente, também sobre um papel timbrado colorido.',
         'backup_preflight_title' => 'Requisitos do sistema',
         'backup_estimated_size' => 'Tamanho estimado',
+        'backup_estimated_about' => 'cerca de :size',
+        'backup_description' => 'Descrição',
+        'backup_description_optional' => 'Descrição (opcional)',
+        'backup_description_empty' => 'Vazia: a lista mostra a data.',
+        'backup_list_title' => 'Cópias existentes',
+        'backup_list_help' => 'Da mais recente. A descrição mantém-se, também depois de um restauro.',
+        'backup_column' => 'Cópia',
+        'restore_group_backup' => 'A cópia',
+        'restore_group_confirm' => 'Confirmação',
+        'restore_with_safety' => 'Com uma cópia de segurança antes',
+        'restore_without_safety' => 'Sem cópia de segurança',
         'backup_free_space' => 'Espaço livre',
         'backup_preflight_aes_supported' => 'Cifragem AES-256 disponível',
         'backup_preflight_aes_unsupported' => 'Cifragem AES-256 não disponível',
@@ -241,10 +260,12 @@ return [
         'backup_password_warning' => 'Se esquecer a palavra-passe o backup é irrecuperável: não há forma de a repor. Nota: o Explorador do Windows não abre zips cifrados com AES — use 7-Zip (Windows) ou Keka (Mac).',
         'backup_encrypted_badge' => 'Protegido por palavra-passe',
 
-        'restore_warning' => 'O restauro substitui TODOS os dados e documentos atuais pelos do backup: a operação não é reversível (exceto através da cópia de segurança abaixo). No final, todos os utilizadores terão de iniciar sessão novamente.',
+        'restore_warning' => 'O restauro substitui todos os dados e documentos pelos da cópia: não há volta atrás, a não ser com a cópia de segurança abaixo. No fim todos terão de iniciar sessão novamente.',
+        'restore_warning_db_only' => 'O restauro substitui todos os dados pelos da cópia; os documentos ficam como estão agora. Não há volta atrás, a não ser com a cópia de segurança abaixo. No fim todos terão de iniciar sessão novamente.',
         'restore_archive_password' => 'Palavra-passe do arquivo (cifrado)',
         'restore_safety_backup' => 'Criar uma cópia de segurança antes de continuar',
-        'restore_safety_backup_hint' => 'Um backup apenas da base de dados do estado atual, para poder reverter se algo correr mal.',
+        'restore_safety_backup_hint' => 'Uma cópia da base de dados tal como está agora, para poder voltar atrás.',
+        'restore_safety_backup_hint_full' => 'Uma cópia completa de como está tudo agora (base de dados e documentos), para poder voltar atrás. Ocupa tanto como uma cópia completa.',
         'restore_account_password' => 'Confirme com a palavra-passe da sua conta',
         'restore_in_progress' => 'Restauro em curso',
         'restore_do_not_close' => 'Não feche esta janela. A aplicação voltará a estar disponível no final.',
@@ -293,7 +314,7 @@ return [
         'default_role_title' => 'Perfil padrão para novos utilizadores',
         'default_role_description' => 'O perfil atribuído automaticamente aos utilizadores que se registram pelo site. Quem aceita um convite só o recebe se for «utente» ou «fornitore»; caso contrário, recebe «utente».',
         'default_per_page_title' => 'Linhas por página nas listas',
-        'default_per_page_description' => 'Quantas linhas as tabelas mostram a quem ainda não escolheu. A escolha de cada um continua a valer, lista a lista: quem a alterar volta a encontrá-la ao regressar.',
+        'default_per_page_description' => 'Quantas linhas as tabelas mostram a quem ainda não escolheu. A escolha de cada um continua a valer, lista a lista: quem a alterar volta a encontrá-la ao regressar. O diário, o registo de contabilidade e os razões começam em 20.',
         'commenti_segnalazioni_moderati_di_serie_title' => 'Comentários de ocorrências moderados por defeito',
         'commenti_segnalazioni_moderati_di_serie_description' => 'Aplica-se a novas ocorrências: os comentários aguardam aprovação, exceto os de quem os pode aprovar ou publicar a partir do painel. Cada ocorrência pode ser alterada a partir da sua ficha.',
         'commenti_comunicazioni_moderati_di_serie_title' => 'Comentários de comunicados moderados por defeito',
@@ -334,12 +355,8 @@ return [
         'test_error_message' => 'Não foi possível enviar o email. Verifique os parâmetros e tente novamente.',
         'test_unsaved_warning' => 'Tem alterações não guardadas. O teste usa os valores que vê no formulário mas não os guarda: para os manter, guarde a configuração.',
 
-        'cron_guide_1_title' => 'O Motor Invisível',
-        'cron_guide_1_desc' => 'O daemon executa em segundo plano, sem intervenção manual, a manutenção do sistema: remove eventos encerrados há mais de um ano e o cache expirado, publica as comunicações agendadas, envia por e-mail o lembrete das convocações a enviar, verifica se há uma nova versão disponível e, onde a opção para hospedagens compartilhadas está ativada, também processa a fila de tarefas.',
-        'cron_guide_2_title' => 'Webhook (Externo)',
-        'cron_guide_2_desc' => 'Identificado pelo ponto laranja. Permite acionar o agendador por meio de uma URL criptografada chamada por serviços externos (por exemplo, cron-job.org).',
-        'cron_guide_3_title' => 'System Cron (Nativo)',
-        'cron_guide_3_desc' => 'Identificado pelo ponto cinza. Indica que o agendador roda de forma ultrarrápida diretamente no sistema operacional (por exemplo, Crontab ou Plesk).',
+        'cron_guide_1_title' => 'O que faz o agendador',
+        'cron_guide_1_desc' => 'remove os eventos terminados há mais de um ano e os dados temporários expirados; publica as comunicações agendadas; envia por e-mail o lembrete das convocações a enviar; verifica se há uma nova versão; em alguns alojamentos partilhados executa também os trabalhos em espera',
         'cron_settings_title' => 'Automação cloud',
         'cron_settings_description' => 'Configure o cron-job.org para alojamentos partilhados.',
         'cron_status_never_run' => 'Nunca executado',
@@ -391,6 +408,7 @@ return [
         'mail_password_enter' => 'Insira a palavra-passe SMTP',
 
         'restore_account_password' => 'A sua palavra-passe de acesso',
+        'backup_description' => 'Ex.: antes do fecho de 2025',
         'mail_from_address' => 'ex: geral@seu-dominio.pt',
         'test_recipient' => 'Inserir e-mail para o teste',
         'select_role' => 'Selecione um perfil',
@@ -421,6 +439,11 @@ return [
 
         'restore_backup' => 'Restaurar',
         'confirm_restore' => 'Restaurar agora',
+        'edit_description' => 'Alterar a descrição',
+        'download' => 'Descarregar',
+        'more' => 'Mais',
+        'delete' => 'Eliminar',
+        'save' => 'Guardar',
         'restore_view_result' => 'Ver resultado',
     ],
     'confirmations' => [
@@ -434,6 +457,8 @@ return [
 
         'restore_backup_title' => 'Restaurar este backup',
         'restore_backup_description' => 'Está prestes a repor a instalação ao estado deste backup. Confirme para continuar.',
+        'edit_description_title' => 'Alterar a descrição',
+        'edit_description_help' => 'Cópia de :data. O ficheiro do arquivo não muda.',
     ],
     'sidebar' => [
         'users' => 'Utilizadores',
@@ -441,6 +466,9 @@ return [
         'permissions' => 'Permissões',
         'invites' => 'Convites',
     ],
+
+    // La prova della posta quando la password salvata non si legge più, perché la chiave dell'installazione è cambiata (Coda 760).
+    'error_test_mail_password_unreadable' => 'A palavra-passe guardada já não se consegue ler: a chave desta instalação mudou. Volte a escrevê-la e guarde.',
 
     /* ------------------------------------------------------------------
      | Guides
@@ -463,7 +491,7 @@ return [
         'backup_security_title' => 'Guarde-o em segurança',
         'backup_security_desc' => 'O arquivo contém todos os dados e as chaves da aplicação. Descarregue-o e guarde-o num local seguro: qualquer pessoa que o possua pode ler os dados.',
         'backup_restore_title' => 'Como restaurar',
-        'backup_restore_desc' => 'A base de dados reimporta-se com o phpMyAdmin (db/database.sql) e os ficheiros copiam-se da pasta files do arquivo. O procedimento passo a passo está na documentação oficial.',
+        'backup_restore_desc' => 'Pelo botão «Ripristina» da linha: guiado, com uma cópia de segurança antes. À mão: a base de dados de db/database.sql, os documentos da pasta files.',
     ],
     'installazione' => [
         'condomini' => 'Condomínios',
@@ -479,6 +507,9 @@ return [
         'funzione_backup' => 'Cópias de segurança internas',
         'funzione_archiviazione_esterna' => 'Arquivo externo',
         'funzione_posta_dell_installazione' => 'O e-mail é preparado por quem gere a instalação',
+        'funzione_pianificatore_dell_installazione' => 'O agendador é executado por quem gere a instalação',
+        'funzione_controllo_versione_nuova' => 'Verificação diária de uma nova versão',
+        'controllo_versione_nuova_nota' => 'Uma vez por dia pergunta a kondomanager.com se saiu uma nova versão. Não envia dados do escritório nem dos condomínios; desliga-se com CONTROLLO_VERSIONE_NUOVA=false.',
         'si' => 'sim',
         'no' => 'não',
         'documenti' => 'Onde estão os documentos',
@@ -487,10 +518,32 @@ return [
         'documenti_effimeri' => 'no disco local',
         'versione' => 'Versão',
         'gestione_piano' => 'Gerir o teu plano',
+        'ultimo_avvio' => 'Última inicialização',
+        'ultimo_avvio_riuscito' => 'Concluída em :data às :ora, em :secondi segundos.',
+        'ultimo_avvio_fallito' => 'Falhou no passo «:passo», em :data às :ora.',
+        'ultimo_avvio_interrotto' => 'Não concluída: parada no passo «:passo» desde :data às :ora.',
+        'ultimo_avvio_dettaglio' => 'O detalhe está no registro do contêiner.',
     ],
 
     // Coda 258, decisione 134.1: la nota accanto al ruolo predefinito dei nuovi utenti, per chi non è amministratore.
     'ruolo_registrazione' => [
         'solo_amministratore' => 'Só um administrador pode alterar o perfil padrão para novos utilizadores.',
+    ],
+
+    // Le schermate dell'aggiornamento e del ripristino: la scheda «Aggiornamenti» nel contenitore e i passi saltati nell'esito del ripristino.
+    'aggiornamenti' => [
+        'come_aggiornare' => 'Como atualizar',
+    ],
+    'restore_result_saltati' => [
+        'heading' => 'Passos que não foram concluídos',
+        'item' => '«:nome»: o programa funciona, mas :conseguenza.',
+        'hint' => 'Depois de entrar, abra oseudominio/system/upgrade/whats-new e carregue em «Repetir os passos ignorados». Ou no terminal: php artisan kondomanager:aggiorna.',
+    ],
+
+    // Le descrizioni che il programma scrive da sé nei backup che fa lui (Coda 836): restano come testo salvato.
+    'backup_description' => [
+        'before_upgrade' => 'Antes de atualizar para a :version',
+        'before_restore' => 'Antes de restaurar o backup de :data',
+        'date_time' => ':giorno às :ora',
     ],
 ];

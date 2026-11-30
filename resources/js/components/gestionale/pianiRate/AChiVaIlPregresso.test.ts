@@ -14,7 +14,7 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import AChiVaIlPregresso, { aChiVa, delGiorno, giornoInParole, sceltaInVigore, toccaUnPassaggio, type RipartoPrevisto } from './AChiVaIlPregresso.vue';
+import AChiVaIlPregresso, { aChiVa, delGiorno, fraseDelleQuote, giornoInParole, sceltaInVigore, toccaUnPassaggio, type RipartoPrevisto } from './AChiVaIlPregresso.vue';
 
 const ugo = { anagrafica_id: 1, nome: 'Ugo Rossi', quota: 100, importo: 18000 };
 const elsa = { anagrafica_id: 2, nome: 'Elsa Bianchi', quota: 100, importo: 18000 };
@@ -252,5 +252,23 @@ describe('le funzioni della pagina', () => {
         expect(aChiVa(venditaPiena, 'automatica', null)).toBe('Ugo Rossi, la regola');
         expect(aChiVa(venditaPiena, 'automatica', '2026-04-01')).toBe('Elsa Bianchi, scelta tua');
         expect(aChiVa(venditaPiena, 'manuale', null)).toBe('diviso a mano');
+    });
+});
+
+describe('le quote dell\'unità non fanno 100', () => {
+    test('il riquadro ambra dice a chi va il pregresso, con la cifra', () => {
+        monta({ ...riserva, avviso_quote: { importo: 18000, a_chi: ['Carla'] } });
+        expect(testo('avviso-quote')).toBe('Le quote dell\'unità non fanno 100: il pregresso di € 180,00 va a Carla. Correggi le quote o scegli «Divido a mano».');
+        expect(w!.get('[data-testid="avviso-quote"]').classes()).toContain('bg-amber-50');
+    });
+
+    test('con le quote che fanno 100 niente riquadro', () => {
+        monta(riserva);
+        expect(w!.find('[data-testid="avviso-quote"]').exists()).toBe(false);
+    });
+
+    test('la frase si usa anche fuori dalla finestra, con due nomi', () => {
+        expect(fraseDelleQuote({ importo: 18000, a_chi: ['Ugo', 'Carla'] })).toBe('Le quote dell\'unità non fanno 100: il pregresso di € 180,00 va a Ugo e Carla. Correggi le quote o scegli «Divido a mano».');
+        expect(fraseDelleQuote(null)).toBeNull();
     });
 });

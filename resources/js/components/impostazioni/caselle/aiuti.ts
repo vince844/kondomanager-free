@@ -74,3 +74,16 @@ export function esitoDallErrore(stato: number | undefined, dati: RispostaDellaPr
     return { andata: false, quando, destinatario, testo: null, suggerimento: null,
         motivo: { chiave: 'modulo', titolo: dati?.message || 'La prova non è partita: il server del programma non ha risposto.', fai: '', breve: '', azione: campo } };
 }
+
+/**
+ * La posta dell'hosting: il mittente è di un altro dominio rispetto al sito? Le email partono dal server dell'hosting, che quel dominio non autorizza
+ * (decisione 578). Il dominio del mittente va bene se è quello del sito o uno che lo contiene (karibusana.altervista.org → altervista.org).
+ * Senza un indirizzo, o con il sito su un indirizzo numerico o locale, non si avvisa.
+ */
+export function mittenteFuoriDalSito(indirizzo: string | null | undefined, sito: string): boolean {
+    const dominio = (indirizzo ?? '').trim().toLowerCase().split('@')[1] ?? '';
+    const host = sito.trim().toLowerCase();
+    if (!dominio || !host.includes('.') || /^[\d.]+$/.test(host) || host.endsWith('.localhost') || host.endsWith('.test')) return false;
+
+    return host !== dominio && !host.endsWith(`.${dominio}`);
+}

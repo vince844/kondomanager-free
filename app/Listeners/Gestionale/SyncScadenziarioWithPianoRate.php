@@ -13,11 +13,13 @@ use App\Models\Evento;
 use App\Enums\EventoTipo;
 use App\Services\Gestionale\EventiRataCondomino;
 use App\Services\Gestionale\InboxService;
+use App\Services\Gestionale\VerificaDegliIncassi;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\Models\Gestionale\PianoRate;
+use App\Models\Gestionale\Rata;
 use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\User;
@@ -95,31 +97,7 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
                     );
                 }
 
-                // --- 1-BIS. EVENTO ADMIN CHECK ---
-                $dataCheck = $rata->data_scadenza->copy()->addDays(4)->setTime(9, 0); 
-                $urlIncassi = route('admin.gestionale.movimenti-rate.create', ['condominio' => $condominio->id]);
-                $esisteCheck = Evento::where('tipo', EventoTipo::CONTROLLO_INCASSI->value)
-                    ->whereJsonContains('meta->context->rata_id', $rata->id)
-                    ->exists();
-
-                if (!$esisteCheck) {
-                    InboxService::createTask(
-                        tipo: EventoTipo::CONTROLLO_INCASSI,
-                        title: "Verifica incassi - Rata {$rata->numero_rata} ({$condominio->nome})",
-                        description: "Controlla l'estratto conto per verificare gli incassi relativi alla rata n. {$rata->numero_rata}.",
-                        scadenza: $dataCheck,
-                        createdByUserId: $user->id,
-                        condominioId: $condominio->id,
-                        context: ['piano_rate_id' => $pianoRate->id, 'rata_id' => $rata->id],
-                        actionUrl: $urlIncassi,
-                        extraMeta: [
-                            'condominio_nome' => $condominio->nome,
-                            'numero_rata' => $rata->numero_rata,
-                            'gestione' => $nomeGestione,
-                            'totale_rata' => $rata->importo_totale,
-                        ]
-                    );
-                }
+                // La «Verifica incassi» non nasce qui: nasce quando la rata è emessa (`VerificaDegliIncassi`, chiamata dall'emissione; sotto, le rate già emesse).
 
                 // --- 2. EVENTI CONDÒMINI (CALCOLO BLINDATO V1.9) ---
                 $quotePerAnagrafica = $rata->rateQuote->groupBy('anagrafica_id');
@@ -176,6 +154,13 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
                     );
                 }
             }
+
+            // Le rate già a giornale senza la loro «Verifica incassi» la riavono (il piano messo in bozza da una versione di prima l'ha tolta, e l'emissione
+            // non si ripete): senza, lo storno di un incasso non avrebbe niente da riaprire. Quella che c'è resta com'è.
+            VerificaDegliIncassi::perLeRate(
+                $rate->filter(fn ($rata) => $rata->rateQuote->contains(fn ($q) => $q->scrittura_contabile_id !== null)),
+                $pianoRate, $condominio, (int) $user->id,
+            );
         }); 
 
         InboxService::clearAdminCache();
@@ -185,7 +170,16 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
     private function deleteEvents(PianoRate $pianoRate, User $user)
     {
         Log::info("Cancellazione eventi...");
-        Evento::whereJsonContains('meta->context->piano_rate_id', $pianoRate->id)->delete();
+        // Restano le «Verifica incassi» delle rate già a giornale: la rata è emessa lo stesso, e chi ci ha scritto («Non serve», una nota) la ritrova
+        // com'era, non un compito rifatto da capo alla nuova approvazione.
+        $aGiornale = $pianoRate->rate()->whereExists(Rata::aGiornale())->pluck('rate.id')->map(fn ($id) => (int) $id)->all();
+        // Resta anche il compito dell'eccedenza del già versato: è denaro dei condòmini da restituire, e rinasce solo con un ricalcolo (che lo
+        // aggiorna o lo chiude). La prima condizione per il campo che manca: su MySQL il confronto con un nullo non dà né vero né falso, e senza di lei
+        // un evento senza tipo resterebbe.
+        Evento::whereJsonContains('meta->context->piano_rate_id', $pianoRate->id)
+            ->whereNotIn('id', VerificaDegliIncassi::delleRate($aGiornale)->pluck('id')->all())
+            ->where(fn ($q) => $q->whereNull('meta->type')->orWhere('meta->type', '!=', EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA->value))
+            ->delete();
         InboxService::clearAdminCache();
     }
 }

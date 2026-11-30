@@ -64,6 +64,15 @@ describe('la guida delle ricevute', () => {
         expect(citati.filter((nome) => !nellaPagina(nome))).toEqual([]);
     });
 
+    test('la prova è il messaggio di chi riceve; la coda ferma non dà la colpa al pianificatore quando le email partono mentre la pagina aspetta', async () => {
+        w = mount(Guida, { attachTo: document.body, props: { open: true } });
+        await flushPromises();
+        const testo = (document.body.querySelector('[data-testid="guida-ricevute"]')!.textContent ?? '').replace(/\s+/g, ' ');
+        expect(testo).toContain('il messaggio della prima persona che lo riceverà');
+        expect(testo).toContain('la pagina lo dice, con che cosa fare.');
+        expect(testo).not.toContain('di solito il pianificatore non gira');
+    });
+
     test('nessuna parola che il programma non usa', () => {
         const testo = sorgenteGuida.replace(/<!--[\s\S]*?-->/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ').toLowerCase();
         for (const parola of ['dovut', 'esigibil', 'pronto', 'pronta', 'conforme', 'regolare', 'fisiologic', 'consegnat', 'recapitat', 'notificat', 'garant']) {

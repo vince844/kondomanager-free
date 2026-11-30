@@ -125,6 +125,10 @@ class StorePagamentoFornitoreRequest extends FormRequest
             // Obbligatoria a livello UI (min 10 char) quando si bypassa un blocco.
             // Nullable lato server per non rompere submit senza override.
             'nota_override' => ['nullable', 'string', 'max:2000'],
+            // Il motivo del pagamento in contanti (il metodo o la cassa dei contanti) e quello con cui si compensa una nota senza la ritenuta: il
+            // servizio li chiede quando servono, e li scrive nelle note del pagamento accanto a quello dello scoperto.
+            'motivo_contanti' => ['nullable', 'string', 'min:3', 'max:2000'],
+            'motivo_nota_senza_ritenuta' => ['nullable', 'string', 'min:3', 'max:2000'],
 
             // --- IDEMPOTENCY ---
             'idempotency_key' => ['nullable', 'string', 'uuid'],
@@ -141,6 +145,10 @@ class StorePagamentoFornitoreRequest extends FormRequest
             'conto_corrente_id.required'                 => 'Seleziona il conto di addebito.',
             'esercizio_id.required'                      => 'L\'esercizio contabile è obbligatorio.',
             'tipo_detrazione.required_if'                => 'Per il Bonifico Parlante è necessario specificare il tipo di detrazione.',
+            'motivo_contanti.min'                        => 'Il motivo va scritto: almeno 3 caratteri.',
+            'motivo_contanti.max'                        => 'Il motivo può avere al massimo 2000 caratteri.',
+            'motivo_nota_senza_ritenuta.min'             => 'Il motivo va scritto: almeno 3 caratteri.',
+            'motivo_nota_senza_ritenuta.max'             => 'Il motivo può avere al massimo 2000 caratteri.',
         ];
     }
 

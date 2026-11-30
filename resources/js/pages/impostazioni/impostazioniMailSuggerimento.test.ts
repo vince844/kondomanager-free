@@ -46,7 +46,7 @@ function apri() {
     pagina = mount(Posta, {
         attachTo: document.body,
         props: { settings: { mail_enabled: true, mail_driver: 'smtp', mail_host: 'mail.your-server.de', mail_port: 465, mail_encryption: 'ssl' }, passwordSet: true,
-            casella: CASELLA, aperta: true },
+            casella: CASELLA },
         global: { stubs: { EtichettaConEsempio: { props: ['testo'], template: '<span>{{ testo }}</span>' } } },
     });
 

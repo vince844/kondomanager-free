@@ -296,3 +296,111 @@ it('il dettaglio del riparto del piano di soli saldi non mette la voce libera na
 
     expect(collect($righe)->filter(fn ($r) => (int) ($r['conto_id'] ?? 0) === (int) $voce->id)->count())->toBe(0);
 });
+
+/** Un secondo esercizio sulla stessa gestione, con il saldo di Ugo di € 50,00. */
+function t4v_secondoEsercizio(array &$s, string $anno = '2027', string $stato = 'aperto', int $cents = 5000): Esercizio
+{
+    $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => "Esercizio {$anno}", 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => $stato]);
+    $s['g']->esercizi()->attach($e->id);
+    Saldo::create(['esercizio_id' => $e->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => $cents, 'origine' => 'manuale', 'is_applicato' => false]);
+
+    return $e;
+}
+
+function t4v_propsSaldi($test, array $s): array
+{
+    return $test->actingAs($test->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
+}
+
+it('il riquadro conta i saldi liberi della gestione in ogni esercizio, come la generazione, e dice quali non sono dell\'esercizio della pagina', function () {
+    $s = b15ssScenario();
+    t4v_secondoEsercizio($s);
+
+    // A mano: € 210,00 + € 87,50 + € 34,51 (2026) + € 50,00 (2027) = € 382,01.
+    $del2026 = \App\Http\Controllers\Gestionale\Saldi\SaldoInizialeController::saldiIncassabili($s['c'], $s['e']);
+    expect($del2026)->toBe([['gestione_id' => $s['g']->id, 'gestione' => 'CONSUNTIVO 2025', 'numero' => 4, 'totale' => 38201,
+        'altri_esercizi' => [['esercizio' => 'Esercizio 2027', 'numero' => 1, 'totale' => 5000]]]]);
+
+    // La pagina apre l'esercizio aperto più recente, il 2027: qui gli altri esercizi sono i tre saldi del 2026.
+    expect(t4v_propsSaldi($this, $s)['saldi_incassabili'] ?? null)->toBe([['gestione_id' => $s['g']->id, 'gestione' => 'CONSUNTIVO 2025', 'numero' => 4, 'totale' => 38201,
+        'altri_esercizi' => [['esercizio' => 'Esercizio 2026', 'numero' => 3, 'totale' => 33201]]]]);
+});
+
+it('la catena: il totale annunciato è la rata che nasce, anche con un saldo di un altro esercizio', function () {
+    $s = b15ssScenario();
+    t4v_secondoEsercizio($s);
+
+    $precompilato = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.piani-rate.create', [$s['c'], $s['e'], 'origine' => 'saldi', 'gestione_id' => $s['g']->id]))
+        ->assertOk()->viewData('page')['props']['precompilato'] ?? null;
+    expect($precompilato['totale'] ?? null)->toBe(38201);
+
+    b15ssDalPulsante($this, $s)->assertRedirect();
+    $piano = PianoRate::where('gestione_id', $s['g']->id)->sole();
+    // La rata 1 chiede € 382,01, il totale del riquadro.
+    expect((int) DB::table('rate')->where('piano_rate_id', $piano->id)->where('numero_rata', 1)->value('importo_totale'))->toBe(38201)
+        ->and(t4v_propsSaldi($this, $s)['saldi_incassabili'] ?? null)->toBe([]);
+});
+
+it('un saldo di un altro esercizio su una gestione che l\'esercizio della pagina non ha non si offre: il piano lì non si crea', function () {
+    $s = b15ssScenario();
+    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $vecchia = $s['c']->gestioni()->create(['nome' => 'STRAORDINARIA 2025', 'tipo' => 'straordinaria', 'attiva' => true, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
+    $vecchia->esercizi()->attach($e25->id);
+    Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $vecchia->id, 'saldo_iniziale' => 1200, 'origine' => 'manuale', 'is_applicato' => false]);
+
+    expect(collect(t4v_propsSaldi($this, $s)['saldi_incassabili'] ?? [])->pluck('gestione')->all())->toBe(['CONSUNTIVO 2025']);
+
+    b15ssDalPulsante($this, $s, ['gestione_id' => $vecchia->id])->assertRedirect();
+    expect(PianoRate::where('gestione_id', $vecchia->id)->count())->toBe(0)->and(session('errors')?->getBag('default')->has('gestione_id'))->toBeTrue();
+});
+
+it('la pagina dei saldi nomina i saldi col lucchetto che nessun piano rate tiene, con le unità: né i debiti verso fornitori né le righe di un passaggio', function () {
+    $s = b15ssScenario();
+    Saldo::where('gestione_id', $s['g']->id)->where('immobile_id', $s['unita']['5']->id)->update(['is_applicato' => true]);
+
+    // Non si contano: un debito verso un fornitore, la riga di un passaggio e un lucchetto di un altro esercizio (che il pannello di questa pagina non mostra).
+    $fornitore = \App\Models\Fornitore::create(['ragione_sociale' => 'Impresa Rossa', 'partita_iva' => '01234567890']);
+    Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'fornitore_id' => $fornitore->id, 'gestione_id' => $s['g']->id,
+        'saldo_iniziale' => 100000, 'origine' => 'manuale', 'is_applicato' => true]);
+    $passaggio = DB::table('subentri')->insertGetId(['condominio_id' => $s['c']->id, 'immobile_id' => $s['unita']['C']->id, 'tipologia' => 'proprietario',
+        'tipo_passaggio' => 'vendita', 'decorrenza' => '2026-03-01', 'created_at' => now(), 'updated_at' => now()]);
+    Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['C']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 777, 'origine' => 'automatico', 'is_applicato' => true, 'subentro_id' => $passaggio]);
+    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 999, 'origine' => 'manuale', 'is_applicato' => true]);
+
+    $props = t4v_propsSaldi($this, $s);
+
+    // A mano: resta il solo saldo di Rossi, € 34,51, sull'Interno 5.
+    expect($props['saldi_col_lucchetto_senza_piano'] ?? null)->toBe([['gestione_id' => $s['g']->id, 'gestione' => 'CONSUNTIVO 2025', 'numero' => 1, 'totale' => 3451,
+        'unita' => [['immobile_id' => $s['unita']['5']->id, 'nome' => 'Interno 5']]]]);
+});
+
+it('la catena: il lucchetto aperto dall\'unità lascia la riga e il saldo torna fra quelli da rendere incassabili', function () {
+    $s = b15ssScenario();
+    Saldo::where('gestione_id', $s['g']->id)->where('immobile_id', $s['unita']['5']->id)->update(['is_applicato' => true]);
+    $saldo = Saldo::where('gestione_id', $s['g']->id)->where('immobile_id', $s['unita']['5']->id)->sole();
+
+    expect(t4v_propsSaldi($this, $s)['saldi_col_lucchetto_senza_piano'] ?? [])->toHaveCount(1)
+        ->and(t4v_propsSaldi($this, $s)['saldi_incassabili'][0]['totale'])->toBe(29750);
+
+    $this->actingAs($this->user)->from('/saldi')->post(route('admin.gestionale.saldi.sblocca', [$s['c'], $saldo]))->assertRedirect()->assertSessionHasNoErrors();
+
+    $dopo = t4v_propsSaldi($this, $s);
+    expect($dopo['saldi_col_lucchetto_senza_piano'] ?? null)->toBe([])
+        ->and($dopo['saldi_incassabili'])->toBe([['gestione_id' => $s['g']->id, 'gestione' => 'CONSUNTIVO 2025', 'numero' => 3, 'totale' => 33201]]);
+});
+
+it('un credito col lucchetto senza piano arriva col suo segno, per gestione, e le unità una volta sola', function () {
+    $s = b15ssScenario(['A' => -1200]);
+    Saldo::where('gestione_id', $s['g']->id)->update(['is_applicato' => true]);
+    Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['bice']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => -300, 'origine' => 'manuale', 'is_applicato' => true]);
+
+    // A mano: € 12,00 + € 3,00 di crediti sulla stessa unità.
+    expect(t4v_propsSaldi($this, $s)['saldi_col_lucchetto_senza_piano'] ?? null)->toBe([['gestione_id' => $s['g']->id, 'gestione' => 'CONSUNTIVO 2025', 'numero' => 2, 'totale' => -1500,
+        'unita' => [['immobile_id' => $s['unita']['A']->id, 'nome' => 'Interno A']]]]);
+});

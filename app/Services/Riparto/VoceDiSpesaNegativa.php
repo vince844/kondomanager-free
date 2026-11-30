@@ -230,7 +230,7 @@ final class VoceDiSpesaNegativa
      *                                           un sottoconto, perché la stessa voce non sia un capitolo in una frase e un altro sottoconto in quella dopo
      * @param  list<array{id: int, nome: string, capitolo: string, cifra: int}>  $perdono  i piani in bozza da cui il nuovo padre porta fuori la voce ({@see pianiCheLaPerdono()})
      */
-    private static function correzione(array $bloccano = [], ?string $sottoconto = null, bool $terzoLivello = false, ?string $capitoloSottoconto = null, array $perdono = []): string
+    public static function correzione(array $bloccano = [], ?string $sottoconto = null, bool $terzoLivello = false, ?string $capitoloSottoconto = null, array $perdono = []): string
     {
         $diChi = $sottoconto === null ? 'della voce' : "del sottoconto «{$sottoconto}»";
         [$sottoUnSottoconto, $comeSuoPadre, $ogniModifica] = $capitoloSottoconto === null

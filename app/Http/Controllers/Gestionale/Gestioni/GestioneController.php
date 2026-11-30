@@ -320,7 +320,7 @@ class GestioneController extends Controller
             $haRateGenerate = $gestione->pianiRate()->whereHas('rate')->exists();
             if ($haRateGenerate) {
                 return back()->with($this->flashError(
-                    'Impossibile eliminare: esistono rate emesse in questa gestione. Per eliminarla, devi prima cancellare le rate dal Piano Rate, oppure puoi modificarla e togliere la spunta "Attiva" per nasconderla.'
+                    'Non si elimina: ci sono rate emesse in questa gestione. Per eliminarla, togli prima le rate dal piano rate.'
                 ));
             }
 
@@ -363,7 +363,7 @@ class GestioneController extends Controller
             
             if ($totaleScritture > 0) {
                 return back()->with($this->flashError(
-                    "Impossibile eliminare: la gestione contiene {$totaleScritture} scritture contabili. Elimina prima i movimenti associati, oppure disattiva la gestione togliendo la spunta 'Attiva'."
+                    'Non si elimina: la gestione ha ' . ($totaleScritture === 1 ? '1 scrittura contabile' : "{$totaleScritture} scritture contabili") . '. Elimina prima i movimenti.'
                 ));
             }
 

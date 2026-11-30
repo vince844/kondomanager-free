@@ -64,7 +64,7 @@ class PubblicazioneProgrammata
 
     public static function puoProgrammare(User $user, ?Comunicazione $comunicazione = null): bool
     {
-        if (! $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || ! $user->hasPermissionTo(Permission::PUBLISH_COMUNICAZIONI->value)) {
+        if (! $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || ! $user->hasPermissionTo(Permission::PUBLISH_COMUNICAZIONI->value)) {
             return false;
         }
 
@@ -99,9 +99,57 @@ class PubblicazioneProgrammata
             && (int) $comunicazione->created_by === (int) $user->id;
     }
 
+    /** Il pianificatore vivo, con la stessa misura della pagina «Automazione cloud» e della dashboard ({@see \App\Support\Pianificatore\StatoDelPianificatore}). */
     public static function pianificatoreAttivo(): bool
     {
-        return Cache::has('system_cron_heartbeat');
+        return \App\Support\Pianificatore\StatoDelPianificatore::vivo();
+    }
+
+    /** La frase della programmata che non esce perché il portale dei condòmini è spento: nel registro delle modifiche e nel compito. */
+    public const NON_USCITA_PORTALE_SPENTO = 'Non pubblicata all\'ora programmata: il portale dei condòmini è spento. Resta in bozza; la pubblichi tu quando vuoi.';
+
+    public static function portaleAcceso(): bool
+    {
+        return (bool) rescue(fn () => \App\Support\PortaleCondomini::acceso(), true, false);
+    }
+
+    /**
+     * La programmata con l'ora passata a portale spento: non esce. Torna bozza approvata senza l'ora (così riaccendere il portale non la pubblica da sé),
+     * nessun avviso parte, e lo dicono una riga nel registro delle modifiche e un compito nell'Action inbox per chi l'aveva programmata, uno per comunicazione.
+     */
+    public static function nonUscitaPortaleSpento(Comunicazione $comunicazione): bool
+    {
+        $oraScelta = $comunicazione->programmata_per;
+        $programmataDaId = $comunicazione->programmata_da;
+
+        return (bool) DB::transaction(function () use ($comunicazione, $oraScelta, $programmataDaId) {
+            $righe = DB::table('comunicazioni')
+                ->where('id', $comunicazione->id)
+                ->where('is_published', 0)
+                ->whereNotNull('programmata_per')
+                ->where('programmata_per', '<=', now())
+                ->update(['programmata_per' => null, 'programmata_da' => null]);
+            if ($righe === 0) {
+                return false;
+            }
+
+            RegistroModifiche::gesto(Gesto::sulModello($comunicazione)->riepilogo(self::NON_USCITA_PORTALE_SPENTO));
+
+            $quando = $oraScelta === null ? null : Carbon::instance($oraScelta)->setTimezone(static::fuso())->format('d/m/Y \a\l\l\e H:i');
+            $condomini = $comunicazione->condomini()->pluck('condomini.id')->all();
+            \App\Services\Gestionale\InboxService::createTask(
+                tipo: \App\Enums\EventoTipo::SCADENZA,
+                title: 'Comunicazione «' . \Illuminate\Support\Str::limit((string) $comunicazione->subject, 120, '…') . '» non pubblicata',
+                description: self::NON_USCITA_PORTALE_SPENTO . ($quando !== null ? ' Era programmata per il ' . $quando . '.' : ''),
+                scadenza: \App\Helpers\DateHelper::adessoComeSiLegge(),
+                createdByUserId: $programmataDaId !== null ? (int) $programmataDaId : null,
+                condominioId: count($condomini) === 1 ? (int) $condomini[0] : null,
+                context: ['comunicazione_id' => (int) $comunicazione->id, 'portale_spento' => true],
+                actionUrl: rescue(fn () => route('admin.comunicazioni.edit', $comunicazione->id, false), null, false),
+            );
+
+            return true;
+        });
     }
 
     public static function pubblica(Comunicazione $comunicazione): bool
@@ -188,6 +236,15 @@ class PubblicazioneProgrammata
             ->orderBy('programmata_per')
             ->orderBy('id')
             ->get();
+
+        // A portale spento non esce niente: ogni programmata con l'ora passata torna bozza e lo dice.
+        if (! static::portaleAcceso()) {
+            foreach ($comunicazioni as $comunicazione) {
+                static::nonUscitaPortaleSpento($comunicazione);
+            }
+
+            return 0;
+        }
 
         $uscite = 0;
         foreach ($comunicazioni as $comunicazione) {

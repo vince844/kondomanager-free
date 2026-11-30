@@ -27,10 +27,10 @@ const dataIt = (d: string | null) =>
     d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('it-IT') : '—';
 
 const coloriUrgenza: Record<string, string> = {
-    scaduta: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
-    urgente: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
-    prossima: 'bg-slate-50 text-slate-600 ring-1 ring-slate-200',
-    lontana: 'bg-slate-50 text-slate-500 ring-1 ring-slate-200',
+    scaduta: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 ring-1 ring-rose-200 dark:ring-rose-900',
+    urgente: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 ring-1 ring-amber-200 dark:ring-amber-900',
+    prossima: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-800',
+    lontana: 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-800',
 };
 
 const etichettaPlafond = (p: string) =>
@@ -39,11 +39,11 @@ const etichettaPlafond = (p: string) =>
             : 'Mensile';
 
 const badgeStato: Record<string, { testo: string; classe: string }> = {
-    bozza: { testo: 'Bozza', classe: 'bg-slate-100 text-slate-600' },
-    confermata: { testo: 'Confermata', classe: 'bg-blue-50 text-blue-700 ring-1 ring-blue-200' },
+    bozza: { testo: 'Bozza', classe: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' },
+    confermata: { testo: 'Confermata', classe: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 ring-1 ring-blue-200 dark:ring-blue-900' },
     versata: { testo: 'Versata', classe: 'bg-emerald-600 text-white' },
-    stornata: { testo: 'Stornata', classe: 'bg-rose-100 text-rose-700' },
-    annullata: { testo: 'Annullata', classe: 'bg-slate-100 text-slate-400' },
+    stornata: { testo: 'Stornata', classe: 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300' },
+    annullata: { testo: 'Annullata', classe: 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400' },
 };
 
 export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[] => [
@@ -64,21 +64,21 @@ export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[
             // «Appalti 4%», «€ 17,80» e «Bozza»: la riga si leggeva a scalini. `flex-wrap`
             // resta come rete, così su una colonna stretta va a capo invece di sforare.
             return h('div', { class: 'flex flex-wrap items-center gap-2' }, [
-                h('span', { class: 'text-sm font-bold text-slate-900' }, dataIt(d.data_scadenza)),
+                h('span', { class: 'text-sm font-bold text-slate-900 dark:text-slate-100' }, dataIt(d.data_scadenza)),
                 // Il conto alla rovescia serve solo finché c'è qualcosa da fare: su una
                 // delega già versata direbbe «scaduta da 77 giorni» di un debito estinto.
                 aperta
                     ? h('span', {
                         class: `w-fit whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-semibold ${coloriUrgenza[urgenza]}`,
                     }, testoScadenza(d.data_scadenza, oggi))
-                    : h('span', { class: 'text-[11px] text-slate-400' },
+                    : h('span', { class: 'text-[11px] text-slate-400 dark:text-slate-400' },
                         d.data_versamento ? `versata il ${dataIt(d.data_versamento)}` : '—'),
                 // Coda 314: lo scadenziario raccoglie le deleghe da versare di tutti gli esercizi. Una delega di un
                 // esercizio che non è il corrente porta il suo nome (lo decide il server, `esercizio_non_corrente`):
                 // è l'esercizio in cui va la scrittura, se se ne registra il versamento.
                 d.esercizio_non_corrente
                     ? h('span', {
-                        class: 'w-fit whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600',
+                        class: 'w-fit whitespace-nowrap rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300',
                         title: 'Delega di un esercizio diverso da quello corrente',
                     }, d.esercizio_non_corrente)
                     : null,
@@ -90,7 +90,7 @@ export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[
         header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Tipo' }),
         size: 150,
         cell: ({ row }) => h('span', {
-            class: 'rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700',
+            class: 'rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200',
         }, etichettaPlafond(row.original.plafond)),
     },
     {
@@ -123,10 +123,10 @@ export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[
                 ...(codici.length
                     ? codici.map((codice) => h('span', {
                         key: codice,
-                        class: 'rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium tabular-nums text-slate-700',
+                        class: 'rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-medium tabular-nums text-slate-700 dark:text-slate-200',
                     }, codice))
-                    : [h('span', { class: 'text-sm text-slate-400' }, '—')]),
-                contaRighe ? h('span', { class: 'text-[11px] text-slate-400' }, contaRighe) : null,
+                    : [h('span', { class: 'text-sm text-slate-400 dark:text-slate-400' }, '—')]),
+                contaRighe ? h('span', { class: 'text-[11px] text-slate-400 dark:text-slate-400' }, contaRighe) : null,
             ]);
         },
     },
@@ -135,7 +135,7 @@ export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[
         header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Importo' }),
         size: 140,
         cell: ({ row }) => h('span', {
-            class: `text-sm font-black ${['stornata', 'annullata'].includes(row.original.stato) ? 'text-slate-400 line-through' : 'text-slate-900'}`,
+            class: `text-sm font-black ${['stornata', 'annullata'].includes(row.original.stato) ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'}`,
         }, euro(row.original.totale_debito)),
     },
     {
@@ -143,11 +143,24 @@ export const createColumns = (condominioId: number, oggi: Date): ColumnDef<any>[
         header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Stato' }),
         size: 130,
         cell: ({ row }) => {
-            const s = badgeStato[row.original.stato] ?? { testo: row.original.stato, classe: 'bg-slate-100 text-slate-600' };
+            const s = badgeStato[row.original.stato] ?? { testo: row.original.stato, classe: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' };
 
-            return h('span', {
+            const stato = h('span', {
                 class: `rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider ${s.classe}`,
             }, s.testo);
+
+            // Le ritenute segnate versate fuori dal programma: il segno accanto allo stato.
+            if (row.original.origine !== 'fuori') {
+                return stato;
+            }
+
+            return h('span', { class: 'flex flex-wrap items-center gap-1.5' }, [
+                stato,
+                h('span', {
+                    class: 'rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900',
+                    'data-testid': 'badge-fuori',
+                }, 'Fuori dal programma'),
+            ]);
         },
     },
     {

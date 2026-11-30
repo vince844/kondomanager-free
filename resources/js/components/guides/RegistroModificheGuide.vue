@@ -65,13 +65,11 @@ const punti = 'flex gap-2';
 
                     <section>
                         <h3 class="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white"><ShieldCheck class="h-4 w-4" /> «Verifica l'integrità»</h3>
-                        <p>
-                            Ogni riga nasce con la firma del programma, fatta con una chiave che sta sul server e non nel database, e porta l'impronta di quella
-                            prima. La verifica rilegge la catena e dice «Il registro è integro.» oppure «Una riga non torna.», con la riga cambiata, aggiunta o
-                            tolta fuori dal programma e il rapporto da scaricare per chi gestisce il server. Vede ciò che si fa con il solo database; non vede ciò
-                            che fa chi ha anche la chiave del server, che può riscrivere tutto. La catena rende visibile una modifica fatta fuori dal programma;
-                            non la impedisce.
-                        </p>
+                        <ul class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+                            <li :class="punti"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-blue-500" /><span>Ogni riga nasce con la firma del programma, fatta con una chiave che sta sul server e non nel database, e porta l'impronta di quella prima.</span></li>
+                            <li :class="punti"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-blue-500" /><span>La verifica rilegge la catena e dice «Il registro è integro.» oppure «Una riga non torna.», con la riga cambiata, aggiunta o tolta fuori dal programma e il rapporto da scaricare per chi gestisce il server.</span></li>
+                            <li :class="punti"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-blue-500" /><span>Vede ciò che si fa con il solo database; non vede ciò che fa chi ha anche la chiave del server, che può riscrivere tutto. La catena rende visibile una modifica fatta fuori dal programma; non la impedisce.</span></li>
+                        </ul>
                     </section>
 
                     <section>

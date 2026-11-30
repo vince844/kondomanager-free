@@ -13,6 +13,9 @@ import StrutturaLayout from '@/layouts/gestionale/StrutturaLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import GiaVersatoGuide from '@/components/guides/GiaVersatoGuide.vue';
 import MoneyInput from '@/components/MoneyInput.vue';
+import CampoGiorno from '@/components/CampoGiorno.vue';
+import BarraDelleScelte from '@/components/gestionale/addebiti/BarraDelleScelte.vue';
+import { oggiLocale, giornoItaliano } from '@/lib/giorno';
 import ModalLiquiditaGiaVersato from '@/components/gestionale/contributi/ModalLiquiditaGiaVersato.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -41,7 +44,16 @@ interface Riga {
   quota_lorda: number;   // centesimi — della persona, se c'è; dell'unità altrimenti
   quota_lorda_unita: number;
   gia_versato: number;   // centesimi
+  /** Il giorno del versamento (`aaaa-mm-gg`), facoltativo: senza persona va a chi era titolare quel giorno. */
+  data_versamento?: string | null;
+  /** Senza persona, con il giorno e ruoli diversi quel giorno: `null` a chi paga la voce, `quote` metà per uno. */
+  a_chi?: string | null;
+  /** Il perché della scelta, facoltativo: si vede qui e nel registro delle modifiche. */
+  nota?: string | null;
 }
+
+/** Un tratto in cui i titolari di diritto reale dell'unità restano gli stessi (`al` nullo: fino a oggi). */
+interface TrattoTitolari { dal: string; al: string | null; persone: { id: number; nome: string | null; quota: number; ruolo?: string }[]; paga_la_voce?: string[] | null }
 
 /**
  * `periodi`: per chi oggi non è più titolare (ha venduto), quando lo è stato; vuoto per i titolari di oggi. `chiusa_il`: l'ultimo suo giorno.
@@ -103,6 +115,8 @@ const props = defineProps<{
   esercizio_di_calcolo?: number | null;
   /** Per unità e per esercizio, la parte della spesa dei giorni senza nessun titolare: il piano non la chiede a nessuno. */
   senza_titolare?: Record<number, Record<number, number>>;
+  /** Per unità, chi era titolare tratto per tratto: la frase sotto la riga senza persona con il giorno. */
+  titolari_nel_tempo?: Record<number, TrattoTitolari[]>;
 }>();
 
 const { euro } = useCurrencyFormatter({ fromCents: true });
@@ -122,7 +136,40 @@ const versato = ref<Record<string, string>>(
   Object.fromEntries(props.righe.map(r => [r.chiave, (r.gia_versato / 100).toFixed(2)]))
 );
 const titolariDi = (immobileId: number): Titolare[] => props.titolari?.[immobileId] ?? [];
-// La parte della persona nella spesa dell'unità, per giorni nell'esercizio su cui si calcola (`parteDi`); senza, la sua quota di possesso.
+// Il giorno del versamento, per riga; mai dopo oggi.
+const oggi = oggiLocale();
+const giorni = ref<Record<string, string | null>>(Object.fromEntries(props.righe.map(r => [r.chiave, r.data_versamento ?? null])));
+/**
+ * La frase sotto la riga senza persona con il giorno: a chi va il versamento, o che quel giorno l'unità non aveva un titolare (ambra). Nulla senza
+ * giorno, con la persona, o con un giorno prima dei tratti conosciuti.
+ */
+const aChi = ref<Record<string, string | null>>(Object.fromEntries(props.righe.map(r => [r.chiave, r.a_chi ?? null])));
+const note = ref<Record<string, string>>(Object.fromEntries(props.righe.map(r => [r.chiave, r.nota ?? ''])));
+const NOME_DEL_RUOLO: Record<string, string> = { usufruttuario: 'usufrutto', nuda_proprietario: 'nuda proprietà', proprietario: 'proprietà' };
+const elencoDi = (nomi: string[]) => (nomi.length === 1 ? nomi[0]
+  : `${nomi.slice(0, -1).join(', ')} ${/^[eE]/.test(nomi[nomi.length - 1]) ? 'ed' : 'e'} ${nomi[nomi.length - 1]}`);
+const scelteDiAChi = (chi: string[]) => [{ valore: 'voce', etichetta: chi.length ? `Chi paga la voce: ${elencoDi(chi)}` : 'Chi paga la voce' }, { valore: 'quote', etichetta: 'Metà per uno' }];
+/**
+ * La frase sotto la riga senza persona con il giorno: a chi va il versamento, o che quel giorno l'unità non aveva un titolare (ambra). Con titolari di
+ * ruoli diversi quel giorno (usufrutto e nuda proprietà) chiede a chi va (`ruoli`). Nulla senza giorno, con la persona o prima del primo titolare.
+ */
+const fraseDelGiorno = (r: Riga): { testo: string; ambra: boolean; ruoli: boolean; paga?: string[] } | null => {
+  const g = giorni.value[r.chiave];
+  if (!g || r.anagrafica_id !== null) return null;
+  const tratto = (props.titolari_nel_tempo?.[r.immobile_id] ?? []).find(t => t.dal <= g && (t.al === null || t.al >= g));
+  if (!tratto) return null;
+  const quando = giornoItaliano(g);
+  if (tratto.persone.length === 0) return { testo: `Il ${quando} l'unità non aveva un titolare: si divide per giorni.`, ambra: true, ruoli: false };
+  const persone = tratto.persone.filter((p, i, tutte) => tutte.findIndex(q => q.id === p.id && q.ruolo === p.ruolo) === i);
+  const capitale = (p: { ruolo?: string }) => (p.ruolo === 'usufruttuario' ? 'godimento' : 'capitale');
+  if (new Set(persone.map(capitale)).size > 1) {
+    return { testo: `Quel giorno: ${elencoDi(persone.map(p => `${p.nome ?? ''} (${NOME_DEL_RUOLO[p.ruolo ?? ''] ?? p.ruolo})`))}. A chi va?`, ambra: false, ruoli: true, paga: tratto.paga_la_voce ?? [] };
+  }
+  const nomi = [...new Set(persone.map(p => p.nome ?? ''))];
+  return nomi.length === 1
+    ? { testo: `Va a ${nomi[0]}, titolare il ${quando}.`, ambra: false, ruoli: false }
+    : { testo: `Va a ${elencoDi(nomi)}, per quote: titolari il ${quando}.`, ambra: false, ruoli: false };
+};// La parte della persona nella spesa dell'unità, per giorni nell'esercizio su cui si calcola (`parteDi`); senza, la sua quota di possesso.
 // La quota lorda della riga è la spesa dell'unità per quella parte: è il tetto che il piano applica al suo versato.
 const parteDi = (immobileId: number, anagraficaId: number | null): number => {
   const t = anagraficaId ? titolariDi(immobileId).find(x => x.id === anagraficaId) : null;
@@ -145,6 +192,12 @@ const cambiaPersona = (r: Riga, anagraficaId: number | null) => {
   }
   versato.value[nuovaChiave] = versato.value[r.chiave] ?? '0.00';
   delete versato.value[r.chiave];
+  giorni.value[nuovaChiave] = giorni.value[r.chiave] ?? null;
+  delete giorni.value[r.chiave];
+  aChi.value[nuovaChiave] = aChi.value[r.chiave] ?? null;
+  note.value[nuovaChiave] = note.value[r.chiave] ?? '';
+  delete aChi.value[r.chiave];
+  delete note.value[r.chiave];
   r.chiave = nuovaChiave;
   r.anagrafica_id = anagraficaId;
   r.quota_lorda = quotaLordaPer(r, anagraficaId);
@@ -424,6 +477,9 @@ const eseguiSalvataggio = () => {
         immobile_id: r.immobile_id,
         anagrafica_id: r.anagrafica_id,
         gia_versato: cents(versato.value[r.chiave]),
+        data_versamento: giorni.value[r.chiave] || null,
+        a_chi: aChi.value[r.chiave] ?? null,
+        nota: note.value[r.chiave]?.trim() || null,
       })),
       liquidita_stato: liquiditaStato.value,
       cassa_id: liquiditaStato.value === 'registrata_in_cassa' ? cassaIdSelezionata.value : null,
@@ -692,6 +748,7 @@ const guide = [
               <tr class="text-xs uppercase tracking-wide text-slate-400 border-b">
                 <th class="text-left px-6 py-3 font-bold">Unità</th>
                 <th class="text-left px-3 py-3 font-bold">Versato da</th>
+                <th class="text-left px-3 py-3 font-bold">Data del versamento</th>
                 <th class="text-right px-3 py-3 font-bold">Millesimi</th>
                 <th class="text-right px-3 py-3 font-bold">Quota dovuta</th>
                 <th class="text-right px-3 py-3 font-bold">Già versato</th>
@@ -725,6 +782,11 @@ const guide = [
                     <button v-if="righe.filter(x => x.immobile_id === r.immobile_id).length > 1" type="button" @click="togliRiga(righe.find(x => x.chiave === r.chiave)!)" class="text-xs text-slate-400 hover:text-rose-600">togli</button>
                   </div>
                 </td>
+                <!-- Il giorno del versamento, facoltativo: senza persona va a chi era titolare quel giorno. -->
+                <td class="px-3 py-2.5">
+                  <CampoGiorno v-model="giorni[r.chiave]" :max="oggi" svuotabile class="w-36 text-xs" aria-label="Data del versamento"
+                    :data-testid="`data-versamento-${r.chiave}`" />
+                </td>
                 <td class="px-3 py-2.5 text-right text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {{ r.millesimi }}
                 </td>
@@ -748,10 +810,22 @@ const guide = [
                   </div>
                 </td>
               </tr>
+              <tr v-if="fraseDelGiorno(r)" data-testid="frase-del-giorno" class="text-xs">
+                <td class="px-6 pb-2 pt-0"></td>
+                <td class="px-3 pb-2 pt-0" colspan="6" :class="fraseDelGiorno(r)!.ambra ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'">
+                  <div v-if="fraseDelGiorno(r)!.ruoli" class="flex flex-wrap items-center gap-2" data-testid="a-chi-va">
+                    <span>{{ fraseDelGiorno(r)!.testo }}</span>
+                    <BarraDelleScelte :model-value="aChi[r.chiave] ?? 'voce'" legenda="A chi va il versamento" :scelte="scelteDiAChi(fraseDelGiorno(r)!.paga ?? [])"
+                      @update:model-value="v => (aChi[r.chiave] = v === 'quote' ? 'quote' : null)" />
+                    <Input v-model="note[r.chiave]" maxlength="255" class="h-8 w-full sm:w-64 text-xs" placeholder="Perché (si vede qui e nel Registro)" data-testid="perche-a-chi" />
+                  </div>
+                  <template v-else>{{ fraseDelGiorno(r)!.testo }}</template>
+                </td>
+              </tr>
               <!-- La parte dell'unità di chi non ha una riga: la paga lui, come nel piano (dopo una vendita, chi ha comprato per i suoi giorni). -->
               <tr v-if="restoDopo(r)" data-testid="resto-dell-unita" class="text-xs text-slate-500 dark:text-slate-400">
                 <td class="px-6 py-2"></td>
-                <td class="px-3 py-2" colspan="2">Gli altri titolari dell'unità, per la loro parte</td>
+                <td class="px-3 py-2" colspan="3">Gli altri titolari dell'unità, per la loro parte</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ euro(restoDopo(r)!.quota) }}</td>
                 <td class="px-3 py-2"></td>
                 <td class="px-6 py-2 text-right tabular-nums font-bold text-slate-800 dark:text-slate-100 bg-emerald-50/40 dark:bg-emerald-950/20">{{ euro(restoDopo(r)!.residuo) }}</td>
@@ -759,7 +833,7 @@ const guide = [
               <!-- I giorni in cui il piano non trova nessun titolare: la loro parte non si chiede a nessuno, va fra le quote non assegnate. -->
               <tr v-if="senzaDopo(r) > 0" data-testid="senza-titolare-dell-unita" class="text-xs text-slate-500 dark:text-slate-400">
                 <td class="px-6 py-2"></td>
-                <td class="px-3 py-2" colspan="2">Giorni senza titolare: non si chiedono a nessuno, il piano li mette fra le quote non assegnate</td>
+                <td class="px-3 py-2" colspan="3">Giorni senza titolare: non si chiedono a nessuno, il piano li mette fra le quote non assegnate</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ euro(senzaDopo(r)) }}</td>
                 <td class="px-3 py-2"></td>
                 <td class="px-6 py-2 text-right tabular-nums text-slate-400 bg-emerald-50/40 dark:bg-emerald-950/20">—</td>
@@ -768,7 +842,7 @@ const guide = [
             </tbody>
             <tfoot>
               <tr class="border-t-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 font-bold text-xs">
-                <td class="px-6 py-3" colspan="2">Totali</td>
+                <td class="px-6 py-3" colspan="3">Totali</td>
                 <td class="px-3 py-3 text-right tabular-nums text-slate-500 dark:text-slate-400">{{ millesimiTotali.toFixed(2) }}</td>
                 <td class="px-3 py-3 text-right tabular-nums">{{ euro(totali.lordo) }}</td>
                 <td class="px-3 py-3 text-right tabular-nums text-indigo-700 dark:text-indigo-300">{{ euro(totali.versato) }}</td>

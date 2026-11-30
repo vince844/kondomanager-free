@@ -8,6 +8,8 @@ import { computed, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import PulsanteGuida from '@/components/PulsanteGuida.vue';
+import CommissioniSenzaVoceGuide from '@/components/guides/CommissioniSenzaVoceGuide.vue';
 import Alert from '@/components/Alert.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -15,6 +17,7 @@ import { usePermission } from '@/composables/permissions';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { giornoItaliano } from '@/lib/giorno';
 import { vocePropostaPer, vociOfferte, type PropostaCommissione, type VoceCommissione } from '@/lib/gestionale/pagamenti/voceCommissione';
+import { ARANCIO, PIEDE, PRINCIPALE, PULSANTE, PULSANTI, RIEPILOGO } from '@/components/assemblee/verbale/finestra';
 import { AlertTriangle, Landmark, ListChecks } from 'lucide-vue-next';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
@@ -30,9 +33,29 @@ import type { Flash } from '@/types/flash';
  * sceglie la voce (proposta dall'ultima commissione della gestione), si guarda l'anteprima e si conferma. La pagina manda gli id scelti: il
  * server li ricontrolla e, se nel frattempo una ha già la voce, rifiuta tutta la richiesta. In un esercizio chiuso le commissioni si vedono e non
  * si toccano. Gli importi sono in centesimi; le date arrivano `aaaa-mm-gg` e si scrivono qui.
+ *
+ * Sotto, «Assegnate da qui» (`CommissioniSenzaVoce::assegnateDaQui`): le righe a cui la voce è stata data da questa pagina, con la voce di oggi, il giorno e
+ * chi. Si scelgono, si sceglie la nuova voce e si cambia, o si toglie; la conferma è in linea e dice quanto passa da quale voce a quale, e, se il rendiconto
+ * dell'esercizio è approvato, la frase del server. Il server ricontrolla tutto.
  */
 
 interface RigaCommissione { riga_id: number; scrittura_id: number; protocollo: string | null; data: string | null; importo: number; tipo: 'commissione' | 'storno' }
+interface Assegnata {
+    id: number;
+    righe: RigaCommissione[];
+    descrizione: string;
+    gestione_id: number | null;
+    voce_id: number;
+    voce: string;
+    assegnata_il: string;
+    assegnata_da: string | null;
+    importo: number;
+    cambiabile: boolean;
+    motivo: string | null;
+    solo_ordinarie: boolean;
+    natura: 'commissione' | 'registrazione';
+    voce_di_entrata: boolean;
+}
 interface Commissione {
     id: number;
     righe: RigaCommissione[];
@@ -60,6 +83,8 @@ const props = defineProps<{
     voci: VoceCommissione[];
     voci_di_entrata?: VoceCommissione[];
     proposte: PropostaCommissione[];
+    assegnate?: Assegnata[];
+    rendiconto_approvato?: string | null;
 }>();
 
 /** La frase del server (`CommissioniSenzaVoce::STORNI_DI_DUE_TIPI`): la pagina la dice prima di inviare. */
@@ -101,6 +126,10 @@ const gestioni = computed(() => {
 });
 
 const gestioneScelta = ref<number | null>(gestioni.value[0]?.id ?? null);
+// L'elenco cambia senza ricaricare la pagina (una voce tolta torna qui sopra): se la gestione scelta non c'è più, o non ce n'era nessuna, si prende la prima.
+watch(gestioni, (elenco) => {
+    if (!elenco.some((g) => g.id === gestioneScelta.value)) gestioneScelta.value = elenco[0]?.id ?? null;
+});
 const visibili = computed(() => props.commissioni.filter((c) => c.gestione_id === gestioneScelta.value));
 const assegnabili = computed(() => visibili.value.filter((c) => c.assegnabile));
 const scelte = ref<number[]>([]);
@@ -143,6 +172,62 @@ const importoScelto = computed(() => daAssegnare.value.reduce((somma, c) => somm
 const voceScelta = computed(() => [...props.voci, ...(props.voci_di_entrata ?? [])].find((v) => v.id === voceId.value) ?? null);
 const puoAssegnare = computed(() => props.esercizio.aperto && daAssegnare.value.length > 0 && voceScelta.value !== null && !dueTipi.value);
 
+const mostraGuida = ref(false);
+
+// ── «Assegnate da qui»: cambia o togli la voce ──────────────────────────────────────────────────────────────────────
+const assegnate = computed(() => props.assegnate ?? []);
+const sceltiQui = ref<number[]>([]);
+const nuovaVoce = ref<number | null>(null);
+// Il gesto in conferma: la frase in linea, con «Annulla» e «Conferma».
+const gesto = ref<'cambia' | 'togli' | null>(null);
+const daCambiare = computed(() => assegnate.value.filter((a) => a.cambiabile && sceltiQui.value.includes(a.id)));
+const importoQui = computed(() => daCambiare.value.reduce((somma, a) => somma + a.importo, 0));
+const gestioniQui = computed(() => new Set(daCambiare.value.map((a) => a.gestione_id)));
+const entrateQui = computed(() => daCambiare.value.filter((a) => a.voce_di_entrata).length);
+/** La scelta che il server rifiuterebbe: due gestioni, o lo storno di un incasso insieme ad altre righe. */
+const fermoQui = computed(() => (gestioniQui.value.size > 1
+    ? 'Le righe scelte sono di gestioni diverse: si cambiano una gestione alla volta.'
+    : (entrateQui.value > 0 && entrateQui.value !== daCambiare.value.length ? FRASE_DUE_TIPI : null)));
+const vociQui = computed(() => {
+    const prima = daCambiare.value[0];
+    if (!prima) return vociOfferte(props.voci, null, props.esercizio?.id ?? null);
+    return entrateQui.value > 0
+        ? vociOfferte(props.voci_di_entrata ?? [], prima.gestione_id, props.esercizio?.id ?? null, true)
+        : vociOfferte(props.voci, prima.gestione_id, props.esercizio?.id ?? null, daCambiare.value.some((a) => a.solo_ordinarie));
+});
+watch(vociQui, (offerte) => {
+    if (nuovaVoce.value !== null && !offerte.some((v) => v.id === nuovaVoce.value)) nuovaVoce.value = null;
+});
+watch([sceltiQui, nuovaVoce], () => { gesto.value = null; });
+const nuovaVoceScelta = computed(() => [...props.voci, ...(props.voci_di_entrata ?? [])].find((v) => v.id === nuovaVoce.value) ?? null);
+const puoTogliere = computed(() => props.esercizio.aperto && daCambiare.value.length > 0 && fermoQui.value === null);
+const puoCambiare = computed(() => puoTogliere.value && nuovaVoceScelta.value !== null);
+/** «Scelta 1 riga, € 2,50». */
+const sceltaQui = computed(() => (daCambiare.value.length === 0
+    ? 'Nessuna riga scelta'
+    : `${daCambiare.value.length === 1 ? 'Scelta 1 riga' : `Scelte ${daCambiare.value.length} righe`}, ${euro(Math.abs(importoQui.value))}`));
+const vociDiPrima = computed(() => [...new Set(daCambiare.value.map((a) => a.voce))].map((v) => `«${v}»`).join(', '));
+/** La frase della conferma: quanto passa da quale voce a quale, o quanto esce. */
+const fraseConferma = computed(() => (gesto.value === 'togli'
+    ? `${euro(Math.abs(importoQui.value))} escono da ${vociDiPrima.value}: tornano senza voce, fuori dal riparto.`
+    : `${euro(Math.abs(importoQui.value))} passano da ${vociDiPrima.value} a «${nuovaVoceScelta.value?.label ?? ''}», e con loro il riparto.`));
+const invioQui = ref(false);
+const confermaQui = () => {
+    const quale = gesto.value;
+    if (quale === null || invioQui.value || !(quale === 'cambia' ? puoCambiare.value : puoTogliere.value)) return;
+    invioQui.value = true;
+    router.post(
+        route(generateRoute(`gestionale.esercizi.commissioni-senza-voce.${quale}`), { condominio: props.condominio.id, esercizio: props.esercizio.id }),
+        quale === 'cambia' ? { righe: daCambiare.value.map((a) => a.id), voce_id: nuovaVoce.value } : { righe: daCambiare.value.map((a) => a.id) },
+        {
+            preserveScroll: true,
+            onSuccess: () => { sceltiQui.value = []; nuovaVoce.value = null; gesto.value = null; },
+            onFinish: () => { invioQui.value = false; },
+        },
+    );
+};
+const erroreQui = computed(() => errori.value.assegnate ?? errori.value.nuova_voce ?? errori.value.righe ?? null);
+
 const conferma = () => {
     if (!puoAssegnare.value || invioInCorso.value) return;
     invioInCorso.value = true;
@@ -170,7 +255,13 @@ const conferma = () => {
                 :breadcrumbs="breadcrumbs"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
-            />
+            >
+                <template #actions>
+                    <PulsanteGuida @click="mostraGuida = true" />
+                </template>
+            </PageHeaderGuide>
+
+            <CommissioniSenzaVoceGuide v-model:open="mostraGuida" />
 
             <div v-if="flashMessage">
                 <Alert :message="flashMessage.message" :type="flashMessage.type" />
@@ -275,6 +366,86 @@ const conferma = () => {
                     </div>
                 </div>
             </template>
+
+            <!-- «Assegnate da qui»: la voce data da questa pagina si cambia o si toglie, finché l'esercizio è aperto. -->
+            <section v-if="assegnate.length > 0" data-blocco="assegnate"
+                     class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+                <div class="px-4 pt-4 pb-3">
+                    <h2 class="text-base font-semibold text-slate-900 dark:text-white">Assegnate da qui</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Le righe a cui hai dato la voce da questa pagina. Finché l'esercizio è aperto la puoi cambiare o togliere.
+                    </p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 text-left text-xs font-medium uppercase tracking-wider text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                            <tr>
+                                <th class="w-10 px-4 py-2"></th>
+                                <th class="px-3 py-2">Data</th>
+                                <th class="px-3 py-2">Registrazione</th>
+                                <th class="px-3 py-2">Voce di oggi</th>
+                                <th class="px-3 py-2">Assegnata</th>
+                                <th class="px-4 py-2 text-right">Importo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="a in assegnate" :key="a.id" data-riga="assegnata" class="border-t border-slate-100 align-top dark:border-slate-800">
+                                <td class="px-4 py-3">
+                                    <input v-if="props.esercizio.aperto && a.cambiabile" v-model="sceltiQui" type="checkbox" :value="a.id"
+                                           :aria-label="`Scegli ${a.righe[0].protocollo ?? a.id}`" />
+                                </td>
+                                <td class="whitespace-nowrap px-3 py-3">{{ giornoItaliano(a.righe[0].data) }}</td>
+                                <td class="px-3 py-3">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="font-semibold text-slate-900 dark:text-white">{{ a.righe[0].protocollo ?? '—' }}</span>
+                                        <span v-if="a.righe[0].tipo === 'storno'"
+                                              class="rounded-md border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">Storno</span>
+                                    </div>
+                                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ a.descrizione }}</div>
+                                    <div v-if="a.righe.length > 1" class="text-xs text-slate-500 dark:text-slate-400">
+                                        Con lo storno {{ a.righe[1].protocollo ?? '' }} del {{ giornoItaliano(a.righe[1].data) }}
+                                    </div>
+                                    <div v-if="a.motivo" class="text-xs text-slate-500 dark:text-slate-400">{{ a.motivo }}</div>
+                                </td>
+                                <td class="px-3 py-3 font-medium text-slate-900 dark:text-white">{{ a.voce }}</td>
+                                <td class="whitespace-nowrap px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
+                                    il {{ giornoItaliano(a.assegnata_il) }}<template v-if="a.assegnata_da"> da {{ a.assegnata_da }}</template>
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ euro(a.importo) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div v-if="gesto !== null" data-blocco="conferma-assegnate" class="space-y-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+                    <div :class="ARANCIO">
+                        <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <div class="space-y-0.5">
+                            <p data-testo="conferma"><strong>{{ fraseConferma }}</strong></p>
+                            <p v-if="props.rendiconto_approvato" data-testo="approvato">{{ props.rendiconto_approvato }}</p>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" :class="PULSANTE" @click="gesto = null">Annulla</button>
+                        <button type="button" :class="PRINCIPALE" :disabled="invioQui" @click="confermaQui">{{ invioQui ? 'Un momento…' : 'Conferma' }}</button>
+                    </div>
+                </div>
+
+                <div v-if="props.esercizio.aperto" :class="PIEDE">
+                    <div class="w-full space-y-1 sm:w-72">
+                        <Label for="nuova-voce" class="text-xs text-slate-600 dark:text-slate-400">Nuova voce</Label>
+                        <v-select id="nuova-voce" v-model="nuovaVoce" class="menu-campo" :options="vociQui" :reduce="(v: VoceCommissione) => v.id" label="label"
+                                  placeholder="Su quale voce vanno?" />
+                    </div>
+                    <span :class="RIEPILOGO" data-testo="scelta-assegnate">{{ sceltaQui }}</span>
+                    <div :class="PULSANTI">
+                        <button type="button" :class="PULSANTE" :disabled="!puoTogliere" @click="gesto = 'togli'">Togli la voce</button>
+                        <button type="button" :class="PRINCIPALE" :disabled="!puoCambiare" @click="gesto = 'cambia'">Cambia la voce</button>
+                    </div>
+                    <p v-if="fermoQui" class="w-full text-sm font-medium text-rose-600" data-testo="fermo-assegnate">{{ fermoQui }}</p>
+                    <p v-else-if="erroreQui" class="w-full text-sm font-medium text-rose-600" data-testo="errore-assegnate">{{ erroreQui }}</p>
+                </div>
+            </section>
         </div>
     </GestionaleLayout>
 </template>

@@ -23,6 +23,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
  * esattamente quello che il test di questa classe fa. Trovato dalla revisione avversariale
  * della beta.13.
  *
+ * L'indice di oggi è `unique_ft_vivi`, che conta solo i documenti vivi (la colonna `chiave_storno`, 28/11/2026); i due nomi di prima restano.
+ *
  * ⚠️ **Accetta anche il vecchio nome dell'indice, `unique_ft`.** Non per compatibilità
  * astratta: nella finestra fra il deploy del codice e l'esecuzione della migrazione su
  * Coolify (vedi `docs/flusso_di_lavoro_rilascio.md` sul comando post-deploy), il database
@@ -33,7 +35,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
  */
 final class CollisioneUnicaFattura
 {
-    public const INDICI = ['unique_ft_condominio', 'unique_ft'];
+    public const INDICI = ['unique_ft_vivi', 'unique_ft_condominio', 'unique_ft'];
 
     public static function rilevata(UniqueConstraintViolationException $e): bool
     {

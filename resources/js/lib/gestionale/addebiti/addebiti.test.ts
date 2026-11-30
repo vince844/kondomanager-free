@@ -38,8 +38,8 @@ describe('la card «Addebiti personali» dell\'estratto conto', () => {
         expect(riepilogoAddebiti([])).toEqual({ totale: 0, numero: 0 });
     });
 
-    test('la riga sotto la cifra: quanti sono, e che sono già nel totale addebiti; senza addebiti lo dice', () => {
+    test('la riga sotto la cifra: quanti sono, e che sono già nel saldo; senza addebiti lo dice', () => {
         expect([testoRiepilogoAddebiti(0), testoRiepilogoAddebiti(1), testoRiepilogoAddebiti(3)])
-            .toEqual(['Nessun addebito personale', '1 addebito · nel totale addebiti', '3 addebiti · nel totale addebiti']);
+            .toEqual(['Nessun addebito personale', '1 addebito · nel saldo', '3 addebiti · nel saldo']);
     });
 });

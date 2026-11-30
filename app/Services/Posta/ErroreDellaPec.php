@@ -42,7 +42,7 @@ final class ErroreDellaPec
     /**
      * Il motivo di una prova non andata (decisione 572, proposta 7), uno dei sei della scena 3 della bozza o «altro»: le parole le dà
      * {@see MotivoDellaProva}. Prima il nome che non si trova e la connessione sicura, che arrivano dentro un errore di connessione; poi il tempo, il
-     * rifiuto della connessione, l'utente o la password, il mittente.
+     * rifiuto della connessione, l'utente o la password, il mittente. Per la posta dell'hosting, prima ancora, i due errori della funzione mail().
      */
     public static function motivo(?string $errore): string
     {
@@ -50,6 +50,8 @@ final class ErroreDellaPec
         $contiene = static fn (array $pezzi): bool => array_filter($pezzi, static fn (string $p) => str_contains($e, $p)) !== [];
 
         return match (true) {
+            str_contains($e, mb_strtolower(TrasportoPostaDellHosting::SPENTA)) => MotivoDellaProva::MAIL_SPENTA,
+            str_contains($e, mb_strtolower(TrasportoPostaDellHosting::RIFIUTATA)) => MotivoDellaProva::HOSTING_RIFIUTA,
             $contiene(['getaddrinfo', 'no such host', 'name or service not known', 'nodename nor servname', 'php_network_getaddresses',
                 'temporary failure in name resolution']) => MotivoDellaProva::NOME,
             $contiene(['certificate', 'ssl operation failed', 'ssl routines', 'wrong version number', 'tls handshake', 'crypto enabling']) => MotivoDellaProva::CERTIFICATO,

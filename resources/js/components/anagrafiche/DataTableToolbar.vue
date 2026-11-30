@@ -33,15 +33,16 @@ const handleOpenDropdown = () => {
   loadCondomini()
 }
 
+// DEBOUNCE E ROUTING SERVER-SIDE
+const { filtra, filtroIniziale } = useTabellaServer(() => route(generateRoute('anagrafiche.index')))
+
 // LOGICA FILTRI ATTIVI
-const nomeFilter = ref('')
+// La casella nasce con la ricerca che il server ha già applicato.
+const nomeFilter = ref(filtroIniziale('nome'))
 const condominioFilter = computed(() => {
   const val = condominioColumn?.getFilterValue()
   return Array.isArray(val) ? val : []
 })
-
-// DEBOUNCE E ROUTING SERVER-SIDE
-const { filtra } = useTabellaServer(() => route(generateRoute('anagrafiche.index')))
 
 watchDebounced(
   [nomeFilter, condominioFilter],

@@ -618,9 +618,11 @@ final class VersamentoDegliEredi
         $defunto = (int) $s->anagrafica_uscente_id;
         $nomeDefunto = (string) ($s->registro['nomi']['uscente'] ?? (Anagrafica::find($defunto)?->nome ?? ''));
         $piu = $controparte !== null && $controparte > 0 ? $controparte : $defunto;
+        // Con la catena la stessa frase della nota dell'incasso: «Marco, che l'aveva ereditato da Ettore Fabbri».
+        $da = $nomeDefunto . ($piu !== $defunto ? sprintf(', che l\'aveva ereditato da %s', (string) (Anagrafica::find($piu)?->nome ?? '')) : '');
         $descrizione = $rovescia
-            ? sprintf('Storno del versamento di %s sul debito ereditato da %s (%s)', $nomeErede, $nomeDefunto, self::giorno($data))
-            : sprintf('Versamento di %s sul debito ereditato da %s (%s)', $nomeErede, $nomeDefunto, self::giorno($data));
+            ? sprintf('Storno del versamento di %s sul debito ereditato da %s (%s)', $nomeErede, $da, self::giorno($data))
+            : sprintf('Versamento di %s sul debito ereditato da %s (%s)', $nomeErede, $da, self::giorno($data));
         $ids = [];
         foreach ([[$erede, -$cifra], [$piu, $cifra]] as [$chi, $importo]) {
             $ids[] = (int) Saldo::create(['esercizio_id' => $esercizioId, 'condominio_id' => (int) $s->condominio_id, 'gestione_id' => $gestioneId,

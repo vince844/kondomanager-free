@@ -11,7 +11,9 @@ use App\Actions\TwoFactorAuth\GenerateQrCodeAndSecretKey;
 use App\Actions\TwoFactorAuth\VerifyTwoFactorCode;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\DueFattoriPerIlPannello;
+use App\Models\User;
 use App\Services\Notifiche\AvvisiDiSicurezza;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -41,9 +43,23 @@ class TwoFactorAuthController extends Controller
 
         return Inertia::render('settings/TwoFactor', [
             'confirmed' => $confirmed,
-            'recoveryCodes' => !is_null($user->two_factor_secret) ? json_decode(decrypt($user->two_factor_recovery_codes)) : [],
+            'recoveryCodes' => $this->codiciDiRecupero($user),
             'obbligatoria' => $bloccata,
         ]);
+    }
+
+    /** I codici di recupero per la pagina; nessuno se non si leggono più (la chiave dell'applicazione è cambiata, Coda 760). */
+    private function codiciDiRecupero(User $user): mixed
+    {
+        if (is_null($user->two_factor_secret)) {
+            return [];
+        }
+
+        try {
+            return json_decode(decrypt($user->two_factor_recovery_codes));
+        } catch (DecryptException) {
+            return [];
+        }
     }
 
     /**
@@ -91,7 +107,11 @@ class TwoFactorAuthController extends Controller
 
         // Verify the code: la stessa finestra di ±30 secondi della sfida, e un codice usato qui non
         // vale una seconda volta al login (Coda 259).
-        $valid = app(VerifyTwoFactorCode::class)($request->user(), $request->code);
+        try {
+            $valid = app(VerifyTwoFactorCode::class)($request->user(), $request->code);
+        } catch (DecryptException) {
+            return response()->json(['status' => 'error', 'message' => __('auth.two_factor_key_changed')], 422);
+        }
 
         if ($valid) {
             // Generate recovery codes when confirming 2FA

@@ -58,7 +58,7 @@ return [
     'create_events'             => "You don't have sufficient permissions to create a new event.",
     'delete_events'             => "You don't have sufficient permissions to delete events.",
     'edit_events'               => "You don't have sufficient permissions to edit events.",
-    'approve_events'            => "ou don't have sufficient permissions to approve events.",
+    'approve_events'            => "You don't have sufficient permissions to approve events.",
     'report_payment_events'     => "No puedes informar del pago de este vencimiento.",
 
 ];

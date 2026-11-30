@@ -62,7 +62,7 @@ class RateScaduteController extends Controller
     /** La persona di una porta (l'estratto conto) è di questo condominio, o la richiesta intera è un 404, come la selezione della stampa. */
     private function assicuraPersonaDellaPorta(Condominio $condominio, ?int $anagraficaId): void
     {
-        abort_if($anagraficaId !== null && ! Anagrafica::whereKey($anagraficaId)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->exists(), 404);
+        abort_if($anagraficaId !== null && ! Anagrafica::delCondominio((int) $condominio->id)->whereKey($anagraficaId)->exists(), 404);
     }
 
     /** Quante persone la stampa regge con un `memory_limit` dato: la formula delle altre stampe, con la misura di questa. */
@@ -85,6 +85,10 @@ class RateScaduteController extends Controller
         ]);
         $esercizio = $this->getEsercizioCorrente($condominio);
         $oggi = DateHelper::oggiUtente();
+        // Le lettere per email in coda da più di un'ora, contate come lettere: divise fra le ferme (decide chi lavora) e le altre.
+        $lettereInCoda = \App\Support\Coda\FermeNelRegistro::dividi(\App\Models\Gestionale\RegistroInvio::where('condominio_id', $condominio->id)
+            ->whereIn('tipo', \App\Models\Gestionale\RegistroInvio::TIPI_LETTERE)->where('stato', \App\Models\Gestionale\RegistroInvio::STATO_IN_CODA)
+            ->where('emesso_il', '<', now()->subHour())->get(['id', 'dati->lettera as lettera']), (int) $condominio->id, fn ($r) => $r->lettera ?? 'riga-' . $r->id);
 
         return Inertia::render('gestionale/movimenti/rateScadute/RateScadute', [
             'condominio' => ['id' => $condominio->id, 'nome' => $condominio->nome],
@@ -119,7 +123,7 @@ class RateScaduteController extends Controller
                 (new \App\Services\Gestionale\Accessori\RegoleDelRecupero())->delCondominio((int) $condominio->id), $oggi),
             'gestioni' => $condominio->gestioni()->orderBy('nome')->get(['id', 'nome']),
             // Le persone del condominio per la scelta «Persona»: solo l'id e il nome, tutte; la ricerca nell'elenco la fa la pagina.
-            'persone' => Anagrafica::whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))
+            'persone' => Anagrafica::delCondominio((int) $condominio->id)
                 ->orderBy('nome')->orderBy('id')->get(['id', 'nome'])->map(fn ($a) => ['id' => (int) $a->id, 'nome' => (string) $a->nome])->values(),
             'persona_della_porta' => $filtri['anagrafica_id'] === null ? null : Anagrafica::whereKey($filtri['anagrafica_id'])->value('nome'),
             'testo_norma' => SeiMesi::TESTO_NORMA,
@@ -130,9 +134,11 @@ class RateScaduteController extends Controller
             'lettere_da_riprovare' => app(\App\Services\Gestionale\Lettere\EmissioneLettere::class)->lettereDaRiprovare($condominio),
             // Le lettere per PEC non partite o non consegnate, da rimandare in blocco o da stampare per la posta.
             'pec_da_rimandare' => app(\App\Services\Gestionale\Lettere\EmissioneLettere::class)->pecDaRimandare($condominio)->count(),
-            'lettere_in_coda_da_tempo' => \App\Models\Gestionale\RegistroInvio::where('condominio_id', $condominio->id)
-                ->whereIn('tipo', \App\Models\Gestionale\RegistroInvio::TIPI_LETTERE)->where('stato', \App\Models\Gestionale\RegistroInvio::STATO_IN_CODA)
-                ->where('emesso_il', '<', now()->subHour())->get(['id', 'dati->lettera as lettera'])->map(fn ($r) => $r->lettera ?? 'riga-' . $r->id)->unique()->count(),
+            'lettere_in_coda_da_tempo' => $lettereInCoda['in_coda_da_tempo'],
+            // Le lettere ferme da più di 3 giorni: decide chi lavora, nell'Action inbox.
+            'lettere_ferme' => $lettereInCoda['ferme'],
+            // Con la coda `sync` le email partono dentro la richiesta: l'avviso di una lettera rimasta in coda lo dice.
+            'email_subito' => \App\Services\Gestionale\Ricevute\EmissioneRicevute::tettoMessaggi() !== null,
         ]);
     }
 
@@ -177,7 +183,7 @@ class RateScaduteController extends Controller
         $solo = null;
         if (! $request->boolean('tutte') && $request->has('persone')) {
             $solo = array_values(array_unique(array_map('intval', array_filter((array) $request->input('persone'), 'is_numeric'))));
-            $delCondominio = Anagrafica::whereIn('id', $solo ?: [0])->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count();
+            $delCondominio = Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $solo ?: [0])->count();
             abort_unless($solo !== [] && $delCondominio === count($solo), 404);
         }
         // La stampa scrive il segno dell'accordo in una riga, senza la parte versata oltre il capitale: quella è nella pagina.

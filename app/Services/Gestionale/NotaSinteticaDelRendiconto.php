@@ -18,8 +18,9 @@ use App\Services\Gestionale\Lettere\TestiLettere;
 
 /**
  * La nota sintetica esplicativa del rendiconto: cinque parti, sempre nello stesso ordine, ognuna con i fatti che il programma propone
- * ({@see FattiDellaNota}) e il testo dell'amministratore; l'elenco dei contratti, delle polizze e delle verifiche, i dipendenti, gli altri debiti certi
- * (che la situazione patrimoniale mostra sotto la riga), la dichiarazione sulle liti, le impugnazioni e i sinistri, le cose da decidere in assemblea.
+ * ({@see FattiDellaNota}) e il testo dell'amministratore; l'elenco dei contratti, delle polizze e delle verifiche, i dipendenti, le tre righe delle
+ * questioni pendenti (azioni legali, sinistri, liti), gli altri debiti certi (che la situazione patrimoniale mostra sotto la riga), la dichiarazione sulle
+ * liti, le impugnazioni e i sinistri, le cose da decidere in assemblea.
  *
  * LA NOTA È DELL'AMMINISTRATORE (art. 1130 n. 10). Nessun fatto è tenuto di serie: un fatto non letto non si stampa. Per ogni fatto tre azioni: tieni (si
  * stampa la frase di oggi, con le cifre di oggi, finché il rendiconto è in bozza), togli, riscrivi (si stampa la sua frase; si conserva quella che il
@@ -28,12 +29,14 @@ use App\Services\Gestionale\Lettere\TestiLettere;
  * dell'amministratore è testo: niente HTML, gli a capo restano a capo; non si corregge.
  *
  * IL CONTENUTO. La bozza è una riga di `note_sintetiche` per esercizio, con un JSON: per ogni parte il testo; per ogni fatto lo stato; le cause degli
- * scostamenti per voce; le spiegazioni dei controlli; gli elenchi; la dichiarazione. Gli elenchi hanno righe con i loro campi, non testo: quando un modulo
+ * scostamenti per voce; le spiegazioni dei controlli; le tre righe delle questioni pendenti (`questioni.tracce`); gli elenchi; la dichiarazione. Gli elenchi hanno righe con i loro campi, non testo: quando un modulo
  * porterà i contratti, le polizze o i sinistri come dati, la nota li proporrà come fatti accanto alle righe scritte qui, che restano per ciò che il modulo
  * non sa (ogni riga dice da dove viene: `fonte`).
  *
- * LA STAMPA. Si stampano i fatti tenuti, i testi, gli elenchi, la dichiarazione, le cose da decidere; una parte vuota non si stampa; se tutto è vuoto la
- * nota non c'è, e il frontespizio del fascicolo lo dice ai condòmini. La nota non cambia nessuna cifra.
+ * LA STAMPA. Si stampano i fatti tenuti, le righe scritte delle questioni pendenti, i testi, gli elenchi, la dichiarazione, le cose da decidere; una riga o
+ * una parte vuota non si stampa; se tutto è vuoto la
+ * nota non c'è, e il frontespizio del fascicolo lo dice ai condòmini. Una riga scritta delle questioni pendenti toglie dalla dichiarazione la risposta
+ * «nessuna» che la contraddice ({@see CONTRADICE}). La nota non cambia nessuna cifra.
  */
 final class NotaSinteticaDelRendiconto
 {
@@ -54,6 +57,16 @@ final class NotaSinteticaDelRendiconto
     public const PAROLE_PER_PAGINA = 350;
 
     public const TIPI_CONTRATTO = ['contratto' => 'Contratto', 'polizza' => 'Polizza', 'verifica' => 'Verifica periodica'];
+
+    /** Le tre righe dell'amministratore nelle questioni pendenti, con il loro titolo: una riga vuota non si stampa. Sono di quell'anno e non si copiano. */
+    public const TRACCE = ['legali' => 'Azioni legali', 'sinistri' => 'Sinistri', 'liti' => 'Liti'];
+
+    /**
+     * Per ogni riga, la domanda della dichiarazione che una riga scritta contraddice: con la riga, la risposta «nessuna» non si stampa (la pagina lo dice
+     * accanto al campo). La domanda sulle delibere impugnate non ha una riga sua: da un testo libero non si sa se parla di un'impugnazione, e la sua
+     * risposta resta.
+     */
+    public const CONTRADICE = ['legali' => 'liti', 'sinistri' => 'sinistri', 'liti' => 'liti'];
 
     /** Le tre domande della dichiarazione, con la frase di chi non ne ha e il titolo di chi ne ha. */
     public const DICHIARAZIONE = [
@@ -82,7 +95,7 @@ final class NotaSinteticaDelRendiconto
     public const FRASE_INTATTA = 'Nessuna parte ha ancora un fatto tenuto o un testo: in cima alla scheda «Nota sintetica», «Tieni tutti i fatti proposti» o «Genera la nota».';
 
     /** I fatti che leggono il conguaglio: chi stampa la nota senza la sua lettura la fa, se ne è tenuto uno. */
-    public const CON_IL_CONGUAGLIO = ['K3', 'G7', 'R1', 'Q6', 'Q8'];
+    public const CON_IL_CONGUAGLIO = ['K3', 'K6', 'G7', 'R1', 'Q6', 'Q8'];
 
     public function __construct(
         private readonly FattiDellaNota $fatti,
@@ -107,7 +120,8 @@ final class NotaSinteticaDelRendiconto
     {
         // La scheda legge sempre il conguaglio (i suoi fatti si propongono); la stampa, solo se la nota ne tiene uno.
         if ($letto === null && ($semprePerIlConguaglio || self::chiedeIlConguaglio($esercizio))) {
-            $letto = $this->conguaglio->leggi($esercizio);
+            // Con la spesa per tabella, che il fatto delle tabelle di riparto legge: la stessa lettura del fascicolo.
+            $letto = $this->conguaglio->leggi($esercizio, [], true);
         }
         $c = $this->controlli->perEsercizio($condominio, $esercizio, $oggi, [], null, null, [], $letto);
 
@@ -198,7 +212,7 @@ final class NotaSinteticaDelRendiconto
             }
         }
         if (! $trovata) {
-            $stampa['parti'][] = ['chiave' => 'questioni', 'titolo' => self::PARTI['questioni'], 'fatti' => [], 'testo' => '', 'dichiarazione' => [],
+            $stampa['parti'][] = ['chiave' => 'questioni', 'titolo' => self::PARTI['questioni'], 'fatti' => [], 'tracce' => [], 'testo' => '', 'dichiarazione' => [],
                 'debiti_certi' => [], 'da_decidere' => $punti];
         }
         $stampa['vuota'] = false;
@@ -312,12 +326,13 @@ final class NotaSinteticaDelRendiconto
                     : ($contenuto['dipendenti']['stato'] === 'nessuno' ? 'Il condominio non ha dipendenti.' : self::conIlPunto(trim('Dipendenti: '.$contenuto['dipendenti']['testo'])));
             }
             if ($parte === 'questioni') {
-                $p['dichiarazione'] = self::dichiarazione($contenuto['dichiarazione']);
+                $p['tracce'] = self::tracce($contenuto);
+                $p['dichiarazione'] = self::dichiarazione($contenuto['dichiarazione'], $p['tracce']);
                 $p['debiti_certi'] = $contenuto['debiti_certi'];
                 $p['da_decidere'] = [...$voti, ...array_map(fn ($r) => self::conIlPunto($r), $contenuto['da_decidere'])];
             }
             $vuota = $p['fatti'] === [] && $p['testo'] === '' && ($p['contratti'] ?? []) === [] && ($p['dipendenti'] ?? null) === null
-                && ($p['dichiarazione'] ?? []) === [] && ($p['debiti_certi'] ?? []) === [] && ($p['da_decidere'] ?? []) === [];
+                && ($p['tracce'] ?? []) === [] && ($p['dichiarazione'] ?? []) === [] && ($p['debiti_certi'] ?? []) === [] && ($p['da_decidere'] ?? []) === [];
             if (! $vuota) {
                 $parti[] = $p;
             }
@@ -333,9 +348,28 @@ final class NotaSinteticaDelRendiconto
         return ['parti' => $parti, 'vuota' => $parti === [], 'spiegati' => $spiegati];
     }
 
-    /** La dichiarazione sulle liti, le impugnazioni e i sinistri, a frasi: «L'amministratore dichiara che …», e per quelle che ci sono il loro testo. */
-    public static function dichiarazione(array $d): array
+    /** Le righe scritte delle questioni pendenti, nell'ordine di {@see TRACCE}, ognuna con il suo titolo e il punto; quelle vuote non ci sono. */
+    public static function tracce(array $contenuto): array
     {
+        $righe = [];
+        foreach (self::TRACCE as $chiave => $titolo) {
+            $testo = trim((string) ($contenuto['questioni']['tracce'][$chiave] ?? ''));
+            if ($testo !== '') {
+                $righe[] = ['chiave' => $chiave, 'titolo' => $titolo, 'testo' => self::conIlPunto($testo)];
+            }
+        }
+
+        return $righe;
+    }
+
+    /**
+     * La dichiarazione sulle liti, le impugnazioni e i sinistri, a frasi: «L'amministratore dichiara che …», e per quelle che ci sono il loro testo.
+     *
+     * @param  list<array{chiave:string}>  $tracce  le righe scritte che si stampano ({@see tracce()}): tolgono la risposta «nessuna» che contraddicono
+     */
+    public static function dichiarazione(array $d, array $tracce = []): array
+    {
+        $contraddette = array_map(fn (array $t) => self::CONTRADICE[$t['chiave']], $tracce);
         $nessune = [];
         $righe = [];
         foreach (self::DICHIARAZIONE as $chiave => $domanda) {
@@ -345,7 +379,9 @@ final class NotaSinteticaDelRendiconto
                 continue;
             }
             if ($stato === 'nessuna') {
-                $nessune[] = $domanda['nessuna'];
+                if (! in_array($chiave, $contraddette, true)) {
+                    $nessune[] = $domanda['nessuna'];
+                }
             } elseif ($stato === 'ci_sono') {
                 $quali = trim((string) ($d[$chiave]['testo'] ?? ''));
                 $righe[] = $domanda['ci_sono'].'.'.($quali === '' ? '' : ' '.self::conIlPunto($quali));
@@ -379,7 +415,8 @@ final class NotaSinteticaDelRendiconto
             $elenchi = match ($parte) {
                 'gestione' => collect($contenuto['spiegazioni'])->contains(fn ($t) => trim($t) !== '') || $contenuto['banca'] !== [],
                 'rapporti' => $contenuto['contratti'] !== [] || $contenuto['dipendenti']['stato'] !== null,
-                'questioni' => $contenuto['debiti_certi'] !== [] || $contenuto['da_decidere'] !== [] || collect($contenuto['dichiarazione'])->contains(fn ($d) => $d['stato'] !== null),
+                'questioni' => self::tracce($contenuto) !== [] || $contenuto['debiti_certi'] !== [] || $contenuto['da_decidere'] !== []
+                    || collect($contenuto['dichiarazione'])->contains(fn ($d) => $d['stato'] !== null),
                 default => false,
             };
             if (! $tenuti && ! $elenchi && trim($contenuto['parti'][$parte]['testo']) === '') {
@@ -439,7 +476,7 @@ final class NotaSinteticaDelRendiconto
     {
         return collect($contenuto['fatti'])->every(fn ($s) => ($s['stato'] ?? null) !== 'tenuto')
             && collect($contenuto['parti'])->every(fn ($p) => trim($p['testo']) === '') && collect($contenuto['spiegazioni'])->every(fn ($t) => trim($t) === '') && $contenuto['banca'] === []
-            && $contenuto['contratti'] === [] && $contenuto['debiti_certi'] === [] && $contenuto['da_decidere'] === []
+            && self::tracce($contenuto) === [] && $contenuto['contratti'] === [] && $contenuto['debiti_certi'] === [] && $contenuto['da_decidere'] === []
             && ($contenuto['dipendenti']['stato'] === null || $contenuto['dipendenti']['da_confermare'])
             && collect($contenuto['dichiarazione'])->every(fn ($d) => $d['stato'] === null || $d['da_confermare']);
     }
@@ -472,6 +509,9 @@ final class NotaSinteticaDelRendiconto
         foreach ($stampa['parti'] as $p) {
             $testi[] = $p['titolo'];
             array_push($testi, ...array_column($p['fatti'], 'testo'));
+            foreach ($p['tracce'] ?? [] as $t) {
+                $testi[] = $t['titolo'].' '.$t['testo'];
+            }
             $testi[] = $p['testo'];
             foreach ($p['contratti'] ?? [] as $c) {
                 $testi[] = implode(' ', array_filter([$c['cosa'], $c['con_chi'], $c['rinnovo'], $c['note']]));
@@ -537,6 +577,8 @@ final class NotaSinteticaDelRendiconto
             'fatti' => $fatti,
             'cause' => $mappa($c['cause'] ?? []),
             'spiegazioni' => $mappa($c['spiegazioni'] ?? []),
+            // Le tre righe delle questioni pendenti: una riga ciascuna.
+            'questioni' => ['tracce' => collect(self::TRACCE)->map(fn ($titolo, $k) => mb_substr($testo($c['questioni']['tracce'][$k] ?? ''), 0, self::LUNGHEZZA_RIGA))->all()],
             'contratti' => $contratti,
             'dipendenti' => ['stato' => in_array($dipendenti, ['nessuno', 'ci_sono'], true) ? $dipendenti : null,
                 'testo' => mb_substr($testo($c['dipendenti']['testo'] ?? ''), 0, self::LUNGHEZZA_RIGA),
@@ -578,7 +620,8 @@ final class NotaSinteticaDelRendiconto
 
     /**
      * Che cosa si copia da un esercizio (l'anno prima, o un altro condominio): i testi delle parti, gli elenchi, i dipendenti, la dichiarazione, le cose da
-     * decidere scritte a mano. Mai i fatti, le cause degli scostamenti e le spiegazioni dei controlli: sono dei conti di quell'anno e di quel condominio.
+     * decidere scritte a mano. Mai i fatti, le cause degli scostamenti, le spiegazioni dei controlli e le tre righe delle questioni pendenti: sono di
+     * quell'anno e di quel condominio.
      * Si copia dalla nota dell'ultima versione approvata dell'esercizio, altrimenti dell'ultima presentata, altrimenti dalla bozza.
      *
      * @return array{da:string, contenuto:array<string,mixed>}|null
@@ -595,6 +638,7 @@ final class NotaSinteticaDelRendiconto
         $c['fatti'] = [];
         $c['cause'] = [];
         $c['spiegazioni'] = [];
+        $c['questioni']['tracce'] = array_fill_keys(array_keys(self::TRACCE), '');
         // Il saldo dell'estratto conto è una cifra dell'anno: non si copia. I conti della banca la pagina li prende dalle casse del condominio.
         $c['banca'] = [];
         $c['registro'] = [];

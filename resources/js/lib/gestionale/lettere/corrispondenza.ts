@@ -13,6 +13,7 @@
  * in pagine e si scrivono. Le cifre sono in centesimi.
  */
 import { euroTesto, giorno } from '@/lib/gestionale/debiti/rateScadute';
+import { testoDelPdfUscito } from '@/lib/gestionale/incassi/ricevute';
 import { NOMI_TIPI, quando, testoRigaDelRegistro, type TipoLettera } from '@/lib/gestionale/lettere/lettere';
 
 export const PER_PAGINA = 10;
@@ -22,7 +23,7 @@ export const FRASE_NIENTE_COI_FILTRI = 'Nessun documento con questi filtri.';
 export const FRASE_DATE_ROVESCIATE = '«Dal» è dopo «al»: nessun giorno è in mezzo.';
 
 /** Una riga del registro di una ricevuta o di un avviso: la stampa, o un indirizzo se è andato per email. */
-export interface RigaDelDocumento { id: number; canale: string; destinatario: string | null; stato: string; quando: string; errore: string | null }
+export interface RigaDelDocumento { id: number; canale: string; formato?: string | null; destinatario: string | null; stato: string; quando: string; errore: string | null }
 
 /** Una ricevuta, un avviso di compensazione o una scelta «non serve comunicarla», come la porta il server. */
 export interface DocumentoInviato {
@@ -171,7 +172,7 @@ export function testoCifreDelDocumento(d: DocumentoInviato): string {
 /** Lo stato di una riga di una ricevuta o di un avviso: come quelle delle lettere, ma una stampa non ha una spedizione da registrare. */
 export function testoRigaDelDocumento(r: RigaDelDocumento): string {
     if (r.stato === 'stampata') {
-        return `Stampata il ${quando(r.quando)}`;
+        return testoDelPdfUscito(r.quando, r.formato);
     }
     if (r.stato === 'non_da_comunicare') {
         return 'Nessun invio, per scelta dell\'amministratore';

@@ -76,7 +76,7 @@ final class PromemoriaDellaSospensione
         // L'avviso in bacheca: pubblicato subito, o in bozza da pubblicare (la scelta della finestra «Sospendi»).
         $bacheca = \Illuminate\Support\Facades\DB::transaction(function () use ($assemblea, $testi, $utente, $pubblica) {
             $comunicazione = Comunicazione::create(['subject' => $testi['bacheca']['oggetto'], 'description' => $testi['bacheca']['testo'], 'priority' => 'media',
-                'is_featured' => false, 'is_private' => false, 'is_published' => $pubblica, 'is_approved' => true, 'can_comment' => false, 'created_by' => $utente->id]);
+                'is_featured' => false, 'is_private' => false, 'is_published' => $pubblica && \App\Support\PortaleCondomini::acceso(), 'is_approved' => true, 'can_comment' => false, 'created_by' => $utente->id]);
             RegistroModifiche::legame($comunicazione, 'condomini', 'Condomini', fn () => $comunicazione->condomini()->attach([(int) $assemblea->condominio_id]));
 
             return $comunicazione;

@@ -41,6 +41,7 @@ const props = defineProps<{
         bonifico_parlante: boolean;
         tipo_detrazione: string | null;
         is_storno: boolean;
+        note_override?: string | null;
         scrittura_contabile_id: number | null;
         fornitore: { id: number; ragione_sociale: string } | null;
         fornitore_snapshot: any;
@@ -278,6 +279,11 @@ const scaricaDistinta = () => {
                                     <Building2 class="w-3.5 h-3.5" /> Conto addebito
                                 </span>
                                 <span class="font-bold text-slate-800">{{ pagamento.conto_corrente.nome }}</span>
+                            </div>
+                            <!-- Il motivo scritto confermando lo scoperto del conto o il pagamento oltre il residuo. -->
+                            <div v-if="pagamento.note_override" class="space-y-1 text-sm" data-test="motivo-conferma">
+                                <span class="text-slate-500 font-medium">Motivo della conferma</span>
+                                <p class="text-slate-800 whitespace-pre-line">{{ pagamento.note_override }}</p>
                             </div>
                             <div class="h-px bg-slate-200 w-full" />
                             <div class="flex justify-between items-center text-sm">

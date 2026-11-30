@@ -162,3 +162,16 @@ test('la migrazione delle impostazioni cambia solo il valore di serie, e riesegu
     $migrazione->up();
     expect(DB::table('settings')->where('group', 'mail')->where('name', 'mail_from_name')->exists())->toBeFalse();
 });
+
+test('in testa alle email c\'è solo il nome: niente collegamento né indirizzo del gestionale; i pulsanti restano', function () {
+    config(['app.url' => 'https://gestionale.studio.test']);
+    neStudio('Studio Bianchi');
+
+    [$html, $testo] = neRese((new MailMessage)->subject('Prova')->line('Una riga.')->action('Apri', 'https://gestionale.studio.test/portale'));
+
+    expect($html)->not->toMatch('/href="https:\/\/gestionale\.studio\.test\/?"/')
+        ->and($html)->toContain('href="https://gestionale.studio.test/portale"')
+        ->and($testo)->not->toContain('Studio Bianchi: ')
+        ->and($testo)->not->toMatch('/https:\/\/gestionale\.studio\.test(?!\/portale)/')
+        ->and(trim($testo))->toStartWith('Studio Bianchi');
+});

@@ -5,7 +5,8 @@
 
 /**
  * «Ricordamelo» scrive sempre le due chiavi che fanno tornare prima un compito, `aggiornato_il` e `scadenza`, con `null` quando non servono: per la
- * segnalazione e il bonifico segnalato tutte e due, per i commenti e gli allegati la scadenza. La regola che nasconde il compito legge un `null` del JSON
+ * segnalazione, il bonifico segnalato, i commenti e gli allegati la scadenza (`aggiornato_il` c'è per ogni tipo: lo legge anche la riapertura da parte
+ * del programma). La regola che nasconde il compito legge un `null` del JSON
  * come un valore che manca, su ogni database: su SQLite `json_extract` dà NULL; su MySQL `JSON_UNQUOTE` di un `null` del JSON dà la parola «null», e la
  * regola la riporta a NULL con `NULLIF`. Senza, su MySQL questi compiti restavano nell'Inbox dopo il «Ricordamelo».
  *
@@ -36,9 +37,8 @@ it('i compiti con il promemoria a parte e senza scadenza: le due chiavi sono scr
         ->and(Evento::query()->compitiAperti()->whereKey($e->id)->exists())->toBeFalse()
         ->and(Evento::query()->compitiNonChiusi()->whereKey($e->id)->exists())->toBeTrue()
         ->and(icsCasella($this))->toBe([]);
-    if (in_array($tipo, ['segnalazione_guasto', 'verifica_pagamento'], true)) {
-        expect($r->dati['aggiornato_il'])->toBeNull()->and($grezzo)->toContain('"aggiornato_il":null');
-    }
+    // Il giorno del «Ricordamelo» c'è per ogni tipo: un compito riaperto dal programma dopo torna subito.
+    expect($r->dati['aggiornato_il'])->not->toBeNull();
 
     // Il giorno scelto il compito torna.
     $this->travelTo(\Illuminate\Support\Carbon::parse('2026-06-15 00:30', 'Europe/Rome')->utc());

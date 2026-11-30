@@ -57,7 +57,7 @@ describe('avvisoDelloStorno: la frase del server quando la parte in più è già
 // ─── Rilievo S3 della Fase 1-bis (sicurezza): la conferma prima dell'anteprima, e l'anteprima fallita ────────────────────
 //
 // Oggi `DataTableRowActions.vue` apre la conferma e chiede l'anteprima in parallelo (`axios.get` senza uno stato di attesa): il
-// pulsante «Sì, Annulla Incasso» si può premere prima che la risposta arrivi, e un errore della rotta (419, 500, la rete) mette
+// pulsante «Sì, annulla l'incasso» si può premere prima che la risposta arrivi, e un errore della rotta (419, 500, la rete) mette
 // l'anteprima a null, cioè nessun avviso, in silenzio. Lo storno di un incasso la cui parte in più è già stata usata parte così
 // senza la frase della Coda 209, e la rata torna da pagare senza che sia stato detto. `confermaDelloStorno` dice alla conferma,
 // per ognuno dei tre momenti dell'anteprima, se si può confermare e quale avviso mostrare: il componente passa `confermabile` al

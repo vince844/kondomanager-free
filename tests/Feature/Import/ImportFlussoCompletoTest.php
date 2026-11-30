@@ -62,7 +62,7 @@ function caricaBundle(User $come): ImportBatch
 
     test()->actingAs($come)->post(route('import.store'), ['file' => $files]);
 
-    return ImportBatch::latest()->first();
+    return ImportBatch::query()->latest('id')->first();
 }
 
 beforeEach(function () {
@@ -311,9 +311,15 @@ it('il giro delle decisioni converge invece di riproporsi', function () {
     // il giro **finisca** — se ogni risposta ne generasse un\'altra, la conferma sarebbe
     // irraggiungibile e nessuno lo scoprirebbe finché non capita a un amministratore vero.
     //
-    // Nota sul corpus: con queste fixture le due persone compaiono già separate in un altro
-    // file, quindi la divisione non fa nascere voci nuove. Il test presidia comunque la
-    // proprietà che conta — si risponde, si ricontrolla, e non resta niente.
+    // Nota sul corpus: con queste fixture la divisione dei nomi doppi della seconda importazione
+    // fa davvero nascere voci nuove (le due persone di ogni coppia esistono già dalla prima): il
+    // secondo giro ne trova, il terzo non ne trova più. Il test lo pretende, perché una prova che
+    // non vede nascere niente direbbe «converge» senza aver guardato la convergenza.
+    //
+    // ⚠️ Coda 798 e 868: la prova passava o falliva per caso. Il lotto si sceglieva per data di
+    // creazione, e con due lotti nati nello stesso secondo tornava a volte il primo, già completato:
+    // niente da decidere, verde senza aver guardato niente. Con il lotto giusto invece falliva sempre,
+    // perché mancava il permesso di scrivere nel condominio che c'è già.
     $utente = utenteFlusso();
 
     $primo = caricaBundle($utente);
@@ -328,11 +334,19 @@ it('il giro delle decisioni converge invece di riproporsi', function () {
     $this->actingAs($utente)->post(route('import.conferma', $primo->uuid));
     expect($primo->fresh()->stato)->toBe(ImportBatch::STATO_COMPLETATO);
 
+    // Scrivere in un condominio che c'è già chiede «Modifica condomini» (Coda 759, l'alto 2 dello scettico della tappa 5 della
+    // 1.12.0-beta.14): senza, la risposta sul condominio riceve un 403 e il giro la ripropone senza fine.
+    \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'Modifica condomini', 'guard_name' => 'web']);
+    $utente->givePermissionTo('Modifica condomini');
+    app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
     $secondo = caricaBundle($utente);
+    expect($secondo->id)->not->toBe($primo->id);
 
     // Si risponde finché la schermata non dichiara più niente di aperto. Il limite di giri non
     // è pedanteria: è ciò che trasforma un anello infinito in un test rosso.
     $giri = 0;
+    $aperteAlGiro = [];
 
     do {
         $props = $this->actingAs($utente)->get(route('import.anteprima', $secondo->uuid))
@@ -345,7 +359,7 @@ it('il giro delle decisioni converge invece di riproporsi', function () {
             if (! isset($prese['soggetto:'.$d['chiave']])) {
                 $this->actingAs($utente)->put(route('import.decisione', $secondo->uuid), [
                     'chiave' => 'soggetto:'.$d['chiave'], 'scelta' => 'dividi',
-                ]);
+                ])->assertRedirect();
                 $aperte++;
             }
         }
@@ -354,15 +368,20 @@ it('il giro delle decisioni converge invece di riproporsi', function () {
             if (! isset($prese[$c['chiave_decisione']])) {
                 $this->actingAs($utente)->put(route('import.decisione', $secondo->uuid), [
                     'chiave' => $c['chiave_decisione'], 'scelta' => 'salta',
-                ]);
+                ])->assertRedirect();
                 $aperte++;
             }
         }
 
+        $aperteAlGiro[] = $aperte;
         $giri++;
     } while ($aperte > 0 && $giri < 5);
 
-    expect($giri)->toBeLessThan(5);
+    expect($giri)->toBeLessThan(5)
+        // Le risposte del primo giro fanno nascere voci nuove, e il giro si chiude senza niente di aperto.
+        ->and($aperteAlGiro[0])->toBeGreaterThan(0)
+        ->and($aperteAlGiro[1] ?? 0)->toBeGreaterThan(0)
+        ->and(end($aperteAlGiro))->toBe(0);
 
     $finale = $this->actingAs($utente)->get(route('import.anteprima', $secondo->uuid))
         ->viewData('page')['props'];
@@ -389,7 +408,7 @@ function caricaBundleReale(User $come): ImportBatch
 
     test()->actingAs($come)->post(route('import.store'), ['file' => $files]);
 
-    return ImportBatch::latest()->first();
+    return ImportBatch::query()->latest('id')->first();
 }
 
 it('dividere un nome doppio non lascia il suo saldo senza nessuno', function () {

@@ -69,7 +69,7 @@ const pageGuides = [
     },
     {
         title: 'Effetto contabile',
-        description: 'Genera una scrittura di prima nota: DARE sul capitolo di spesa, AVERE sulla cassa. Il capitolo resta agganciato, quindi budget e riparto funzionano come per una fattura.',
+        description: 'DARE sulla voce, AVERE sulla cassa. La spesa entra nel consuntivo della voce e nel riparto della sua gestione. A differenza della fattura: niente avviso di sforo, e non si addebita a una sola unità.',
         icon: Landmark,
         colorVariant: 'emerald' as const,
     },
@@ -89,6 +89,8 @@ interface FormRegolazioneImmediata {
     importo: number;
     /** La data fuori dal periodo della gestione, confermata da chi registra dopo l'avviso del server. */
     conferma_avviso_data: boolean;
+    /** La chiave del modulo: lo stesso invio due volte (un doppio clic, la rete che ritenta) fa una registrazione sola. */
+    idempotency_key: string;
     regolazione_non_ammessa?: string;
     avviso_data?: string;
 }
@@ -105,6 +107,7 @@ const form = useForm<FormRegolazioneImmediata>({
     causale: pre?.causale ?? '',
     importo: pre?.importo ? Number(pre.importo) : 0,
     conferma_avviso_data: false,
+    idempotency_key: crypto.randomUUID(),
 });
 
 // Le gestioni disponibili dipendono dall'esercizio scelto (stessa regola del form fattura).
@@ -191,7 +194,11 @@ const submit = (creaAltro = false) => {
             // resterebbe pieno dei valori appena registrati: un click distratto
             // produrrebbe un doppione identico. Il modulo riparte pulito.
             onSuccess: () => {
-                if (creaAltro) form.reset();
+                // Il modulo svuotato è una regolazione nuova: una chiave nuova (con la stessa, il server renderebbe quella appena scritta).
+                if (creaAltro) {
+                    form.reset();
+                    form.idempotency_key = crypto.randomUUID();
+                }
             },
             onFinish: () => {
                 form.conferma_avviso_data = false;
@@ -386,10 +393,10 @@ function onKeydown(e: KeyboardEvent) {
                                 :options="props.fornitori"
                                 :reduce="(f: FornitoreOpt) => f.id"
                                 label="ragione_sociale"
-                                placeholder="Solo come etichetta per la reportistica"
+                                placeholder="Facoltativo: il registro di contabilità lo nomina"
                             />
                             <p class="text-xs text-slate-500">
-                                Non apre alcuna partita: non movimenta i debiti verso fornitori e non genera scadenze.
+                                Resta scritto sulla registrazione. Non apre alcuna partita: non movimenta i debiti verso fornitori e non genera scadenze.
                             </p>
                             <InputError :message="form.errors.fornitore_id" />
                         </div>

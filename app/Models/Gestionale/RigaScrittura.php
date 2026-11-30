@@ -30,7 +30,14 @@ class RigaScrittura extends Model
         'rata_id',
         'riferimento_type', // Per il polimorfismo
         'riferimento_id',
-        'note'
+        'note',
+        // La voce data dalla pagina delle commissioni e degli storni senza voce: quando e chi (`CommissioniSenzaVoce`).
+        'voce_assegnata_il',
+        'voce_assegnata_da',
+    ];
+
+    protected $casts = [
+        'voce_assegnata_il' => 'datetime',
     ];
 
     /**

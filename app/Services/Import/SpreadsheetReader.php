@@ -91,7 +91,7 @@ final class SpreadsheetReader
             // decisione presa da chi ha salvato il file — e nei file reali quella decisione
             // cambia da colonna a colonna.
             $righe = $sheet->toArray(null, true, false, false);
-            $foglio = new Foglio($sheet->getTitle(), array_values($righe));
+            $foglio = new Foglio($sheet->getTitle(), array_values($righe), $reader instanceof \PhpOffice\PhpSpreadsheet\Reader\Csv ? $reader->getDelimiter() : null);
 
             if (! $foglio->isVuoto()) {
                 $fogli[] = $foglio;
@@ -118,6 +118,8 @@ final class SpreadsheetReader
             /** @var \PhpOffice\PhpSpreadsheet\Reader\Csv $reader */
             $reader = IOFactory::createReader('Csv');
             $reader->setInputEncoding(\PhpOffice\PhpSpreadsheet\Reader\Csv::GUESS_ENCODING);
+            // «1.000» resta testo: se è mille o uno lo decide il lettore che sa che cosa sta leggendo.
+            $reader->setValueBinder(new MigliaiaComeTesto);
 
             return $reader;
         }

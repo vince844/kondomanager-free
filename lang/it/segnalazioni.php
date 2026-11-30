@@ -225,7 +225,7 @@ return [
         'priority'   => 'Imposta il livello di priorità per questa segnalazione in modo da aiutare gli amministratori a gestirla di conseguenza.',
         'status'     => 'Imposta lo stato attuale della segnalazione per tenere traccia dei progressi.',
         'comments'   => 'Consenti agli utenti di aggiungere commenti a questa segnalazione.',
-        'commenti_moderati' => 'I commenti scritti dagli utenti attendono l\'approvazione di un amministratore prima di diventare visibili.',
+        'commenti_moderati' => 'I commenti scritti dagli utenti attendono l\'approvazione dello studio prima di diventare visibili.',
         'featured'   => 'La segnalazione verrà messa in evidenza e comparirà sempre in cima all\'elenco delle segnalazioni',
         'private'    => 'Le segnalazioni private possono essere visualizzate solo dagli amministratori e da te.',
     ],

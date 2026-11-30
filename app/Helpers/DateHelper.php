@@ -38,6 +38,20 @@ class DateHelper
     }
 
     /**
+     * Un istante del server (un timestamp, in UTC) scritto come lo legge l'amministratore: nel suo fuso, con il formato chiesto. Le pagine, le stampe
+     * e i file lo scrivono così: un'importazione finita alle 23:30 UTC del 15/12 è delle 00:30 del 16/12 a Roma, d'estate delle 01:30. Un istante
+     * che non c'è resta `null`; l'istante passato non cambia.
+     *
+     * Non vale per gli orari scritti a mano (sedute, consegne, agenda), salvati come si leggono ({@see comeSiLegge()}): quelli si formattano così come sono.
+     */
+    public static function istanteUtente(?\DateTimeInterface $istante, string $formato = 'd/m/Y H:i'): ?string
+    {
+        return $istante === null
+            ? null
+            : \Carbon\CarbonImmutable::instance($istante)->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format($formato);
+    }
+
+    /**
      * Lo stesso «oggi» dell'utente, come data immutabile: per `inCorsoIl()` e i confronti fra date. Fra le 00:00 e
      * le 02:00 di Roma `CarbonImmutable::today()` (UTC) è ancora ieri: una titolarità che decorre da oggi
      * risulterebbe non ancora in corso, e una finita ieri ancora in corso.

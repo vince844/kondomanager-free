@@ -559,3 +559,31 @@ it('un fornitore nuovo con il capitale sociale vuoto resta senza capitale', func
     $f = Fornitore::query()->latest('id')->first();
     expect($f->getRawOriginal('capitale_sociale'))->toBeNull();
 });
+
+/*
+|--------------------------------------------------------------------------
+| La nazione vuota
+|--------------------------------------------------------------------------
+|
+| La colonna `nazione` è NOT NULL con «Italia» di serie, la richiesta la accetta vuota: il salvataggio finiva nel messaggio d'errore generico,
+| senza un errore sul campo. Vuota vale «Italia», come la pagina la manda.
+*/
+
+it('un fornitore nuovo con la nazione vuota si salva in Italia, e una nazione scritta resta quella', function () {
+    $this->post(route('admin.fornitori.store'), payloadFornitore(['ragione_sociale' => 'Nazione Vuota Srl', 'nazione' => '']))
+        ->assertSessionHasNoErrors()->assertSessionHas('message', fn ($m) => $m['type'] === 'success');
+    $this->post(route('admin.fornitori.store'), payloadFornitore(['ragione_sociale' => 'Nazione Scritta Srl', 'nazione' => 'Francia']))->assertSessionHasNoErrors();
+
+    expect(Fornitore::where('ragione_sociale', 'Nazione Vuota Srl')->value('nazione'))->toBe('Italia')
+        ->and(Fornitore::where('ragione_sociale', 'Nazione Scritta Srl')->value('nazione'))->toBe('Francia');
+});
+
+it('la scheda salvata con la nazione svuotata torna in Italia; senza il campo la nazione non cambia', function () {
+    $fornitore = creaFornitore(['nazione' => 'Francia']);
+    $this->put(route('admin.fornitori.update', $fornitore), payloadFornitore())->assertSessionHasNoErrors();
+    expect($fornitore->fresh()->nazione)->toBe('Francia');
+
+    $this->put(route('admin.fornitori.update', $fornitore), payloadFornitore(['nazione' => null]))
+        ->assertSessionHasNoErrors()->assertSessionHas('message', fn ($m) => $m['type'] === 'success');
+    expect($fornitore->fresh()->nazione)->toBe('Italia');
+});

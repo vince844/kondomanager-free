@@ -8,6 +8,7 @@ namespace App\Http\Controllers\Comunicazioni;
 use App\Events\Comunicazioni\NotifyUserOfApprovedComunicazione;
 use App\Http\Controllers\Controller;
 use App\Models\Comunicazione;
+use App\Support\PortaleCondomini;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Log;
@@ -38,12 +39,20 @@ class ComunicazioneApprovalController extends Controller
 
         try {
 
+            // Portale spento: l'approvazione vale, ma la comunicazione resta bozza e non avvisa nessuno. Toglierla la
+            // riporta in bozza come sempre.
+            $portaleSpento = PortaleCondomini::spento();
+
             // Toggle approval status
             $comunicazione->is_approved = !$comunicazione->is_approved;
             // Set publication status to match approval
-            $comunicazione->is_published = $comunicazione->is_approved;
+            $comunicazione->is_published = $comunicazione->is_approved && ! $portaleSpento;
             // Save changes
             $comunicazione->save();
+
+            if ($comunicazione->is_approved && $portaleSpento) {
+                return back()->with($this->flashWarning(PortaleCondomini::COMUNICAZIONE_APPROVATA_IN_BOZZA));
+            }
 
             if ($comunicazione->is_approved) {
 

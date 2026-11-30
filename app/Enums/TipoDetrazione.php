@@ -63,21 +63,6 @@ enum TipoDetrazione: string
     }
 
     /**
-     * Percentuale di detrazione standard (indicativa, può variare per anno/soglia).
-     * NON usare per calcoli fiscali definitivi — sempre verificare normativa aggiornata.
-     */
-    public function percentualeDetrazione(): string
-    {
-        return match($this) {
-            self::RISTRUTTURAZIONE => '50%',
-            self::ECOBONUS         => '50%-65%-90%',
-            self::SISMABONUS       => '50%-70%-80%',
-            self::SUPERBONUS       => '110%-90%',
-            self::ALTRO            => 'Variabile',
-        };
-    }
-
-    /**
      * Genera la causale completa per il bonifico parlante.
      * Formato A.d.E.: tipo + riferimento normativo + CF beneficiari + P.IVA fornitore + FT.
      *

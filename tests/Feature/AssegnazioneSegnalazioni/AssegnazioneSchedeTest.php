@@ -278,12 +278,14 @@ test('nel portale l\'elenco non si ordina per chi segue la segnalazione', functi
 
 // --- Gli avvisi dei commenti ---------------------------------------------------------------------------
 
-test('un commento nuovo avvisa anche chi segue la segnalazione, pur senza anagrafica nel palazzo', function () {
+test('un commento nuovo avvisa chi dello studio apre la scheda, che la segua o no, anche senza anagrafica nel palazzo', function () {
+    // Prima solo chi la seguiva; dalla decisione 834 anche gli altri del pannello che la aprono e hanno la voce accesa.
     $assegnata = asgAssegnata($this, $this->elena);
 
     $this->actingAs($this->mario)->post(route('user.segnalazioni.commenti.store', $this->s), ['corpo' => 'Ancora aperto'])->assertRedirect();
-    expect(ccmDestinatari(NuovoCommentoNotification::class))->not->toContain($this->elena->id);
+    expect(ccmDestinatari(NuovoCommentoNotification::class))->toContain($this->elena->id);
 
+    Notification::fake();
     $this->actingAs($this->mario)->post(route('user.segnalazioni.commenti.store', $assegnata), ['corpo' => 'Ancora aperto anche questo'])->assertRedirect();
     expect(ccmDestinatari(NuovoCommentoNotification::class))->toContain($this->elena->id);
 });

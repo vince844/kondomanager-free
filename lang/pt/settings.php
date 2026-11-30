@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Prossiga com cuidado, esta ação é irreversível.',
         'button' => 'Eliminar conta',
         'confirm_title' => 'Tem a certeza de que pretende eliminar a sua conta?',
-        'confirm_description' => 'Depois de eliminar a sua conta, todos os dados associados serão removidos permanentemente. Introduza a sua palavra-passe para confirmar a eliminação permanente.',
+        'confirm_description' => 'As suas ocorrências e comunicações ficam, com autor «utilizador eliminado». Introduza a sua palavra-passe para confirmar.',
         'password' => 'Palavra-passe',
         'password_placeholder' => 'Palavra-passe',
         'cancel' => 'Cancelar',
@@ -170,7 +170,7 @@ return [
         ],
         'new_comment' => [
             'label' => 'Novo comentário (sinalizações)',
-            'description' => 'Receba uma notificação quando for adicionado um comentário a uma sinalização em que participa',
+            'description' => 'Receba uma notificação quando for adicionado um comentário a uma sinalização em que participa, ou que abre no painel',
         ],
         'comment_approved' => [
             'label' => 'Comentário aprovado (sinalizações)',
@@ -186,7 +186,7 @@ return [
         ],
         'new_communication_comment' => [
             'label' => 'Novo comentário (comunicados)',
-            'description' => 'Receba uma notificação quando for adicionado um comentário a um comunicado que recebe',
+            'description' => 'Receba uma notificação quando for adicionado um comentário a um comunicado que recebe, ou que abre no painel',
         ],
         'communication_comment_approved' => [
             'label' => 'Comentário aprovado (comunicados)',

@@ -173,7 +173,7 @@ class LettereController extends Controller
     public function riprova(Request $request, Condominio $condominio): JsonResponse
     {
         $persona = is_numeric($request->input('anagrafica_id')) ? (int) $request->input('anagrafica_id') : null;
-        abort_if($persona !== null && ! \App\Models\Anagrafica::whereKey($persona)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->exists(), 404);
+        abort_if($persona !== null && ! \App\Models\Anagrafica::delCondominio((int) $condominio->id)->whereKey($persona)->exists(), 404);
 
         return $this->json(fn () => $this->lettere->riprova($condominio, $persona, $request->user()));
     }

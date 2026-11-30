@@ -113,7 +113,7 @@ class DispensaSeiMesiController extends Controller
         if (! $tutti && $persone === []) {
             return back()->withErrors(['persone' => 'Scegli le persone per cui vale la dispensa.']);
         }
-        abort_unless($persone === [] || Anagrafica::whereIn('id', $persone)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count() === count($persone), 404);
+        abort_unless($persone === [] || Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $persone)->count() === count($persone), 404);
 
         $percorso = null;
         try {

@@ -28,6 +28,7 @@ import { centsToEuro } from '@/lib/gestionale/money';
 import CompetenzaFattura from '@/components/gestionale/movimenti/fatture/CompetenzaFattura.vue';
 import { descriviMargine, lordoRigaCents, sforaBudget } from '@/lib/gestionale/fatture/budget';
 import { euroToCents } from '@/lib/gestionale/fatture/money';
+import { gestioneProposta } from '@/lib/gestionale/fatture/gestioneProposta';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
@@ -100,6 +101,8 @@ interface Gestione {
     nome: string;
     tipo: string;
     esercizio_ids?: number[];
+    data_inizio?: string | null;
+    data_fine?: string | null;
 }
 
 interface Conto {
@@ -121,6 +124,8 @@ interface Conto {
     competenza_piano?: { piano_rate_id: number; piano: string; tratti: { dal: string; al: string }[]; urgenza?: boolean } | null
     /** Coda 687: la gestione del piano dei conti della voce; il menu delle righe offre quelle della gestione scelta. */
     gestione_id?: number | null
+    /** La voce divide fra «Proprietario» e «Usufruttuario», o chiede l'«Inquilino» (`RuoloDellaVoce::divise`). */
+    divisa_fra_ruoli?: boolean;
 }
 
 interface Banca {
@@ -265,6 +270,9 @@ const form = useForm({
         // toglieva: la fattura non si metteva più a rate da nessuna delle due schede (prova B1). La riga resta sulla sua voce tecnica, che non si cambia.
         is_sopravvenienza: Boolean(r.is_sopravvenienza),
         concorre_base_ritenuta: r.concorre_base_ritenuta ?? true,
+        // La natura della riga per la ritenuta (cassa professionale, rimborso, …): il servizio ricrea le righe con quella che riceve, e senza questa
+        // chiave ogni salvataggio la azzerava.
+        natura_riga_ritenuta: r.natura_riga_ritenuta ?? null,
     })) : [{
         descrizione: '',
         conto_id: null as number | null,
@@ -273,6 +281,7 @@ const form = useForm({
         aliquota_iva: 22,
         is_sopravvenienza: false,
         concorre_base_ritenuta: true,
+        natura_riga_ritenuta: null as string | null,
     }],
     coperture: [] as any[],
     // ⚠️ Niente più 'file' qui (Coda 102, 1.11.0-beta.12): l'allegato si carica dal
@@ -322,7 +331,8 @@ const applicaRitenutaEffective = computed<boolean>({
 const codiceTributoIndeterminabile = computed(() =>
     fornitoreRitenutaAttiva.value
     && applicaRitenutaEffective.value
-    && !!selectedFornitore.value?.tipo_ritenuta
+    // Solo l'appalto ha il codice che dipende dalla natura (1019 o 1020): per il lavoro autonomo è 1040 comunque, come dice il server.
+    && selectedFornitore.value?.tipo_ritenuta === 'appalto_4'
     && !selectedFornitore.value?.natura_percipiente
     && !selectedFornitore.value?.codice_tributo
 );
@@ -345,6 +355,9 @@ const fornitoreConStorico = computed(() => props.fornitori.find(f => f.id === fo
  * vale in modifica esattamente come in registrazione — è lo stesso pannello di simulazione.
  */
 const isNotaCredito = computed(() => form.tipo_documento === 'nota_credito');
+/** La riga di una sola unità su una voce divisa fra più ruoli. */
+const voceDivisaSullUnita = (riga: { conto_id: number | null; immobile_id: number | null }): boolean =>
+    riga.immobile_id !== null && !!props.conti.find((c) => c.id === riga.conto_id)?.divisa_fra_ruoli;
 
 /** Coda 123, 04/09/2026: una NC nata da uno storno porta una ritenuta CONGELATA sull'importo
  *  reale dell'originale — vedi il commento gemello in FatturaPassivaService::aggiornaFattura(). */
@@ -590,12 +603,7 @@ const transactionStatus = computed(() => {
     return 'SAFE';
 });
 
-const isDataDocumentoVecchia = computed(() => {
-    if (!form.data_documento) return false;
-    const diffTime = Math.abs(new Date().getTime() - new Date(form.data_documento).getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays > 30;
-});
+// L'avviso dei trenta giorni (art. 1130 n. 7 c.c.) non sta sulla fattura: il termine conta dal movimento di denaro, e resta sui pagamenti.
 
 // ── Duplicati (decisione D4, 1.11.0-beta.13) ────────────────────────────────
 // ⚠️ Fornitore e numero documento sono READ-ONLY in Modifica (vedi il blocco «Fornitore»
@@ -703,7 +711,8 @@ watch(
 
 // Coda 687 (decisione 507): la pagina parte dalla gestione della fattura (la colonna `gestione_id`, che il server legge dalla scrittura se è vuota). Fino
 // alla 1.12.0-beta.11 questo controllo, all'apertura, metteva l'ordinaria: una fattura della straordinaria modificata anche solo nella scadenza finiva
-// sull'ordinaria (prova B4). L'ordinaria resta la proposta solo quando l'esercizio cambia e la gestione di prima non vale per quello nuovo.
+// sull'ordinaria (prova B4). Quando l'esercizio cambia e la gestione di prima non vale per quello nuovo, la proposta è quella della registrazione
+// (`gestioneProposta`): l'ordinaria dell'esercizio nuovo che contiene la data del documento, o l'unica; altrimenti nessuna, e si sceglie.
 const gestioneValePerEsercizio = (gestioneId: number | null, esercizioId: number | null) => {
     const g = props.gestioni.find(x => x.id === gestioneId);
     if (!g || !esercizioId) return false;
@@ -711,9 +720,7 @@ const gestioneValePerEsercizio = (gestioneId: number | null, esercizioId: number
 };
 watch(() => form.esercizio_id, (v) => {
     if (gestioneValePerEsercizio(form.gestione_id, v)) return;
-    form.gestione_id = null;
-    if (!v || !props.gestioni.length) return;
-    form.gestione_id = props.gestioni.find(g => g.tipo === 'ordinaria')?.id ?? props.gestioni[0].id;
+    form.gestione_id = gestioneProposta(props.gestioni, v, form.data_documento).id;
 }, { immediate: true });
 
 /**
@@ -736,6 +743,7 @@ const addRiga = () => form.righe.push({
     aliquota_iva:       fornitoreConStorico.value?.ultima_aliquota_iva ?? 22,
     is_sopravvenienza:  false,
     concorre_base_ritenuta: true,
+    natura_riga_ritenuta: null,
 });
 
 const removeRiga = (idx: number) => {
@@ -1195,11 +1203,6 @@ const pageGuides = [
                             :lavori-urgenti="urgenzaDelleVoci"
                             :errori="{ dal: form.errors.competenza_dal, al: form.errors.competenza_al }" />
 
-                        <div v-if="isDataDocumentoVecchia" class="flex items-start gap-2 text-[10.5px] font-medium text-amber-700 bg-amber-50 p-2 rounded-md border border-amber-200">
-                            <AlertTriangle class="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-                            <span><strong>Attenzione (Art. 1130 c.c.)</strong> Stai registrando un'operazione avvenuta oltre 30 giorni fa. Ricorda che la normativa prevede l'annotazione a registro entro i 30 giorni.</span>
-                        </div>
-
                         <!-- Duplicati (decisione D4) — qui sotto emerge solo il livello STANDARD,
                              perché fornitore e numero sono fissi in questa schermata. -->
                         <div v-if="fattureSimili.length > 0" class="flex items-start gap-2 text-[10.5px] font-medium text-amber-700 bg-amber-50 p-2 rounded-md border border-amber-200">
@@ -1380,7 +1383,8 @@ const pageGuides = [
                                             <p v-if="(form.errors as any)[`righe.${idx}.conto_id`]" class="text-[11px] text-red-600 font-medium mt-1">
                                                 {{ (form.errors as any)[`righe.${idx}.conto_id`] }}
                                             </p>
-                                            <p v-if="competenzaPianoDi(riga.conto_id)" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
+                                            <!-- Solo sulla riga comune: la riga di un'unità segue la competenza della fattura, non i giorni del piano. -->
+                                            <p v-if="!riga.immobile_id && competenzaPianoDi(riga.conto_id)" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
                                                 <CalendarRange class="w-3 h-3 mt-0.5 shrink-0" />
                                                 <span>Nel piano «{{ competenzaPianoDi(riga.conto_id)!.piano }}» questa voce matura su {{ descriviTratti(competenzaPianoDi(riga.conto_id)!.tratti) }}: il riparto ordinario segue quei giorni, non la competenza dichiarata sulla fattura.</span>
                                             </p>
@@ -1412,6 +1416,9 @@ const pageGuides = [
                                             </p>
                                         </div>
                                     </div>
+
+                                    <!-- Voce divisa fra più ruoli e addebito a una sola unità: dopo un passaggio chi paga lo decide il passaggio (nessun menu). -->
+                                    <p v-if="!isNotaCredito && voceDivisaSullUnita(riga)" data-testid="voce-divisa" class="text-xs text-slate-600 dark:text-slate-400 leading-snug">Voce divisa: dopo un passaggio, chi paga lo decide il passaggio.</p>
 
                                     <div class="grid grid-cols-12 gap-4 items-start">
                                         <!-- Causale -->

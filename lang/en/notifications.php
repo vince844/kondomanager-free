@@ -197,7 +197,7 @@ return [
 
     // Pending comment
     'pending_ticket_comment' => [
-        'subject' => 'New comment pending approval on :entity',
+        'subject' => 'New comment pending approval on «:title»',
         'line_1'  => ':user wrote a comment on ":title" that requires approval.',
         'line_2'  => 'Log in to approve or reject the comment.',
         'action'  => 'View the report',
@@ -219,7 +219,9 @@ return [
 
     'hidden_ticket_comment' => [
         'subject' => 'One of your comments has been hidden',
+        'subject_pending' => 'One of your comments has not been published',
         'line_1'  => 'Your comment of :data on the :entity has been hidden by the administrator of the condominium: others can no longer see it.',
+        'line_1_pending' => 'Your comment of :data on the :entity was not approved by the administrator of the condominium and has not been published.',
         'action'  => 'View report',
     ],
 
@@ -248,7 +250,7 @@ return [
     ],
 
     'pending_communication_comment' => [
-        'subject' => 'New comment pending approval on :entity',
+        'subject' => 'New comment pending approval on «:title»',
         'line_1'  => ':user wrote a comment on ":title" that requires approval.',
         'line_2'  => 'Log in to approve or reject the comment.',
         'action'  => 'View communication',
@@ -263,7 +265,9 @@ return [
 
     'hidden_communication_comment' => [
         'subject' => 'One of your comments has been hidden',
+        'subject_pending' => 'One of your comments has not been published',
         'line_1'  => 'Your comment of :data on the :entity has been hidden by the administrator of the condominium: others can no longer see it.',
+        'line_1_pending' => 'Your comment of :data on the :entity was not approved by the administrator of the condominium and has not been published.',
         'action'  => 'View announcement',
     ],
 

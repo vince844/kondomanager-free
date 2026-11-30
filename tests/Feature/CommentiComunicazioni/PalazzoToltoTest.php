@@ -250,7 +250,7 @@ test('un\'email «nuovo commento» su un commento di Borea, in coda, non parte s
     expect($parte($this->mario))->toBeTrue();
 });
 
-test('le email «in attesa» di un commento di Borea non partono se Borea è tolta prima dell\'invio, e chi ha scritto solo da lì non è più fra chi partecipa', function () {
+test('le email «in attesa» di un commento di Borea non partono se Borea è tolta prima dell\'invio; il «nuovo commento» dopo va allo studio che apre la scheda', function () {
     $c = ccmComunicazione([$this->aurora, $this->borea], $this->admin, ['commenti_moderati' => true]);
     $studioBorea = ccmUtente([$this->borea->id], 'Studio Borea', \App\Enums\Role::AMMINISTRATORE->value);
     ccmCommentoSalvato($c, $studioBorea, 'Lo studio di Borea', $this->borea);
@@ -264,12 +264,12 @@ test('le email «in attesa» di un commento di Borea non partono se Borea è tol
     expect($attesa($this->admin))->toBeFalse('Il commento di Borea tolta non si vede: l\'email «in attesa» non deve partire')
         ->and($modificato($this->admin))->toBeFalse('Il commento di Borea tolta non si vede: l\'email «modificato, in attesa» non deve partire');
 
-    // Mario scrive: lo studio di Borea aveva scritto solo da Borea, tolta; il suo commento non si vede e non lo fa più partecipare.
+    // Mario scrive: lo studio di Borea non partecipa più (il suo commento non si vede), ma ha il pannello e apre la scheda, quindi
+    // riceve come ogni utente dello studio con la voce accesa (decisione 834). L'admin ha approvato e Mario ha scritto: non loro.
     Notification::fake();
     ccmScrivi($this, $this->mario, $c, ccmChiaveUnica(), 'Mario: da Aurora', 'user')->assertSessionHasNoErrors();
     $this->actingAs($this->admin)->post(route('admin.commenti.approva', ccmCommenti($c)->last()->id))->assertSessionHasNoErrors();
-    expect(ccmDestinatari(NuovoCommentoNotification::class))->not->toContain($studioBorea->id)
-        ->and(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->collaboratrice));
+    expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->collaboratrice, $studioBorea));
 });
 
 test('la regola per un commento e quella per una richiesta dicono lo stesso, su ogni commento', function () {

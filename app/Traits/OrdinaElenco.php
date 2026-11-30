@@ -77,7 +77,10 @@ trait OrdinaElenco
      * che evita le collisioni di nomi che una join porta con sé quando due tabelle hanno entrambe
      * `nome`, e non moltiplica le righe se la relazione è a molti.
      *
-     * @param  array<string, string|\Closure>  $consentite  chiave a video => colonna o sottoquery
+     * Una voce può anche essere **un elenco** di criteri, quando la colonna a video monta più campi («Ubicazione» di
+     * un'unità: palazzina, scala, interno): si ordina per ognuno, nell'ordine scritto, tutti nello stesso verso.
+     *
+     * @param  array<string, string|\Closure|list<string|\Closure>>  $consentite  chiave a video => colonna, sottoquery o elenco
      */
     protected function ordina(
         Builder $query,
@@ -91,11 +94,21 @@ trait OrdinaElenco
 
         if ($chiave === null || ! array_key_exists($chiave, $consentite)) {
             return $predefinita !== null && array_key_exists($predefinita, $consentite)
-                ? $query->reorder()->orderBy($this->espressione($consentite[$predefinita]), $versoPredefinito)->orderBy('id')
+                ? $this->ordinaPer($query->reorder(), $consentite[$predefinita], $versoPredefinito)->orderBy('id')
                 : $query;
         }
 
-        return $query->reorder()->orderBy($this->espressione($consentite[$chiave]), $verso)->orderBy('id');
+        return $this->ordinaPer($query->reorder(), $consentite[$chiave], $verso)->orderBy('id');
+    }
+
+    /** @param  string|\Closure|list<string|\Closure>  $voce */
+    private function ordinaPer(Builder $query, string|\Closure|array $voce, string $verso): Builder
+    {
+        foreach (is_array($voce) ? $voce : [$voce] as $criterio) {
+            $query->orderBy($this->espressione($criterio), $verso);
+        }
+
+        return $query;
     }
 
     /** Una colonna resta tale; una sottoquery si costruisce al momento dell'uso. */

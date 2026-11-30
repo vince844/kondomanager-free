@@ -23,6 +23,7 @@ class CommentoApprovatoNotification extends LocalizedNotification implements Sho
 {
     use PulsanteSoloSeLaApre;
     use Queueable;
+    use RispettaLaPreferenzaDelCommento;
     use TestoScrittoDaAltri;
 
     public function __construct(public Commento $commento)
@@ -42,7 +43,9 @@ class CommentoApprovatoNotification extends LocalizedNotification implements Sho
         }
 
         $commento = Commento::find($this->commento->id);
-        if (! $commento || $commento->stato !== 'pubblicato') {
+        if (! $commento || $commento->stato !== 'pubblicato'
+            || ! $this->preferenzaAncoraAccesa($notifiable, 'approvato', $commento->commentable instanceof Comunicazione)
+        ) {
             return false;
         }
 
@@ -59,7 +62,8 @@ class CommentoApprovatoNotification extends LocalizedNotification implements Sho
     {
         $commentable = $this->commento->commentable;
         $comunicazione = $commentable instanceof Comunicazione;
-        $entita = $comunicazione ? 'comunicazione' : 'segnalazione';
+        // La parola della lingua di chi riceve, come negli avvisi del commento nascosto o eliminato.
+        $entita = __('notifications.comment_entity.' . ($comunicazione ? 'communication' : 'ticket'));
 
         $titolo = $commentable->subject ?? $commentable->titolo ?? $commentable->title ?? $commentable->nome ?? null;
         $titolo = $titolo === null ? null : self::testoComeTesto($titolo);

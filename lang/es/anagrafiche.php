@@ -17,7 +17,6 @@ return [
 
     // El portal de una cuenta sin ficha (CheckHasAnagrafica): la página de los propios datos dice por qué se llega allí.
     'account_without_anagrafica' => 'Tu cuenta aún no está vinculada a una ficha: para usar el portal, rellena aquí tus datos.',
-    'panel_without_anagrafica' => 'El portal de los vecinos solo se abre con una ficha vinculada a la cuenta, y la tuya no tiene ninguna: usa el panel de administración.',
 
     // Las páginas y las acciones de las fichas del panel, para quien no tiene el permiso (AnagraficaPolicy).
     'permessi' => [

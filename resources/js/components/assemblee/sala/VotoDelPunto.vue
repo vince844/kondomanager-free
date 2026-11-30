@@ -426,7 +426,7 @@ const principale = 'inline-flex h-9 items-center justify-center rounded-md bg-sl
             </p>
             <p v-if="votazione.conflitto_determinante && votazione.conteggi?.conflitto" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900
                 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
-                {{ votazione.conteggi.conflitto }} La delibera vale, ma è impugnabile se c'è un danno anche solo potenziale (Cass. 1853/2018). Il verbale lo scrive.
+                {{ votazione.conteggi.conflitto }} La delibera vale, ma è impugnabile se c'è un danno anche solo potenziale. Il verbale lo scrive.
             </p>
 
             <div v-if="gestisce && !confermata" class="flex justify-stretch sm:justify-start">

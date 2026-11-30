@@ -133,8 +133,8 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
 
   <ConfirmDialog
     v-model:modelValue="isAlertOpen"
-    title="Storno Movimento"
-    confirmText="Sì, Annulla Incasso"
+    title="Storno del movimento"
+    confirmText="Sì, annulla l'incasso"
     variant="destructive"
     :loading="isStorning"
     :disabled="!conferma.confermabile || natura === null"

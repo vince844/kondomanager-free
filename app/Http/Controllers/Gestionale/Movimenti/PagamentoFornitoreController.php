@@ -6,6 +6,9 @@
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
 use App\Helpers\DateHelper;
+use App\Helpers\MoneyHelper;
+use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
+use Carbon\Carbon;
 use App\Traits\OrdinaElenco;
 
 use App\Enums\StatoPagamentoFattura;
@@ -16,7 +19,9 @@ use App\Exceptions\Pagamenti\FatturaNonApprovataException;
 use App\Exceptions\Pagamenti\FiscalYearClosedException;
 use App\Exceptions\Pagamenti\IbanDiscrepanzaException;
 use App\Exceptions\Pagamenti\IdempotencyKeyConflittoException;
+use App\Exceptions\Pagamenti\NotaSenzaRitenutaCompensataException;
 use App\Exceptions\Pagamenti\NotaStornoNonCompensabileException;
+use App\Exceptions\Pagamenti\PagamentoInContantiSenzaMotivoException;
 use App\Exceptions\Pagamenti\RitenutaIncoerenteException;
 use App\Exceptions\Pagamenti\IllegalCashAmountException;
 use App\Exceptions\Pagamenti\InsufficientFundsException;
@@ -264,9 +269,9 @@ class PagamentoFornitoreController extends Controller
             $data = $request->validated();
             $data['condominio_id'] = $condominio->id;
 
-            $this->service->registraPagamento($data);
+            $pagamento = $this->service->registraPagamento($data);
 
-            return back()->with($this->flashSuccess('Pagamento registrato con successo.'));
+            return back()->with($this->flashSuccess(trim('Pagamento registrato con successo. '.self::fraseRitenutaGiaVersata($condominio, $pagamento))));
 
             // ── BLOCCHI BYPASSABILI CON CONFERMA ESPLICITA (modali con override) ──────────
 
@@ -310,6 +315,20 @@ class PagamentoFornitoreController extends Controller
                     'residuo_cents' => $e->residuoCents,
                     'num_fattura' => $e->numFattura,
                 ]),
+            ]);
+
+        } catch (PagamentoInContantiSenzaMotivoException $e) {
+            // Il pagamento di una fattura in contanti, sotto il limite: la pagina apre la finestra del motivo con le cifre che il server manda.
+            return back()->withErrors([
+                'contanti_motivo' => $e->getMessage(),
+                'contanti_motivo_data' => json_encode($e->dati()),
+            ]);
+
+        } catch (NotaSenzaRitenutaCompensataException $e) {
+            // La nota senza la ritenuta compensata con una fattura con la ritenuta: la finestra mostra le cifre così com'è e con la nota corretta.
+            return back()->withErrors([
+                'nota_senza_ritenuta' => $e->getMessage(),
+                'nota_senza_ritenuta_data' => json_encode($e->dati),
             ]);
 
             // ── BLOCCHI NON BYPASSABILI (modali informative, no override) ─────────────
@@ -373,6 +392,22 @@ class PagamentoFornitoreController extends Controller
 
             return back()->withErrors(['error' => \App\Support\Errori\MessaggioPerLaPagina::di($e, 'PagamentoFornitoreController@store')]);
         }
+    }
+
+    /**
+     * La frase del pagamento rifatto di una fattura la cui ritenuta è già stata versata con un pagamento poi stornato, o una stringa vuota: la
+     * ritenuta di una fattura si versa una volta, e quella parte non entra in una delega nuova ({@see RitenuteGiaVersateDelleFatture}).
+     */
+    private static function fraseRitenutaGiaVersata(Condominio $condominio, PagamentoFornitore $pagamento): string
+    {
+        $dettaglio = app(RitenuteGiaVersateDelleFatture::class)->leggi((int) $condominio->id)['dettaglio'][$pagamento->id] ?? [];
+
+        return implode(' ', array_map(fn (array $d) => sprintf(
+            'La ritenuta di %s %s è già stata versata con la delega del %s: non entra in una delega nuova.',
+            MoneyHelper::format((int) $d['importo']),
+            count($dettaglio) === 1 ? 'di questa fattura' : 'della fattura n. '.($d['numero'] ?? '—'),
+            $d['data_versamento'] === null ? '—' : Carbon::parse($d['data_versamento'])->format('d/m/Y'),
+        ), $dettaglio));
     }
 
     /**
@@ -680,6 +715,12 @@ class PagamentoFornitoreController extends Controller
                     'residuo_cents' => $e->residuoCents,
                     'num_fattura' => $e->numFattura,
                 ]),
+            ]);
+
+        } catch (PagamentoInContantiSenzaMotivoException $e) {
+            return back()->withErrors([
+                'contanti_motivo' => $e->getMessage(),
+                'contanti_motivo_data' => json_encode($e->dati()),
             ]);
 
         } catch (FiscalYearClosedException $e) {

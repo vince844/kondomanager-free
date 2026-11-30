@@ -32,7 +32,7 @@ interface Correzione { etichetta: string; rotta: string; parametri: Record<strin
 interface Pista { chiave: string; tipo: string; frase: string; correzione: Correzione | null; ignorata: { quando: string; utente: string; nota: string } | null }
 interface ContoBanca { cassa_id: number; cassa: string; data: string; estratto: number | null; contabilita: number; sul_conto?: number; nei_fondi?: number; differenza: number | null; piste?: Pista[] }
 interface Controllo {
-    id: string; nome: string; titolo: string; sinistra: number; destra: number; segno?: string; esito: Esito; nota: string; rimedio: string | null; azione: string | null;
+    id: string; nome: string; titolo: string; sinistra: number; destra: number; segno?: string; cifra_testo?: string; esito: Esito; nota: string; rimedio: string | null; azione: string | null;
     azione_parametro?: string | null; non_letto?: boolean;
     /** Il controllo della banca: quanti conti, di quanti è scritto l'estratto, e i conti con le possibili cause di una differenza. */
     conti?: number; scritti?: number; banche?: ContoBanca[];
@@ -66,6 +66,8 @@ const coloreEsito = (e: Esito) => ({ quadra: 'text-emerald-700 dark:text-emerald
 const iconaEsito = (e: Esito) => ({ quadra: CheckCircle2, non_quadra: XCircle, segnalazione: AlertTriangle, non_calcolato: CircleDashed }[e]);
 const testoEsito = (e: Esito) => ({ quadra: 'torna', non_quadra: 'non torna', segnalazione: 'da leggere', non_calcolato: 'non calcolato' }[e]);
 const conteggio = (c: Controllo): string | null => {
+    // Una frase al posto delle due cifre, quando le cifre non dicono che cosa non torna (le righe di cassa senza la loro cassa).
+    if (c.cifra_testo) return c.cifra_testo;
     if (c.id === 'CN') return `${c.sinistra} ${c.sinistra === 1 ? 'cassa' : 'casse'} sotto zero` + (c.liberi ? `; ${c.liberi} ${c.liberi === 1 ? 'parte libera' : 'parti libere'} sotto zero` : '');
     if (c.id === 'AC') return `${c.sinistra} ${c.sinistra === 1 ? 'registrazione' : 'registrazioni'} oltre il confine`;
     if (c.id === 'GE') return `${c.sinistra} ${c.sinistra === 1 ? 'fattura' : 'fatture'} con voci di un'altra gestione`;

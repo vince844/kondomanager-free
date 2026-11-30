@@ -13,7 +13,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 @section('content')
 
-{{-- INTESTAZIONE DOCUMENTO --}}
+{{-- INTESTAZIONE DOCUMENTO. Il periodo è quello della gestione del piano, quando le sue date dicono quello dell'esercizio (Coda 193). --}}
+@php $periodoGestione = \App\Support\PeriodoDellaGestioneInStampa::per($pianoConto->gestione, $esercizio); @endphp
 <div style="margin-bottom: 14px; border-bottom: 2px solid {{ $coloreTitoli }}; padding-bottom: 8px;">
     <h2 style="margin: 0; padding: 0; font-size: 13pt; color: {{ $coloreTitoli }}; letter-spacing: 0.5px;">
         PROSPETTO DI RIPARTIZIONE SPESE PER UNITÀ IMMOBILIARE E PER SOGGETTO
@@ -21,7 +22,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     <div style="font-size: 8.5pt; color: #444; margin-top: 3px;">
         Piano dei conti: <strong>{{ $pianoConto->nome }}</strong> &nbsp;|&nbsp;
         Esercizio: <strong>{{ $esercizio->nome }}</strong>
-        (dal {{ $esercizio->data_inizio->format('d/m/Y') }} al {{ $esercizio->data_fine->format('d/m/Y') }})
+        @unless($periodoGestione)(dal {{ $esercizio->data_inizio->format('d/m/Y') }} al {{ $esercizio->data_fine->format('d/m/Y') }})@endunless
+        @if($periodoGestione)<br>Gestione: <strong>{{ $periodoGestione['nome'] }}</strong> (dal {{ $periodoGestione['dal'] }} al {{ $periodoGestione['al'] }})@endif
     </div>
 </div>
 

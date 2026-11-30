@@ -62,6 +62,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('la natura dello storno', () => {
+    test('la finestra dello storno: il titolo e il pulsante in italiano, con la maiuscola solo a inizio frase (Coda 511)', async () => {
+        axiosGet.mockResolvedValue(risposta());
+        const w = monta();
+        await apri(w);
+        const finestra = w.get('[data-conferma]');
+        expect(finestra.attributes('title')).toBe('Storno del movimento');
+        expect(finestra.attributes('confirmtext')).toBe('Sì, annulla l\'incasso');
+    });
+
     test('nessuna già scelta: non si conferma; accanto a ognuna da quando vale', async () => {
         axiosGet.mockResolvedValue(risposta());
         const w = monta();

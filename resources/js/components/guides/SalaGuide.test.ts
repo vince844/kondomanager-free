@@ -48,11 +48,13 @@ describe('la guida della sala', () => {
         for (const parte of ['La barra', 'L\'apertura', 'Chi è una testa', 'Le presenze e le deleghe', 'Il voto', 'Sospendere, chiudere, rinviare', 'Senza rete, e la carta']) {
             expect(t, parte).toContain(parte);
         }
-        for (const regola of ['art. 1136 c. 6 c.c.', 'Cass. 25558/2020', 'art. 67 c. 2 disp. att.', 'art. 67 c. 6 e 7 disp. att.', 'art. 67 c. 1 disp. att.',
-            'art. 67 c. 5 disp. att.', 'Cass. 1853/2018', 'art. 66 c. 5 disp. att.', 'art. 1130 n. 7 c.c.', 'niente dati sulla salute', 'decide il presidente',
+        for (const regola of ['art. 1136 c. 6 c.c.', 'Una persona è una testa, anche con più unità.', 'art. 67 c. 2 disp. att.', 'art. 67 c. 6 e 7 disp. att.', 'art. 67 c. 1 disp. att.',
+            'art. 67 c. 5 disp. att.', 'se il voto è stato determinante, la sala lo dice.', 'art. 66 c. 5 disp. att.', 'art. 1130 n. 7 c.c.', 'niente dati sulla salute', 'decide il presidente',
             'si vota lo stesso', 'vanno nel verbale', 'niente si sovrascrive', 'registrato dal foglio della sala']) {
             expect(t, regola).toContain(regola);
         }
+        // Decisione 864: nessuna sentenza nel testo che si vede.
+        expect(t).not.toMatch(/Cass\.|Cassazione/);
         w!.unmount();
         document.body.innerHTML = '';
         await apri(false);

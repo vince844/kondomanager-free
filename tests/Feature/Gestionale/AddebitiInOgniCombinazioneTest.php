@@ -32,10 +32,10 @@ beforeEach(function () {
     Event::fake([\App\Events\Gestionale\FatturaRegistrata::class]);
 });
 
-/** I controlli di Via Roma a esercizio finito: tredici tornano, R8 da leggere per costruzione, la banca senza il suo saldo nella nota. */
+/** I controlli di Via Roma a esercizio finito: quattordici tornano (R8 compreso: senza fondi e senza vincoli non c'è niente da confrontare, Coda 556), la banca senza il suo saldo nella nota. */
 function aocControlliDellaBase(): array
 {
-    return ['PD' => 'quadra', 'R6' => 'quadra', 'R7' => 'quadra', 'R8' => 'segnalazione', 'R2' => 'quadra', 'CN' => 'quadra', 'AC' => 'quadra', 'CR' => 'quadra',
+    return ['PD' => 'quadra', 'R6' => 'quadra', 'R7' => 'quadra', 'R8' => 'quadra', 'R2' => 'quadra', 'CN' => 'quadra', 'AC' => 'quadra', 'CR' => 'quadra',
         'CP' => 'quadra', 'GE' => 'quadra', 'CG' => 'quadra', 'CU' => 'quadra', 'CB' => 'quadra', 'CA' => 'quadra', 'BC' => 'non_calcolato'];
 }
 

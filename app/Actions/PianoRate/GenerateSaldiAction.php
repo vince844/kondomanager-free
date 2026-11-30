@@ -205,14 +205,16 @@ class GenerateSaldiAction
         }
 
         $passaggi = $primo !== null ? $this->passaggiNellArco($saldo, $primo) : [];
+        $quote = $this->quoteDellaScelta($saldo, $ruolo, $titolari);
 
         return [
             'risolvibile' => true,
             'ruolo' => $ruolo,
             'ruolo_label' => self::etichettaDeiRuoli($titolari),
             'motivo' => null,
-            'quote' => $this->quoteDellaScelta($saldo, $ruolo, $titolari),
+            'quote' => $quote,
         ] + $contesto + [
+            'avviso_quote' => $this->avvisoDelleQuote($saldo, $ruolo, $giornoRegola, $quote),
             'successione' => $this->successioneDelGiorno($titolari),
             'passaggi' => $passaggi,
             'scelte' => $passaggi === [] ? [] : $this->scelte($saldo, $gestione, $primo, $giornoRegola, $passaggi),
@@ -703,6 +705,24 @@ class GenerateSaldiAction
             'quota' => $persona['quota'],
             'importo' => $importi[$anagraficaId] ?? 0,
         ])->values()->all();
+    }
+
+    /**
+     * Le quote dell'unità non fanno 100 quel giorno (il ruolo che paga e il suo gemello, {@see UnitaMista::quoteNonFannoCento()}): la finestra dice a chi va
+     * il pregresso, senza cambiarlo. `importo` è il pregresso, `a_chi` i nomi di chi lo prende. Null se le quote fanno 100.
+     *
+     * @param list<array{anagrafica_id: int, nome: string, quota: float, importo: int}> $quote
+     * @return array{importo: int, a_chi: list<string>}|null
+     */
+    private function avvisoDelleQuote(Saldo $saldo, string $ruolo, ?CarbonImmutable $giorno, array $quote): ?array
+    {
+        $periodo = $giorno !== null ? PeriodoCompetenza::puntuale($giorno) : null;
+        $occupanti = app(RisolutoreTitolari::class)->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $saldo->immobile_id), $periodo)->get();
+        if (! app(UnitaMista::class)->quoteNonFannoCento($occupanti, $ruolo)) {
+            return null;
+        }
+
+        return ['importo' => (int) $saldo->saldo_iniziale, 'a_chi' => array_values(array_map(fn ($q) => (string) $q['nome'], array_filter($quote, fn ($q) => (int) $q['importo'] !== 0)))];
     }
 
     /** Il diritto di chi è titolare, senza genere (rilievo 15): «con la piena proprietà», «con la nuda proprietà», «con l'usufrutto». */

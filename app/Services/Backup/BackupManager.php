@@ -63,9 +63,9 @@ class BackupManager
      * e il tentativo successivo è stato respinto con «un altro backup è già in esecuzione».
      *
      * ⚠️ La finestra resta `stale_after_hours` (2 ore). Sotto quella soglia il record è considerato
-     * vivo, e per il percorso del backup è la scelta giusta — il chiamante lo riprende dal
-     * checkpoint invece di ricominciare. Per il ripristino no: due ore di attesa dopo una scheda
-     * chiusa restano un difetto, e sta nella coda come voce a sé.
+     * vivo, ed è la scelta giusta: la pagina dei backup, aperta, lo riprende dal checkpoint invece di
+     * ricominciare, e dalla sua riga si annulla. Il ripristino, intanto, non parte, e il suo messaggio
+     * dice le due strade.
      */
     public function runningBackup(): ?Backup
     {
@@ -84,6 +84,8 @@ class BackupManager
      *   vive solo per la durata del backup, cifrata con l'APP_KEY dentro il
      *   checkpoint (che viene azzerato al completamento): non resta mai in
      *   chiaro nel database.
+     * - description: testo facoltativo che si legge nell'elenco (Coda 836); spazi ai lati
+     *   tolti, vuoto = niente, al massimo 200 caratteri.
      */
     public function start(?User $user = null, array $options = []): Backup
     {
@@ -96,6 +98,7 @@ class BackupManager
 
         $type = $options['type'] ?? Backup::TYPE_FULL;
         $password = $options['password'] ?? null;
+        $description = mb_substr(trim((string) ($options['description'] ?? '')), 0, 200);
 
         if (! in_array($type, [Backup::TYPE_FULL, Backup::TYPE_DB_ONLY], true)) {
             throw new RuntimeException("Tipo di backup [{$type}] non valido.");
@@ -126,6 +129,7 @@ class BackupManager
                 'status' => BackupStatus::PENDING,
                 'type' => $type,
                 'encrypted' => isset($checkpoint['password_enc']),
+                'description' => $description === '' ? null : $description,
                 'disk' => config('backup.disk', 'backups'),
                 'created_by' => $user?->id,
                 'started_at' => now(),

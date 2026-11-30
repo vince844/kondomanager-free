@@ -43,3 +43,41 @@ describe('la guida della registrazione: il debito dell\'esercizio precedente', (
         expect(guida).toContain('nessun piano rate la chiede ai condòmini');
     });
 });
+
+/*
+ * 1.12.0-beta.16: la guida dice ciò che la pagina fa adesso. La spunta della pregressa guarda l'inizio della gestione (Coda 192); con due ordinarie si
+ * propone quella che contiene la data (Coda 195); niente promemoria dei trenta giorni sulla fattura (Coda 118); la competenza conta anche nel conguaglio
+ * del rendiconto (Coda 761); la nota di credito di un fornitore con la ritenuta nasce con la ritenuta (Coda 674); la commissione senza documento va con
+ * la regolazione immediata (Coda 289).
+ */
+describe('la guida della registrazione: ciò che la pagina fa adesso', () => {
+    test('la spunta della pregressa guarda l\'inizio della gestione, non dell\'esercizio', () => {
+        expect(guida).toContain('anteriore all\'inizio della gestione');
+        expect(guida).not.toContain('anteriore all\'esercizio');
+        expect(guida).not.toContain('documento è anteriore all\'esercizio)');
+    });
+
+    test('con due gestioni ordinarie si propone quella che contiene la data, altrimenti si sceglie', () => {
+        expect(guida).toContain('con due gestioni ordinarie nello stesso esercizio il programma propone quella che contiene la data del documento; se la contengono tutte e due, la scegli tu.');
+    });
+
+    test('nessun promemoria dei trenta giorni sulla fattura', () => {
+        expect(guida).not.toContain('1130');
+        expect(guida).not.toContain('oltre 30 giorni');
+    });
+
+    test('la competenza conta anche nel conguaglio del rendiconto', () => {
+        expect(guida).toContain('e nel conguaglio del rendiconto: dice chi era titolare quando il costo è maturato');
+    });
+
+    test('la nota di credito di un fornitore con la ritenuta, a schema', () => {
+        expect(guida).toContain('Nota di credito di un fornitore con la ritenuta');
+        for (const voce of ['<em>Di serie</em>', '<em>Quando toglierla</em>', '<em>Che cosa succede se la togli</em>']) {
+            expect(guida).toContain(voce);
+        }
+    });
+
+    test('la commissione o il bollo senza documento rimandano alla regolazione immediata', () => {
+        expect(guida).toContain('Senza un documento, una commissione o un bollo si registra con la regolazione immediata, dal pulsante sopra l\'elenco delle fatture.');
+    });
+});

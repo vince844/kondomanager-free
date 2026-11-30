@@ -4,6 +4,8 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 use App\Services\Restore\RestoreMode;
+use App\Support\Pianificatore\LavoriRecuperabili;
+use App\Support\Pianificatore\StatoDelPianificatore;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -13,13 +15,10 @@ use Illuminate\Support\Facades\DB;
 // 0. HEARTBEAT — prova di vita dello scheduler.
 // ============================================================================
 // Registrato per PRIMO, fuori da ogni if, SENZA withoutOverlapping.
+// La sorgente la dice chi lancia `schedule:run` («webhook» dalla rotta di cron-job.org, «richiesta» dal pianificatore alle
+// richieste); senza, «system» da riga di comando (il cron, `schedule:work` del contenitore). Lo scrive `StatoDelPianificatore`.
 Schedule::call(function () {
-    // 'system' se schedule:run gira da CLI (cron nativo Plesk),
-    // 'webhook' se invocato via /system/run-scheduler (cron-job.org)
-    $source = PHP_SAPI === 'cli' ? 'system' : 'webhook';
-
-    Cache::put('system_cron_heartbeat', now()->timestamp, now()->addMinutes(10));
-    Cache::put('system_cron_source', $source, now()->addMinutes(10));
+    StatoDelPianificatore::battiOra();
 })->name('system-heartbeat')->everyMinute();
 
 // ============================================================================
@@ -68,7 +67,10 @@ if (config('app.scheduler_queue_worker')) {
             '--tries' => 3,
             '--backoff' => 10,
         ]);
-    })->name('sync-queue-worker')->everyMinute()->withoutOverlapping();
+    })->name('sync-queue-worker')->everyMinute()->withoutOverlapping()
+        // Dentro una richiesta (il webhook, il pianificatore alle richieste) la coda la svuota il servizio con il tetto dei 25 secondi e la memoria del
+        // processo: questo worker da 55 secondi passerebbe il blocco comune e il tempo della richiesta.
+        ->skip(fn () => \App\Support\Pianificatore\StatoDelPianificatore::sorgenteDiQuestoGiro() !== null);
 }
 
 // ============================================================================
@@ -105,6 +107,24 @@ Schedule::call(function () {
 Schedule::call(function () {
     Artisan::call('assemblee:promemoria-convocazioni');
 })->name('promemoria-convocazioni')->dailyAt('08:15')->timezone('Europe/Rome')->withoutOverlapping();
+
+// ============================================================================
+// 4-sexies. IL BATTITO DELL'ISTANZA
+// ============================================================================
+// Ogni cinque minuti il comando del battito: parte solo dove l'ambiente porta le sue due variabili (lo decide il comando, che senza non manda
+// niente). Prima del blocco 5: durante un ripristino non gira.
+Schedule::call(fn () => Artisan::call('kondomanager:battito'))->name('battito')->everyFiveMinutes()->withoutOverlapping();
+
+// ============================================================================
+// 4-septies. IL RECUPERO DEI LAVORI SALTATI (registrato sempre, per ultimo)
+// ============================================================================
+// Un portatile chiuso alle 04:00 UTC, un contenitore fermo a cavallo di un orario: i lavori a orario saltati di `LavoriRecuperabili::NOMI`
+// girano una volta al primo `schedule:run` dopo. Ultimo fra gli eventi: nello stesso giro un lavoro dovuto parte prima e scrive il suo segno,
+// così il recupero non lo rifà. Prima del blocco 5: durante un ripristino non gira.
+LavoriRecuperabili::agganciaISegni(app(\Illuminate\Console\Scheduling\Schedule::class));
+Schedule::call(function () {
+    LavoriRecuperabili::recupera(app(\Illuminate\Console\Scheduling\Schedule::class));
+})->name('recupero-lavori-saltati')->everyMinute();
 
 // ============================================================================
 // 5. NIENTE DURANTE UN RIPRISTINO

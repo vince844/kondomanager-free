@@ -15,6 +15,7 @@ use App\Models\Saldo;
 use App\Services\PDF\GruppoCarta;
 use App\Services\PDF\PdfService;
 use App\Services\Riparto\CompetenzaDelPiano;
+use Illuminate\Support\Facades\DB;
 
 /**
  * L'estratto conto di una persona in un condominio, per un esercizio: il libro cronologico in dare e avere con il saldo progressivo al centesimo, le
@@ -297,25 +298,44 @@ final class EstrattoContoDellaPersona
      */
     public function ledger(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica): array
     {
+        return $this->calcolo($condominio, $esercizio, $anagrafica, null);
+    }
+
+    /**
+     * Le righe delle scritture che stanno nel libro della persona: tutti i suoi movimenti nel condominio, escluse le righe di cassa. Fuori anche le
+     * rettifiche del riallineamento dei crediti e i loro storni (1.11.0-beta.49, P9): spostano un credito già usato da «Crediti verso condomini» a
+     * «Passate gestioni» a nome della persona, e sulla sua posizione pesano zero; lette come righe sarebbero uno storno mai avvenuto («Ripristino
+     * credito nel salvadanaio»), con i totali gonfiati. Si riconoscono dalla struttura, come le riconosce lo storno
+     * (`StornoIncassoRateAction::famiglia`), non cercando il marcatore dentro la causale (rilievo S1 della Fase 1-bis): la causale di un incasso è la
+     * sua descrizione, quella di un rimborso contiene il nome dell'anagrafica, e lo storno la ricopia; con il marcatore nel testo libero spariva lo
+     * storno vero. Solo le righe sui mastri della posizione di condòmino (Code 288 e 317): vedi MASTRI_DELLA_PERSONA.
+     */
+    private function movimentiDellaPersona(Condominio $condominio, Anagrafica $anagrafica): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $anagrafica->movimenti()
+            ->whereHas('scrittura', fn ($q) => $q->where('condominio_id', $condominio->id))
+            ->whereHas('contoContabile', fn ($q) => $q->whereIn('ruolo', self::MASTRI_DELLA_PERSONA))
+            ->whereNotIn('scrittura_id', $this->rettificheDelRiallineamento($condominio))
+            ->whereNull('cassa_id');
+    }
+
+    /**
+     * Il calcolo del libro. Senza `$dentro` è quello di sempre ({@see ledger()}): ogni movimento della persona, di qualunque esercizio. Con `$dentro`
+     * (esercizio della scrittura => sua posizione) entrano solo i movimenti di quegli esercizi, con i pesi che hanno nel libro di sempre, e quelli
+     * degli esercizi prima di `$esercizio` stanno in testa, prima dei suoi: il saldo dopo l'ultimo di loro è l'apertura del blocco ({@see perEsercizi()}).
+     * Ogni riga porta allora il suo esercizio (`esercizio_id`), e le rate di un esercizio chiuso hanno lo stato della sua fine ({@see statiAllaFine()}).
+     *
+     * @param array<int, int>|null $dentro
+     */
+    private function calcolo(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, ?array $dentro): array
+    {
         // Calcolo Saldo Iniziale (Crediti/Debiti portati dall'anno precedente): vedi saldoIniziale()
         $saldoInizialeCents = $this->saldoIniziale($condominio, $esercizio, $anagrafica);
 
         // I piani le cui righe pesano la sola spesa, con il riporto nel saldo iniziale (rilievi K1 e K5): vedi pianiDellaPagina().
         $pianiPagina = $this->pianiDellaPagina($condominio, $esercizio, $anagrafica)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        // Recupero tutti i movimenti dell'anagrafica escludendo i movimenti fittizi di cassa interna.
-        // Fuori anche le rettifiche del riallineamento dei crediti e i loro storni (1.11.0-beta.49, P9): spostano un credito già
-        // usato da «Crediti verso condomini» a «Passate gestioni» a nome della persona, e sulla sua posizione pesano zero; lette
-        // come righe sarebbero uno storno mai avvenuto («Ripristino credito nel salvadanaio»), con i totali gonfiati. Si
-        // riconoscono dalla struttura, come le riconosce lo storno (`StornoIncassoRateAction::famiglia`), non cercando il marcatore
-        // dentro la causale (rilievo S1 della Fase 1-bis): la causale di un incasso è la sua descrizione, quella di un rimborso
-        // contiene il nome dell'anagrafica, e lo storno la ricopia; con il marcatore nel testo libero spariva lo storno vero.
-        // Solo le righe sui mastri della posizione di condòmino (Code 288 e 317): vedi MASTRI_DELLA_PERSONA.
-        $movimenti = $anagrafica->movimenti()
-            ->whereHas('scrittura', fn ($q) => $q->where('condominio_id', $condominio->id))
-            ->whereHas('contoContabile', fn ($q) => $q->whereIn('ruolo', self::MASTRI_DELLA_PERSONA))
-            ->whereNotIn('scrittura_id', $this->rettificheDelRiallineamento($condominio))
-            ->whereNull('cassa_id')
+        $movimenti = $this->movimentiDellaPersona($condominio, $anagrafica)
             ->with(['scrittura.gestione', 'scrittura.padre:id,tipo_movimento,stato,data_competenza', 'rata', 'immobile'])
             ->orderBy('created_at', 'asc') 
             ->orderBy('id', 'asc')
@@ -441,6 +461,17 @@ final class EstrattoContoDellaPersona
             return false;
         })->values();
 
+        // Per esercizi: solo i movimenti degli esercizi chiesti, dopo i pesi (che restano quelli del libro di sempre). L'esercizio di una riga è quello
+        // della sua scrittura, non la sua data.
+        if ($dentro !== null) {
+            $dellaRiga = $this->esercizioDellaRiga($condominio);
+            $movimenti = $movimenti->each(fn ($riga) => $riga->esercizioDelLibro = $dellaRiga($riga))
+                ->filter(fn ($riga) => $riga->esercizioDelLibro !== null && isset($dentro[$riga->esercizioDelLibro]))->values();
+            if ($esercizio->stato === 'chiuso') {
+                $this->statiAllaFine($movimenti, array_keys($dentro));
+            }
+        }
+
         // --- STEP 3: L'ORDINE DEL LIBRO ---
         // Coda 317 (decisione 153.6): per data di competenza, la data del fatto, come il registro di contabilità (D6 di `registri_contabili.md`); un incasso
         // del 10/07 inserito il 18/10 sta al 10/07. Nello stesso giorno il dare prima dell'avere, anche fra scritture diverse: il saldo
@@ -453,7 +484,61 @@ final class EstrattoContoDellaPersona
         // fase 0 e l'ordine di sempre. Tra la madre e la sua rettifica possono esserci le righe in avere del giorno delle scritture inserite
         // prima della madre (una madre con le sole righe in dare, come un rimborso, ha l'ancora al lato avere), mai quelle delle scritture
         // inserite dopo. Una rettifica di una scrittura di un altro giorno resta nel suo giorno, con il dare prima dell'avere.
-        $movimenti = $movimenti->sortBy(function ($riga) {
+        $movimenti = $movimenti->sortBy(function ($riga) use ($dentro, $esercizio) {
+            // Per esercizi, i movimenti degli esercizi prima stanno in testa: sono l'apertura del blocco.
+            $chiave = self::chiaveDelLibro($riga);
+
+            return $dentro === null ? $chiave : [(int) $riga->esercizioDelLibro === (int) $esercizio->id ? 1 : 0, ...$chiave];
+        })->values();
+
+        // --- STEP 4: CREAZIONE TIMELINE & CALCOLO SALDI PROGRESSIVI ---
+        $runningBalance = $saldoInizialeCents;
+        $timeline = $this->righeDelLibro($movimenti, $runningBalance, $dentro !== null);
+
+        return [$timeline, $this->statistiche($condominio, $anagrafica, $timeline, $runningBalance, $saldoInizialeCents, $pianiPagina), $saldoInizialeCents];
+    }
+
+    /**
+     * Lo stato della rata di un esercizio chiuso è quello che aveva alla sua fine, come le sue cifre: dei versamenti sulla quota contano quelli scritti
+     * negli esercizi fino a lui, con la regola di `RataQuote::ricalcolaStato()`. Una quota senza movimenti scritti dopo tiene lo stato di oggi.
+     *
+     * @param list<int> $finoA gli esercizi fino a quello letto
+     */
+    private function statiAllaFine(\Illuminate\Support\Collection $movimenti, array $finoA): void
+    {
+        $righe = $movimenti->filter(fn ($riga) => $riga->tipo_riga === 'dare' && $riga->quotaRecord !== null);
+        if ($righe->isEmpty()) {
+            return;
+        }
+        $versatiDopo = DB::table('quota_scrittura')
+            ->join('scritture_contabili', 'scritture_contabili.id', '=', 'quota_scrittura.scrittura_contabile_id')
+            ->whereIn('quota_scrittura.rate_quota_id', $righe->map(fn ($riga) => (int) $riga->quotaRecord->id)->unique()->values()->all())
+            ->whereNull('scritture_contabili.deleted_at')
+            ->whereNotIn('scritture_contabili.esercizio_id', $finoA)
+            ->groupBy('quota_scrittura.rate_quota_id')
+            ->selectRaw('quota_scrittura.rate_quota_id as quota, SUM(quota_scrittura.importo_pagato) as versato')
+            ->pluck('versato', 'quota');
+
+        foreach ($righe as $riga) {
+            $quota = $riga->quotaRecord;
+            $dopo = (int) ($versatiDopo[$quota->id] ?? 0);
+            if ($dopo === 0 || $quota->stato === 'annullata') {
+                continue;
+            }
+            $allora = (int) $quota->importo_pagato - $dopo;
+            $riga->statoAllaFine = match (true) {
+                // Una quota a credito non ancora toccata aveva il suo stato di nascita.
+                $allora === 0 && (int) $quota->importo <= 0 => 'credito',
+                $allora >= (int) $quota->importo => 'pagata',
+                $allora > 0 => 'parzialmente_pagata',
+                default => 'da_pagare',
+            };
+        }
+    }
+
+    /** La chiave dell'ordine del libro di una riga (vedi «STEP 3» in {@see calcolo()}). */
+    private static function chiaveDelLibro($riga): array
+    {
             $ordineRiga = $riga->tipo_riga === 'dare' ? 0 : 1;
             $giorno = $riga->scrittura->data_competenza?->format('Y-m-d') ?? '';
             $tipo = self::tipoDi($riga);
@@ -467,14 +552,17 @@ final class EstrattoContoDellaPersona
             }
 
             return [$giorno, $ordineRiga, (int) $riga->scrittura_id, 0, $ordineRiga, (int) $riga->scrittura_id, -abs($peso)];
-        })->values();
+    }
 
-        // --- STEP 4: CREAZIONE TIMELINE & CALCOLO SALDI PROGRESSIVI ---
-        $runningBalance = $saldoInizialeCents;
-        
+    /**
+     * Le righe del libro con il saldo progressivo, da `$runningBalance` (che alla fine è il saldo dopo l'ultima riga). Con `$conEsercizio` ogni riga
+     * porta il suo esercizio.
+     */
+    private function righeDelLibro(\Illuminate\Support\Collection $movimenti, int &$runningBalance, bool $conEsercizio): \Illuminate\Support\Collection
+    {
         // Un addebito a una persona sola si chiama con la sua causale: «Rata n.1» si confonderebbe con la rata 1 del preventivo.
         $addebiti = \App\Models\Gestionale\PianoRate::causaliDegliAddebiti($movimenti->map(fn ($riga) => $riga->rata?->id));
-        $timeline = $movimenti->map(function ($riga) use (&$runningBalance, $addebiti) {
+        return $movimenti->map(function ($riga) use (&$runningBalance, $addebiti, $conEsercizio) {
             
             $importoContabile = $riga->importoNelLedger ?? $riga->importo;
             $quotaPura        = $riga->quotaPura;
@@ -592,7 +680,7 @@ final class EstrattoContoDellaPersona
                     }
                     // CASO C: EMISSIONE STANDARD
                     else {
-                        $statoRata = $quota ? $quota->stato : ($waterfallEnd <= 0 ? 'credito' : 'da_pagare');
+                        $statoRata = $riga->statoAllaFine ?? ($quota ? $quota->stato : ($waterfallEnd <= 0 ? 'credito' : 'da_pagare'));
                         
                         if ($saldoUsato > 0) {
                             $labelBase .= " + Recupero debito";
@@ -693,7 +781,7 @@ final class EstrattoContoDellaPersona
             $dataCompetenza = $riga->scrittura->data_competenza?->format('d/m/Y');
             $dataRegistrazione = self::giornoDiRegistrazione($riga->scrittura);
 
-            return [
+            return ($conEsercizio ? ['esercizio_id' => (int) $riga->esercizioDelLibro] : []) + [
                 'id'          => $riga->id,
                 'data'        => $dataCompetenza ?? '-',
                 'data_registrazione' => $dataRegistrazione !== null && $dataRegistrazione !== $dataCompetenza ? $dataRegistrazione : null,
@@ -718,13 +806,21 @@ final class EstrattoContoDellaPersona
                 'storna_annullata' => $tipoMovimento === 'rettifica' && $riga->scrittura->padre?->stato === 'annullata',
             ];
         });
+    }
 
+    /**
+     * Le statistiche del libro: i due totali sulle righe, il saldo finale e quello iniziale, e il credito della persona (che non è per esercizio).
+     *
+     * @param list<int> $pianiPagina
+     */
+    private function statistiche(Condominio $condominio, Anagrafica $anagrafica, \Illuminate\Support\Collection $timeline, int $runningBalance, int $saldoInizialeCents, array $pianiPagina): array
+    {
         // Credito disponibile (saldo iniziale a credito, entrate dell'anno, strapagamenti), non
         // riusa $quoteMap perché quella contiene solo le quote delle rate che hanno
         // righe nella timeline: qui serve la fotografia completa dell'anagrafica. Il riquadro dice
-        // il netto della persona sulle rate emesse (`CreditoService::nettoDellaPersona`): il credito
-        // se ne resta, altrimenti quanto ha da versare; il lordo, che conta anche le quote a credito
-        // delle rate in bozza, sta sotto in piccolo. Il netto è gestione per gestione, e lo spaccato
+        // il netto della persona (`CreditoService::nettoDellaPersona`: rate emesse, rata 0 e il riporto
+        // già nei conti delle altre rate in bozza): il credito se ne resta, altrimenti quanto ha da
+        // versare; il lordo, che conta tutte le quote a credito, sta sotto in piccolo. Il netto è gestione per gestione, e lo spaccato
         // per gestione lo dice: il credito di una gestione non toglie dal debito di un'altra.
         //
         // Lo scarto di perimetro vale anche per il `compensabile` qui sotto, ed è più visibile
@@ -734,6 +830,7 @@ final class EstrattoContoDellaPersona
         // per il PDF: `estratto_conto_anagrafica.blade.php` stampa `credito_disponibile` e
         // `compensabile_frase` (verificato l'11/10/2026; il 06/08 non le stampava ancora).
         $credito = app(CreditoService::class)->nettoDellaPersona($condominio->id, $anagrafica->id);
+        [$versatoSuBozze, $rateInBozza] = $this->versatoSuRateNonEmesse($condominio, $anagrafica, $pianiPagina);
 
         // COMPILAZIONE STATISTICHE CENTESIMALI FINALI
         // Decisione 75.5 (1.11.0-beta.49): una scrittura stornata e la sua rettifica restano nell'elenco — spiegano il saldo riga
@@ -742,10 +839,10 @@ final class EstrattoContoDellaPersona
         // resta il saldo finale. Le righe d'emissione in AVERE che restano qui (la quota delle entrate dell'anno, il credito
         // riportato di una quota senza il dettaglio del calcolo o di un piano di un altro esercizio) non sono versamenti: riducono
         // gli addebiti della loro rata.
-        $neiTotali = $timeline->reject(fn (array $r) => $r['stato_scrittura'] === 'annullata' || $r['storna_annullata']);
+        [$addebitiCents, $versatoCents] = self::totali($timeline);
         $stats = [
-            'totale_addebiti'         => MoneyHelper::format($neiTotali->sum('dare') - $neiTotali->where('tipo_movimento', 'emissione_rata')->sum('avere')),
-            'totale_versamenti'       => MoneyHelper::format($neiTotali->where('tipo_movimento', '!=', 'emissione_rata')->sum('avere')),
+            'totale_addebiti'         => MoneyHelper::format($addebitiCents),
+            'totale_versamenti'       => MoneyHelper::format($versatoCents),
             'saldo_finale'            => MoneyHelper::format($runningBalance),
             'saldo_raw'               => $runningBalance,
             'saldo_iniziale'          => MoneyHelper::format($saldoInizialeCents),
@@ -756,14 +853,388 @@ final class EstrattoContoDellaPersona
             'credito_da_versare_raw'  => $credito['da_versare_cents'],
             'credito_lordo'           => MoneyHelper::format($credito['lordo_cents']),
             'credito_lordo_raw'       => $credito['lordo_cents'],
+            'credito_scontato'        => MoneyHelper::format($credito['scontato_cents']),
+            'credito_scontato_raw'    => $credito['scontato_cents'],
             'credito_per_gestione'    => $credito['netto_per_gestione'],
             // Non solo quanto credito c'è, ma quale rata copre e dove si va a usarlo.
             'compensabile'            => $credito['compensabile']['importo_formatted'],
             'compensabile_raw'        => $credito['compensabile']['importo_cents'],
             'compensabile_frase'      => $credito['compensabile']['frase'],
             'compensabile_rata_id'    => $credito['compensabile']['rate_coperte'][0]['rata_id'] ?? null,
+            // Quante rate quel credito copre: «copre 3 rate» nella riga breve della scheda.
+            'compensabile_rate'       => count($credito['compensabile']['rate_coperte']),
+            // Quanto del netto viene dal conguaglio di un passaggio non ancora assorbito da un piano, con il segno dei saldi: la scheda lo dice
+            // in una riga («compreso il conguaglio del passaggio: − € 90,14»).
+            'credito_conguaglio_raw'  => (int) $credito['conguaglio_cents'],
+            'credito_conguaglio'      => $credito['conguaglio_cents'] === 0 ? null : ($credito['conguaglio_cents'] < 0 ? '− ' : '+ ') . MoneyHelper::format(abs((int) $credito['conguaglio_cents'])),
+            // Il versato su una rata ancora in bozza: il saldo lo conta, la rata no (una bozza non pesa finché non è emessa). Sotto il saldo
+            // finale, in pagina e nel PDF, la riga che lo dice.
+            'versato_su_bozze_raw'    => $versatoSuBozze,
+            'versato_su_bozze_frase'  => $versatoSuBozze > 0
+                ? 'di cui ' . MoneyHelper::format($versatoSuBozze) . ($rateInBozza > 1 ? ' versati su rate non ancora emesse' : ' versati su una rata non ancora emessa')
+                : null,
+        ] + self::righeSottoITotali(self::partiDeiTotali($timeline));
+
+        return $stats;
+    }
+
+    /**
+     * I due totali di un elenco di righe: gli addebiti (il dare, meno le righe d'emissione in avere, che riducono la loro rata) e il versato. Una
+     * scrittura stornata e la sua rettifica restano nell'elenco ma non qui (vedi sopra).
+     *
+     * @return array{0: int, 1: int} [addebiti, versato] in centesimi
+     */
+    private static function totali(\Illuminate\Support\Collection $righe): array
+    {
+        $neiTotali = $righe->reject(fn (array $r) => $r['stato_scrittura'] === 'annullata' || $r['storna_annullata']);
+
+        return [
+            (int) ($neiTotali->sum('dare') - $neiTotali->where('tipo_movimento', 'emissione_rata')->sum('avere')),
+            (int) $neiTotali->where('tipo_movimento', '!=', 'emissione_rata')->sum('avere'),
+        ];
+    }
+
+    /**
+     * Le parti dei due totali che non sono né rate né incassi (Coda 422), con la stessa esclusione dei totali: il credito usato per pagare una rata, i
+     * rimborsi del credito e gli altri avere che non sono incassi (una rettifica). Di una compensazione il credito preso sta in DARE e la rata pagata in
+     * AVERE: per una persona sola le due parti possono non esserci tutte e due (il credito di un comproprietario usato per la rata di un altro).
+     *
+     * @return array{compensazioni_addebiti: int, compensazioni: int, rimborsi: int, altro_versato: int} in centesimi
+     */
+    private static function partiDeiTotali(\Illuminate\Support\Collection $righe): array
+    {
+        $neiTotali = $righe->reject(fn (array $r) => $r['stato_scrittura'] === 'annullata' || $r['storna_annullata']);
+        $credito = $neiTotali->where('tipo_movimento', 'storno_credito');
+
+        return [
+            'compensazioni_addebiti' => (int) $credito->sum('dare'),
+            'compensazioni'          => (int) $credito->sum('avere'),
+            'rimborsi'               => (int) $neiTotali->where('tipo_movimento', 'rimborso_condomino')->sum('dare'),
+            // Il versato che non è un incasso, né una compensazione, né una riga d'emissione (quelle stanno fuori dal versato).
+            'altro_versato'          => (int) $neiTotali->whereNotIn('tipo_movimento', ['emissione_rata', 'incasso_rata', 'incasso_diverso', 'storno_credito'])->sum('avere'),
+        ];
+    }
+
+    /**
+     * Le righe sotto «Totale addebiti» e «Totale versato», le stesse per la pagina e per il PDF. Le cifre dei totali non cambiano: dicono che cosa c'è dentro.
+     *
+     * @param array{compensazioni_addebiti: int, compensazioni: int, rimborsi: int, altro_versato: int} $parti
+     * @return array<string, int|string>
+     */
+    private static function righeSottoITotali(array $parti): array
+    {
+        // Lo spazio dopo «€» non va a capo.
+        $euro = fn (int $centesimi) => str_replace(' ', "\u{00A0}", MoneyHelper::format($centesimi));
+
+        return [
+            'compensazioni_cents'          => $parti['compensazioni'],
+            'compensazioni_addebiti_cents' => $parti['compensazioni_addebiti'],
+            'rimborsi_cents'               => $parti['rimborsi'],
+            'addebiti_frase'               => 'Rate emesse e addebiti'
+                . ($parti['compensazioni_addebiti'] > 0 ? ', con ' . $euro($parti['compensazioni_addebiti']) . ' di compensazioni' : '')
+                . ($parti['rimborsi'] > 0 ? ', con ' . $euro($parti['rimborsi']) . ' di rimborsi' : ''),
+            'versato_frase'                => match (true) {
+                $parti['compensazioni'] > 0 && $parti['altro_versato'] > 0 => 'Incassi, compensazioni (' . $euro($parti['compensazioni']) . ') e altre registrazioni',
+                $parti['compensazioni'] > 0 => 'Incassi e compensazioni (' . $euro($parti['compensazioni']) . ')',
+                $parti['altro_versato'] > 0 => 'Incassi e altre registrazioni',
+                default => 'Incassi registrati',
+            },
+        ];
+    }
+
+    /**
+     * L'estratto conto per esercizi, come lo leggono la pagina e la sua stampa: un blocco per ogni esercizio scelto, il più recente in alto, dentro
+     * in ordine di data. Le cifre di un blocco sono quelle dell'esercizio letto da solo: l'apertura è il saldo iniziale che il libro calcola per
+     * quell'esercizio più i movimenti degli esercizi prima (con i pesi di quell'esercizio, {@see pianiDellaPagina()}); la chiusura è l'apertura più
+     * i suoi movimenti; quelli degli esercizi dopo non entrano. Con il solo esercizio di oggi, e nessun esercizio dopo, il saldo finale è quello del
+     * libro di sempre ({@see ledger()}), al centesimo: le righe sono le stesse, divise per esercizio.
+     *
+     * Fra la chiusura di un blocco e l'apertura del blocco dopo può restare una differenza (un saldo iniziale scritto a mano nell'esercizio dopo, un
+     * saldo non riportato): il blocco dopo la porta con la sua frase, e non si nasconde.
+     *
+     * @param \Illuminate\Support\Collection<int, Esercizio> $scelti gli esercizi del menu, almeno uno, tutti del condominio
+     * @param Esercizio $diOggi l'esercizio che la pagina legge di serie (l'aperto più recente, altrimenti l'ultimo)
+     * @return array{blocchi: list<array<string, mixed>>, stats: array<string, mixed>, timeline: list<array<string, mixed>>, esercizi_scelti: list<int>, fascia_chiuso: ?array<string, mixed>, avviso_dopo: ?string}
+     */
+    public function perEsercizi(Condominio $condominio, \Illuminate\Support\Collection $scelti, Esercizio $diOggi, Anagrafica $anagrafica): array
+    {
+        $tutti = Esercizio::where('condominio_id', $condominio->id)->orderBy('data_inizio')->orderBy('id')->get()->values();
+        $posizione = $tutti->mapWithKeys(fn (Esercizio $e, int $i) => [(int) $e->id => $i])->all();
+        $scelti = $scelti->unique('id')->sortByDesc(fn (Esercizio $e) => $posizione[(int) $e->id] ?? -1)->values();
+        $sceltiIds = $scelti->map(fn (Esercizio $e) => (int) $e->id)->all();
+
+        $letti = $scelti->map(fn (Esercizio $e) => $this->bloccoDaSolo($condominio, $e, $anagrafica, $tutti, $posizione))->values();
+        $blocchi = [];
+        foreach ($scelti as $i => $e) {
+            $letto = $letti[$i];
+            $p = $posizione[(int) $e->id];
+            $precedente = $p > 0 ? $tutti[$p - 1] : null;
+            $successivo = $tutti[$p + 1] ?? null;
+            $diOggiQuesto = (int) $e->id === (int) $diOggi->id;
+
+            // La differenza con il blocco mostrato prima di questo (il successivo nell'elenco, più vecchio): i movimenti degli esercizi nascosti fra i
+            // due stanno nell'apertura di questo, e non sono una differenza.
+            $differenza = null;
+            $vecchio = $scelti[$i + 1] ?? null;
+            if ($vecchio !== null) {
+                $pv = $posizione[(int) $vecchio->id];
+                $nascostiFra = (int) $letto['prima']->filter(fn (array $r) => ($posizione[$r['esercizio_id']] ?? -1) > $pv)->sum(fn (array $r) => (int) $r['dare'] - (int) $r['avere']);
+                $scarto = $letto['apertura'] - $letti[$i + 1]['chiusura'] - $nascostiFra;
+                if ($scarto !== 0) {
+                    $differenza = [
+                        'raw'   => $scarto,
+                        'frase' => sprintf('Fra il saldo al %s e il saldo iniziale del %s: %s %s (saldi iniziali registrati nel %s, o saldi non riportati).',
+                            $vecchio->data_fine?->format('d/m/Y'), self::anno($e), $scarto > 0 ? '+' : '−', MoneyHelper::format(abs($scarto)), self::anno($e)),
+                    ];
+                }
+            }
+            [$addebiti, $versato] = self::totali($letto['righe']);
+
+            $blocchi[] = [
+                'esercizio'           => ['id' => (int) $e->id, 'nome' => $e->nome, 'anno' => self::anno($e), 'stato' => $e->stato,
+                    'inizio' => $e->data_inizio?->format('d/m/Y'), 'fine' => $e->data_fine?->format('d/m/Y')],
+                'di_oggi'             => $diOggiQuesto,
+                'apertura_raw'        => $letto['apertura'],
+                'apertura'            => MoneyHelper::format($letto['apertura']),
+                'dai_precedenti_raw'  => $letto['apertura'] - $letto['saldo_iniziale'],
+                // L'esercizio subito prima, se c'è, e se è anche lui nella pagina: la riga di apertura dice «qui sotto» o «Mostra i movimenti».
+                'precedente'          => $precedente === null ? null
+                    : ['id' => (int) $precedente->id, 'anno' => self::anno($precedente), 'mostrato' => in_array((int) $precedente->id, $sceltiIds, true)],
+                'righe'               => $letto['righe']->all(),
+                'chiusura_raw'        => $letto['chiusura'],
+                'chiusura'            => MoneyHelper::format($letto['chiusura']),
+                'etichetta_chiusura'  => $diOggiQuesto ? 'Saldo a oggi'
+                    : 'Saldo al ' . $e->data_fine?->format('d/m/Y') . ($successivo !== null ? ', riportato nel ' . self::anno($successivo) : ''),
+                'totale_addebiti_raw' => $addebiti,
+                'totale_versamenti_raw' => $versato,
+                'differenza'          => $differenza,
+            ];
+        }
+
+        // Le schede: il saldo iniziale è l'apertura del blocco più vecchio, il saldo finale la chiusura del più recente, i totali sui blocchi mostrati.
+        // Il credito della persona non è per esercizio: quello del libro del blocco più recente.
+        $piuRecente = $blocchi[0];
+        $piuVecchio = $blocchi[count($blocchi) - 1];
+        $precedenti = $piuVecchio['precedente'] !== null ? $piuVecchio['dai_precedenti_raw'] : 0;
+        $stats = array_merge($letti[0]['stats'], [
+            'totale_addebiti'              => MoneyHelper::format(array_sum(array_column($blocchi, 'totale_addebiti_raw'))),
+            'totale_versamenti'            => MoneyHelper::format(array_sum(array_column($blocchi, 'totale_versamenti_raw'))),
+            'saldo_finale'                 => MoneyHelper::format($piuRecente['chiusura_raw']),
+            'saldo_raw'                    => $piuRecente['chiusura_raw'],
+            'saldo_iniziale'               => MoneyHelper::format($piuVecchio['apertura_raw']),
+            'saldo_iniziale_raw'           => $piuVecchio['apertura_raw'],
+            'saldo_iniziale_precedenti_raw' => $precedenti,
+            'saldo_iniziale_precedenti'    => $precedenti !== 0 ? 'di cui ' . MoneyHelper::format($precedenti) . ' dagli esercizi precedenti' : null,
+        ], self::righeSottoITotali(self::partiDeiTotali(collect($blocchi)->flatMap(fn (array $b) => $b['righe']))));
+
+        // L'esercizio chiuso in testa: si legge com'era alla sua fine. La fascia dice anche la cifra di oggi, quando oggi si legge un altro esercizio.
+        $fascia = null;
+        $inTesta = $scelti[0];
+        if ($inTesta->stato === 'chiuso') {
+            $altro = (int) $inTesta->id !== (int) $diOggi->id;
+            $oggi = $altro ? $this->bloccoDaSolo($condominio, $diOggi, $anagrafica, $tutti, $posizione)['chiusura'] : $piuRecente['chiusura_raw'];
+            $fascia = [
+                'anno'           => self::anno($inTesta),
+                'fine'           => $inTesta->data_fine?->format('d/m/Y'),
+                'oggi_raw'       => $oggi,
+                'oggi'           => MoneyHelper::format(abs($oggi)),
+                'frase_oggi'     => match (true) {
+                    $oggi > 0 => sprintf('Oggi %s deve %s.', $anagrafica->nome, MoneyHelper::format($oggi)),
+                    $oggi < 0 => sprintf('Oggi %s ha %s di credito.', $anagrafica->nome, MoneyHelper::format(-$oggi)),
+                    default   => sprintf('Oggi %s non deve niente.', $anagrafica->nome),
+                },
+                'di_oggi'        => $altro ? ['id' => (int) $diOggi->id, 'anno' => self::anno($diOggi)] : null,
+                'credito_al_raw' => max(0, -$piuRecente['chiusura_raw']),
+                'credito_al'     => MoneyHelper::format(max(0, -$piuRecente['chiusura_raw'])),
+            ];
+        }
+
+        return [
+            'blocchi'         => $blocchi,
+            'stats'           => $stats,
+            'timeline'        => array_merge(...array_map(fn (array $b) => $b['righe'], $blocchi)),
+            'esercizi_scelti' => $sceltiIds,
+            'fascia_chiuso'   => $fascia,
+            'avviso_dopo'     => $this->avvisoDopo($condominio, $anagrafica, $diOggi, $sceltiIds, $tutti, $posizione),
+        ];
+    }
+
+    /**
+     * La riga sotto il menu quando, dopo l'esercizio di oggi, ci sono movimenti della persona in un esercizio che non è scelto: le cifre di oggi non
+     * li contano. Null quando non ce ne sono.
+     *
+     * @param list<int> $sceltiIds
+     * @param \Illuminate\Support\Collection<int, Esercizio> $tutti gli esercizi del condominio in ordine
+     * @param array<int, int> $posizione esercizio => posizione in `$tutti`
+     */
+    private function avvisoDopo(Condominio $condominio, Anagrafica $anagrafica, Esercizio $diOggi, array $sceltiIds, \Illuminate\Support\Collection $tutti, array $posizione): ?string
+    {
+        $dopo = $tutti->filter(fn (Esercizio $e) => $posizione[(int) $e->id] > $posizione[(int) $diOggi->id] && ! in_array((int) $e->id, $sceltiIds, true));
+        if ($dopo->isEmpty()) {
+            return null;
+        }
+        $conMovimenti = $this->movimentiDellaPersona($condominio, $anagrafica)
+            ->whereHas('scrittura', fn ($q) => $q->whereIn('esercizio_id', $dopo->pluck('id')->all()))
+            ->with('scrittura:id,esercizio_id')
+            ->get()
+            ->map(fn ($riga) => (int) $riga->scrittura->esercizio_id)
+            ->unique();
+        $anni = $dopo->filter(fn (Esercizio $e) => $conMovimenti->contains((int) $e->id))->map(fn (Esercizio $e) => 'nel ' . self::anno($e))->values()->all();
+        if ($anni === []) {
+            return null;
+        }
+        $elenco = count($anni) > 1 ? implode(', ', array_slice($anni, 0, -1)) . ' e ' . end($anni) : $anni[0];
+
+        return sprintf('Dopo il %s ci sono movimenti %s: %s dal menu.', self::anno($diOggi), $elenco, count($anni) > 1 ? 'aggiungili' : 'aggiungilo');
+    }
+
+    /**
+     * Gli addebiti a una persona sola scritti negli esercizi fino a `$esercizio`, per un esercizio chiuso in testa: un addebito è dell'esercizio della
+     * scrittura che l'ha emesso, come le righe del libro (senza scrittura, dell'esercizio del suo piano).
+     *
+     * @param list<array<string, mixed>> $addebiti quelli di `AddebitiIndividuali::dellaPersona()`
+     * @return list<array<string, mixed>>
+     */
+    public function addebitiFinoA(Condominio $condominio, Anagrafica $anagrafica, Esercizio $esercizio, array $addebiti): array
+    {
+        $tutti = Esercizio::where('condominio_id', $condominio->id)->orderBy('data_inizio')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $finoA = array_slice($tutti, 0, (int) array_search((int) $esercizio->id, $tutti, true) + 1);
+        $esercizioDellaRata = DB::table('rate_quote')
+            ->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
+            ->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
+            ->leftJoin('scritture_contabili', 'scritture_contabili.id', '=', 'rate_quote.scrittura_contabile_id')
+            ->where('rate_quote.anagrafica_id', $anagrafica->id)
+            ->whereIn('rate_quote.rata_id', array_column($addebiti, 'rata_id'))
+            ->selectRaw('rate_quote.rata_id as rata, COALESCE(scritture_contabili.esercizio_id, piani_rate.esercizio_id) as esercizio')
+            ->pluck('esercizio', 'rata');
+
+        return array_values(array_filter($addebiti, fn (array $a) => in_array((int) ($esercizioDellaRata[$a['rata_id']] ?? 0), $finoA, true)));
+    }
+
+    /**
+     * La stampa per esercizi: gli stessi blocchi della pagina ({@see perEsercizi()}), nello stesso ordine, con le stesse righe di apertura e di chiusura.
+     *
+     * @param \Illuminate\Support\Collection<int, Esercizio> $scelti
+     */
+    public function pdfPerEsercizi(Condominio $condominio, \Illuminate\Support\Collection $scelti, Esercizio $diOggi, Anagrafica $anagrafica): string
+    {
+        $anagrafica->load(['immobili' => function ($q) use ($condominio) {
+            $q->where('condominio_id', $condominio->id);
+        }]);
+        $letto = $this->perEsercizi($condominio, $scelti, $diOggi, $anagrafica);
+        $anni = array_map(fn (array $b) => $b['esercizio']['anno'], $letto['blocchi']);
+        $inTesta = $scelti->firstWhere('id', $letto['esercizi_scelti'][0]);
+
+        $data = [
+            'condominio'         => $condominio,
+            'esercizio'          => $inTesta,
+            'anagrafica'         => $anagrafica,
+            'timeline'           => collect($letto['timeline']),
+            'stats'              => $letto['stats'],
+            'saldoInizialeCents' => $letto['stats']['saldo_iniziale_raw'],
+            'blocchi'            => $letto['blocchi'],
+            'titoloEsercizi'     => count($anni) > 1 ? implode(', ', array_slice($anni, 0, -1)) . ' e ' . end($anni) : $anni[0],
+            // L'esercizio chiuso in testa, come a video: il saldo si chiama «Saldo al» e sotto l'intestazione c'è la cifra di oggi.
+            'fasciaChiuso'       => $letto['fascia_chiuso'],
+            // Un esercizio passato in testa si legge alla sua fine: il credito di oggi non è suo, e non si stampa.
+            'creditoDiOggi'      => $letto['blocchi'][0]['di_oggi'],
+            'solidarieta'        => app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica),
+            'versamentiPerAltri' => app(\App\Services\Gestionale\VersamentiPerContoDiAltri::class)->per($condominio, $anagrafica),
         ];
 
-        return [$timeline, $stats, $saldoInizialeCents];
+        $mpdf = app(PdfService::class)->generate('pdf.gestionale.estratto_conto_anagrafica', $data + ['gruppo_carta' => GruppoCarta::PER_LA_PERSONA], [
+            'orientation' => 'P',
+            'margin_top'  => 32,
+        ]);
+
+        return $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+    }
+
+    /**
+     * Un esercizio letto da solo: il libro con i suoi movimenti e quelli degli esercizi prima (in testa), mai quelli degli esercizi dopo.
+     *
+     * @param \Illuminate\Support\Collection<int, Esercizio> $tutti gli esercizi del condominio in ordine
+     * @param array<int, int> $posizione esercizio => posizione in `$tutti`
+     * @return array{righe: \Illuminate\Support\Collection, prima: \Illuminate\Support\Collection, stats: array<string, mixed>, saldo_iniziale: int, apertura: int, chiusura: int}
+     */
+    private function bloccoDaSolo(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, \Illuminate\Support\Collection $tutti, array $posizione): array
+    {
+        $p = $posizione[(int) $esercizio->id];
+        $dentro = $tutti->filter(fn (Esercizio $e) => $posizione[(int) $e->id] <= $p)->mapWithKeys(fn (Esercizio $e) => [(int) $e->id => $posizione[(int) $e->id]])->all();
+        [$timeline, $stats, $saldoIniziale] = $this->calcolo($condominio, $esercizio, $anagrafica, $dentro);
+        $prima = $timeline->filter(fn (array $r) => $r['esercizio_id'] !== (int) $esercizio->id)->values();
+        $righe = $timeline->filter(fn (array $r) => $r['esercizio_id'] === (int) $esercizio->id)->values();
+        $apertura = $prima->isEmpty() ? $saldoIniziale : (int) $prima->last()['saldo'];
+
+        return [
+            'righe'          => $righe,
+            'prima'          => $prima,
+            'stats'          => $stats,
+            'saldo_iniziale' => $saldoIniziale,
+            'apertura'       => $apertura,
+            'chiusura'       => $righe->isEmpty() ? $apertura : (int) $righe->last()['saldo'],
+        ];
+    }
+
+    /**
+     * L'esercizio di una riga del libro: quello della sua scrittura. Una scrittura senza esercizio (non dovrebbe esserci) prende l'esercizio del
+     * condominio che contiene la sua data; se nessuno la contiene, nessuno.
+     *
+     * @return \Closure(mixed): ?int
+     */
+    private function esercizioDellaRiga(Condominio $condominio): \Closure
+    {
+        $esercizi = Esercizio::where('condominio_id', $condominio->id)->get(['id', 'data_inizio', 'data_fine']);
+
+        return function ($riga) use ($esercizi): ?int {
+            if ($riga->scrittura->esercizio_id !== null) {
+                return (int) $riga->scrittura->esercizio_id;
+            }
+            $giorno = $riga->scrittura->data_competenza?->format('Y-m-d');
+            $e = $giorno === null ? null : $esercizi->first(fn (Esercizio $e) => $e->data_inizio?->format('Y-m-d') <= $giorno && $giorno <= $e->data_fine?->format('Y-m-d'));
+
+            return $e === null ? null : (int) $e->id;
+        };
+    }
+
+    /** L'anno di un esercizio, per le etichette: «2026», o «2025/2026» per un esercizio a cavallo di due anni. */
+    public static function anno(Esercizio $esercizio): string
+    {
+        $da = $esercizio->data_inizio?->format('Y');
+        $a = $esercizio->data_fine?->format('Y');
+
+        return $a === null || $a === $da ? (string) $da : "{$da}/{$a}";
+    }
+
+    /**
+     * Il versato della persona su rate ancora in bozza, che il saldo dell'estratto conta senza la rata (una bozza non pesa finché non è emessa),
+     * e su quante rate. Di ogni quota a debito non ancora a giornale conta il pagato che va sulla spesa: per un piano della pagina il riporto a
+     * debito della quota è già nel saldo iniziale, e il versamento lo copre prima; per un altro piano conta tutto, fino all'importo della quota.
+     *
+     * @param list<int> $pianiPagina
+     * @return array{0: int, 1: int} [centesimi, numero delle rate]
+     */
+    private function versatoSuRateNonEmesse(Condominio $condominio, Anagrafica $anagrafica, array $pianiPagina): array
+    {
+        $perRata = [];
+        RataQuote::where('anagrafica_id', $anagrafica->id)
+            ->whereNull('scrittura_contabile_id')
+            ->where('importo', '>', 0)
+            ->where('importo_pagato', '>', 0)
+            ->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')->whereHas('pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id)))
+            ->with('rata:id,piano_rate_id')
+            ->get()
+            ->each(function (RataQuote $q) use (&$perRata, $pianiPagina) {
+                ['spesa' => $spesa, 'riporto' => $riporto] = $q->componenti();
+                $dellaPagina = in_array((int) $q->rata?->piano_rate_id, $pianiPagina, true);
+                $sullaSpesa = $dellaPagina
+                    ? min(max(0, $spesa), max(0, (int) $q->importo_pagato - max(0, $riporto)))
+                    : min((int) $q->importo, (int) $q->importo_pagato);
+                if ($sullaSpesa > 0) {
+                    $perRata[(int) $q->rata_id] = ($perRata[(int) $q->rata_id] ?? 0) + $sullaSpesa;
+                }
+            });
+
+        return [(int) array_sum($perRata), count($perRata)];
     }
 }

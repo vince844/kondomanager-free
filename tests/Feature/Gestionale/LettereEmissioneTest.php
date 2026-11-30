@@ -419,3 +419,26 @@ it('la lettera: lo studio in testa se c\'è, il condominio, il destinatario, la 
     $html = View::make('pdf.gestionale.lettera', $e->datiDellaVista($s['c'], [$diffida]))->render();
     expect($html)->toContain('Studio Bianchi')->toContain('studio@pec.it')->toContain('Diffida')->toContain('Firma dell\'amministratore');
 });
+
+it('la guardia alla partenza: una lettera «entro il 25/03» che parte il 27/03 non parte, e la riga dice che il termine è passato; con il termine in giorni parte', function (string $forma) {
+    Queue::fake();
+    config(['mail.default' => 'array']);
+    $s = lttScenario($this);
+    $termine = $forma === 'data' ? ['termine_forma' => 'data', 'termine_data' => '2026-03-25', 'termine' => null] : ['termine_forma' => 'giorni', 'termine' => 15];
+    $this->actingAs($this->user)->postJson(lttRotta($s, 'invia'), lttScelte($s, ['persone' => [$s['persone']['ugo']->id]] + $termine))->assertOk();
+    $lavoro = Queue::pushed(SendQueuedNotifications::class)->sole();
+
+    // Ferma in coda una settimana, poi mandata da «Manda» il 27/03: le cifre sono le stesse, il termine no.
+    $this->travelTo('2026-03-27 10:00:00');
+    $lavoro->handle(app(ChannelManager::class));
+
+    $riga = lttRighe($s, 'ugo')->sole();
+    if ($forma === 'data') {
+        expect(app('mailer')->getSymfonyTransport()->messages())->toHaveCount(0)
+            ->and($riga->stato)->toBe('non_partita')
+            ->and($riga->errore)->toBe(\App\Services\Gestionale\Lettere\EmissioneLettere::TERMINE_PASSATO)
+            ->and(ErroreDiPosta::frase($riga->errore))->toBe(\App\Services\Gestionale\Lettere\EmissioneLettere::TERMINE_PASSATO);
+    } else {
+        expect(app('mailer')->getSymfonyTransport()->messages())->toHaveCount(1);
+    }
+})->with(['data', 'giorni']);

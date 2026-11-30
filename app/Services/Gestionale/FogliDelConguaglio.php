@@ -148,11 +148,11 @@ final class FogliDelConguaglio
             foreach ($letto['persone'][$gid][$aid] ?? [] as $iid => $r) {
                 $voci = [];
                 foreach ($r['voci'] as $cid => $importo) {
-                    $tabelle = $contesto['tabelle_delle_voci'][$cid] ?? [];
+                    $tab = self::tabellaDellaVoce($letto, $contesto, (int) $gid, (int) $cid, (int) $iid);
                     $voci[] = [
                         'voce' => (string) ($contesto['voci'][$cid] ?? ''),
-                        'tabella' => implode(', ', array_map(fn ($tid) => (string) ($letto['per_tabella'][$gid]['tabelle'][$tid]['nome'] ?? $contesto['nomi_tabelle'][$tid] ?? ''), $tabelle)),
-                        'millesimi' => count($tabelle) === 1 ? self::millesimi($letto['per_tabella'][$gid] ?? null, (int) $tabelle[0], (int) $iid) : null,
+                        'tabella' => $tab['tabella'],
+                        'millesimi' => self::millesimiScritti($tab['millesimi']),
                         'importo' => (int) $importo,
                     ];
                 }
@@ -169,6 +169,7 @@ final class FogliDelConguaglio
                     'non_emesse' => (int) $r['b']['di_cui_non_emesse'] + (int) ($r['personali']['chieste_non_emesse'] ?? 0),
                     'gia' => (int) $r['posizione'] + (int) $r['fuori_dalle_rate'],
                     'non_disponibile' => $nd,
+                    'senza_rate' => ConguaglioDelRendiconto::frasiComprese($g['conduttori_senza_rate'][$iid] ?? [], $aid),
                 ];
                 $totale['gia'] += (int) $r['posizione'] + (int) $r['fuori_dalle_rate'];
                 $spiegano['gia_versato_prima'] += (int) $r['b']['gia_versato_persona'] + (int) $r['gia_versato_unita'];
@@ -237,17 +238,39 @@ final class FogliDelConguaglio
         return $this->nonDiviseDi[$esercizio->id];
     }
 
-    /** «500,00 su 1.000,00»: il millesimo dell'unità e il totale della tabella. */
-    private static function millesimi(?array $perTabella, int $tid, int $iid): ?string
+    /**
+     * La tabella di una voce sull'unità, per il foglio del conguaglio e per il prospetto degli oneri accessori sul consuntivo (Coda 869): una
+     * regola sola. I nomi delle tabelle della voce; i millesimi dell'unità solo quando la tabella è una.
+     *
+     * @return array{tabella: string, millesimi: ?array{valore: float, somma: ?float, unita: ?string}}
+     */
+    public static function tabellaDellaVoce(array $letto, array $contesto, int $gid, int $cid, int $iid): array
     {
-        $valore = $perTabella['millesimi'][$tid][$iid] ?? null;
-        if ($valore === null) {
+        $perTabella = $letto['per_tabella'][$gid] ?? null;
+        $tabelle = $contesto['tabelle_delle_voci'][$cid] ?? [];
+        $nome = implode(', ', array_map(fn ($tid) => (string) ($perTabella['tabelle'][$tid]['nome'] ?? $contesto['nomi_tabelle'][$tid] ?? ''), $tabelle));
+        $millesimi = null;
+        if (count($tabelle) === 1) {
+            $tid = (int) $tabelle[0];
+            $valore = $perTabella['millesimi'][$tid][$iid] ?? null;
+            if ($valore !== null) {
+                $somma = $perTabella['tabelle'][$tid]['somma_valori'] ?? null;
+                $millesimi = ['valore' => (float) $valore, 'somma' => $somma === null ? null : (float) $somma, 'unita' => $perTabella['tabelle'][$tid]['quota'] ?? null];
+            }
+        }
+
+        return ['tabella' => $nome, 'millesimi' => $millesimi];
+    }
+
+    /** «500,00 su 1.000,00»: il millesimo dell'unità e il totale della tabella, come li scrive il foglio. */
+    private static function millesimiScritti(?array $m): ?string
+    {
+        if ($m === null) {
             return null;
         }
-        $somma = $perTabella['tabelle'][$tid]['somma_valori'] ?? null;
-        $f = fn ($v) => number_format((float) $v, 2, ',', '.');
+        $f = fn (float $v) => number_format($v, 2, ',', '.');
 
-        return $somma === null ? $f($valore) : $f($valore).' su '.$f($somma);
+        return $m['somma'] === null ? $f($m['valore']) : $f($m['valore']).' su '.$f($m['somma']);
     }
 
     /**

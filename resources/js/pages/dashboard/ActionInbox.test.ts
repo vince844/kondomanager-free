@@ -61,6 +61,17 @@ vi.mock('vue-chartjs', () => ({
     }),
 }));
 vi.mock('chart.js', () => ({ Chart: { register: vi.fn() }, BarController: {}, BarElement: {}, CategoryScale: {}, LinearScale: {}, Tooltip: {} }));
+// La finestra delle email ferme ha le sue prove (`components/coda/EmailFermeDialog.test.ts`): qui conta chi la apre e con quale elenco.
+vi.mock('@/components/coda/EmailFermeDialog.vue', () => ({
+    default: defineComponent({
+        name: 'FinestraFermeFinta',
+        props: ['open', 'richiesta'],
+        emits: ['update:open', 'deciso'],
+        setup(props) {
+            return () => h('div', { 'data-testid': 'finestra-ferme-finta', 'data-aperta': String(!!props.open), 'data-condominio': String(props.richiesta?.condominio ?? 'studio') });
+        },
+    }),
+}));
 
 (globalThis as Record<string, unknown>).route = (nome: string, p?: Record<string, unknown> | number) =>
     (typeof p === 'object' ? `/${nome}?${new URLSearchParams(p as Record<string, string>).toString()}` : p === undefined ? `/${nome}` : `/${nome}/${p}`);
@@ -428,6 +439,33 @@ describe('l\'elenco', () => {
         expect(inertia.post).toHaveBeenCalledWith('/admin.inbox.risposta/13', { tipo: 'fatto', nota: '' }, expect.anything());
     });
 
+    test('il compito delle email ferme: l\'icona della busta in ambra; «Scegli quali mandare» apre la finestra con l\'elenco del suo condominio, non l\'indirizzo', async () => {
+        const ferme = riga(15, { titolo: '4 email ferme dal 30/11', type: 'email_ferme', condominio_id: 2, azione: { testo: 'Scegli quali mandare', url: '/admin/email-ferme?condominio=2' } });
+        const p = monta({ anteprima: [{ gruppo: 'scaduti', numero: 1, righe: [ferme] }] });
+        const r = p.get('[data-testid="riga-compito"]');
+        expect(r.find('.bg-amber-50').exists()).toBe(true);
+        const pulsante = r.get('[data-testid="prossima-azione"]');
+        expect(pulsante.element.tagName).toBe('BUTTON');
+        expect(pulsante.attributes('href')).toBeUndefined();
+        expect(p.get('[data-testid="finestra-ferme-finta"]').attributes('data-aperta')).toBe('false');
+        await pulsante.trigger('click');
+        expect(p.get('[data-testid="finestra-ferme-finta"]').attributes('data-aperta')).toBe('true');
+        expect(p.get('[data-testid="finestra-ferme-finta"]').attributes('data-condominio')).toBe('2');
+    });
+
+    test('l\'indirizzo con `email_ferme` (da «decidi nell\'Action inbox») apre la finestra; chiusa, l\'indirizzo torna senza', async () => {
+        window.history.replaceState(null, '', '/admin/inbox?condominio_id=2&email_ferme=2');
+        const p = monta();
+        await flushPromises();
+        const finestra = p.getComponent({ name: 'FinestraFermeFinta' });
+        expect(finestra.attributes('data-aperta')).toBe('true');
+        expect(finestra.attributes('data-condominio')).toBe('2');
+        finestra.vm.$emit('update:open', false);
+        await flushPromises();
+        expect(window.location.search).toBe('?condominio_id=2');
+        window.history.replaceState(null, '', '/');
+    });
+
     test('la segnalazione: il cartellino della priorità in minuscolo; «aperta il …» con i giorni in grigio; il menu ha solo «Ricordamelo il…»', () => {
         const segnalazione = riga(21, { title: 'Gas', titolo: 'Gas', type: 'segnalazione_guasto', priorita: 'urgente', gruppo: 'segnalazioni', fascia: 'segnalazioni',
             giorno: '2026-02-22', giorni: -267, azione: { testo: 'Apri la segnalazione', url: '/admin/segnalazioni/4' } });
@@ -661,5 +699,26 @@ describe('la sesta card e il gruppo «Da moderare» (decisioni 445 e 449)', () =
         expect(testo(p.get('[data-testid="e-altri"]'))).toBe('e altri 10 da moderare');
         await p.get('[data-testid="e-altri"]').trigger('click');
         expect(inertia.get).toHaveBeenLastCalledWith('/admin.inbox', { tipo: 'da_moderare' }, expect.anything());
+    });
+});
+
+describe('il gruppo «Da decidere»: le email ferme', () => {
+    const ferme = riga(41, { titolo: '4 email ferme dal 30/11', type: 'email_ferme', gruppo: 'da_decidere', fascia: 'da_decidere', giorno: '2026-11-16', giorni: -1,
+        azione: { testo: 'Scegli quali mandare', url: '/admin/inbox?condominio_id=2&email_ferme=2' } });
+
+    test('è il primo gruppo, con il pallino viola; la data è «dal …», mai rossa; «e altri N» apre il tipo', async () => {
+        const p = monta({ gruppi: { da_decidere: 12, scaduti: 107, segnalazioni: 0, bonifici: 0, da_moderare: 0, avanti: 6 },
+            anteprima: [{ gruppo: 'da_decidere', numero: 12, righe: [ferme] }, ...props().anteprima] });
+        const gruppi = p.findAll('[data-testid="gruppo"]');
+
+        expect(gruppi.map((g) => testo(g))).toEqual(['Da decidere 12', 'Scaduti 107', 'Più avanti 6']);
+        expect(gruppi[0].get('span').classes()).toContain('bg-violet-500');
+        const data = p.findAll('[data-testid="riga-compito"]')[0].get('[data-testid="data"]');
+        expect(data.text()).toBe('dal 16/11/2026');
+        expect(data.classes()).not.toContain('text-red-700');
+        const altri = p.findAll('[data-testid="e-altri"]')[0];
+        expect(testo(altri)).toBe('e altri 11 da decidere');
+        await altri.trigger('click');
+        expect(inertia.get).toHaveBeenLastCalledWith('/admin.inbox', { tipo: 'email_ferme' }, expect.anything());
     });
 });

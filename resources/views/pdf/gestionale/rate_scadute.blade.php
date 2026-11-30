@@ -71,7 +71,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         ? array_merge([['Persona', 'left', $oggi ? 30 : 35], ['Unità', 'left', $oggi ? 25 : 30], ['In scadenza', 'right', $oggi ? 15 : 17], ['Prima scadenza', 'left', $oggi ? 15 : 18]],
             $oggi ? [['Credito', 'right', 15]] : [])
         : array_merge([['Persona', 'left', 18], ['Unità', 'left', 12], ['Scaduto', 'right', 9], ['1–30 giorni', 'right', 8], ['31–90 giorni', 'right', 8], ['oltre 90 giorni', 'right', 8],
-            ['Ritardo', 'left', $oggi ? 15 : 18], ['Data dei sei mesi più vicina', 'left', $oggi ? 15 : 19]], $oggi ? [['Credito', 'right', 7]] : []);
+            ['Ritardo', 'left', $oggi ? 15 : 18], ["Entro questa data l'amministratore deve agire (salvo dispensa dell'assemblea)", 'left', $oggi ? 15 : 19]], $oggi ? [['Credito', 'right', 7]] : []);
     $blocchi = $righe->isEmpty() ? [collect()] : $righe->chunk(100);
 @endphp
 <style>
@@ -117,9 +117,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 </table>
 @endforeach
 
+{{-- Coda 578 (R28): sul foglio la regola in due frasi; come si contano i sei mesi, i giorni festivi e il testo della norma stanno nella pagina
+     «Rate scadute» («Le due date dei sei mesi»). La data della colonna è quella di `ElencoRateScadute::piuVicinaDellaPersona()`. --}}
 @unless($in_scadenza)
     <p style="font-size: 7.5pt; color: #555; margin-top: 8px;">
-        Le due date dei sei mesi: dalla fine dell'esercizio che contiene la scadenza della rata, e dalla fine dell'esercizio di competenza del piano, più sei mesi; qui la più vicina senza una dispensa. {{ \App\Services\Gestionale\Debiti\SeiMesi::FRASE_PIU_SEI_MESI }} {{ \App\Services\Gestionale\Debiti\SeiMesi::FRASE_FESTIVO }} {{ \App\Services\Gestionale\Debiti\SeiMesi::TESTO_NORMA }}
+        L'amministratore deve agire entro sei mesi dalla fine dell'esercizio del debito, salvo dispensa dell'assemblea (art. 1129, comma 9, c.c.). La data indicata è la più vicina fra quelle possibili per le rate della persona (dall'esercizio in cui scadono o da quello della spesa), saltando quelle coperte da una dispensa; se sono tutte coperte, accanto alla data c'è la delibera.
     </p>
 @endunless
 

@@ -106,7 +106,7 @@ it('il compito non appartiene a chi ha scritto il commento, ma a chi ha creato l
     expect((int) mriAperti()->sole()->created_by)->toBe($this->admin->id);
 });
 
-it('eliminato il condòmino che ha scritto per primo, il commento in attesa di un altro resta nell\'Action inbox', function () {
+it('eliminato il condòmino che ha scritto per primo, il suo commento resta in attesa e lo studio lo può approvare', function () {
     $s = ccmSegnalazione($this->aurora, $this->admin, ['commenti_moderati' => true]);
     $this->actingAs($this->paolo)->post(route('user.segnalazioni.commenti.store', $s), ['corpo' => 'Primo, di Paolo'])->assertSessionHasNoErrors();
     $this->actingAs($this->mario)->post(route('user.segnalazioni.commenti.store', $s), ['corpo' => 'Secondo, di Mario'])->assertSessionHasNoErrors();
@@ -114,24 +114,41 @@ it('eliminato il condòmino che ha scritto per primo, il commento in attesa di u
 
     $this->paolo->delete();
 
-    expect(Commento::where('stato', 'in_attesa')->count())->toBe(1);
-    $aperti = mriAperti();
-    expect($aperti)->toHaveCount(1)
-        ->and($aperti->first()->title)->toBe('1 commento in attesa')
-        ->and((int) $aperti->first()->eventable_id)->toBe($s->id);
+    $suo = Commento::where('corpo', 'Primo, di Paolo')->sole();
+    expect($suo->user_id)->toBeNull()
+        ->and($suo->stato)->toBe('in_attesa')
+        ->and(mriAperti()->sole()->title)->toBe('2 commenti in attesa');
+
+    $this->actingAs($this->admin)->post(route('admin.commenti.approva', $suo))->assertSessionHasNoErrors();
+
+    expect($suo->fresh()->stato)->toBe('pubblicato')
+        ->and(mriAperti()->sole()->title)->toBe('1 commento in attesa')
+        ->and((int) mriAperti()->sole()->eventable_id)->toBe($s->id);
 });
 
-it('eliminato un altro condòmino, il numero del compito si aggiorna; eliminato l\'ultimo, il compito si chiude', function () {
+it('eliminato un condòmino i numeri dei compiti restano; deciso il suo commento, il compito si chiude', function () {
     $s = ccmSegnalazione($this->aurora, $this->admin, ['commenti_moderati' => true]);
     $c = ccmComunicazione([$this->aurora], $this->admin, ['commenti_moderati' => true]);
     $this->actingAs($this->paolo)->post(route('user.segnalazioni.commenti.store', $s), ['corpo' => 'Primo, di Paolo'])->assertSessionHasNoErrors();
     $this->actingAs($this->mario)->post(route('user.segnalazioni.commenti.store', $s), ['corpo' => 'Secondo, di Mario'])->assertSessionHasNoErrors();
     ccmScrivi($this, $this->mario, $c, ccmChiaveUnica(), 'Sulla comunicazione')->assertSessionHasNoErrors();
+    $compiti = fn ($di) => mriAperti()->where('eventable_type', $di->getMorphClass())->where('eventable_id', $di->id);
 
     $this->mario->delete();
 
-    expect(mriAperti()->where('eventable_id', $s->id)->sole()->title)->toBe('1 commento in attesa')
-        ->and(mriAperti()->where('eventable_type', $c->getMorphClass()))->toHaveCount(0);
+    expect($compiti($s)->sole()->title)->toBe('2 commenti in attesa')
+        ->and($compiti($c)->sole()->title)->toBe('1 commento in attesa');
+
+    $sulla = Commento::where('corpo', 'Sulla comunicazione')->sole();
+    $this->actingAs($this->admin)->post(route('admin.commenti.approva', $sulla))->assertSessionHasNoErrors();
+
+    expect($sulla->fresh()->stato)->toBe('pubblicato')
+        ->and($compiti($c))->toHaveCount(0);
+
+    $altro = Commento::where('corpo', 'Secondo, di Mario')->sole();
+    $this->actingAs($this->admin)->post(route('admin.commenti.nascondi-in-blocco'), ['ids' => [$altro->id]])->assertSessionHasNoErrors();
+
+    expect($compiti($s)->sole()->title)->toBe('1 commento in attesa');
 });
 
 it('un palazzo tolto dai destinatari: il commento di chi ci stava sparisce, e il compito, la pagina «Commenti», la riga dell\'elenco e la scheda dicono lo stesso numero in attesa', function () {

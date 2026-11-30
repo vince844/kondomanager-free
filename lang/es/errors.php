@@ -36,7 +36,7 @@ return [
     '500_title'         => 'Error interno',
     '500_heading'       => 'Error interno',
     '500_message'       => 'Se ha producido un error inesperado. Vuelva a intentarlo dentro de unos minutos.',
-    'back_to_dashboard' => 'Back to Dashboard',
+    'back_to_dashboard' => 'Volver al panel',
     'back_to_login'     => 'Volver al acceso',
     'errore_numero' => 'Error :numero',
     '500_message_dopo_salvataggio' => 'Se ha producido un error inesperado. Compruebe si la operación se ha guardado antes de repetirla.',
@@ -95,6 +95,9 @@ return [
     '503_message' => 'El programa está detenido por una actualización y volverá a estar disponible en pocos minutos. No tiene que hacer nada.',
     '503_ricarica' => 'Esta página se recarga sola cada :secondi segundos.',
     '503_ultimo_controllo' => 'Última comprobación a las :ora.',
+    // La pagina di attesa mentre un aggiornamento non è finito (`SitoFermoDuranteLAggiornamento`).
+    'aggiornamento_titolo' => 'El programa se está actualizando',
+    'aggiornamento_messaggio' => 'Vuelve a intentarlo en unos minutos.',
     '4xx_title' => 'La solicitud no se puede completar',
     '4xx_heading' => 'La solicitud no se puede completar',
     '4xx_message' => 'El programa no puede hacer lo que ha pedido desde esta página. Vuelva atrás e inténtelo de nuevo.',

@@ -29,14 +29,14 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 
 const F24List = (await import('./F24List.vue')).default;
 
-function montaElenco(esercizio: { id: number; nome: string } | null, avvisi: { delega_id: number; messaggio: string }[] = []) {
+function montaElenco(esercizio: { id: number; nome: string } | null, avvisi: { delega_id: number; messaggio: string }[] = [], nota_versato: string | null = null) {
     return shallowMount(F24List, {
         props: {
             condominio: { id: 1, nome: 'Condominio Test' } as any,
             condomini: [],
             esercizio,
             deleghe: { data: [], meta: { current_page: 1, per_page: 15, last_page: 1, total: 0 } },
-            riepilogo: { da_versare_cents: 0, versato_cents: 20000, scadute: 0, prossima_scadenza: null },
+            riepilogo: { da_versare_cents: 0, versato_cents: 20000, scadute: 0, prossima_scadenza: null, nota_versato },
             soglie: { appalti_cents: 50000, professionisti_cents: 10000 },
             da_calcolare: { numero: 0, totale_cents: 0 },
             fornitori_da_classificare: [],
@@ -61,6 +61,13 @@ describe('F24List — il «Versato»', () => {
 
         expect(paragrafi).toContain('€ 200,00');
         expect(paragrafi.some((t) => t.startsWith('dell\'esercizio «'))).toBe(false);
+    });
+
+    test('con una delega versata dopo la fine del suo esercizio, sotto il totale la riga che dice dove è contata', () => {
+        const frase = 'Le deleghe del 2026 versate nel 2027 sono nel «Versato» del 2026.';
+
+        expect(montaElenco({ id: 9, nome: 'Esercizio 2027' }, [], frase).get('[data-testid="nota-versato"]').text()).toBe(frase);
+        expect(montaElenco({ id: 9, nome: 'Esercizio 2027' }).find('[data-testid="nota-versato"]').exists()).toBe(false);
     });
 });
 

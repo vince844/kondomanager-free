@@ -212,12 +212,13 @@ it('la vista della stampa: titolo con la data, totale lordo, la riga delle rate 
         ->and($html)->toContain('in ritardo di 74 giorni')
         ->and($html)->toContain('30/06/2027')
         ->and($html)->toContain('Non va esposto in bacheca')
-        // Il festivo: una scelta prudente del programma, non una regola di legge.
-        ->and($html)->toContain('Se la data cade in un giorno festivo il programma non la sposta: è una scelta prudente, la data più presto. Che la legge la sposti al giorno dopo non è accertato.')
+        // Coda 578, R28: sul foglio la regola in due frasi; il ragionamento sul giorno festivo resta nella pagina.
+        ->and($html)->toContain('amministratore deve agire entro sei mesi dalla fine dell')
+        ->and($html)->not->toContain('giorno festivo')
         ->and($html)->not->toContain('L\'Amministratore');
 });
 
-it('la pagina riceve la frase del giorno festivo dal server, la stessa della stampa: una scelta prudente, non una regola di legge', function () {
+it('la pagina riceve la frase del giorno festivo dal server: una scelta prudente, non una regola di legge', function () {
     $s = rseScenario($this);
 
     expect(rseApri($this, $s)['frase_festivo'])->toBe(\App\Services\Gestionale\Debiti\SeiMesi::FRASE_FESTIVO)

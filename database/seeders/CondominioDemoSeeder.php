@@ -215,7 +215,9 @@ class CondominioDemoSeeder extends Seeder
             $this->unita[$d['codice']] = Immobile::create([
                 'condominio_id'   => $this->condominio->id,
                 'tipologia_id'    => $tipologia,
-                'codice_immobile' => $d['codice'],
+                // Niente `codice_immobile`: è univoco in tutta l'installazione e lo genera il modello. Scriverlo qui valeva solo quando il
+                // seeder girava senza protezione dei campi (`db:seed`), e il secondo dimostrativo moriva su un errore (Coda 152). `codice` serve
+                // solo a ritrovare l'unità qui dentro.
                 'nome'            => $d['nome'],
                 'interno'         => $d['interno'],
                 'piano'           => $d['piano'],
@@ -663,6 +665,9 @@ class CondominioDemoSeeder extends Seeder
 
         $nota = $service->registraFattura(array_merge($comune, [
             'tipo_documento'   => 'nota_credito',
+            // La nota di un fornitore con la ritenuta ha la sua ritenuta, come la pagina la propone: senza, la compensazione pagherebbe il fornitore
+            // meno del dovuto e lascerebbe una parte della ritenuta sui debiti verso l'Erario, e il pagamento si fermerebbe per dirlo.
+            'applica_ritenuta' => true,
             'numero_documento' => 'NC-2026-'.$this->progressivo,
             'data_documento'   => now()->subDays(20)->format('Y-m-d'),
             'righe'            => [[

@@ -102,3 +102,39 @@ describe('DestinatariWarning — la pregressa senza periodo', () => {
         expect(finestra.find('a[href="/admin/gestionale/159/fatture/303"]').attributes('target')).toBe('_blank');
     });
 });
+
+// Il periodo che lascia fuori un titolare (`fuori_periodo`): la fattura del 15/11/2025 su U2 con «a chi era titolare il giorno della fattura» (o con il
+// periodo scritto su quel giorno). Bianchi era titolare quel giorno e paga € 300,00; Rossi, entrato il 01/07/2026, è fuori. Il riquadro non dice più
+// «in proporzione ai giorni»: dice chi paga e quanto.
+const FUORI: DestinatarioCambiato = {
+    immobile_id: 2, immobile_nome: 'U2', tipologia: 'proprietario', conto_id: null, conto_nome: null,
+    motivo: 'fuori_periodo', gradino: 'dichiarata', periodo: [{ dal: '2025-11-15', al: '2025-11-15' }],
+    anagrafiche_escluse: [{ anagrafica_id: 3, anagrafica_nome: 'Rossi' }],
+    paganti: [{ anagrafica_id: 2, anagrafica_nome: 'Bianchi', importo: 30000 }],
+};
+
+describe('DestinatariWarning — il periodo che lascia fuori un titolare', () => {
+    const testo = (w: ReturnType<typeof monta>) => w.text().replace(/\s+/g, ' ').replace(/ /g, ' ');
+
+    test('chi paga e quanto, e chi è fuori; niente «in proporzione ai giorni»', () => {
+        const w = monta([FUORI]);
+        const t = testo(w);
+
+        expect(t).toContain('Su queste unità il periodo della spesa lascia fuori un titolare: la spesa va a chi era titolare in quei giorni, e chi era fuori periodo non paga.');
+        expect(t).not.toContain('in proporzione ai giorni');
+        expect(w.findAll('[data-pagante] span').map((s) => s.text().replace(/\u00a0/g, ' '))).toEqual(['Bianchi', 'paga € 300,00']);
+        expect(t).toContain('Rossifuori dal periodo: non paga questa voce');
+    });
+
+    test('con le due forme insieme il riquadro le dice tutte e due', () => {
+        const t = testo(monta([COPPIA, FUORI]));
+
+        expect(t).toContain('dove un titolare è entrato o uscito dentro il periodo della spesa, la quota si divide in proporzione ai giorni fra chi c\'era; dove il periodo lascia fuori un titolare, la spesa va a chi era titolare in quei giorni. Chi era fuori periodo non paga.');
+    });
+
+    test('la sola divisione per giorni resta com\'era', () => {
+        const t = testo(monta([COPPIA]));
+
+        expect(t).toContain('Su queste unità un titolare è entrato o uscito dentro il periodo della spesa: la quota si divide in proporzione ai giorni fra chi c\'era, e chi era fuori periodo non paga.');
+    });
+});

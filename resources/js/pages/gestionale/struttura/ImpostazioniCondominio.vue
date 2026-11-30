@@ -239,7 +239,7 @@ const breadcrumbs = computed(() => [
                             </div>
                             <ul class="mt-4 list-disc space-y-0.5 pl-4 text-xs text-slate-600 dark:text-slate-400" data-testid="da-sapere">
                                 <li>Le comunioni nate da titoli diversi restano distinte anche nell'assemblea: chi ha un'unità da solo e un'altra in comproprietà conta due volte, una per titolo.</li>
-                                <li>Una persona, una testa (Cass. 25558/2020); un'unità in comproprietà, un rappresentante (art. 67 c. 2 disp. att.).</li>
+                                <li>Una persona, una testa; un'unità in comproprietà, un rappresentante (art. 67 c. 2 disp. att.).</li>
                                 <li>Di serie due teste. Se il regolamento del condominio ha una regola sua, una testa sola, accendi l'interruttore.</li>
                                 <li>Il cambio resta nel registro delle modifiche.</li>
                             </ul>

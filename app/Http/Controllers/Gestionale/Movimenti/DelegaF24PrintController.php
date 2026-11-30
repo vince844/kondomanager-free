@@ -35,6 +35,8 @@ class DelegaF24PrintController extends Controller
         PdfService $pdfService,
     ): Response {
         abort_if($delega->condominio_id !== $condominio->id, 403, 'Accesso non autorizzato.');
+        // Le ritenute versate fuori dal programma hanno già avuto il loro F24: il modello non si stampa.
+        abort_if($delega->isFuoriDalProgramma(), 404);
 
         $delega->load(['righe', 'condominio']);
 

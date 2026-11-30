@@ -14,6 +14,9 @@
  * rotta → gli interessi del defunto passati agli eredi (`AccessoriAgliEredi`, la scrittura «Agli eredi: …»): l'ultimo punto che la guardia ammetteva
  * per nome, ora senza eccezioni.
  *
+ * La regolazione immediata dalla rotta del modulo, alle 00:30 di Roma del 01/01/2027: la data del 01/01/2027 passa la validazione («non nel futuro»),
+ * e la registrazione ha la data e il protocollo del 2027.
+ *
  * Cosa NON copre: i due punti F24 (`StornaVersamentoF24Action`, scritto con una variabile prima del `create`, e `DelegaF24Controller`), del
  * pacchetto C: la guardia non li vede e vanno guardati a mano.
  */
@@ -28,6 +31,7 @@ use Spatie\Permission\Models\Role;
 require_once __DIR__.'/GestionaleTestHelpers.php';
 require_once __DIR__.'/LetturaDebitiProva.php';
 require_once __DIR__.'/InteressiSulDebitoEreditatoScenario.php';
+require_once __DIR__.'/Beta52VoceEntrataScenari.php';
 
 uses(RefreshDatabase::class);
 
@@ -136,4 +140,25 @@ it('Coda 494, il resto: gli interessi di Ettore passati agli eredi con la succes
         ->and($agliEredi->map(fn ($x) => substr((string) $x->data_registrazione, 0, 10))->unique()->values()->all())->toBe(['2027-01-01'])
         ->and($agliEredi->map(fn ($x) => substr((string) $x->data_competenza, 0, 10))->unique()->values()->all())->toBe(['2026-11-17'])
         ->and($agliEredi->every(fn ($x) => str_contains((string) $x->numero_protocollo, '-2027-')))->toBeTrue();
+});
+
+it('una regolazione immediata alle 00:30 di Roma del 01/01/2027, con la data del 01/01/2027: la data passa, la registrazione e il protocollo sono del 2027', function () {
+    $this->withoutVite();
+    $this->user = be52Utente();
+    $this->travelTo(Carbon::parse('2026-06-30 10:00', 'Europe/Rome'));
+    $s = be52Scenario($this);
+    app(\App\Actions\Cassa\RegistraAperturaCassaAction::class)->execute($s['cassa']->fresh());
+    $e27 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
+    legaAEsercizio($e27, $s['g']->id);
+    $this->travelTo(Carbon::parse('2027-01-01 00:30', 'Europe/Rome'));
+
+    $this->actingAs($this->user)->post(route('admin.gestionale.regolazioni-immediate.store', [$s['c']]), [
+        'gestione_id' => $s['g']->id, 'esercizio_id' => $e27->id, 'conto_id' => $s['spesa']->id, 'cassa_id' => $s['cassa']->id, 'fornitore_id' => null,
+        'data_operazione' => '2027-01-01', 'causale' => 'Bollo di inizio anno', 'importo' => 2.00, 'conferma_avviso_data' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $sc = \App\Models\Gestionale\ScritturaContabile::where('condominio_id', $s['c']->id)->where('causale', 'Bollo di inizio anno')->sole();
+
+    expect($sc->numero_protocollo)->toStartWith('RIM-2027')
+        ->and($sc->data_registrazione->toDateString())->toBe('2027-01-01')
+        ->and($sc->data_competenza->toDateString())->toBe('2027-01-01');
 });

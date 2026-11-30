@@ -96,6 +96,8 @@ class UpdatePagamentoFornitoreRequest extends FormRequest
             'riferimento_bancario' => 'nullable|string|max:100',
             'iban_beneficiario' => 'nullable|string|max:34',
             'note_override' => 'nullable|string|max:2000',
+            // Il motivo del pagamento in contanti, quando la modifica lo porta in contanti (il metodo o la cassa dei contanti).
+            'motivo_contanti' => 'nullable|string|min:3|max:2000',
 
             // --- BONIFICO PARLANTE (DETRAZIONI FISCALI) ---
             'bonifico_parlante' => ['boolean'],
@@ -123,6 +125,8 @@ class UpdatePagamentoFornitoreRequest extends FormRequest
             'importo_lordo_cents.required' => "L'importo lordo è obbligatorio.",
             'importo_netto_cents.required' => "L'importo netto è obbligatorio.",
             'tipo_detrazione.required_if' => 'Per il Bonifico Parlante è necessario specificare il tipo di detrazione.',
+            'motivo_contanti.min' => 'Il motivo va scritto: almeno 3 caratteri.',
+            'motivo_contanti.max' => 'Il motivo può avere al massimo 2000 caratteri.',
         ];
     }
 

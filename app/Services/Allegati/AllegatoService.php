@@ -6,6 +6,7 @@
 namespace App\Services\Allegati;
 
 use App\Enums\Permission;
+use App\Helpers\DateHelper;
 use App\Models\Comunicazione;
 use App\Models\Condominio;
 use App\Models\Documento;
@@ -627,7 +628,7 @@ final class AllegatoService
                 $chiaveElemento = $elemento::class . ':' . $elemento->getKey();
                 $nomeBaseFile = $allegato->nomeDiScaricamento();
                 $autore = RegoleAllegati::nomeAutore($allegato);
-                $caricatoIl = $allegato->created_at ? $allegato->created_at->format('Y-m-d H:i:s') : '';
+                $caricatoIl = DateHelper::istanteUtente($allegato->created_at, 'Y-m-d H:i:s') ?? '';
                 $esisteSulDisco = $this->archivio->esiste($allegato->path);
                 $statoCsv = ! $esisteSulDisco
                     ? 'file mancante'

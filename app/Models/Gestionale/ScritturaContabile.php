@@ -65,6 +65,9 @@ class ScritturaContabile extends Model
         'imputazione',
         'imputazione_nota',
         'natura_storno',
+        // Il fornitore di una regolazione immediata e del suo storno, scritto sulla registrazione: il registro lo nomina qualunque cosa succeda alla
+        // rubrica dei suoi rappresentanti.
+        'fornitore_id',
     ];
 
     protected $casts = [
@@ -78,6 +81,11 @@ class ScritturaContabile extends Model
     ];
 
     // ── Relazioni ────────────────────────────────────────────────────────────
+
+    public function fornitore(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Fornitore::class);
+    }
 
     public function gestione(): BelongsTo
     {

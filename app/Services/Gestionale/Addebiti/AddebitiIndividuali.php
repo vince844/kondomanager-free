@@ -550,7 +550,7 @@ final class AddebitiIndividuali
         $causale = trim((string) ($v['causale'] ?? ''));
         $scadenza = (string) ($v['scadenza'] ?? '');
         abort_unless(Immobile::whereKey($immobileId)->where('condominio_id', $condominio->id)->exists(), 404);
-        abort_unless(Anagrafica::whereKey($anagraficaId)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->exists(), 404);
+        abort_unless(Anagrafica::delCondominio((int) $condominio->id)->whereKey($anagraficaId)->exists(), 404);
         if (! $this->persone->puoRicevere($anagraficaId, $immobileId)) {
             throw ValidationException::withMessages(['addebiti' => self::FRASE_INQUILINO]);
         }

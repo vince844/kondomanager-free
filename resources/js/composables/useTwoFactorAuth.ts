@@ -45,6 +45,10 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
     'X-Requested-With': 'XMLHttpRequest',
   });
 
+  // Un doppio clic non manda due volte la stessa richiesta: «rigenera» farebbe codici nuovi due volte, «disattiva» due email di avviso (Coda 412).
+  let rigenerazioneInCorso = false;
+  let disattivazioneInCorso = false;
+
   // Automatically enable 2FA when modal opens and QR is not yet fetched
   watch([showModal, verifyStep, qrCodeSvg], ([modal, verify, qr]) => {
     if (modal && !verify && !qr) {
@@ -115,6 +119,8 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
   };
 
   const regenerateRecoveryCodes = async () => {
+    if (rigenerazioneInCorso) return;
+    rigenerazioneInCorso = true;
     try {
       const response = await fetch(route('two-factor.regenerate-recovery-codes'), {
         method: 'POST',
@@ -131,10 +137,14 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
       }
     } catch (error) {
       console.error('Error regenerating codes:', error);
+    } finally {
+      rigenerazioneInCorso = false;
     }
   };
 
   const disable = async () => {
+    if (disattivazioneInCorso) return;
+    disattivazioneInCorso = true;
     try {
       const response = await fetch(route('two-factor.disable'), {
         method: 'DELETE',
@@ -154,6 +164,8 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
       }
     } catch (error) {
       console.error('Error disabling 2FA:', error);
+    } finally {
+      disattivazioneInCorso = false;
     }
   };
 

@@ -21,23 +21,26 @@ use Illuminate\Support\Facades\DB;
  * Le fasce, in giorni da oggi: oltre 90 giorni fa (prima di 90 giorni fa), da 31 a 90 giorni, gli ultimi 30 giorni (da 30 giorni fa a ieri), i prossimi 7
  * giorni (da oggi a fra 7), fra 8 e 30 giorni, oltre (fra 31 giorni o più).
  *
- * **Tre tipi non hanno una scadenza** e stanno a parte, ognuno nel suo gruppo: le segnalazioni di guasto aperte (il giorno è quello in cui sono state aperte),
- * i bonifici segnalati dai condòmini (il giorno della segnalazione del pagamento) e ciò che aspetta un'approvazione (il giorno del primo commento o allegato
- * ancora in attesa; decisioni 445 e 449). Non sono né scaduti né in arrivo: non contano nelle card «Scaduti» e «Prossimi 7 giorni», nelle schede «Scaduti» e
- * «In arrivo», nel grafico «Da quanto aspettano»; hanno le loro card. Nell'elenco i gruppi vanno in quest'ordine: gli scaduti, le segnalazioni aperte, i
- * bonifici da verificare, ciò che è da moderare, gli altri.
+ * **Quattro tipi non hanno una scadenza** e stanno a parte, ognuno nel suo gruppo: le email ferme, da decidere (il giorno è quello in cui è nato il compito),
+ * le segnalazioni di guasto aperte (il giorno è quello in cui sono state aperte), i bonifici segnalati dai condòmini (il giorno della segnalazione del
+ * pagamento) e ciò che aspetta un'approvazione (il giorno del primo commento o allegato ancora in attesa; decisioni 445 e 449). Non sono né scaduti né in
+ * arrivo: non contano nelle card «Scaduti» e «Prossimi 7 giorni», nelle schede «Scaduti» e «In arrivo», nel grafico «Da quanto aspettano»; le segnalazioni,
+ * i bonifici e ciò che è da moderare hanno le loro card. Nell'elenco i gruppi vanno in quest'ordine: ciò che è da decidere (le email ferme non partono
+ * finché nessuno sceglie), gli scaduti, le segnalazioni aperte, i bonifici da verificare, ciò che è da moderare, gli altri.
  */
 final class FasceDeiCompiti
 {
     public const BONIFICO = 'verifica_pagamento';
     public const SEGNALAZIONE = 'segnalazione_guasto';
     public const MODERARE = 'da_moderare';
+    public const EMAIL_FERME = 'email_ferme';
+    public const DA_DECIDERE = 'da_decidere';
     public const BONIFICI = 'bonifici';
     public const SEGNALAZIONI = 'segnalazioni';
     public const DA_MODERARE = 'da_moderare';
 
     /** I tipi senza una scadenza, e la fascia (che è anche il gruppo) in cui stanno a parte. */
-    public const A_PARTE = [self::SEGNALAZIONE => self::SEGNALAZIONI, self::BONIFICO => self::BONIFICI, self::MODERARE => self::DA_MODERARE];
+    public const A_PARTE = [self::EMAIL_FERME => self::DA_DECIDERE, self::SEGNALAZIONE => self::SEGNALAZIONI, self::BONIFICO => self::BONIFICI, self::MODERARE => self::DA_MODERARE];
 
     /** Le fasce in ordine, con i giorni da oggi: da (compreso) e a (escluso); null è senza limite. */
     public const FASCE = [
@@ -82,7 +85,7 @@ final class FasceDeiCompiti
     ];
 
     /** I gruppi dell'elenco, nell'ordine in cui si vedono. */
-    public const GRUPPI = ['scaduti', 'segnalazioni', 'bonifici', 'da_moderare', 'avanti'];
+    public const GRUPPI = ['da_decidere', 'scaduti', 'segnalazioni', 'bonifici', 'da_moderare', 'avanti'];
 
     /** Le schede dell'elenco: «Tutti», «Scaduti», «In arrivo». */
     public const SCHEDE = ['tutti', 'scaduti', 'in_arrivo'];
@@ -123,7 +126,7 @@ final class FasceDeiCompiti
         return (int) CarbonImmutable::parse($this->oggi, 'UTC')->diffInDays(CarbonImmutable::parse(substr($giorno, 0, 10), 'UTC'), false);
     }
 
-    /** La fascia di un compito dal suo giorno e dal suo tipo; la segnalazione e il bonifico segnalato sono a parte. */
+    /** La fascia di un compito dal suo giorno e dal suo tipo; i tipi di {@see A_PARTE} sono a parte, qualunque sia il giorno. */
     public function fascia(string $giorno, ?string $tipo): string
     {
         if (isset(self::A_PARTE[(string) $tipo])) {
@@ -149,7 +152,7 @@ final class FasceDeiCompiti
         return array_intersect(self::QUANDO[$quando], self::SCADUTE) !== [] ? 'scaduti' : 'in_arrivo';
     }
 
-    /** Il gruppo dell'elenco di una fascia: gli scaduti, le segnalazioni, i bonifici, gli altri («Più avanti»). */
+    /** Il gruppo dell'elenco di una fascia: un gruppo a parte è la sua fascia; poi gli scaduti e gli altri («Più avanti»). */
     public static function gruppo(string $fascia): string
     {
         if (in_array($fascia, self::A_PARTE, true)) {
@@ -185,17 +188,17 @@ final class FasceDeiCompiti
     }
 
     /**
-     * L'ordine dei gruppi in SQL: gli scaduti, le segnalazioni aperte, i bonifici da verificare, ciò che è da moderare, gli altri.
+     * L'ordine dei gruppi in SQL: ciò che è da decidere, gli scaduti, le segnalazioni aperte, i bonifici da verificare, ciò che è da moderare, gli altri.
      *
      * @return array{0: string, 1: list<string>}
      */
     public function sqlOrdineDeiGruppi(string $tipoSql): array
     {
-        return ["(CASE WHEN {$tipoSql} = ? THEN 1 WHEN {$tipoSql} = ? THEN 2 WHEN {$tipoSql} = ? THEN 3 WHEN eventi.start_time < ? THEN 0 ELSE 4 END)",
-            [self::SEGNALAZIONE, self::BONIFICO, self::MODERARE, $this->inizioDelGiorno(0)]];
+        return ["(CASE WHEN {$tipoSql} = ? THEN 0 WHEN {$tipoSql} = ? THEN 2 WHEN {$tipoSql} = ? THEN 3 WHEN {$tipoSql} = ? THEN 4 WHEN eventi.start_time < ? THEN 1 ELSE 5 END)",
+            [self::EMAIL_FERME, self::SEGNALAZIONE, self::BONIFICO, self::MODERARE, $this->inizioDelGiorno(0)]];
     }
 
-    /** L'elenco filtrato per data (una delle chiavi di `QUANDO`): le fasce sono contigue, e la segnalazione e il bonifico segnalato non sono in nessuna. */
+    /** L'elenco filtrato per data (una delle chiavi di `QUANDO`): le fasce sono contigue, e i tipi di {@see A_PARTE} non sono in nessuna. */
     public function filtraQuando(Builder $query, string $tipoSql, string $quando): void
     {
         $fasce = self::QUANDO[$quando] ?? null;
@@ -214,12 +217,12 @@ final class FasceDeiCompiti
     }
 
     /**
-     * I compiti del numero nel menu: quelli con il giorno arrivato (oggi compreso, con la stessa soglia delle fasce), i bonifici segnalati, le segnalazioni e ciò
-     * che è da moderare, qualunque sia il loro giorno.
+     * I compiti del numero nel menu: quelli con il giorno arrivato (oggi compreso, con la stessa soglia delle fasce), le email ferme, i bonifici segnalati, le
+     * segnalazioni e ciò che è da moderare, qualunque sia il loro giorno.
      */
     public function filtraPerIlMenu(Builder $query, string $tipoSql): void
     {
         $query->where(fn (Builder $q) => $q->where('eventi.start_time', '<', $this->inizioDelGiorno(1))
-            ->orWhereRaw("{$tipoSql} IN (?, ?, ?)", [self::BONIFICO, self::SEGNALAZIONE, self::MODERARE]));
+            ->orWhereRaw("{$tipoSql} IN (?, ?, ?, ?)", [self::EMAIL_FERME, self::BONIFICO, self::SEGNALAZIONE, self::MODERARE]));
     }
 }

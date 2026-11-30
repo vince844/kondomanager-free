@@ -73,10 +73,11 @@ defineEmits(['update:open']);
                 </SheetHeader>
 
                 <Tabs default-value="cosa" class="w-full">
-                    <TabsList class="mb-6 grid w-full grid-cols-3">
+                    <TabsList class="mb-6 grid h-auto w-full grid-cols-3 sm:grid-cols-5">
                         <TabsTrigger value="cosa">A cosa serve</TabsTrigger>
                         <TabsTrigger value="riparto">Nel riparto</TabsTrigger>
                         <TabsTrigger value="decisioni">Le scelte</TabsTrigger>
+                        <TabsTrigger value="data">La data</TabsTrigger>
                         <TabsTrigger value="attenzione">Da sapere</TabsTrigger>
                     </TabsList>
 
@@ -170,6 +171,16 @@ defineEmits(['update:open']);
                             </div>
                         </div>
 
+                        <section data-scheda="piu-piani">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Più piani sulla stessa voce</h3>
+                            <ul class="space-y-1.5">
+                                <li><strong>Che cosa fa:</strong> il già versato si toglie una volta sola, fra tutti i piani della voce nell'esercizio. Ogni piano toglie quello che gli altri non hanno già tolto.</li>
+                                <li><strong>Quando la voce cambia:</strong> se uno sforo alza la voce, o la abbassi da «Modifica», il piano dopo toglie il resto del già versato sulla parte della voce che resta da chiedere.</li>
+                                <li><strong>Che cosa vedi:</strong> voce € 1.200,00, € 300,00 di già versato tolti dal preventivo, fattura da € 6.100,00: il piano integrativo chiede € 4.900,00, i due piani insieme € 5.800,00.</li>
+                                <li><strong>Che cosa fai:</strong> niente, per i piani nuovi. Sui piani di prima la pagina del piano dice «Il già versato è stato tolto due volte»: ricalcola il piano in bozza; se le rate sono emesse, prima annulla le emissioni.</li>
+                            </ul>
+                        </section>
+
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Il preventivo non cambia</h3>
                             <p>
@@ -251,15 +262,11 @@ defineEmits(['update:open']);
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">3. Per quale esercizio vale?</h3>
-                            <p>
-                                Il piano rate di un esercizio toglie solo il già versato di quell'esercizio: se il versamento
-                                era per la spesa del 2026, il piano del 2027 sulla stessa voce lo chiede per intero. Con
-                                <strong>«Tutti gli esercizi»</strong> lo tolgono tutti i piani della voce, ognuno per la sua
-                                parte, ed è il caso di un fondo lavori chiesto in più anni: la somma degli importi che quei
-                                piani chiedono sulla voce non può superare l'importo della voce. Per una voce senza versamenti
-                                la pagina non propone nessun esercizio e non salva finché non ne scegli uno; i versamenti
-                                registrati prima di questa scelta valgono per «Tutti gli esercizi», come prima.
-                            </p>
+                            <ul class="space-y-2">
+                                <li class="rounded-lg border border-slate-200 p-3 dark:border-slate-800"><strong>Un esercizio.</strong> Il piano rate di un esercizio toglie solo il già versato di quell'esercizio: se il versamento era per la spesa del 2026, il piano del 2027 sulla stessa voce lo chiede per intero.</li>
+                                <li class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">Con <strong>«Tutti gli esercizi»</strong> lo tolgono tutti i piani della voce, ognuno per la sua parte: è il caso di un fondo lavori chiesto in più anni. La somma degli importi che quei piani chiedono sulla voce non può superare l'importo della voce.</li>
+                                <li class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">Per una voce senza versamenti la pagina non propone nessun esercizio e non salva finché non ne scegli uno; i versamenti registrati prima di questa scelta valgono per «Tutti gli esercizi», come prima.</li>
+                            </ul>
                             <ul class="ml-5 mt-2 list-disc space-y-1">
                                 <li>Conta anche il piano che chiede la voce con il suo capitolo, o senza un importo suo: allora con l'importo della voce.</li>
                                 <li>Conta anche il piano senza voci associate, nato con le versioni di prima: con le voci che prende, quelle che nessun altro piano del suo esercizio ha già.</li>
@@ -268,24 +275,54 @@ defineEmits(['update:open']);
                         </section>
                     </TabsContent>
 
+                    <!-- La data del versamento: a chi va un versamento senza persona. -->
+                    <TabsContent value="data" class="space-y-4 text-sm text-slate-700 dark:text-slate-300">
+                        <section>
+                            <h3 class="mb-1 font-bold text-slate-900 dark:text-slate-100">Che cosa fa</h3>
+                            <p>Dice a chi va un versamento senza persona.</p>
+                        </section>
+                        <section>
+                            <h3 class="mb-1 font-bold text-slate-900 dark:text-slate-100">Quando serve</h3>
+                            <p>L'unità è stata venduta nell'anno.</p>
+                        </section>
+                        <section>
+                            <h3 class="mb-1 font-bold text-slate-900 dark:text-slate-100">Che cosa succede</h3>
+                            <ul class="ml-5 list-disc space-y-1">
+                                <li>Va a chi era titolare quel giorno. Con più titolari, per le loro quote.</li>
+                                <li>Senza data resta dell'unità e si divide in proporzione a quello che il piano chiede a ciascuno.</li>
+                                <li>La frase sotto la riga dice a chi va, prima di salvare.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="mb-1 font-bold text-slate-900 dark:text-slate-100">Usufrutto e nuda proprietà</h3>
+                            <ul class="ml-5 list-disc space-y-1">
+                                <li><strong>Quando:</strong> quel giorno l'unità ha un usufruttuario e un nudo proprietario.</li>
+                                <li><strong>Chi paga la voce:</strong> già scelto. Va a chi paga la voce (l'ordinaria all'usufruttuario).</li>
+                                <li><strong>Metà per uno:</strong> si divide per le quote di quel giorno.</li>
+                                <li><strong>Perché:</strong> facoltativo; si vede sulla riga e nel registro delle modifiche.</li>
+                                <li>Comproprietari con lo stesso ruolo: per quote, senza scelta.</li>
+                            </ul>
+                        </section>
+                        <section>
+                            <h3 class="mb-1 font-bold text-slate-900 dark:text-slate-100">Attenzione</h3>
+                            <ul class="ml-5 list-disc space-y-1">
+                                <li>Un giorno senza titolare lo lascia all'unità: la frase sotto la riga è gialla.</li>
+                                <li>Due versamenti senza persona sulla stessa unità: intestane uno a una persona.</li>
+                                <li>Mai dopo oggi.</li>
+                            </ul>
+                        </section>
+                    </TabsContent>
+
                     <TabsContent value="attenzione" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
                             <Users class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                             <div class="space-y-2 text-xs text-amber-900 dark:text-amber-200">
-                                <p>
-                                    <strong>Su una voce divisa fra proprietario e inquilino, lo sconto dipende da
-                                    «Versato da».</strong> Se la riga è dell'<strong>unità</strong> (senza persona),
-                                    il versamento viene tolto dal totale dell'unità <strong>prima</strong> che questo
-                                    venga diviso fra i due ruoli: lo sconto vale per tutti e due.
-                                </p>
-                                <p>
-                                    In pratica: se ha versato solo il proprietario e la riga è dell'unità,
-                                    l'inquilino si trova la quota ridotta anche lui, in proporzione. Non è un
-                                    errore di calcolo: è una conseguenza del fatto che quel versamento è
-                                    dell'unità. Se i due versamenti vanno tenuti distinti, scegli la persona in
-                                    «Versato da»: lo sconto va solo alla sua quota, e l'eventuale avanzo resta a
-                                    suo nome.
-                                </p>
+                                <p><strong>Su una voce divisa fra proprietario e inquilino, lo sconto dipende da «Versato da».</strong></p>
+                                <ul class="list-disc space-y-1.5 pl-4">
+                                    <li>Se la riga è dell'<strong>unità</strong> (senza persona), il versamento viene tolto dal totale dell'unità <strong>prima</strong> che questo venga diviso fra i due ruoli: lo sconto vale per tutti e due.</li>
+                                    <li>In pratica: se ha versato solo il proprietario e la riga è dell'unità, l'inquilino si trova la quota ridotta anche lui, in proporzione. Non è un errore di calcolo: è una conseguenza del fatto che quel versamento è dell'unità.</li>
+                                    <li>Se i due versamenti vanno tenuti distinti, scegli la persona in «Versato da»: lo sconto va solo alla sua quota, e l'eventuale avanzo resta a suo nome.</li>
+                                </ul>
                             </div>
                         </div>
 
@@ -294,8 +331,7 @@ defineEmits(['update:open']);
                             <ul class="ml-5 list-disc space-y-1.5">
                                 <li>I titolari di oggi: proprietario, nudo proprietario, usufruttuario.</li>
                                 <li>Chi lo è stato, per esempio chi ha venduto: accanto al nome c'è il periodo. L'inquilino non c'è.</li>
-                                <li>La pagina non ha la data del versamento: a chi va lo decidi tu.</li>
-                                <li>Senza persona è dell'unità: dopo una vendita si divide in proporzione a quello che il piano chiede a ciascuno.</li>
+                                <li>Senza persona e senza data è dell'unità: dopo una vendita si divide in proporzione a quello che il piano chiede a ciascuno.</li>
                                 <li>Quello che una persona ha versato oltre la sua parte resta suo, anche se ha venduto.</li>
                                 <li>La sua parte si conta per i giorni dell'esercizio in cui è stata titolare, come nel piano: metà anno, metà spesa.</li>
                                 <li>Dopo una vendita nell'esercizio la pagina propone «L'unità», non chi ha comprato: scegli tu la persona.</li>

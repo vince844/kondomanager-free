@@ -262,3 +262,26 @@ it('i tentativi con una firma inventata contano nel limite', function () {
 
     $this->post('/invito/register?id='.$this->invito->id.'&signature=inventata', $dati)->assertStatus(429);
 });
+
+it('a portale dei condòmini spento il link dell\'invito non apre la registrazione, e l\'invito resta buono per quando si riaccende', function () {
+    $impostazioni = app(\App\Settings\GeneralSettings::class);
+    $impostazioni->portale_condomini = false;
+    $impostazioni->save();
+    $link = linkDellInvito($this->invito);
+
+    $this->get($link)->assertRedirect(route('login'));
+    expect(session('avviso'))->toBe(\App\Support\PortaleCondomini::REGISTRAZIONE_CHIUSA);
+
+    $this->post($link, datiDellaRegistrazione('invitato@example.com'))->assertRedirect(route('login'));
+    expect(session('avviso'))->toBe(\App\Support\PortaleCondomini::REGISTRAZIONE_CHIUSA);
+    expect(User::where('email', 'invitato@example.com')->exists())->toBeFalse();
+    expect($this->invito->fresh()->accepted_at)->toBeNull();
+    $this->assertGuest();
+
+    $impostazioni->portale_condomini = true;
+    $impostazioni->save();
+
+    $this->get($link)->assertOk();
+    $this->post($link, datiDellaRegistrazione('invitato@example.com'))->assertRedirect(route('verification.notice'));
+    expect($this->invito->fresh()->accepted_at)->not->toBeNull();
+});

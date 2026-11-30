@@ -78,7 +78,7 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
             const n = fattura.documenti.length;
             documentMetaElements.push(
                 h('span', {
-                    class: 'inline-flex items-center gap-1 text-slate-400 ml-2 shrink-0',
+                    class: 'inline-flex items-center gap-1 text-slate-400 dark:text-slate-400 ml-2 shrink-0',
                 }, [
                     h(Files, { class: 'w-3.5 h-3.5' }),
                     h('span', { class: 'text-[11px] tabular-nums' }, String(n)),
@@ -89,10 +89,10 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
 
         return h('div', { class: 'flex flex-col gap-1 overflow-hidden' }, [
             // Riga 1: Ragione sociale
-            h('span', { class: 'font-bold text-sm text-slate-900 truncate' }, fornitoreNome),
+            h('span', { class: 'font-bold text-sm text-slate-900 dark:text-slate-100 truncate' }, fornitoreNome),
 
             // Riga 2: il numero con i suoi badge (nota di credito, pregresso, ritenuta) e gli allegati
-            h('div', { class: 'text-xs text-slate-400 flex flex-wrap items-center gap-y-1' }, documentMetaElements),
+            h('div', { class: 'text-xs text-slate-400 dark:text-slate-400 flex flex-wrap items-center gap-y-1' }, documentMetaElements),
         ]);
     },
     enableSorting: false,
@@ -118,7 +118,7 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
             : false;
 
         return h('div', { class: 'flex flex-col gap-0.5' }, [
-            h('span', { class: 'text-xs text-slate-600 font-medium whitespace-nowrap' }, `Doc: ${dataDoc}`),
+            h('span', { class: 'text-xs text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap' }, `Doc: ${dataDoc}`),
             h('span', { class: `text-xs whitespace-nowrap ${isScaduta ? 'text-red-600 font-bold' : 'text-slate-400'}` }, `Scad: ${dataScad}`)
         ]);
     },
@@ -133,22 +133,22 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         const config: Record<string, { label: string; class: string; icon: any }> = {
             approvata: { 
                 label: 'Approvata', 
-                class: 'bg-emerald-50 text-emerald-700 border border-emerald-200', 
+                class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900', 
                 icon: CheckCircle 
             },
             da_approvare: { 
                 label: 'Da approvare', 
-                class: 'bg-slate-100 text-slate-500 border border-slate-200', 
+                class: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700', 
                 icon: Clock 
             },
             contestata: { 
                 label: 'Contestata', 
-                class: 'bg-red-50 text-red-700 border border-red-200', 
+                class: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900', 
                 icon: AlertTriangle 
             },
             sforo_motivato: { 
                 label: 'Sforo motivato', 
-                class: 'bg-indigo-50 text-indigo-700 border border-indigo-200', 
+                class: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900', 
                 icon: AlertTriangle 
             },
         };
@@ -156,9 +156,9 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         // 1.12.0-beta.13 (R12, decisione 561): la fattura sbloccata per l'urgenza aspetta la delibera dell'assemblea, e quella con la delibera è ratificata.
         const ratifica = (row.original as { ratifica?: string | null }).ratifica ?? null;
         const { label, class: cssClass, icon } = ratifica === 'ratificata'
-            ? { label: 'Ratificata', class: 'bg-emerald-50 text-emerald-700 border border-emerald-200', icon: CheckCircle }
+            ? { label: 'Ratificata', class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900', icon: CheckCircle }
             : ratifica === 'da_ratificare'
-                ? { label: 'Da ratificare', class: 'bg-amber-50 text-amber-800 border border-amber-200', icon: AlertTriangle }
+                ? { label: 'Da ratificare', class: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900', icon: AlertTriangle }
                 : (config[stato] ?? config['da_approvare']);
 
         return h('span', { 
@@ -177,37 +177,45 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         const fattura = row.original;
         const stato = fattura.stato_pagamento as string;
         const isStornata = fattura.dati_extra?.is_stornata === true;
+        // La nota nata da uno storno resta «aperta» nel database (l'eliminazione, che riporta in vita la fattura, la vuole così), ma non ha niente da
+        // pagare: il server la riconosce, anche le note più vecchie, e qui porta il suo segno.
+        const isNotaDelloStorno = (fattura as { e_nata_da_storno?: boolean }).e_nata_da_storno === true;
 
         const config: Record<string, { label: string; class: string; icon: any }> = {
+            nota_storno: {
+                label: 'Storno',
+                class: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700',
+                icon: RotateCcw
+            },
             aperta:   { 
                 label: 'Da pagare', 
-                class: 'bg-amber-50 text-amber-700 border border-amber-200', 
+                class: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900', 
                 icon: Clock 
             },
             pagata:   { 
                 label: 'Pagata', 
-                class: 'bg-emerald-50 text-emerald-700 border border-emerald-200', 
+                class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900', 
                 icon: CheckCircle 
             },
             parziale: { 
                 label: 'Parziale', 
-                class: 'bg-blue-50 text-blue-700 border border-blue-200', 
+                class: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900', 
                 icon: AlertTriangle 
             },
             stornata: {
                 label: 'Stornata',
-                class: 'bg-slate-100 text-slate-500 border border-slate-200',
+                class: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700',
                 icon: RotateCcw
             },
         };
 
         // Priorità visiva allo storno
-        const stateKey = isStornata ? 'stornata' : stato;
+        const stateKey = isStornata ? 'stornata' : (isNotaDelloStorno ? 'nota_storno' : stato);
         const { label, class: cssClass, icon } = config[stateKey] ?? config['aperta'];
 
         return h('span', { 
             class: `inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider whitespace-nowrap ${cssClass}`,
-            title: isStornata ? 'Documento annullato tramite Nota di Credito' : '' 
+            title: isStornata ? 'Documento annullato tramite Nota di Credito' : (isNotaDelloStorno ? 'Nota nata dallo storno di una fattura: non c\'è niente da pagare' : '') 
         }, [
             h(icon, { class: 'w-3 h-3 shrink-0' }), 
             label
@@ -237,9 +245,9 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
             { label: 'Totale Lordo', value: euro(totaleDoc), bold: true },
         ];
         if (ritenuta > 0) {
-            rows.push({ label: 'Ritenuta Acconto', value: `-${euro(ritenuta)}`, textClass: 'text-rose-600' });
+            rows.push({ label: 'Ritenuta Acconto', value: `-${euro(ritenuta)}`, textClass: 'text-rose-600 dark:text-rose-400' });
         }
-        rows.push({ label: 'Da bonificare', value: euro(netto), bold: true, bgClass: 'bg-emerald-50 border border-emerald-100', textClass: 'text-emerald-700' });
+        rows.push({ label: 'Da bonificare', value: euro(netto), bold: true, bgClass: 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900', textClass: 'text-emerald-700 dark:text-emerald-400' });
 
         return h(HoverCard, null, {
             default: () => [
@@ -252,7 +260,7 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
                             class: `font-black text-sm whitespace-nowrap transition-colors ${
                                 isStornata
                                     ? 'text-slate-400'
-                                    : (isNota ? 'text-emerald-600' : 'text-slate-900 group-hover:text-indigo-600')
+                                    : (isNota ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 dark:text-slate-100')
                             }`
                         }, euroSegno(totaleDoc)),
                         
@@ -272,15 +280,15 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
                             : null
                     ])
                 }),
-                h(HoverCardContent, { class: 'w-56 p-0 shadow-xl border-gray-200 z-50', side: 'top', align: 'end', sideOffset: 5 }, {
+                h(HoverCardContent, { class: 'w-56 p-0 shadow-xl border-gray-200 dark:border-slate-800 z-50', side: 'top', align: 'end', sideOffset: 5 }, {
                     default: () => h('div', { class: 'flex flex-col' }, [
-                        h('div', { class: 'px-3 py-2 bg-gray-50 border-b border-gray-100 rounded-t-md' }, [
-                            h('span', { class: 'text-[10px] font-bold text-gray-500 uppercase tracking-wider' }, 'Dettaglio Importi')
+                        h('div', { class: 'px-3 py-2 bg-gray-50 dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 rounded-t-md' }, [
+                            h('span', { class: 'text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider' }, 'Dettaglio Importi')
                         ]),
                         h('div', { class: 'p-2 space-y-1' }, rows.map(r => 
-                            h('div', { class: `flex items-center justify-between text-xs px-2 py-1.5 rounded-md ${r.bgClass || 'bg-white'}` }, [
-                                h('span', { class: `font-medium text-slate-600` }, r.label),
-                                h('span', { class: `${r.bold ? 'font-bold' : ''} ${r.textClass || 'text-slate-900'}` }, r.value)
+                            h('div', { class: `flex items-center justify-between text-xs px-2 py-1.5 rounded-md ${r.bgClass || 'bg-white dark:bg-slate-900'}` }, [
+                                h('span', { class: `font-medium text-slate-600 dark:text-slate-300` }, r.label),
+                                h('span', { class: `${r.bold ? 'font-bold' : ''} ${r.textClass || 'text-slate-900 dark:text-slate-100'}` }, r.value)
                             ])
                         ))
                     ])

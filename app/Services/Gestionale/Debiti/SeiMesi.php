@@ -45,13 +45,13 @@ final class SeiMesi
         . 'anche ai sensi dell\'articolo 63, primo comma, delle disposizioni per l\'attuazione del presente codice.» (art. 1129, comma 9, c.c.)';
 
     /**
-     * Il giorno festivo, a video e sulla stampa: una scelta prudente del programma (la data più presto), non una regola di legge. L'art. 2963
+     * Il giorno festivo, a video (non sulla stampa dell'elenco, Coda 578): una scelta prudente del programma (la data più presto), non una regola di legge. L'art. 2963
      * c.c. proroga al giorno dopo un termine di prescrizione che scade di festivo; che valga per questo termine non è accertato.
      */
     public const FRASE_FESTIVO = 'Se la data cade in un giorno festivo il programma non la sposta: è una scelta prudente, la data più presto. '
         . 'Che la legge la sposti al giorno dopo non è accertato.';
 
-    /** «Più sei mesi», a video e sulla stampa: come il programma conta, e che è la data più presto fra i modi di contare (una sua scelta). */
+    /** «Più sei mesi», a video (non sulla stampa dell'elenco, Coda 578): come il programma conta, e che è la data più presto fra i modi di contare (una sua scelta). */
     public const FRASE_PIU_SEI_MESI = 'Più sei mesi: lo stesso giorno del sesto mese dopo, o l\'ultimo giorno di quel mese se quel giorno manca (31/08 → 28/02, o '
         . '29/02 negli anni bisestili). È una scelta prudente del programma: fra i modi di aggiungere sei mesi a una data, quello che dà la data più presto.';
 

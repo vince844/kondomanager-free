@@ -217,11 +217,9 @@ final class LivelloSaldi implements LivelloImport
         $incoerenti = [];
 
         foreach ($daScrivere as [$saldo, $immobile, $anagrafica]) {
-            $esistente = Saldo::where('esercizio_id', $esercizio->id)
-                ->where('immobile_id', $immobile->getKey())
-                ->where('gestione_id', $gestione?->id)
-                ->where('anagrafica_id', $anagrafica?->getKey())
-                ->first();
+            // Lo stesso posto della scheda dei saldi: le righe di un passaggio, e quelle legate a lui, non lo occupano.
+            $esistente = Saldo::postoOccupato((int) $esercizio->id, $gestione?->id === null ? null : (int) $gestione->id, (int) $immobile->getKey(),
+                $anagrafica?->getKey() === null ? null : (int) $anagrafica->getKey())->first();
 
             if ($esistente !== null) {
                 $saltati++;
@@ -592,18 +590,7 @@ final class LivelloSaldi implements LivelloImport
             return $unita[$chiaveIntera];
         }
 
-        $cercato = ltrim($chiaveIntera, '0');
-
-        $candidati = [];
-
-        foreach ($unita as $chiave => $immobile) {
-            $pezzi = explode('-', $chiave);
-            $progressivo = ltrim(end($pezzi), '0');
-
-            if ($progressivo === $cercato) {
-                $candidati[$chiave] = $immobile;
-            }
-        }
+        $candidati = $this->candidate($saldo, $unita);
 
         if (count($candidati) === 1) {
             return reset($candidati);
@@ -625,13 +612,170 @@ final class LivelloSaldi implements LivelloImport
                     count($candidati),
                     implode(', ', array_keys($candidati)),
                 ),
-                'Succede sui condomìni con più palazzine: la stampa del riparto non dice a quale '
-                .'palazzina appartenga. Indica tu l\'unità giusta, oppure importa i saldi una '
-                .'palazzina alla volta.',
+                'Il riparto porta solo il numero dell\'unità. Scegli l\'unità di questo saldo nella schermata di conferma, '
+                .'oppure importa senza i saldi e scrivili a mano.',
                 $saldo->rigaSorgente,
             );
 
         return null;
+    }
+
+    /**
+     * Le unità che hanno il numero del saldo: la chiave intera, se c'è fra le unità, oppure quelle il cui ultimo pezzo della chiave è
+     * quel numero (senza gli zeri davanti). È la ricerca di `risolviUnita()`, e la usa anche la scelta dell'unità (`saldiDaAssegnare()`).
+     *
+     * @param  array<string, mixed>  $unita
+     * @return array<string, mixed>
+     */
+    private function candidate(CanonicalSaldo $saldo, array $unita): array
+    {
+        $chiaveIntera = trim($saldo->immobileRef);
+
+        if (isset($unita[$chiaveIntera])) {
+            return [$chiaveIntera => $unita[$chiaveIntera]];
+        }
+
+        $cercato = ltrim($chiaveIntera, '0');
+        $candidati = [];
+
+        foreach ($unita as $chiave => $immobile) {
+            $pezzi = explode('-', (string) $chiave);
+
+            if (ltrim(end($pezzi), '0') === $cercato) {
+                $candidati[(string) $chiave] = $immobile;
+            }
+        }
+
+        return $candidati;
+    }
+
+    /** Il prefisso delle scelte dell'unità di un saldo in `import_batches.decisioni`: dopo, l'impronta del saldo (`chiaveDellaScelta()`). */
+    public const SCELTA_UNITA = 'saldi:unita:';
+
+    /** La chiave della richiesta «Usa i consigli»: scrive le scelte consigliate dei saldi ancora senza unità. Non resta fra le decisioni. */
+    public const USA_I_CONSIGLI = 'saldi:consigli';
+
+    /**
+     * La chiave della scelta dell'unità di un saldo: la riga del file, il numero dell'unità e il nome, in un'impronta corta. Ricaricando
+     * file diversi la riga cambia e la scelta vecchia non trova più il suo saldo: resta sul lotto e non vale.
+     */
+    public function chiaveDellaScelta(CanonicalSaldo $saldo): string
+    {
+        $impronta = ($saldo->rigaSorgente ?? '').'|'.trim($saldo->immobileRef).'|'.$this->normalizzaNome($saldo->soggettoNome ?? '');
+
+        return self::SCELTA_UNITA.substr(sha1($impronta), 0, 16);
+    }
+
+    /**
+     * I saldi il cui numero corrisponde a più unità dei file, con le unità fra cui scegliere e quella consigliata: l'unica candidata in cui
+     * compare la persona del saldo (il nome intero, o un pezzo di un nome scritto in una cella sola, con la normalizzazione di
+     * `risolviSoggetto()`). Se compare in nessuna o in più d'una, o il saldo è senza persona (solidale), nessun consiglio.
+     *
+     * @param  array<string, mixed>  $unita  chiave → unità dei file
+     * @param  iterable<object>  $titolarita  con `immobileRef` e `soggettoRef`
+     * @param  array<string, object>  $soggetti  chiave → persona dei file, con `nome`
+     * @return list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>
+     *                                                             `candidate`: chiave dell'unità → nomi delle persone che vi compaiono;
+     *                                                             `compare_in`: in quante candidate compare la persona del saldo
+     */
+    public function saldiDaAssegnare(CanonicalSaldiApertura $dati, array $unita, iterable $titolarita, array $soggetti): array
+    {
+        $persone = [];
+
+        foreach ($titolarita as $t) {
+            $nome = $soggetti[$t->soggettoRef]->nome ?? null;
+
+            if ($nome !== null && trim((string) $nome) !== '') {
+                $persone[(string) $t->immobileRef][] = (string) $nome;
+            }
+        }
+
+        $daAssegnare = [];
+
+        foreach ($dati->righe as $saldo) {
+            $candidate = $this->candidate($saldo, $unita);
+
+            if (count($candidate) < 2) {
+                continue;
+            }
+
+            $conPersone = [];
+            foreach (array_keys($candidate) as $chiave) {
+                $conPersone[$chiave] = array_values(array_unique($persone[$chiave] ?? []));
+            }
+
+            $dove = $this->doveCompare($saldo, $conPersone);
+
+            $daAssegnare[] = [
+                'chiave' => $this->chiaveDellaScelta($saldo),
+                'saldo' => $saldo,
+                'candidate' => $conPersone,
+                'consigliata' => count($dove) === 1 ? $dove[0] : null,
+                'compare_in' => count($dove),
+            ];
+        }
+
+        return $daAssegnare;
+    }
+
+    /**
+     * I saldi con l'unità scelta: il numero del saldo diventa la chiave intera dell'unità, così il livello lo trova senza ambiguità.
+     * Una scelta che non è fra le candidate del suo saldo non vale; una scelta di un saldo che non c'è più non trova niente.
+     *
+     * @param  list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>  $daAssegnare
+     * @param  array<string, mixed>  $decisioni
+     */
+    public function conLeScelte(CanonicalSaldiApertura $dati, array $daAssegnare, array $decisioni): CanonicalSaldiApertura
+    {
+        $scelte = [];
+
+        foreach ($daAssegnare as $d) {
+            $scelta = $decisioni[$d['chiave']] ?? null;
+
+            if (is_string($scelta) && array_key_exists($scelta, $d['candidate'])) {
+                $scelte[spl_object_id($d['saldo'])] = $scelta;
+            }
+        }
+
+        if ($scelte === []) {
+            return $dati;
+        }
+
+        return new CanonicalSaldiApertura(
+            righe: array_map(fn (CanonicalSaldo $s) => isset($scelte[spl_object_id($s)]) ? $s->conUnita($scelte[spl_object_id($s)]) : $s, $dati->righe),
+            totaleRiferimentoCents: $dati->totaleRiferimentoCents,
+            arrotondamentiCents: $dati->arrotondamentiCents,
+            fonte: $dati->fonte,
+        );
+    }
+
+    /**
+     * Le candidate in cui compare la persona del saldo; nessuna per un saldo senza persona.
+     *
+     * @param  array<string, list<string>>  $candidate
+     * @return list<string>
+     */
+    private function doveCompare(CanonicalSaldo $saldo, array $candidate): array
+    {
+        $cercato = $this->normalizzaNome($saldo->soggettoNome ?? '');
+
+        if ($cercato === '') {
+            return [];
+        }
+
+        $dove = array_keys(array_filter($candidate, function (array $nomi) use ($cercato) {
+            foreach ($nomi as $nome) {
+                foreach ([$nome, ...(preg_split('#\s*/\s*#', $nome) ?: [])] as $pezzo) {
+                    if ($this->normalizzaNome($pezzo) === $cercato) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }));
+
+        return array_map('strval', $dove);
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Http\Resources\Condominio\CondominioResource;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Models\Gestionale\SceltaInquilinoSenzaRate;
 use App\Services\Gestionale\ConguaglioDelRendiconto;
 use App\Services\Gestionale\FogliDelConguaglio;
 use App\Services\Gestionale\InvioDeiFogli;
@@ -103,6 +104,50 @@ class RendicontoConguaglioController extends Controller
     public static function celleDelConsuntivoPerTabella(array $tabelle): int
     {
         return (int) array_sum(array_map(fn ($g) => count($g['righe']) * self::celleDellaRiga(count($g['tabelle'])), $tabelle['gestioni']));
+    }
+
+    /**
+     * «Inquilino senza rate»: che cosa fa l'inquilino senza rate a suo nome con la sua parte, per gestione, unità e inquilino, con il perché nel registro.
+     * Solo un inquilino che la lettura dell'esercizio dice senza rate; un esercizio chiuso non si cambia.
+     */
+    public function inquilinoSenzaRate(Request $request, Condominio $condominio, Esercizio $esercizio): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+        $dati = $request->validate([
+            'gestione_id' => ['required', 'integer'],
+            'immobile_id' => ['required', 'integer'],
+            'anagrafica_id' => ['required', 'integer'],
+            'scelta' => ['required', 'string', \Illuminate\Validation\Rule::in(SceltaInquilinoSenzaRate::SCELTE)],
+            'importo_inquilino' => ['nullable', 'required_if:scelta,' . SceltaInquilinoSenzaRate::DUE_IMPORTI, 'regex:/^-?\d{1,3}(\.?\d{3})*([,.]\d{1,2})?$/'],
+            'nota' => ['nullable', 'string', 'max:1000'],
+        ]);
+        if (($esercizio->stato ?? null) === 'chiuso') {
+            return back()->withErrors(['scelta' => 'L\'esercizio è chiuso: la scelta non si cambia.']);
+        }
+        $x = $this->conguaglio->leggi($esercizio)['gestioni'][(int) $dati['gestione_id']]['conduttori_senza_rate'][(int) $dati['immobile_id']][(int) $dati['anagrafica_id']] ?? null;
+        abort_if($x === null, 404);
+        $importo = $dati['scelta'] === SceltaInquilinoSenzaRate::DUE_IMPORTI ? \App\Helpers\MoneyHelper::toCents($dati['importo_inquilino']) : null;
+        if ($importo !== null) {
+            // L'importo ha il segno della parte: se è a credito, anche scritto senza il meno. In valore assoluto non va oltre la parte.
+            $parte = (int) $x['parte'];
+            $importo = $parte < 0 ? -abs($importo) : $importo;
+            if ($importo < min($parte, 0) || $importo > max($parte, 0)) {
+                return back()->withErrors(['importo_inquilino' => 'Da € 0,00 a ' . \App\Helpers\MoneyHelper::format($parte) . ', la sua parte.']);
+            }
+        }
+        $scelta = SceltaInquilinoSenzaRate::firstOrNew(['esercizio_id' => $esercizio->id, 'gestione_id' => (int) $dati['gestione_id'],
+            'immobile_id' => (int) $dati['immobile_id'], 'anagrafica_id' => (int) $dati['anagrafica_id']]);
+        $prima = $scelta->exists ? $scelta->scelta : null;
+        $scelta->fill(['condominio_id' => $condominio->id, 'scelta' => $dati['scelta'], 'importo_inquilino' => $importo,
+            'nota' => filled($dati['nota'] ?? null) ? trim((string) $dati['nota']) : null]);
+        // Salvare la riga com'è non la fa diventare l'ultima scelta salvata (la proposta delle altre): chi l'ha salvata si scrive solo con un cambio.
+        if ($scelta->isDirty()) {
+            $scelta->user_id = $request->user()?->id;
+        }
+        \App\Services\RegistroModifiche\RegistroModifiche::durante(\App\Services\RegistroModifiche\GestiDelRegistro::inquilinoSenzaRate($condominio, $esercizio, $scelta, (int) $x['parte'], $prima),
+            fn () => $scelta->save());
+
+        return back()->with($this->flashSuccess('Scelta salvata.'));
     }
 
     public function index(Request $request, Condominio $condominio, Esercizio $esercizio, RiepilogoPerCompetenza $riepilogo): Response

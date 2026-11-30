@@ -95,6 +95,9 @@ return [
     '503_message' => 'The program is stopped for an update and will be available again in a few minutes. There is nothing you need to do.',
     '503_ricarica' => 'This page reloads by itself every :secondi seconds.',
     '503_ultimo_controllo' => 'Last check at :ora.',
+    // La pagina di attesa mentre un aggiornamento non è finito (`SitoFermoDuranteLAggiornamento`).
+    'aggiornamento_titolo' => 'The program is being updated',
+    'aggiornamento_messaggio' => 'Try again in a few minutes.',
     '4xx_title' => 'The request cannot be completed',
     '4xx_heading' => 'The request cannot be completed',
     '4xx_message' => 'The program cannot do what you asked from this page. Go back and try again.',

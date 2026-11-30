@@ -20,6 +20,8 @@ use App\Http\Resources\User\IndexUserResource;
 use App\Models\Anagrafica;
 use App\Models\User;
 use App\Notifications\NewUserEmailNotification;
+use App\Support\Allegati\RegoleAllegati;
+use App\Support\PortaleCondomini;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -287,6 +289,11 @@ class UserController extends Controller
             );
         }
 
+        // Portale spento: come il reinvito, l'email del primo accesso a un condòmino non parte; chi ha il pannello (lo studio) la riceve come sempre.
+        if (PortaleCondomini::spento() && ! RegoleAllegati::haPannello($user)) {
+            return to_route('utenti.index')->with($this->flashWarning(PortaleCondomini::UTENTE_CREATO_SENZA_EMAIL));
+        }
+
         // Send email *outside* DB transaction
         try {
 
@@ -304,14 +311,6 @@ class UserController extends Controller
             $this->flashSuccess(__('users.success_create_user'))
         );
 
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
     }
 
     /**

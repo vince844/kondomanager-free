@@ -39,6 +39,9 @@ class ContributoVersato extends Model
         'anagrafica_id',
         'esercizio_id',
         'importo_cents',
+        'data_versamento',
+        'a_chi',
+        'nota',
         'natura',
         'origine',
         'descrizione',
@@ -49,6 +52,7 @@ class ContributoVersato extends Model
     protected $casts = [
         'importo_cents' => 'integer',
         'esercizio_id'  => 'integer',
+        'data_versamento' => 'date',
     ];
 
     /**
@@ -187,15 +191,151 @@ class ContributoVersato extends Model
             ->where('target_type', $targetType)
             ->where('target_id', $targetId)
             ->valeNellEsercizio($esercizioId)
-            ->selectRaw('immobile_id, anagrafica_id, SUM(importo_cents) as totale')
-            ->groupBy('immobile_id', 'anagrafica_id')
+            ->selectRaw('immobile_id, anagrafica_id, data_versamento, a_chi, SUM(importo_cents) as totale')
+            ->groupBy('immobile_id', 'anagrafica_id', 'data_versamento', 'a_chi')
             ->get();
 
+        // Il versamento senza persona con il giorno va a chi era titolare quel giorno (`aChiVa`): il motore e chi legge per lui lo vedono a suo nome.
         $out = [];
         foreach ($righe as $r) {
-            $out[(int) $r->immobile_id][$r->anagrafica_id === null ? '' : (int) $r->anagrafica_id] = (int) $r->totale;
+            foreach (self::aChiVa((int) $r->totale, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id,
+                $targetType === Conto::class ? $targetId : null, $r->a_chi) as $chi => $cents) {
+                $out[(int) $r->immobile_id][$chi] = ($out[(int) $r->immobile_id][$chi] ?? 0) + $cents;
+            }
         }
 
         return $out;
+    }
+
+    /** I ruoli di diritto reale: chi può avere versato per l'unità. L'inquilino no. */
+    public const RUOLI_DI_CHI_VERSA = ['proprietario', 'nuda_proprietario', 'usufruttuario'];
+
+    /** «Metà per uno»: il versamento senza persona con il giorno si divide per le quote di quel giorno anche fra ruoli diversi. */
+    public const A_CHI_QUOTE = 'quote';
+
+    /**
+     * A chi va una riga del già versato: alla sua persona se c'è; senza persona e con il giorno, a chi era titolare di diritto reale dell'unità quel
+     * giorno, per le quote di quel giorno; senza giorno, o senza un titolare quel giorno, all'unità (chiave `''`), che il motore divide per giorni.
+     *
+     * Quando quel giorno i titolari hanno ruoli diversi (usufruttuario e nudo proprietario, anche in un'unità mista) e la riga non dice «metà per uno»
+     * (`$aChi` nullo), il versamento va a chi paga la voce, come il motore divide la spesa (`perLaVoce`). È l'unico posto che lo decide: il motore,
+     * `QuotaDellaChiamata`, il consuntivo per persona e il conguaglio del passaggio passano da qui.
+     *
+     * @return array<int|string, int> anagrafica_id|'' => centesimi
+     */
+    public static function aChiVa(int $importo, ?int $anagraficaId, mixed $giorno, int $immobileId, ?int $voceId = null, ?string $aChi = null): array
+    {
+        if ($anagraficaId !== null) {
+            return [$anagraficaId => $importo];
+        }
+        $giorno = $giorno === null || $giorno === '' ? null : substr($giorno instanceof \DateTimeInterface ? $giorno->format('Y-m-d') : (string) $giorno, 0, 10);
+        $righe = $giorno === null ? [] : self::titolariNelGiorno($immobileId, $giorno);
+        if ($righe === []) {
+            return ['' => $importo];
+        }
+        if ($aChi !== self::A_CHI_QUOTE && $voceId !== null && self::ruoliDiversi($righe)) {
+            $parti = self::perLaVoce($importo, $righe, $voceId);
+            if ($parti !== []) {
+                return $parti;
+            }
+        }
+
+        return array_filter(\App\Helpers\MoneyHelper::ripartisciPerQuote($importo, self::quoteDi($righe)), fn (int $c) => $c !== 0) ?: ['' => $importo];
+    }
+
+    /**
+     * Quel giorno i titolari hanno ruoli diversi? Il proprietario e il nudo proprietario sono la stessa parte del capitale: insieme a un usufruttuario
+     * sì, fra loro soli no. Comproprietari con lo stesso ruolo: no.
+     *
+     * @param list<object{anagrafica_id:int, tipologia:string, quota:float}> $righe
+     */
+    public static function ruoliDiversi(array $righe): bool
+    {
+        return count(array_unique(array_map(fn (object $r) => $r->tipologia === 'usufruttuario' ? 'godimento' : 'capitale', $righe))) > 1;
+    }
+
+    /**
+     * Il versamento come il motore divide la voce quel giorno: le percentuali della voce per ruolo (una tabella senza percentuali vale «Proprietario
+     * 100 %», `RuoloDellaVoce::percentuali`), ogni ruolo al primo della sua catena che c'è (`RuoloAnagraficaImmobile::catenaRiparto`), insieme al suo
+     * gemello nell'unità mista quando le loro quote fanno 100 (`gemelloNellUnita`), e fra più persone per le quote. Vuoto se la voce non ha tabelle.
+     *
+     * @param list<object{anagrafica_id:int, tipologia:string, quota:float}> $righe
+     * @return array<int, int>
+     */
+    private static function perLaVoce(int $importo, array $righe, int $voceId): array
+    {
+        $percentuali = \App\Services\Riparto\RuoloDellaVoce::percentuali($voceId);
+        if ($percentuali === []) {
+            return [];
+        }
+        $out = [];
+        foreach (\App\Helpers\MoneyHelper::ripartisciPerQuote($importo, $percentuali) as $soggetto => $parte) {
+            if ($parte === 0) {
+                continue;
+            }
+            $di = [];
+            foreach (\App\Enums\RuoloAnagraficaImmobile::catenaRiparto((string) $soggetto) as $ruolo) {
+                $di = array_values(array_filter($righe, fn (object $r) => $r->tipologia === $ruolo->value));
+                if ($di !== []) {
+                    $gemello = \App\Enums\RuoloAnagraficaImmobile::gemelloNellUnita($ruolo->value);
+                    $conGemello = $gemello === null ? [] : [...$di, ...array_values(array_filter($righe, fn (object $r) => $r->tipologia === $gemello->value))];
+                    if (count($conGemello) > count($di) && abs(array_sum(array_map(fn (object $r) => $r->quota, $conGemello)) - 100.0) < 0.01) {
+                        $di = $conGemello;
+                    }
+                    break;
+                }
+            }
+            if ($di === []) {
+                return [];
+            }
+            foreach (\App\Helpers\MoneyHelper::ripartisciPerQuote($parte, self::quoteDi($di)) as $chi => $cents) {
+                $out[$chi] = ($out[$chi] ?? 0) + $cents;
+            }
+        }
+
+        return array_filter($out, fn (int $c) => $c !== 0);
+    }
+
+    /**
+     * @param list<object{anagrafica_id:int, tipologia:string, quota:float}> $righe
+     * @return array<int, float> anagrafica_id => quota (le righe della stessa persona si sommano; tutte a zero: parti uguali)
+     */
+    private static function quoteDi(array $righe): array
+    {
+        $quote = [];
+        foreach ($righe as $r) {
+            $quote[$r->anagrafica_id] = ($quote[$r->anagrafica_id] ?? 0.0) + $r->quota;
+        }
+        if ($quote !== [] && array_sum($quote) <= 0) {
+            $quote = array_map(fn () => 1.0, $quote);
+        }
+
+        return $quote;
+    }
+
+    /**
+     * Chi era titolare di diritto reale dell'unità quel giorno, con la sua quota (le righe della stessa persona si sommano): la regola di chi è
+     * titolare è di `RisolutoreTitolari`, la stessa del motore. Vuoto: nessuno quel giorno.
+     *
+     * @return array<int, float> anagrafica_id => quota
+     */
+    public static function chiNelGiorno(int $immobileId, string $giorno): array
+    {
+        return self::quoteDi(self::titolariNelGiorno($immobileId, $giorno));
+    }
+
+    /**
+     * Le righe dei titolari di diritto reale dell'unità quel giorno, con il ruolo e la quota (una quota mancante vale 100, una negativa 0).
+     *
+     * @return list<object{anagrafica_id:int, tipologia:string, quota:float}>
+     */
+    public static function titolariNelGiorno(int $immobileId, string $giorno): array
+    {
+        return app(\App\Services\Riparto\RisolutoreTitolari::class)
+            ->vincolaQuery(\Illuminate\Support\Facades\DB::table('anagrafica_immobile')->where('immobile_id', $immobileId)->whereIn('tipologia', self::RUOLI_DI_CHI_VERSA),
+                \App\Support\PeriodoCompetenza::puntuale($giorno))
+            ->orderBy('anagrafica_id')->get(['anagrafica_id', 'tipologia', 'quota'])
+            ->map(fn ($r) => (object) ['anagrafica_id' => (int) $r->anagrafica_id, 'tipologia' => (string) $r->tipologia, 'quota' => max(0.0, (float) ($r->quota ?? 100))])
+            ->values()->all();
     }
 }

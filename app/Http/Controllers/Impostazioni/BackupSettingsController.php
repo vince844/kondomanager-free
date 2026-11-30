@@ -90,7 +90,8 @@ class BackupSettingsController extends Controller
             // 'protect' = cifra l'archivio con la password salvata una volta
             // sola nelle impostazioni (nessuna password per-backup da digitare).
             'protect' => 'nullable|boolean',
-        ]);
+            'description' => 'nullable|string|max:200',
+        ], $this->messaggiDellaDescrizione());
 
         $type = $validated['type'] ?? Backup::TYPE_FULL;
         $check = $preflight->run();
@@ -126,6 +127,7 @@ class BackupSettingsController extends Controller
             $backup = $manager->start($request->user(), [
                 'type' => $type,
                 'password' => $password,
+                'description' => $validated['description'] ?? null,
             ]);
         } catch (BackupInProgressException) {
             return response()->json(['message' => __('impostazioni.backup_error_in_progress')], 409);
@@ -173,6 +175,30 @@ class BackupSettingsController extends Controller
         abort_unless($path !== null && is_file($path), 404);
 
         return response()->download($path, $backup->filename);
+    }
+
+    /**
+     * Cambia la descrizione di un backup dall'elenco (Coda 836). L'archivio sul disco non si tocca: il suo manifest tiene
+     * la descrizione di quando è nato.
+     */
+    public function update(Request $request, BackupSettings $settings, Backup $backup): RedirectResponse
+    {
+        $this->ensureEnabled();
+        Gate::authorize('manage', $settings);
+
+        // Un backup in corso scrive la descrizione nel manifest che sta chiudendo: si cambia quando è finito.
+        abort_if($backup->isRunning(), 409, __('impostazioni.backup_error_in_progress'));
+
+        $validated = $request->validate([
+            'description' => 'present|nullable|string|max:200',
+        ], $this->messaggiDellaDescrizione());
+
+        $descrizione = trim((string) ($validated['description'] ?? ''));
+        $backup->update(['description' => $descrizione === '' ? null : $descrizione]);
+
+        return redirect()->back()->with(
+            $this->flashSuccess(__('impostazioni.success_save_backup_description'))
+        );
     }
 
     /**
@@ -249,6 +275,12 @@ class BackupSettingsController extends Controller
         );
     }
 
+    /** @return array<string, string> */
+    private function messaggiDellaDescrizione(): array
+    {
+        return ['description.max' => __('impostazioni.backup_error_description_max')];
+    }
+
     private function presentBackup(Backup $backup): array
     {
         return [
@@ -257,6 +289,7 @@ class BackupSettingsController extends Controller
             'status' => $backup->status->value,
             'type' => $backup->type ?? Backup::TYPE_FULL,
             'encrypted' => (bool) $backup->encrypted,
+            'description' => $backup->description,
             'progress' => $backup->progress,
             'size' => $backup->size,
             'checksum' => $backup->checksum,

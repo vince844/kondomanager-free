@@ -477,6 +477,21 @@ class ConsuntivoPerPersona
                 unset($o);
             }
         }
+        // La parte delle coppie che viene da spese di una sola unità (la spesa data a una persona nel piano, o con il periodo scritto sulla fattura): la
+        // spesa personale chiesta da un piano non è né in A né nelle quote di B, e la sua parte della coppia nemmeno. Senza, il rendiconto restituiva a chi
+        // entra ciò che il passaggio gli ha fatto pagare. Il registro del passaggio la conserva (`coppie_personali`); un passaggio registrato prima non la ha.
+        $conCoppia = $saldiDellEsercizio->filter(fn ($r) => $r->subentro_id !== null && ! isset($degliAddebiti[(int) $r->id]))->pluck('subentro_id')->map(fn ($id) => (int) $id)->unique()->all();
+        foreach (Subentro::whereIn('id', $conCoppia ?: [0])->get(['id', 'registro']) as $sub) {
+            foreach ((array) ($sub->registro['coppie_personali'] ?? []) as $p) {
+                $g = (int) ($p['gestione_id'] ?? 0);
+                if (! in_array($g, array_map('intval', $gestioniIds), true) || (($p['esercizio_id'] ?? null) !== null && (int) $p['esercizio_id'] !== (int) $esercizio->id)) {
+                    continue;
+                }
+                $iid = (int) $p['immobile_id'];
+                $coppie[$g][(int) $p['anagrafica_entrante_id']][$iid] = ($coppie[$g][(int) $p['anagrafica_entrante_id']][$iid] ?? 0) - (int) $p['importo'];
+                $coppie[$g][(int) $p['anagrafica_uscente_id']][$iid] = ($coppie[$g][(int) $p['anagrafica_uscente_id']][$iid] ?? 0) + (int) $p['importo'];
+            }
+        }
         // Le coppie dei passaggi degli esercizi prima di un'opera finita in questo: le sue quote sono di tutti i suoi esercizi, e le coppie con loro; quelle
         // non ancora in un piano sono anche fuori dalle rate, come le coppie dell'esercizio: nel saldo come nelle quote.
         foreach ($opere['esercizi_prima'] ?? [] as $g => $esercizi) {
@@ -596,8 +611,19 @@ class ConsuntivoPerPersona
         $nomiEsercizi = $conOrigine === [] ? [] : Esercizio::where('condominio_id', $condominioId)->pluck('nome', 'id')->all();
 
         $vuota = ['voci' => [], 'righe' => []];
+        $senzaRate = $this->inquiliniDelleUnita($esercizio);
+        $scelte = $senzaRate === [] ? [] : \App\Models\Gestionale\SceltaInquilinoSenzaRate::dellEsercizio((int) $esercizio->id);
+        $proposta = null;
         foreach ($gestioniIds as $g) {
             $persone = $risultato['persone'][$g] ?? [];
+            // L'inquilino che nei piani dell'esercizio di questa gestione non ha nessuna quota a suo nome sull'unità: la sua parte non si chiede due volte.
+            // Come, lo sceglie l'amministratore (`SceltaInquilinoSenzaRate`); prima di salvare vale la proposta. Si sposta prima del già versato dell'unità,
+            // che va a chi paga la voce.
+            $nascondi = [];
+            if (! isset($inCorso[$g]) && $senzaRate !== []) {
+                $proposta ??= \App\Models\Gestionale\SceltaInquilinoSenzaRate::proposta($esercizio);
+                [$persone, $risultato['gestioni'][$g]['conduttori_senza_rate'], $nascondi] = $this->conduttoriSenzaRate($persone, $g, $quote, $senzaRate, $scelte[$g] ?? [], $proposta, $esercizio);
+            }
             $chiavi = [];
             foreach ([$persone, $personali[$g] ?? [], $coppie[$g] ?? [], $liberi[$g] ?? [], $regolato[$g] ?? [], $versatoPersona[$g] ?? [], $nonUsato[$g] ?? []] as $fonte) {
                 foreach ($fonte as $aid => $perUnita) {
@@ -707,6 +733,16 @@ class ConsuntivoPerPersona
                         // La spesa dell'esercizio di una riga non disponibile si conosce: la si dice accanto ai totali, che non la contano.
                         $totali['a_non_disponibili'] += $riga['a'];
                     }
+                    // L'inquilino senza rate a cui non resta niente (la sua parte la chiede il condominio a chi ha le rate): nessuna riga.
+                    if (isset($nascondi[$aid][$iid]) && $riga['a'] === 0 && $riga['personali']['non_chieste'] === 0 && ($riga['b']['totale'] ?? 0) === 0
+                        && $riga['posizione'] === 0 && $riga['fuori_dalle_rate'] === 0 && $riga['non_disponibile'] === null) {
+                        unset($risultato['persone'][$g][$aid][$iid]);
+                        if (($risultato['persone'][$g][$aid] ?? null) === []) {
+                            unset($risultato['persone'][$g][$aid]);
+                        }
+
+                        continue;
+                    }
                     $risultato['persone'][$g][$aid][$iid] = $riga;
                 }
             }
@@ -729,6 +765,210 @@ class ConsuntivoPerPersona
         $risultato['passaggi_non_registrati'] = $nonRegistrati;
 
         return $risultato;
+    }
+
+    /**
+     * Gli inquilini delle unità nell'esercizio, con i loro giorni: `[immobile][anagrafica] => giorni`. Chi sull'unità è anche titolare di un diritto
+     * reale non è fra questi.
+     *
+     * @return array<int, array<int, int>>
+     */
+    private function inquiliniDelleUnita(Esercizio $esercizio): array
+    {
+        $dal = substr((string) $esercizio->data_inizio, 0, 10);
+        $al = substr((string) ($esercizio->data_fine ?? $dal), 0, 10);
+        $righe = app(RisolutoreTitolari::class)->vincolaQuery(DB::table('anagrafica_immobile')
+            ->whereIn('immobile_id', DB::table('immobili')->where('condominio_id', $esercizio->condominio_id)->select('id')), new PeriodoCompetenza($dal, $al))
+            ->get(['anagrafica_id', 'immobile_id', 'tipologia', 'data_inizio', 'data_fine']);
+        $inquilini = [];
+        $titolari = [];
+        foreach ($righe as $r) {
+            if ($r->tipologia !== RuoloAnagraficaImmobile::INQUILINO->value) {
+                $titolari[(int) $r->immobile_id][(int) $r->anagrafica_id] = true;
+
+                continue;
+            }
+            $inizio = max($dal, $r->data_inizio === null ? $dal : substr((string) $r->data_inizio, 0, 10));
+            $fine = min($al, $r->data_fine === null ? $al : substr((string) $r->data_fine, 0, 10));
+            if ($fine >= $inizio) {
+                $inquilini[(int) $r->immobile_id][(int) $r->anagrafica_id] = ($inquilini[(int) $r->immobile_id][(int) $r->anagrafica_id] ?? 0)
+                    + (int) CarbonImmutable::parse($inizio)->diffInDays(CarbonImmutable::parse($fine)) + 1;
+            }
+        }
+        foreach ($inquilini as $iid => $perPersona) {
+            $inquilini[$iid] = array_diff_key($perPersona, $titolari[$iid] ?? []);
+        }
+
+        return array_filter($inquilini);
+    }
+
+    /**
+     * La parte di ogni inquilino senza quote a suo nome nei piani della gestione, sull'unità, spostata come dice la scelta (o la proposta): a chi ha le
+     * rate dell'unità (con più d'uno, ai giorni in cui ognuno era titolare insieme all'inquilino: `giorniConLInquilino`), tutta («Rimborsa», «Non rimborsa») o meno l'importo scritto per l'inquilino («Due importi»); con
+     * «Al condominio» resta all'inquilino. Senza nessuno con le rate sull'unità non si sposta niente.
+     *
+     * @param  array<int, array<int, array<string,mixed>>>  $persone
+     * @param  array<int, array<int, int>>  $inquilini  [immobile][anagrafica] => giorni
+     * @param  array<int, array<int, \App\Models\Gestionale\SceltaInquilinoSenzaRate>>  $salvate  [immobile][anagrafica]
+     * @return array{0: array<int, array<int, array<string,mixed>>>, 1: array<int, array<int, array<string,mixed>>>, 2: array<int, array<int, true>>}
+     *         le persone, `conduttori_senza_rate[immobile][anagrafica]`, e gli inquilini la cui riga si toglie se resta vuota
+     */
+    private function conduttoriSenzaRate(array $persone, int $g, array $quote, array $inquilini, array $salvate, string $proposta, ?Esercizio $esercizio = null): array
+    {
+        $Scelta = \App\Models\Gestionale\SceltaInquilinoSenzaRate::class;
+        $senza = [];
+        $nascondi = [];
+        foreach ($inquilini as $iid => $perInquilino) {
+            foreach ($perInquilino as $aid => $giorni) {
+                $voci = $persone[$aid][$iid]['voci'] ?? [];
+                $parte = (int) array_sum($voci);
+                $pesi = $parte === 0 ? [] : self::chiHaLeRate($quote, $g, (int) $iid, (int) $aid, $perInquilino);
+                if ($pesi === []) {
+                    continue;
+                }
+                if (count($pesi) > 1 && $esercizio !== null) {
+                    $giorniInsieme = $this->giorniConLInquilino((int) $iid, (int) $aid, array_keys($pesi), $esercizio);
+                    if (array_sum($giorniInsieme) > 0) {
+                        $pesi = $giorniInsieme;
+                    }
+                }
+                $salvata = $salvate[$iid][$aid] ?? null;
+                $scelta = $salvata?->scelta ?? $proposta;
+                $all = match ($scelta) {
+                    $Scelta::AL_CONDOMINIO => $parte,
+                    $Scelta::DUE_IMPORTI => max(min((int) $salvata?->importo_inquilino, max($parte, 0)), min($parte, 0)),
+                    default => 0,
+                };
+                // Le voci che restano all'inquilino, in proporzione alle sue voci; le altre vanno a chi ha le rate, voce per voce.
+                $restano = $all === $parte ? $voci : ($all === 0 ? array_map(fn () => 0, $voci)
+                    : MoneyHelper::ripartisciPerQuote($all, array_map(fn (int $c) => (float) abs($c), $voci)));
+                $aChi = [];
+                foreach ($voci as $conto => $cifra) {
+                    $sposta = (int) $cifra - (int) ($restano[$conto] ?? 0);
+                    if ($sposta === 0) {
+                        continue;
+                    }
+                    foreach (count($pesi) === 1 ? [array_key_first($pesi) => $sposta] : MoneyHelper::ripartisciPerQuote($sposta, $pesi) as $chi => $pezzo) {
+                        $persone[$chi][$iid]['voci'][$conto] = ($persone[$chi][$iid]['voci'][$conto] ?? 0) + $pezzo;
+                        $persone[$chi][$iid]['righe'] ??= [];
+                        $aChi[$chi] = ($aChi[$chi] ?? 0) + $pezzo;
+                    }
+                }
+                $persone[$aid][$iid]['voci'] = array_filter(array_map('intval', $restano), fn (int $c) => $c !== 0);
+                if ($all === 0) {
+                    $nascondi[$aid][$iid] = true;
+                }
+                $senza[$iid][$aid] = ['voci' => $voci, 'parte' => $parte, 'giorni' => $giorni, 'a_chi' => array_map('intval', $aChi),
+                    'chi_ha_le_rate' => array_keys($pesi), 'scelta' => $scelta, 'salvata' => $salvata !== null, 'importo_inquilino' => $all,
+                    'importo_salvato' => $salvata?->importo_inquilino, 'nota' => $salvata?->nota, 'salvata_il' => $salvata?->updated_at?->toDateString()];
+            }
+        }
+
+        return [$persone, $senza, $nascondi];
+    }
+
+    /**
+     * Chi ha le rate dell'unità in una gestione al posto di un inquilino senza rate a suo nome, con il peso della sua spesa. Vuoto: l'inquilino ha le
+     * sue rate, o sull'unità non le ha nessun altro che non sia un inquilino.
+     *
+     * @param  array<int, array<int, array<int, array<string,int>>>>  $quote  le quote dei piani: persona, gestione, unità
+     * @param  array<int, int>  $perInquilino  gli inquilini dell'unità
+     * @return array<int, float> anagrafica => peso
+     */
+    private static function chiHaLeRate(array $quote, int $g, int $immobileId, int $inquilinoId, array $perInquilino): array
+    {
+        if (($quote[$inquilinoId][$g][$immobileId] ?? null) !== null) {
+            return [];
+        }
+        $pesi = [];
+        foreach ($quote as $chi => $perGestione) {
+            if ((int) $chi !== $inquilinoId && ! isset($perInquilino[$chi]) && isset($perGestione[$g][$immobileId])) {
+                $pesi[(int) $chi] = (float) max(1, abs((int) $perGestione[$g][$immobileId]['spesa']));
+            }
+        }
+
+        return $pesi;
+    }
+
+    /**
+     * La scelta che vale per ogni inquilino senza rate di un'unità, anche prima che l'esercizio abbia spese: gestione per gestione dei piani dati,
+     * quella salvata o, altrimenti, la proposta, come nel conguaglio.
+     *
+     * @param  list<int>  $pianiIds  i piani dell'esercizio
+     * @return array<int, list<string>> anagrafica => le scelte, senza doppioni
+     */
+    public function scelteDegliInquiliniSenzaRate(Esercizio $esercizio, int $immobileId, array $pianiIds): array
+    {
+        $inquilini = $this->inquiliniDelleUnita($esercizio)[$immobileId] ?? [];
+        if ($inquilini === [] || $pianiIds === []) {
+            return [];
+        }
+        $quote = app(LetturaDebiti::class)->quoteDeiPianiPerUnita((int) $esercizio->condominio_id, $pianiIds);
+        $gestioni = [];
+        foreach ($quote as $perGestione) {
+            foreach ($perGestione as $g => $perUnita) {
+                if (isset($perUnita[$immobileId])) {
+                    $gestioni[(int) $g] = true;
+                }
+            }
+        }
+        $salvate = \App\Models\Gestionale\SceltaInquilinoSenzaRate::dellEsercizio((int) $esercizio->id);
+        $proposta = null;
+        $scelte = [];
+        foreach (array_keys($gestioni) as $g) {
+            foreach (array_keys($inquilini) as $aid) {
+                if (self::chiHaLeRate($quote, $g, $immobileId, (int) $aid, $inquilini) !== []) {
+                    $scelte[(int) $aid][] = $salvate[$g][$immobileId][$aid]->scelta
+                        ?? ($proposta ??= \App\Models\Gestionale\SceltaInquilinoSenzaRate::proposta($esercizio));
+                }
+            }
+        }
+
+        return array_map(fn (array $s) => array_values(array_unique($s)), $scelte);
+    }
+
+    /**
+     * Per chi ha le rate sull'unità, i giorni dell'esercizio in cui era titolare insieme all'inquilino, con la catena del riparto della parte
+     * dell'inquilino (`RuoloAnagraficaImmobile::catenaRiparto`): ogni giorno dell'inquilino va al primo ruolo della catena che quel giorno c'è, fra chi
+     * ha le rate, e fra più persone dello stesso ruolo per le loro quote. Bianchi fino al 30/09 e Neri dal 01/10, l'inquilino dal 01/07: 92 e 92.
+     *
+     * @param  list<int>  $chi
+     * @return array<int, float> anagrafica => giorni
+     */
+    private function giorniConLInquilino(int $immobileId, int $inquilinoId, array $chi, Esercizio $esercizio): array
+    {
+        $dal = substr((string) $esercizio->data_inizio, 0, 10);
+        $al = substr((string) ($esercizio->data_fine ?? $dal), 0, 10);
+        $righe = app(RisolutoreTitolari::class)->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $immobileId)
+            ->whereIn('anagrafica_id', [...$chi, $inquilinoId]), new PeriodoCompetenza($dal, $al))
+            ->get(['anagrafica_id', 'tipologia', 'quota', 'data_inizio', 'data_fine']);
+        $catena = array_slice(array_map(fn (RuoloAnagraficaImmobile $r) => $r->value, RuoloAnagraficaImmobile::catenaRiparto(RuoloAnagraficaImmobile::INQUILINO->value)), 1);
+        $giorni = array_fill_keys($chi, 0.0);
+        $vale = fn (object $r, string $g): bool => ($r->data_inizio === null || substr((string) $r->data_inizio, 0, 10) <= $g)
+            && ($r->data_fine === null || substr((string) $r->data_fine, 0, 10) >= $g);
+        for ($d = CarbonImmutable::parse($dal); $d->toDateString() <= $al; $d = $d->addDay()) {
+            $g = $d->toDateString();
+            if (! $righe->contains(fn ($r) => (int) $r->anagrafica_id === $inquilinoId && $r->tipologia === RuoloAnagraficaImmobile::INQUILINO->value && $vale($r, $g))) {
+                continue;
+            }
+            foreach ($catena as $ruolo) {
+                $quote = [];
+                foreach ($righe as $r) {
+                    if ((int) $r->anagrafica_id !== $inquilinoId && $r->tipologia === $ruolo && $vale($r, $g)) {
+                        $quote[(int) $r->anagrafica_id] = ($quote[(int) $r->anagrafica_id] ?? 0.0) + max(0.0, (float) ($r->quota ?? 100));
+                    }
+                }
+                if ($quote !== []) {
+                    $somma = array_sum($quote) ?: count($quote);
+                    foreach ($quote as $id => $q) {
+                        $giorni[$id] += array_sum($quote) > 0 ? $q / $somma : 1 / $somma;
+                    }
+                    break;
+                }
+            }
+        }
+
+        return array_filter($giorni, fn (float $x) => $x > 0);
     }
 
     /**
@@ -890,11 +1130,14 @@ class ConsuntivoPerPersona
         $registrato = [];
         foreach (DB::table('contributi_versati')->where('condominio_id', $esercizio->condominio_id)->where('target_type', \App\Models\Gestionale\Conto::class)
             ->whereIn('target_id', array_keys($voci))->where(fn ($q) => $q->where('esercizio_id', $esercizio->id)->orWhereNull('esercizio_id'))
-            ->get(['target_id', 'immobile_id', 'anagrafica_id', 'importo_cents', 'esercizio_id']) as $r) {
+            ->get(['target_id', 'immobile_id', 'anagrafica_id', 'importo_cents', 'esercizio_id', 'data_versamento', 'a_chi']) as $r) {
             $g = (int) $voci[(int) $r->target_id];
-            $chi = (int) ($r->anagrafica_id ?? 0);
             $ambito = $r->esercizio_id === null ? 'tutti_gli_esercizi' : 'questo_esercizio';
-            $registrato[$g][(int) $r->immobile_id][$chi][$ambito] = ($registrato[$g][(int) $r->immobile_id][$chi][$ambito] ?? 0) + (int) $r->importo_cents;
+            // Il versamento senza persona con il giorno è di chi era titolare quel giorno, come nel motore (`ContributoVersato::aChiVa`).
+            foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi) as $chi => $cents) {
+                $chi = (int) ($chi === '' ? 0 : $chi);
+                $registrato[$g][(int) $r->immobile_id][$chi][$ambito] = ($registrato[$g][(int) $r->immobile_id][$chi][$ambito] ?? 0) + $cents;
+            }
         }
         // Quello per tutti gli esercizi lo usano anche i piani degli altri esercizi della gestione: di ogni esercizio, quello che i suoi piani hanno usato
         // oltre il già versato registrato per lui.
@@ -951,9 +1194,11 @@ class ConsuntivoPerPersona
         if ($eserciziAltri !== []) {
             foreach (DB::table('contributi_versati as cv')->join('conti', 'conti.id', '=', 'cv.target_id')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
                 ->where('cv.condominio_id', $esercizio->condominio_id)->where('cv.target_type', \App\Models\Gestionale\Conto::class)->whereIn('cv.esercizio_id', $eserciziAltri)
-                ->whereIn('pc.gestione_id', $gestioni)->get(['pc.gestione_id', 'cv.immobile_id', 'cv.anagrafica_id', 'cv.importo_cents', 'cv.esercizio_id']) as $r) {
-                $chi = (int) ($r->anagrafica_id ?? 0);
-                $registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] = ($registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] ?? 0) + (int) $r->importo_cents;
+                ->whereIn('pc.gestione_id', $gestioni)->get(['pc.gestione_id', 'cv.immobile_id', 'cv.anagrafica_id', 'cv.importo_cents', 'cv.esercizio_id', 'cv.data_versamento', 'cv.target_id', 'cv.a_chi']) as $r) {
+                foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi) as $chi => $cents) {
+                    $chi = (int) ($chi === '' ? 0 : $chi);
+                    $registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] = ($registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] ?? 0) + $cents;
+                }
             }
         }
         $usatoAltrove = [];
@@ -1006,6 +1251,7 @@ class ConsuntivoPerPersona
                 }
                 if (! $fuori) {
                     $passaggi[$g][(int) $sub->id] = ['come' => $come, 'motivo' => null];
+                    $this->senzaLaPartePersonale($sub, $g, $uscente, $passaggi, $nonDisponibile, conLaCoppia: true);
 
                     continue;
                 }
@@ -1023,6 +1269,18 @@ class ConsuntivoPerPersona
                     }
 
                     continue;
+                }
+                if ($this->senzaLaPartePersonale($sub, $g, $uscente, $passaggi, $nonDisponibile)) {
+                    continue;
+                }
+                // La parte regolata fra le parti che viene da spese di una sola unità: fuori, come dalle coppie (le spese personali non sono nelle quote).
+                foreach ((array) ($sub->registro['coppie_personali'] ?? []) as $p) {
+                    if ((int) ($p['gestione_id'] ?? 0) !== $g || (($p['esercizio_id'] ?? null) !== null && (int) $p['esercizio_id'] !== (int) $esercizio->id)) {
+                        continue;
+                    }
+                    $iid = (int) $p['immobile_id'];
+                    $regolato[$g][(int) $p['anagrafica_entrante_id']][$iid] = ($regolato[$g][(int) $p['anagrafica_entrante_id']][$iid] ?? 0) - (int) $p['importo'];
+                    $regolato[$g][(int) $p['anagrafica_uscente_id']][$iid] = ($regolato[$g][(int) $p['anagrafica_uscente_id']][$iid] ?? 0) + (int) $p['importo'];
                 }
                 foreach ($voci as $v) {
                     if ((int) ($v['gestione_id'] ?? 0) !== $g) {
@@ -1051,6 +1309,45 @@ class ConsuntivoPerPersona
         }
 
         return [$regolato, $passaggi, $nonDisponibile, $comeDi];
+    }
+
+    /**
+     * Un passaggio registrato prima che il registro conservasse la parte della coppia che viene da spese di una sola unità (`coppie_personali`): se sulle
+     * sue unità, in un piano della gestione, c'è una spesa di una sola unità con il periodo che attraversa il giorno del passaggio, quella parte è nella
+     * coppia (o nella cifra regolata fra le parti) e non si sa quanto vale. Non si ricostruisce: il piano può essere stato rigenerato dopo, una rata in
+     * bozza può essere passata a chi entra, le quote possono essere cambiate, e una cifra scritta in silenzio sarebbe sbagliata. Il conguaglio di chi
+     * esce e di chi entra su quelle unità si controlla a mano, come per gli altri passaggi senza la cifra nel registro.
+     *
+     * @param  array<int, array<int, array{come: string, motivo: ?string}>>  $passaggi
+     * @param  array<int, array<int, array<int, string>>>  $nonDisponibile
+     */
+    private function senzaLaPartePersonale(Subentro $sub, int $g, ?int $uscente, array &$passaggi, array &$nonDisponibile, bool $conLaCoppia = false): bool
+    {
+        if (array_key_exists('coppie_personali', (array) $sub->registro)) {
+            return false;
+        }
+        // Una coppia che su questa gestione non c'è non porta niente nel consuntivo.
+        if ($conLaCoppia && ! DB::table('saldi')->where('subentro_id', $sub->id)->where('gestione_id', $g)->exists()) {
+            return false;
+        }
+        $decorrenza = substr((string) $sub->decorrenza, 0, 10);
+        $unita = [(int) $sub->immobile_id, ...Subentro::where('subentro_padre_id', $sub->id)->pluck('immobile_id')->map(fn ($id) => (int) $id)->all()];
+        $attraversano = DB::table('righe_riparto as r')->join('piani_rate as p', 'p.id', '=', 'r.piano_rate_id')
+            ->where('p.gestione_id', $g)->where('r.tipo', RigaRiparto::TIPO_AD_PERSONAM)->whereIn('r.immobile_id', $unita)
+            ->whereDate('r.competenza_dal', '<', $decorrenza)->whereDate('r.competenza_al', '>=', $decorrenza)
+            ->distinct()->pluck('r.immobile_id')->map(fn ($id) => (int) $id)->all();
+        if ($attraversano === []) {
+            return false;
+        }
+        $motivo = 'La parte della coppia che viene da spese di una sola unità non è nel registro di questo passaggio, registrato prima che il programma la conservasse: il conguaglio di queste persone su questa unità si controlla a mano.';
+        $passaggi[$g][(int) $sub->id] = ['come' => 'non_disponibile', 'motivo' => $motivo];
+        foreach (array_filter([$uscente, $sub->anagrafica_entrante_id === null ? null : (int) $sub->anagrafica_entrante_id]) as $aid) {
+            foreach ($attraversano as $iid) {
+                $nonDisponibile[$g][$aid][$iid] ??= $motivo;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -1140,10 +1437,12 @@ class ConsuntivoPerPersona
             ->whereNotNull('rf.immobile_id')
             ->where('fs.tipo', 'competenza')
             ->whereNull('sc.deleted_at')
-            ->where('sc.data_competenza', '<', $dopo)
-            ->groupBy('rf.id', 'rf.fattura_passiva_id', 'rf.immobile_id', 'rf.conto_id', 'rf.conto_addebito_id', 'rf.importo_imponibile', 'rf.importo_iva', 'fp.fattura_rettificata_id', 'fp.data_documento', 'fp.competenza_dal', 'fp.competenza_al', 'fp.is_pregresso', 'sc.gestione_id')
+            // La fattura datata dopo la fine dell'esercizio e registrata in questo esercizio è di questo esercizio, a fine anno: si conta qui.
+            ->where(fn ($q) => $q->where('sc.data_competenza', '<', $dopo)
+                ->when($alla >= substr((string) $esercizio->data_fine, 0, 10), fn ($q) => $q->orWhere('sc.esercizio_id', $esercizio->id)))
+            ->groupBy('rf.id', 'rf.fattura_passiva_id', 'rf.immobile_id', 'rf.conto_id', 'rf.conto_addebito_id', 'rf.importo_imponibile', 'rf.importo_iva', 'fp.fattura_rettificata_id', 'fp.data_documento', 'fp.competenza_dal', 'fp.competenza_al', 'fp.is_pregresso', 'sc.gestione_id', 'sc.esercizio_id')
             ->orderBy('rf.id')
-            ->get(['rf.id', 'rf.fattura_passiva_id', 'rf.immobile_id', 'rf.conto_id', 'rf.conto_addebito_id', 'rf.importo_imponibile', 'rf.importo_iva', 'fp.fattura_rettificata_id', 'fp.data_documento', 'fp.competenza_dal', 'fp.competenza_al', 'fp.is_pregresso', 'sc.gestione_id']);
+            ->get(['rf.id', 'rf.fattura_passiva_id', 'rf.immobile_id', 'rf.conto_id', 'rf.conto_addebito_id', 'rf.importo_imponibile', 'rf.importo_iva', 'fp.fattura_rettificata_id', 'fp.data_documento', 'fp.competenza_dal', 'fp.competenza_al', 'fp.is_pregresso', 'sc.gestione_id', 'sc.esercizio_id']);
 
         // Le fatture con una parte chiesta su un'unità: con le loro note collegate su quell'unità fanno una cifra sola (righe + note − chiesto).
         $chiestoSu = [];
@@ -1189,6 +1488,9 @@ class ConsuntivoPerPersona
         $tipiDelleGestioni = DB::table('gestioni')->whereIn('id', $righe->pluck('gestione_id')->filter()->unique()->all())->pluck('tipo', 'id')->all();
         $basi = [];
         $ruoliDelleVoci = [];
+        // A chi va la spesa con la data fuori dal periodo, come l'ha scelta l'amministratore nel carrello del piano (`AChiVaLaSpesaVecchia`).
+        $scelte = \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::perRighe($righe->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $perPersonaDopoIPassaggi = \App\Services\Subentro\SpeseAssegnateNelPassaggio::perRighe(array_keys(array_filter($scelte, fn ($s) => $s->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA)));
         foreach ($voci as ['r' => $r, 'importo' => $importo]) {
             if ($importo === 0) {
                 continue;
@@ -1200,10 +1502,27 @@ class ConsuntivoPerPersona
             // La spesa vecchia senza periodo, come nel piano da fatture (`CalcoloQuoteService::giornoDellaSpesaPersonale`): su una gestione ordinaria
             // dell'esercizio, senza la competenza scritta, con il giorno della fattura prima della base o pregressa, non si indovina chi era titolare quando
             // il costo è maturato, e si divide sui giorni della base, quella delle spese comuni senza competenza (la gestione dentro l'esercizio).
-            $base = $g === 0 || ($r->competenza_dal !== null && $r->competenza_al !== null) ? null
-                : ($basi[$g] ??= $this->baseDellaGestione($g, $esercizio));
-            $sulleBase = $base !== null && NaturaGestione::daStringa($tipiDelleGestioni[$g] ?? null) !== NaturaGestione::Straordinaria
-                && ((bool) $r->is_pregresso || substr((string) $r->data_documento, 0, 10) < $base->dal->toDateString());
+            // Su una gestione che l'esercizio non ha (la riga «da altre gestioni»), la regola della gestione su cui la spesa è scritta: la sua base nel suo
+            // esercizio, come il piano di quella gestione e il consuntivo del suo anno. Senza, la stessa spesa letta da due esercizi andava a due persone.
+            $gDellaRiga = (int) ($r->gestione_id ?? 0);
+            $base = $gDellaRiga === 0 || ($r->competenza_dal !== null && $r->competenza_al !== null) ? null
+                : ($g !== 0 ? ($basi[$g] ??= $this->baseDellaGestione($g, $esercizio))
+                    : ($basi['altra|' . $gDellaRiga . '|' . (int) ($r->esercizio_id ?? 0)] ??= $this->baseDellaGestioneNelSuoEsercizio($gDellaRiga, $r->esercizio_id === null ? null : (int) $r->esercizio_id)));
+            // La fattura datata dopo la fine della base è fuori dal periodo come quella di prima: la stessa regola, e la stessa scelta.
+            $sulleBase = $base !== null && NaturaGestione::daStringa($tipiDelleGestioni[$gDellaRiga] ?? null) !== NaturaGestione::Straordinaria
+                && ((bool) $r->is_pregresso || substr((string) $r->data_documento, 0, 10) < $base->dal->toDateString()
+                    || substr((string) $r->data_documento, 0, 10) > $base->al->toDateString());
+            $scelta = $sulleBase && ! (bool) $r->is_pregresso ? ($scelte[(int) $r->id] ?? null) : null;
+            $allaPersona = $scelta?->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA && $scelta->anagrafica_id !== null ? (int) $scelta->anagrafica_id : null;
+            // La persona indicata che non è più titolare dell'unità fra il giorno della fattura e la base (un passaggio annullato): come il motore in
+            // sola lettura (`CalcoloQuoteService::giornoDellaSpesaPersonale`), la spesa torna sui giorni della base, non a chi non è più condòmino.
+            if ($allaPersona !== null && \App\Services\Gestionale\AChiVaLaSpesaVecchia::trattoDellaPersona($iid, $allaPersona,
+                substr((string) $r->data_documento, 0, 10), \App\Support\InsiemePeriodi::uno($base)) === null) {
+                $allaPersona = null;
+            }
+            if ($scelta?->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::GIORNO_DELLA_FATTURA || $allaPersona !== null) {
+                $sulleBase = false;
+            }
             if ($sulleBase) {
                 $giorno = $base->dal->toDateString();
                 $fino = $base->al->toDateString();
@@ -1221,6 +1540,12 @@ class ConsuntivoPerPersona
                 $tratti = [];
             } else {
                 $pesi = [];
+            }
+            if ($allaPersona !== null) {
+                // La persona che l'amministratore ha indicato paga tutta la spesa; dopo un passaggio, come l'amministratore l'ha scelta lì
+                // (`SpeseAssegnateNelPassaggio::perRighe`, la stessa funzione del motore e del conguaglio).
+                $pesi = array_map(fn (int $c) => (float) abs($c), $perPersonaDopoIPassaggi[(int) $r->id] ?? [$allaPersona => 1]);
+                $tratti = [];
             }
             $scoperti = 0;
             foreach ($tratti as [$dal, $giorni]) {
@@ -1285,6 +1610,22 @@ class ConsuntivoPerPersona
         }
 
         return PeriodoCompetenza::daGestione($gestione)?->intersezione($periodoEsercizio) ?? $periodoEsercizio;
+    }
+
+    /**
+     * La base di una gestione letta da un altro esercizio: i suoi giorni nel suo esercizio (quello a cui è legata; legata a più d'uno, quello della
+     * scrittura; a nessuno, le date della gestione). Senza niente di questo, null: la spesa resta al giorno della fattura.
+     */
+    private function baseDellaGestioneNelSuoEsercizio(int $gestioneId, ?int $esercizioDellaScrittura): ?PeriodoCompetenza
+    {
+        $legati = DB::table('esercizio_gestione')->where('gestione_id', $gestioneId)->pluck('esercizio_id')->map(fn ($id) => (int) $id)->all();
+        $suo = count($legati) === 1 ? $legati[0] : ($legati !== [] && in_array($esercizioDellaScrittura, $legati, true) ? $esercizioDellaScrittura : null);
+        if ($suo !== null && ($esercizio = Esercizio::find($suo)) !== null) {
+            return $this->baseDellaGestione($gestioneId, $esercizio);
+        }
+        $gestione = Gestione::find($gestioneId);
+
+        return $gestione === null ? null : PeriodoCompetenza::daGestione($gestione);
     }
 
     /**

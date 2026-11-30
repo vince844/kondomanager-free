@@ -59,8 +59,10 @@ class EventoResource extends JsonResource
             return $meta;
         }
 
-        $meta['credito_rata_zero'] = app(CreditoService::class)
-            ->creditoRataZeroSpendibile((int) $pianoRateId, (int) $anagraficaId);
+        // Meno quello già chiesto in segnalazioni ancora in verifica su altre rate: la pagina non lo propone due volte.
+        $crediti = app(CreditoService::class);
+        $meta['credito_rata_zero'] = max(0, $crediti->creditoRataZeroSpendibile((int) $pianoRateId, (int) $anagraficaId)
+            - $crediti->creditoGiaDichiarato((int) $pianoRateId, (int) $anagraficaId, (int) $this->id));
 
         return $meta;
     }

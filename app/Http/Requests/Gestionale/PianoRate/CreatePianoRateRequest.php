@@ -44,7 +44,8 @@ class CreatePianoRateRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (! $this->filled('delibera_id') || $this->input('tipo_autorizzazione') === 'urgenza' || ! ctype_digit((string) $this->input('delibera_id'))) {
+        // Un elenco al posto del numero non è una delibera: lo ferma la regola `integer`.
+        if (! $this->filled('delibera_id') || $this->input('tipo_autorizzazione') === 'urgenza' || ! is_scalar($this->input('delibera_id')) || ! ctype_digit((string) $this->input('delibera_id'))) {
             return;
         }
         // Il permesso prima di tutto: chi non gestisce le assemblee riceve 403, non gli errori del modulo né un 404 sulla delibera.

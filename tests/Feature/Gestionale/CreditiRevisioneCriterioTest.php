@@ -61,6 +61,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/GestionaleTestHelpers.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -406,10 +407,15 @@ it('K2 — il riaccredito del credito di entrata non usato torna dove è uscito 
         ->and((int) $box1->fresh()->credito_disponibile)->toBe(500);
 });
 
-it('K2 — il rimborso del credito di una voce di entrata, con la rata in bozza, rovescia «Crediti verso condomini»; emessa la rata, «Passate gestioni» resta a zero', function () {
+it('K2 — il rimborso del credito di una voce di entrata già scritto con la rata in bozza rovescia «Crediti verso condomini»; emessa la rata, «Passate gestioni» resta a zero', function () {
     $s = crit49Entrata();
     $box1 = crit49Quota($s, 'bice', 'B', 1);
-    $rimborso = crit49Rimborsa($this, $s, 'bice', $box1, 1000, '2026-02-20');
+    // Oggi il modulo non lo registra più: le entrate dell'anno di una rata in bozza si rimborsano dopo l'emissione. Quelli già scritti così
+    // restano, e la loro contabilità si segue da qui.
+    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+        'rata_quote_id' => $box1->id, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-02-20', 'importo' => '10,00',
+    ])->assertSessionHasErrors(['importo' => '€ 10,00 di questo credito sono entrate dell\'anno sulla rata 1, ancora da emettere: si rimborsano quando la rata sarà emessa.']);
+    $rimborso = t4e_rimborsoGiaScritto($box1, $s['cassa'], '2026-02-20', 1000);
 
     // DARE «Crediti verso condomini» 1000 a nome di Bice sul box della rata 1, AVERE banca 1000. Oggi la contropartita è «Passate
     // gestioni», come per un credito riportato.
@@ -430,6 +436,8 @@ it('K2 — il rimborso del credito di una voce di entrata, con la rata in bozza,
 it('K2 — il modulo del rimborso e la nota della scrittura non chiamano «credito riportato da un esercizio precedente» il credito di una voce di entrata', function () {
     $s = crit49Entrata();
     $box1 = crit49Quota($s, 'bice', 'B', 1);
+    // Le entrate dell'anno si rimborsano con la rata emessa: il modulo offre il box della rata 1 dopo l'emissione.
+    crit49Emetti($this, $s, [1], '2026-02-10')->assertSessionHasNoErrors();
 
     // Il modulo «Rimborsa il credito» dell'estratto conto di Bice: il credito del box non viene dai saldi (la quota non porta
     // riporto) e sta fra i crediti verso condomini. Oggi: origine «saldi» («da saldi», «Credito riportato da un esercizio
@@ -547,10 +555,14 @@ it('K2 — una quota del box con la spesa negativa e un riporto (−1000 e −50
         ->and((int) $box1->fresh()->credito_disponibile)->toBe(300);
 });
 
-it('K2 — il rimborso della quota mista del box (−1000 e −500) oltre il riporto, con la rata in bozza: da «Passate gestioni» esce al più il riporto, il resto rovescia «Crediti verso condomini», e dopo l\'emissione il credito si conta una volta', function () {
+it('K2 — il rimborso della quota mista del box (−1000 e −500) oltre il riporto, già scritto con la rata in bozza: da «Passate gestioni» esce al più il riporto, il resto rovescia «Crediti verso condomini», e dopo l\'emissione il credito si conta una volta', function () {
     $s = crit49Entrata(saldoBox: -6000);
     $box1 = crit49Quota($s, 'bice', 'B', 1);
-    $rimborso = crit49Rimborsa($this, $s, 'bice', $box1, 1200, '2026-02-20');
+    // Oggi il modulo rimborsa il solo riporto, € 5,00: le entrate aspettano l'emissione. Il rimborso già scritto oltre il riporto si segue da qui.
+    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+        'rata_quote_id' => $box1->id, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-02-20', 'importo' => '12,00',
+    ])->assertSessionHasErrors(['importo' => 'Puoi rimborsare al massimo € 5,00: gli altri € 10,00 sono entrate dell\'anno sulla rata 1, ancora da emettere. Si rimborsano quando la rata sarà emessa.']);
+    $rimborso = t4e_rimborsoGiaScritto($box1, $s['cassa'], '2026-02-20', 1200);
 
     // Dei 1200 rimborsati solo il riporto (500) stava fra le «Passate gestioni»; la spesa negativa (1000) sta fra i crediti verso
     // condomini. Comunque si divida: in DARE «Passate» al più 500, «Crediti» al più 1000, in tutto 1200 contro la banca.

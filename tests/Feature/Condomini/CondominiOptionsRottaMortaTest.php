@@ -12,20 +12,23 @@
  * insieme alla rotta.
  */
 
+use App\Models\Condominio;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 test('un ospite su condomini/options non riceve mai l\'elenco dei condomìni', function () {
-    // La rotta «options» non esiste più: chi ci arriva incontra il resource `/condomini/{condominio}`,
-    // che sta prima in dichiarazione e tratta «options» come un id di condominio — e nega
-    // l'accesso all'ospite prima ancora di provare a risolverlo (`auth` gira prima del model
-    // binding). Non è più possibile, in nessun ordine di dichiarazione, che questa risposta sia un
-    // 200 con l'elenco JSON dei condomìni: è quello il difetto che la Coda 186 correggeva.
-    $response = $this->getJson('/condomini/options');
+    // La rotta «options» non esiste più, e nemmeno una lettura di `/condomini/{condominio}` (la
+    // scheda non è mai stata scritta): l'indirizzo è quello della modifica e dell'eliminazione, che
+    // a una lettura rispondono «metodo non ammesso». Il difetto che la Coda 186 correggeva è un 200
+    // con l'elenco dei condomìni: qui non c'è né il 200 né il nome.
+    $condominio = Condominio::factory()->create(['nome' => 'Condominio da non mostrare']);
 
-    $response->assertStatus(401);
+    $this->getJson('/condomini/options')
+        ->assertStatus(405)
+        ->assertDontSee($condominio->nome);
 
-    $paginaWeb = $this->get('/condomini/options');
-    $paginaWeb->assertRedirect(route('login'));
+    $this->get('/condomini/options')
+        ->assertStatus(405)
+        ->assertDontSee($condominio->nome);
 });

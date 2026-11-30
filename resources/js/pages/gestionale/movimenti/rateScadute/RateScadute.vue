@@ -54,6 +54,8 @@ import {
     testoNonEmesse, testoSeiMesiDellaPersona, testoTotale, titoloVista, testoSeiMesiDel, testoDiCui, type NonEmesse, type SeiMesiDellaRata,
 } from '@/lib/gestionale/debiti/rateScadute';
 import type { Flash } from '@/types/flash';
+import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
+import { inCodaDaUnOra, LETTERE, testoDelleFerme, type FermeNelRegistro } from '@/lib/coda/emailFerme';
 
 interface Rata {
     rata_id: number; numero_rata: number; piano: string; unita: string | null; scadenza: string; residuo: number; giorni_ritardo: number | null;
@@ -83,7 +85,9 @@ const props = defineProps<{
     righe: { data: Riga[]; meta: { current_page: number; last_page: number; per_page: number; total: number; from: number | null; to: number | null } };
     totale: number; persone_totali: number; filtri: Filtri; oggi: string; non_emesse: NonEmesse | null;
     gestioni: Array<{ id: number; nome: string }>; persone?: Array<{ id: number; nome: string }>; persona_della_porta: string | null; testo_norma: string; frase_festivo?: string; frase_sei_mesi?: string;
-    lettere_da_riprovare?: number; lettere_in_coda_da_tempo?: number;
+    lettere_da_riprovare?: number; lettere_in_coda_da_tempo?: number; lettere_ferme?: FermeNelRegistro | null;
+    /** Le email partono mentre la pagina aspetta (coda `sync`). */
+    email_subito?: boolean;
     /** Le lettere per PEC non partite, o con l'avviso di mancata consegna: si rimandano in blocco o si stampano per la posta. */
     pec_da_rimandare?: number;
     /** I suggerimenti che chiedono le regole del recupero: suggerimenti, mai azioni. */
@@ -243,7 +247,7 @@ const scriviA = (r: Riga) => {
     selezioneDelleLettere.value = null;
     finestraLettere.value = true;
 };
-const ricaricaDopoLeLettere = () => router.reload({ only: ['righe', 'lettere_da_riprovare', 'lettere_in_coda_da_tempo', 'pec_da_rimandare'] });
+const ricaricaDopoLeLettere = () => router.reload({ only: ['righe', 'lettere_da_riprovare', 'lettere_in_coda_da_tempo', 'lettere_ferme', 'pec_da_rimandare'] });
 
 // ── Gli interessi e le spese per il ritardo ─────────────────────────────
 // Per le persone scelte, o per tutte quelle dei filtri, che il server rilegge.
@@ -532,9 +536,10 @@ const perValore = (o: { valore: string }) => o.valore;
                         <Button size="sm" variant="outline" class="h-7 text-xs" @click="riprovaLettere">{{ lettere_da_riprovare === 1 ? 'Rifalla con le cifre di oggi' : 'Rifalle con le cifre di oggi' }}</Button>
                     </p>
                     <p v-if="(lettere_in_coda_da_tempo ?? 0) > 0" data-testid="lettere-in-coda" class="text-xs text-amber-900 dark:text-amber-100">
-                        {{ lettere_in_coda_da_tempo === 1 ? '1 lettera per email è in coda da più di un\'ora: non è ancora partita.' : `${lettere_in_coda_da_tempo} lettere per email sono in coda da più di un'ora: non sono ancora partite.` }}
-                        Di solito vuol dire che sul server non gira il servizio che manda le email in coda: chi gestisce l'installazione controlla che sia attivo
-                        (SCHEDULE_QUEUE_WORKER nel file .env, o un processo queue:work).
+                        {{ lettere_in_coda_da_tempo === 1 ? '1 lettera per email è in coda da più di un\'ora: non è ancora partita.' : `${lettere_in_coda_da_tempo} lettere per email sono in coda da più di un'ora: non sono ancora partite.` }} {{ inCodaDaUnOra(!!email_subito) }}
+                    </p>
+                    <p v-if="lettere_ferme" data-testid="lettere-ferme" class="text-xs text-amber-900 dark:text-amber-100">
+                        <FermaNelRegistro :prima="testoDelleFerme(lettere_ferme, LETTERE)" :url="lettere_ferme.url" />
                     </p>
                     <p v-if="testoPecDaRimandare(pec_da_rimandare ?? 0)" data-testid="pec-da-rimandare" class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-2 text-xs text-amber-900 dark:text-amber-100">
                         {{ testoPecDaRimandare(pec_da_rimandare ?? 0) }}

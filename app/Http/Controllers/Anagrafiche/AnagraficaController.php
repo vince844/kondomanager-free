@@ -72,6 +72,9 @@ class AnagraficaController extends Controller
         // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
         $validated['per_page'] = $this->righePerPagina($request);
 
+        $condominiIds = array_values(array_filter(array_map('intval', (array) request('condominio_id', [])), fn (int $id) => $id > 0));
+        $senzaUnita = $this->senzaUnita($condominiIds);
+
         $anagrafiche = Anagrafica::with(['condomini:id,nome,indirizzo'])
             // Filtro per Nome (Esistente)
             ->when($validated['nome'] ?? false, function ($query, $nome) {
@@ -86,10 +89,15 @@ class AnagraficaController extends Controller
                     $q->whereIn('condomini.id', $condominiIds);
                 });
             })
+            // «Guardale»: solo chi non ha più un'unità nel suo condominio, nei condomìni del filtro se c'è.
+            ->when(filter_var($validated['senza_unita'] ?? false, FILTER_VALIDATE_BOOLEAN), fn ($query) => $query->whereIn('anagrafiche.id', $senzaUnita->pluck('anagrafica_id')->unique()->all()))
             ->tap(fn ($q) => $this->ordina($q, $validated, AnagraficaIndexRequest::colonneOrdinabili(), predefinita: 'nome', versoPredefinito: 'asc'))
             ->paginate($validated['per_page'])
             ->withQueryString();
-    
+
+        $perCondominio = $senzaUnita->groupBy('condominio_id');
+        $nomi = Condominio::whereIn('id', $perCondominio->keys()->all())->orderBy('nome')->pluck('nome', 'id');
+
         return Inertia::render('anagrafiche/AnagraficheList', [
             'anagrafiche' => AnagraficaResource::collection($anagrafiche)->resolve(),
             'meta' => [
@@ -99,10 +107,41 @@ class AnagraficaController extends Controller
                 'total'        => $anagrafiche->total(),
             ],
             // Aggiungiamo condominio_id ai filtri passati al frontend
-            'filters' => request()->only(['nome', 'condominio_id']), 
+            'filters' => request()->only(['nome', 'condominio_id', 'senza_unita']),
+            // L'avviso sopra l'elenco: quante persone non hanno più un'unità nel loro condominio, e dove. Nullo se nessuna.
+            'senza_unita' => $senzaUnita->isEmpty() ? null : [
+                'totale' => $senzaUnita->pluck('anagrafica_id')->unique()->count(),
+                'condomini' => $nomi->map(fn ($nome, $id) => ['id' => (int) $id, 'nome' => (string) $nome, 'persone' => $perCondominio[$id]->count()])->values()->all(),
+            ],
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
         ]);
+    }
+
+    /**
+     * Le coppie persona–condominio di chi non ha più un'unità nel suo condominio: è fra le persone del condominio, ha avuto almeno una riga di
+     * titolarità su un'unità di quel condominio, e oggi non ne ha nessuna in corso lì (attiva, senza fine o con la fine da oggi in poi: anche una
+     * che comincia dopo conta come in corso). Chi non ha mai avuto un'unità lì (il figlio che paga per la madre) non c'è: è stato messo apposta.
+     * Con il filtro «Condominio», solo quei condomìni. Si legge e basta: chi esce lo toglie l'amministratore dalla scheda.
+     *
+     * @param list<int> $condominiIds
+     * @return \Illuminate\Support\Collection<int, object{anagrafica_id: int, condominio_id: int}>
+     */
+    private function senzaUnita(array $condominiIds): \Illuminate\Support\Collection
+    {
+        $oggi = now()->toDateString();
+        $righe = fn ($q) => $q->selectRaw('1')->from('anagrafica_immobile')->join('immobili', 'immobili.id', '=', 'anagrafica_immobile.immobile_id')
+            ->whereColumn('anagrafica_immobile.anagrafica_id', 'anagrafica_condominio.anagrafica_id')
+            ->whereColumn('immobili.condominio_id', 'anagrafica_condominio.condominio_id');
+
+        return DB::table('anagrafica_condominio')
+            ->when($condominiIds !== [], fn ($q) => $q->whereIn('anagrafica_condominio.condominio_id', $condominiIds))
+            ->whereExists(fn ($q) => $righe($q))
+            ->whereNotExists(fn ($q) => $righe($q)->where('anagrafica_immobile.attivo', true)
+                ->where(fn ($w) => $w->whereNull('anagrafica_immobile.data_fine')->orWhere('anagrafica_immobile.data_fine', '>=', $oggi)))
+            ->distinct()
+            ->get(['anagrafica_condominio.anagrafica_id', 'anagrafica_condominio.condominio_id'])
+            ->map(fn ($r) => (object) ['anagrafica_id' => (int) $r->anagrafica_id, 'condominio_id' => (int) $r->condominio_id]);
     }
 
     /**

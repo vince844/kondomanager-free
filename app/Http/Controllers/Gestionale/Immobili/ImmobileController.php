@@ -130,11 +130,11 @@ class ImmobileController extends Controller
                 $q,
                 $validated,
                 ImmobileIndexRequest::colonneOrdinabili(),
-                // Senza una scelta dell'utente si ordina per nome: è l'ordine in cui un
-                // amministratore si aspetta di trovare le proprie unità, e soprattutto è
-                // **stabile** — senza `orderBy` MySQL non garantisce nulla, e la stessa riga
-                // può comparire a pagina 1 e a pagina 2 mentre un'altra non compare affatto.
-                predefinita: 'nome',
+                // Senza una scelta dell'utente si ordina per ubicazione (palazzina, scala, interno a numero:
+                // decisione 860), l'ordine dei registri. Un ordine va dato comunque: senza `orderBy` MySQL non
+                // garantisce nulla, e la stessa riga può comparire a pagina 1 e a pagina 2 mentre un'altra non
+                // compare affatto.
+                predefinita: 'ubicazione',
             ))
             ->paginate($validated['per_page']);
 

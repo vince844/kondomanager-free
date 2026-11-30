@@ -5,8 +5,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 --}}
 {{--
   La nota sintetica esplicativa del rendiconto: la parte del fascicolo subito dopo il frontespizio, e la stampa da sola. Legge l'array
-  di `NotaSinteticaDelRendiconto::perLaStampa()`: le parti che hanno qualcosa, con i fatti tenuti (la frase di oggi o quella riscritta), il testo
-  dell'amministratore, gli elenchi, la dichiarazione, le cose da decidere in assemblea. Nessuna cifra si calcola qui.
+  di `NotaSinteticaDelRendiconto::perLaStampa()`: le parti che hanno qualcosa, con i fatti tenuti (la frase di oggi o quella riscritta), le righe delle
+  questioni pendenti, il testo dell'amministratore, gli elenchi, la dichiarazione, le cose da decidere in assemblea. Nessuna cifra si calcola qui. Le
+  versioni fermate prima non hanno le righe delle questioni pendenti: la loro stampa resta com'era.
 
   Il testo dell'amministratore è testo: si scrive com'è, con i suoi a capo; un tag scritto nel testo esce come testo. Le cifre degli elenchi hanno il simbolo
   dell'euro legato alla cifra, come le frasi.
@@ -60,6 +61,12 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @foreach($parte['fatti'] as $fatto)
 <p class="fatto">{!! $testo($fatto['testo']) !!}</p>
 @endforeach
+
+@if(! empty($parte['tracce']))
+@foreach($parte['tracce'] as $traccia)
+<p class="fatto"><b>{{ $traccia['titolo'] }}:</b> {!! $testo($traccia['testo']) !!}</p>
+@endforeach
+@endif
 
 @if($parte['testo'] !== '')
 <p class="testo">{!! $testo($parte['testo']) !!}</p>

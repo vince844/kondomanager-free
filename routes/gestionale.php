@@ -229,6 +229,7 @@ Route::prefix('/gestionale/{condominio}')
     // diventa proprietario — e «quale dei due» lo dice solo la riga (decisione 13). I nomi delle rotte
     // non cambiano; cambia il valore che il frontend passa (`titolarita: anagrafica.pivot.id`).
     Route::resource('immobili.anagrafiche', ImmobileAnagraficaController::class)
+        ->except(['show'])   // mai scritta
         ->parameters([
             'immobili' => 'immobile',
             'anagrafiche' => 'titolarita'
@@ -265,6 +266,7 @@ Route::prefix('/gestionale/{condominio}')
     
     // --- CASSE ---
     Route::resource('casse', CassaController::class)
+        ->except(['show'])   // mai scritta: la cassa si apre dalla sua modifica
         ->parameters(['casse' => 'cassa']);
 
     // Porta a giornale il saldo di apertura di una cassa che l'ha in colonna ma non in
@@ -534,6 +536,9 @@ Route::prefix('/gestionale/{condominio}')
     // in un archivio. Sono i dati di tutti i condòmini: qui, dietro il pannello, mai fra le rotte del portale.
     Route::get('esercizi/{esercizio}/rendiconto/conguaglio', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class, 'index'])
         ->name('esercizi.rendiconto.conguaglio');
+    // Che cosa fa l'inquilino senza rate a suo nome con la sua parte: la scelta della riga, con il perché nel registro.
+    Route::post('esercizi/{esercizio}/rendiconto/conguaglio/inquilino-senza-rate', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class, 'inquilinoSenzaRate'])
+        ->name('esercizi.rendiconto.conguaglio.inquilino-senza-rate');
     Route::get('esercizi/{esercizio}/rendiconto/conguaglio/stampa', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class, 'stampaPerPersona'])
         ->name('esercizi.rendiconto.conguaglio.stampa');
     Route::get('esercizi/{esercizio}/rendiconto/conguaglio/per-tabella/stampa', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class, 'stampaPerTabella'])
@@ -711,6 +716,10 @@ Route::prefix('/gestionale/{condominio}')
     // La conferma della card «Crediti da riallineare» della pagina «Incassi rate» (decisioni 75.1 e 76.1).
     Route::post('/riallinea-crediti', RiallineaCreditiController::class)
         ->name('riallinea-crediti');
+    // «Chiudi» sulla stessa card quando è in sola lettura (Coda 285): ricordato per l'utente, torna quando le voci cambiano. Non scrive niente
+    // in contabilità.
+    Route::post('/riallinea-crediti/chiudi', [IncassoRateController::class, 'chiudiRiquadroCrediti'])
+        ->name('riallinea-crediti.chiudi');
     
     Route::get('/movimenti', [MovimentiController::class, 'index'])
         ->name('movimenti.index');
@@ -741,6 +750,13 @@ Route::prefix('/gestionale/{condominio}')
 
     Route::post('esercizi/{esercizio}/commissioni-senza-voce/assegna', [CommissioniSenzaVoceController::class, 'assegna'])
         ->name('esercizi.commissioni-senza-voce.assegna');
+
+    // «Assegnate da qui»: la voce data dall'elenco si cambia o si toglie, finché l'esercizio è aperto.
+    Route::post('esercizi/{esercizio}/commissioni-senza-voce/cambia', [CommissioniSenzaVoceController::class, 'cambia'])
+        ->name('esercizi.commissioni-senza-voce.cambia');
+
+    Route::post('esercizi/{esercizio}/commissioni-senza-voce/togli', [CommissioniSenzaVoceController::class, 'togli'])
+        ->name('esercizi.commissioni-senza-voce.togli');
 
     // --- GIROCONTI: spostamenti di liquidità fra casse (fondi = partizioni del c/c) ---
     Route::get('/giroconti', [GirocontoController::class, 'index'])
@@ -891,6 +907,10 @@ Route::prefix('/gestionale/{condominio}')
 
     Route::post('/f24/{delega}/annulla', [DelegaF24Controller::class, 'annulla'])
         ->name('f24.annulla');
+
+    // Le ritenute di una bozza segnate versate fuori dal programma (1.12.0-beta.16): la guardia è quella delle altre azioni della delega.
+    Route::post('/f24/{delega}/versata-fuori', [DelegaF24Controller::class, 'versataFuori'])
+        ->name('f24.versata-fuori');
 
     // --- DETTAGLIO SCRITTURA CONTABILE (v1.9.1-beta.7) ---
     Route::get('/scritture/{scrittura}', [ScritturaContabileController::class, 'show'])

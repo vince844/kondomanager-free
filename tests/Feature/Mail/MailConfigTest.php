@@ -67,6 +67,7 @@ it('sincronizza la configurazione prima di un Job Email nella coda', function ()
     $mockJob->shouldReceive('resolveName')->andReturn('Illuminate\Mail\SendQueuedMailable');
     $mockJob->shouldReceive('payload')->andReturn([]);
     $mockJob->shouldReceive('getJobId')->andReturn('123');
+    $mockJob->shouldReceive('isDeleted')->andReturn(false); // lo chiede anche l'ascoltatore delle email ferme
 
     $event = new JobProcessing('database', $mockJob);
 

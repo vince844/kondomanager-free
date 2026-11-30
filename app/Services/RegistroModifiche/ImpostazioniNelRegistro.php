@@ -49,6 +49,8 @@ final class ImpostazioniNelRegistro
             'comunicazioni_registra_aperture' => ['Registra quando una comunicazione viene aperta nel portale', 'si_no'],
             'errori_avviso_dalla_pagina' => ['I condòmini possono avvisare lo studio dalla pagina d\'errore', 'si_no'],
             'due_fattori_obbligatoria_pannello' => ['La verifica in due passaggi è obbligatoria per chi entra nel pannello', 'si_no'],
+            'portale_condomini' => ['Portale dei condòmini', 'si_no'],
+            'pianificatore_interno' => ['Pianificatore interno', 'si_no'],
             'default_per_page' => ['Righe per pagina negli elenchi', 'numero'],
         ],
         // Le parole della pagina delle caselle dello studio (decisione 572, proposta 14). La porta come testo: 2525 non è «2.525».
@@ -61,7 +63,7 @@ final class ImpostazioniNelRegistro
             'mail_encryption' => ['Cifratura', ['scelta', ['tls' => 'TLS', 'ssl' => 'SSL', 'null' => 'Nessuna']]],
             'mail_from_address' => ['Indirizzo del mittente', 'testo'],
             'mail_from_name' => ['Nome del mittente', 'testo'],
-            'mail_driver' => ['Come si manda', ['scelta', ['smtp' => 'Un server di posta (SMTP)', 'sendmail' => 'La posta del server (Sendmail)']]],
+            'mail_driver' => ['Come si manda', ['scelta', ['smtp' => 'Un server di posta (SMTP)', 'sendmail' => 'La posta del server (Sendmail)', 'phpmail' => 'La posta dell\'hosting']]],
             'promemoria_convocazioni' => ['Promemoria per email delle convocazioni da spedire', 'si_no'],
         ],
         'pec' => [

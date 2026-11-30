@@ -266,7 +266,8 @@ final class DestinatariDelVerbale
         // Il ritiro è un evento dell'invio; il suo giorno è quello dell'esito (la consegna allo sportello).
         $ritirata = collect((array) ($r->dati['eventi'] ?? []))->contains(fn ($e) => ($e['evento'] ?? null) === 'ritiro');
         if ($ritirata && $r->esito === RegistroInvio::ESITO_CONSEGNATA && $r->esito_il !== null) {
-            $ritiro = $r->esito_il->copy()->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d');
+            // L'esito è scritto come si legge a Roma: non si converte.
+            $ritiro = $r->esito_il->format('Y-m-d');
 
             return [max($ricevuta, $ritiro), 'ritiro'];
         }
@@ -300,7 +301,7 @@ final class DestinatariDelVerbale
 
         return ['id' => (int) $r->id, 'canale' => $r->canale, 'mezzo' => $r->dati['mezzo'] ?? null, 'stato' => $r->stato, 'esito' => $r->esito,
             'termini_dal' => $terminiDal, 'termini_come' => $terminiCome,
-            'esito_parola' => \App\Enums\Assemblee\EsitoInvio::parolaDi($r->esito), 'esito_il' => $r->esito_il?->copy()->utc()->toIso8601ZuluString(),
+            'esito_parola' => \App\Enums\Assemblee\EsitoInvio::parolaDi($r->esito), 'esito_il' => $r->esito_il?->format('Y-m-d H:i'),
             'ricevuta_il' => $r->ricevuta_il?->format('Y-m-d'), 'spedito' => $vale && $r->stato !== RegistroInvio::STATO_STAMPATA, 'errore' => $r->errore,
             // L'ora in cui la lettera o la PEC è nata con la copia di allora: dopo «Sostituisci la copia» dice chi ha quella di prima.
             'creato_il' => $r->created_at?->copy()->utc()->toIso8601ZuluString(),

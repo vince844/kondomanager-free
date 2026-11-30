@@ -279,10 +279,9 @@ describe('TipoDetrazione', function () {
         expect($nonRientra)->toBeFalse();
     });
 
-    it('tutti i casi hanno label e percentuale non vuota', function () {
+    it('tutti i casi hanno una label non vuota', function () {
         foreach (TipoDetrazione::cases() as $case) {
             expect($case->label())->toBeString()->not->toBeEmpty();
-            expect($case->percentualeDetrazione())->toBeString()->not->toBeEmpty();
         }
     });
 

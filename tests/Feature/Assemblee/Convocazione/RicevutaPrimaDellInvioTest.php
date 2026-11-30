@@ -31,7 +31,7 @@ it('una ricevuta datata prima della PEC non si legge come consegna: la frase dic
     ConvocazioneDiViaRoma12::oggi('2026-12-04 09:00');
     $rossi = ConvocazioneDiViaRoma12::invio($a, $s, 'rossi');
 
-    $eml = (string) file_get_contents(base_path('tests/fixtures/pec/ricevuta_consegna_rossi.eml'));
+    $eml = (string) file_get_contents(base_path('tests/Fixtures/pec/ricevuta_consegna_rossi.eml'));
     preg_match('/filename="daticert\.xml"\r?\n\r?\n([A-Za-z0-9+\/=\r\n]+?)\r?\n\r?\n/', $eml, $m);
     $xml = str_replace('<giorno>03/12/2026</giorno>', '<giorno>25/11/2026</giorno>', (string) base64_decode($m[1]));
     $prima = str_replace($m[1], chunk_split(base64_encode($xml), 76, "\r\n"), $eml);

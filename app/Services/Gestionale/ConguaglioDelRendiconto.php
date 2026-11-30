@@ -10,6 +10,8 @@ use App\Helpers\DateHelper;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Helpers\MoneyHelper;
+use App\Models\Gestionale\SceltaInquilinoSenzaRate;
 use App\Models\Immobile;
 use App\Services\Riparto\RisolutoreTitolari;
 use App\Support\PeriodoCompetenza;
@@ -267,7 +269,8 @@ final class ConguaglioDelRendiconto
     /**
      * Le righe da mostrare o stampare: per gestione, una per persona e unità (anche chi è uscito, l'inquilino con la sua parte), in ordine di nome
      * e di unità, con il subtotale di chi ha più unità (le righe restano: mai un netto fra unità); poi la riga da altre gestioni; in fondo le uscite
-     * che nessuno paga e la riga del condominio. Per la stampa (`$perStampa`) niente note dei passaggi né avvisi: quelli sono per l'amministratore.
+     * che nessuno paga e la riga del condominio. Per la stampa (`$perStampa`) niente note dei passaggi né avvisi: quelli sono per l'amministratore;
+     * resta la riga «Comprende…» della parte dell'inquilino senza rate, quella del foglio.
      *
      * @param  array<string,mixed>|null  $fuori  i costi fuori dai capitoli del riepilogo (`fuori_capitoli`), se chi chiama li ha letti
      */
@@ -327,6 +330,17 @@ final class ConguaglioDelRendiconto
             }
         }
         $nomiScritte = $scritte === [] ? [] : DB::table('conti')->whereIn('id', array_keys($scritte))->pluck('nome', 'id')->all();
+        // Le righe dell'inquilino senza rate non ancora salvate: salvarne una cambia la proposta delle altre, e la finestra lo dice prima.
+        $nonSalvate = [];
+        foreach ($perStampa ? [] : $letto['gestioni'] as $gid => $g) {
+            foreach ($g['conduttori_senza_rate'] ?? [] as $iid => $perInquilino) {
+                foreach ($perInquilino as $inq => $x) {
+                    if (! $x['salvata']) {
+                        $nonSalvate[$gid.'|'.$iid.'|'.$inq] = ['inquilino_id' => (int) $inq, 'scelta' => (string) $x['scelta']];
+                    }
+                }
+            }
+        }
         // Chi passa i costi fuori dai capitoli vuole la scheda o la stampa intera: le coperture degli sfori e il secondo momento.
         $coperture = $fuori !== null && ! $perStampa ? $this->copertureDaiFondi($esercizio) : [];
 
@@ -346,6 +360,8 @@ final class ConguaglioDelRendiconto
                     $righe[] = $riga;
                 }
             }
+            $righe = $perStampa ? $this->conLaParteCompresa($righe, $g['conduttori_senza_rate'] ?? [])
+                : $this->conISenzaRate($righe, $g['conduttori_senza_rate'] ?? [], (int) $gid, $esercizio, $nonSalvate);
             // Gli addebiti a singole persone che coprono le spese non attribuite di questa gestione nell'esercizio: per la scheda, non per le stampe.
             $coperti = $perStampa ? [] : app(Addebiti\AddebitiIndividuali::class)->copertiNellEsercizio((int) $condominio->id, (int) $gid, (int) $esercizio->id);
             $copertiPerVoce = [];
@@ -578,9 +594,17 @@ final class ConguaglioDelRendiconto
      */
     public function copertureDaiFondi(Esercizio $esercizio): array
     {
+        // La nota dello storno (che ricopia la copertura col segno meno) non è una spesa: fuori, come fanno la tesoreria e i giroconti. Le note dello
+        // storno con i due segni che le riconoscono, anche le più vecchie senza la loro chiave. La fattura stornata è fuori solo quando lo storno è
+        // in questo esercizio (con la nota, le due scritture si annullano): stornata in un esercizio dopo, la sua spesa resta nel suo conguaglio, e la
+        // frase sulla copertura resta con lei.
+        $noteDelloStorno = PagamentoFornitoreService::idNoteNateDaStorno((int) $esercizio->condominio_id);
+        $stornateQui = $this->stornateInQuestoEsercizio($esercizio);
         $righe = DB::table('fattura_coperture as fc')->join('fatture_passive as fp', 'fp.id', '=', 'fc.fattura_passiva_id')
             ->leftJoin('conti_contabili as cc', 'cc.id', '=', 'fc.fondo_id')
             ->where('fp.condominio_id', $esercizio->condominio_id)->where('fc.tipo_copertura', 'fondo_riserva')
+            ->when($stornateQui !== [], fn ($q) => $q->whereNotIn('fp.id', $stornateQui))
+            ->when($noteDelloStorno !== [], fn ($q) => $q->whereNotIn('fp.id', $noteDelloStorno))
             ->groupBy('fp.id', 'fp.numero_documento', 'cc.nome')
             ->orderBy('fp.id')
             ->get(['fp.id', 'fp.numero_documento', 'cc.nome as fondo', DB::raw('SUM(fc.importo) as importo'),
@@ -609,6 +633,38 @@ final class ConguaglioDelRendiconto
                 // L'altra cifra, per l'assemblea che sceglie: il conguaglio del condominio al netto della copertura.
                 .' Al netto della copertura il conguaglio del condominio sarebbe '.$euro((int) $r->importo).' più basso.';
             $esito[(int) $dove[$r->id]->first()->gestione_id][] = $frase;
+        }
+
+        return $esito;
+    }
+
+    /**
+     * Le fatture stornate del condominio il cui storno è in questo esercizio: la scrittura della nota dello storno (`dati_extra.stornata_da_id`)
+     * dell'esercizio, oppure nessuna nota da leggere (i dati più vecchi: fuori come prima). Le note si leggono in PHP, non con un confronto JSON in SQL.
+     *
+     * @return list<int>
+     */
+    private function stornateInQuestoEsercizio(Esercizio $esercizio): array
+    {
+        $notaDi = [];
+        $senzaNota = [];
+        foreach (DB::table('fatture_passive')->where('condominio_id', $esercizio->condominio_id)->where('stato_pagamento', 'stornata')->get(['id', 'dati_extra']) as $f) {
+            $extra = is_string($f->dati_extra) ? json_decode($f->dati_extra, true) : (array) ($f->dati_extra ?? []);
+            if (is_array($extra) && ! empty($extra['stornata_da_id'])) {
+                $notaDi[(int) $f->id] = (int) $extra['stornata_da_id'];
+            } else {
+                $senzaNota[] = (int) $f->id;
+            }
+        }
+        $esercizioDellaNota = $notaDi === [] ? [] : DB::table('fattura_scrittura as fs')->join('scritture_contabili as sc', 'sc.id', '=', 'fs.scrittura_contabile_id')
+            ->whereIn('fs.fattura_passiva_id', array_values($notaDi))->where('fs.tipo', 'competenza')->whereNull('sc.deleted_at')
+            ->pluck('sc.esercizio_id', 'fs.fattura_passiva_id')->all();
+
+        $esito = $senzaNota;
+        foreach ($notaDi as $id => $nota) {
+            if (! isset($esercizioDellaNota[$nota]) || (int) $esercizioDellaNota[$nota] === (int) $esercizio->id) {
+                $esito[] = $id;
+            }
         }
 
         return $esito;
@@ -669,6 +725,124 @@ final class ConguaglioDelRendiconto
             'conguaglio' => $r['conguaglio'], 'posizione' => (int) $r['posizione'], 'fuori' => (int) $r['fuori_dalle_rate'], 'saldo' => $r['saldo'],
             'non_disponibile' => $r['non_disponibile'], 'note' => $note, 'subtotale' => false, 'in_corso' => (bool) ($r['in_corso'] ?? false),
         ];
+    }
+
+    /**
+     * Per chi ha le rate, la parte dell'inquilino senza rate che il suo conguaglio comprende, per il foglio della persona e per la stampa per persona:
+     * «Comprende € 190,55 di Nora: li rimborsa con il prospetto.», con «Non rimborsa» «…, regolati fra voi.»; con «Al condominio» niente. La nota
+     * dell'amministratore non si stampa.
+     *
+     * @param  array<int, array<string,mixed>>  $senza  `conduttori_senza_rate` dell'unità: [inquilino => …]
+     * @return list<string>
+     */
+    public static function frasiComprese(array $senza, int $aid): array
+    {
+        $frasi = [];
+        foreach ($senza as $inquilinoId => $s) {
+            $importo = (int) ($s['a_chi'][$aid] ?? 0);
+            if ($importo === 0 || ($s['scelta'] ?? null) === SceltaInquilinoSenzaRate::AL_CONDOMINIO) {
+                continue;
+            }
+            $nome = (string) (Anagrafica::query()->whereKey((int) $inquilinoId)->value('nome') ?? '');
+            $fraVoi = ($s['scelta'] ?? null) === SceltaInquilinoSenzaRate::FRA_LORO;
+            // Con la parte a credito non c'è niente da rimborsare: il credito è dell'inquilino.
+            $frasi[] = $importo < 0
+                ? sprintf($fraVoi ? 'Comprende un credito di %s di %s, regolato fra voi.' : 'Comprende un credito di %s che spetta a %s.', MoneyHelper::format(-$importo), $nome)
+                : sprintf($fraVoi ? 'Comprende %s di %s, regolati fra voi.' : 'Comprende %s di %s: li rimborsa con il prospetto.', MoneyHelper::format($importo), $nome);
+        }
+
+        return $frasi;
+    }
+
+    /**
+     * Sulla stampa per persona, la frase di {@see frasiComprese()} sotto la riga di chi ha le rate (`comprende`).
+     *
+     * @param  list<array<string,mixed>>  $righe
+     * @param  array<int, array<int, array<string,mixed>>>  $senza  `conduttori_senza_rate` della gestione: [immobile][inquilino]
+     * @return list<array<string,mixed>>
+     */
+    private function conLaParteCompresa(array $righe, array $senza): array
+    {
+        foreach ($righe as $i => $r) {
+            $frasi = isset($senza[$r['immobile_id']]) ? self::frasiComprese($senza[$r['immobile_id']], (int) $r['anagrafica_id']) : [];
+            if ($frasi !== []) {
+                $righe[$i]['comprende'] = $frasi;
+            }
+        }
+
+        return $righe;
+    }
+
+    /**
+     * La riga dell'inquilino senza rate sotto la riga di chi ha la cifra: di chi ha le rate, o dell'inquilino con «Al condominio» (`senza_rate`, una per
+     * inquilino), con la frase e i dati della finestra «Inquilino senza rate».
+     *
+     * @param  list<array<string,mixed>>  $righe
+     * @param  array<int, array<int, array<string,mixed>>>  $senza  `conduttori_senza_rate` della gestione: [immobile][inquilino]
+     * @param  array<string, array{inquilino_id:int, scelta:string}>  $nonSalvate  tutte quelle dell'esercizio, per «gestione|immobile|inquilino»
+     * @return list<array<string,mixed>>
+     */
+    private function conISenzaRate(array $righe, array $senza, int $gestioneId, Esercizio $esercizio, array $nonSalvate): array
+    {
+        if ($senza === []) {
+            return $righe;
+        }
+        $ids = array_fill_keys(array_column($nonSalvate, 'inquilino_id'), true);
+        foreach ($senza as $perInquilino) {
+            foreach ($perInquilino as $inq => $x) {
+                $ids[$inq] = true;
+                foreach ($x['chi_ha_le_rate'] as $chi) {
+                    $ids[$chi] = true;
+                }
+            }
+        }
+        $nomi = Anagrafica::whereIn('id', array_keys($ids))->pluck('nome', 'id')->all();
+        $chiuso = ($esercizio->stato ?? null) === 'chiuso';
+        // La proposta degli anni dopo segue le scelte salvate qui: la finestra lo dice prima di salvare.
+        $anniDopo = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->where('stato', 'aperto')
+            ->whereDate('data_inizio', '>', $esercizio->data_inizio)->exists();
+        $dove = [];
+        foreach ($righe as $i => $r) {
+            $dove[(int) $r['anagrafica_id'] . '|' . (int) $r['immobile_id']] = $i;
+        }
+        foreach ($senza as $iid => $perInquilino) {
+            foreach ($perInquilino as $inq => $x) {
+                $nome = (string) ($nomi[$inq] ?? '');
+                $aChi = implode(', ', array_map(fn ($chi) => (string) ($nomi[$chi] ?? ''), $x['chi_ha_le_rate']));
+                $dati = ['gestione_id' => $gestioneId, 'immobile_id' => (int) $iid, 'inquilino_id' => (int) $inq, 'inquilino' => $nome, 'a_chi' => $aChi,
+                    'parte' => (int) $x['parte'], 'giorni' => (int) $x['giorni'], 'scelta' => $x['scelta'], 'salvata' => (bool) $x['salvata'],
+                    'importo_inquilino' => (int) $x['importo_inquilino'], 'importo_salvato' => $x['importo_salvato'], 'nota' => $x['nota'], 'chiuso' => $chiuso, 'anni_dopo' => $anniDopo,
+                    'altre_non_salvate' => array_values(array_map(fn (array $a) => ['nome' => (string) ($nomi[$a['inquilino_id']] ?? ''), 'scelta' => $a['scelta']],
+                        array_diff_key($nonSalvate, [$gestioneId.'|'.$iid.'|'.$inq => true])))];
+                // Per il piede della finestra: il conguaglio di chi ha le rate senza la parte che gli arriva dall'inquilino.
+                $base = 0;
+                foreach ($x['chi_ha_le_rate'] as $chi) {
+                    $c = $righe[$dove[(int) $chi . '|' . (int) $iid] ?? -1]['conguaglio'] ?? null;
+                    $base = $c === null || $base === null ? null : $base + (int) $c - (int) ($x['a_chi'][$chi] ?? 0);
+                }
+                $dati['base_a_chi'] = $base;
+                $proposta = $x['salvata'] ? '' : ' (proposta)';
+                // Chi ha la cifra: con «Al condominio» (o «Due importi» tutto all'inquilino) l'inquilino; altrimenti ognuno di chi ha le rate, con la sua parte.
+                $destinatari = $x['a_chi'] === [] ? [(int) $inq => (int) $x['parte']] : $x['a_chi'];
+                foreach ($destinatari as $chi => $cifra) {
+                    $i = $dove[(int) $chi . '|' . (int) $iid] ?? null;
+                    if ($i === null) {
+                        continue;
+                    }
+                    $frase = 'Di cui '.((int) $cifra < 0 ? 'un credito di '.MoneyHelper::format(-(int) $cifra) : MoneyHelper::format((int) $cifra)).' di '.$nome.' (senza rate): '.match ((int) $cifra < 0 && $x['scelta'] !== SceltaInquilinoSenzaRate::AL_CONDOMINIO ? 'credito' : $x['scelta']) {
+                        'credito' => 'spetta a '.$nome,
+                        SceltaInquilinoSenzaRate::AL_CONDOMINIO => 'al condominio',
+                        SceltaInquilinoSenzaRate::FRA_LORO => 'non li rimborsa, fra loro',
+                        SceltaInquilinoSenzaRate::DUE_IMPORTI => (int) $x['importo_inquilino'] === (int) $x['parte'] ? 'al condominio'
+                            : 'li rimborsa a '.$aChi.'; '.MoneyHelper::format((int) $x['importo_inquilino']).' al condominio',
+                        default => 'li rimborsa a '.$aChi,
+                    }.$proposta.'.';
+                    $righe[$i]['senza_rate'][] = $dati + ['frase' => $frase];
+                }
+            }
+        }
+
+        return $righe;
     }
 
     /** «spesa del 15/03/2026», «spesa dal 01/03/2026 al 31/03/2026», o con più spese «2 spese dal 15/03/2026 al 10/09/2026». */

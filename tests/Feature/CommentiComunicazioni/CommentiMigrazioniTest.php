@@ -45,10 +45,9 @@ test('le colonne nuove ci sono: la moderazione delle comunicazioni e la persona 
     expect(Schema::hasColumn('comunicazioni', 'commenti_moderati'))->toBeTrue('Manca comunicazioni.commenti_moderati')
         ->and(Schema::hasColumn('commenti', 'discussione_user_id'))->toBeTrue('Manca commenti.discussione_user_id');
 
-    $chiavi = ccmChiaviDiscussione();
-    expect($chiavi)->toHaveCount(1)
-        ->and($chiavi->first()['foreign_table'])->toBe('users')
-        ->and(strtolower((string) $chiavi->first()['on_delete']))->toBe('cascade');
+    // La chiave verso la persona della discussione non c'è di proposito, dalla migrazione dell'autore vuoto: una discussione privata con una persona
+    // eliminata tiene il suo numero e non diventa la discussione di tutto il palazzo.
+    expect(ccmChiaviDiscussione())->toHaveCount(0);
 });
 
 test('ogni migrazione dei commenti, rieseguita dopo un\'interruzione, non cambia lo schema', function (string $file) {
@@ -64,7 +63,8 @@ test('ogni migrazione dei commenti, rieseguita dopo un\'interruzione, non cambia
 test('la migrazione della persona della discussione interrotta fra la colonna e la chiave esterna si riprende e mette una chiave sola', function () {
     $migrazione = require database_path('migrations/2026_11_10_100100_add_discussione_user_id_to_commenti.php');
 
-    Schema::table('commenti', fn ($t) => $t->dropForeign(['discussione_user_id']));
+    // Lo stato di un aggiornamento che non è ancora arrivato alla migrazione dell'autore vuoto, che poi la chiave la toglie.
+    DB::table('migrations')->where('migration', '2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti')->delete();
     expect(ccmChiaviDiscussione())->toHaveCount(0);
 
     $migrazione->up();

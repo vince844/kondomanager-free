@@ -469,6 +469,59 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // `conti` (nullOnDelete), una guardia per ognuno; ha anche un `it()` che la interrompe dopo la colonna (in fondo al file). Il suo uso lo prova
     // `tests/Feature/Gestionale/AddebitoDirettoVoceRicordataTest.php`.
     '2026_11_28_100000_add_conto_addebito_id_to_righe_fattura',
+    // Le impostazioni delle installazioni sul proprio computer: il portale dei condòmini (acceso di serie) e il pianificatore interno (spento di serie). Il loro
+    // uso lo prova `tests/Feature/System/ImpostazioniDellInstallazioneLocaleTest.php`.
+    'settings/2026_11_28_200000_add_portale_e_pianificatore_to_general_settings',
+    // Le email ferme da più di 72 ore, trattenute finché chi lavora non decide: la tabella `email_ferme`, i due indici e la chiave esterna sul condominio, una
+    // guardia per ognuno. Il suo uso lo prova `tests/Feature/Coda/EmailFermeTest.php`.
+    '2026_11_28_210000_create_email_ferme_table',
+    // La chiave dello storno nell'indice unico delle fatture: `fatture_passive.chiave_storno`, il riempimento dei documenti già stornati, l'indice nuovo
+    // `unique_ft_vivi` e il vecchio tolto, una guardia per ognuno; la migrazione del 02/09/2026, rieseguita dopo, non rimette l'indice vecchio.
+    '2026_11_28_220000_add_chiave_storno_to_fatture_passive',
+    // Il fornitore di una regolazione immediata scritto sulla registrazione: `scritture_contabili.fornitore_id`, con l'indice e la chiave esterna su `fornitori`
+    // (restrictOnDelete), una guardia per ognuno, e il riempimento delle registrazioni già scritte solo dove la colonna è vuota; ha anche un `it()` che la
+    // interrompe dopo la colonna (in fondo al file). Il suo uso lo prova `tests/Feature/Gestionale/RegolazioneFornitoreTest.php`.
+    '2026_11_28_230000_add_fornitore_id_to_scritture_contabili',
+    // La voce data dalla pagina delle commissioni e degli storni senza voce: `righe_scritture.voce_assegnata_il` e `voce_assegnata_da`, con l'indice e la
+    // chiave esterna su `users` (nullOnDelete), una guardia per ognuno, e il riempimento dalla frase «Voce assegnata il …» della nota solo dove la data è
+    // vuota; ha anche un `it()` che la interrompe dopo le colonne (in fondo al file). Il suo uso lo prova `tests/Feature/Gestionale/VoceAssegnataSiCambiaTest.php`.
+    '2026_11_28_234000_add_voce_assegnata_to_righe_scritture',
+    // Da dove viene la delega F24: `deleghe_f24.origine` (`programma` di serie, `fuori` per le ritenute segnate versate fuori dal programma), una guardia sulla
+    // colonna. Il suo uso lo prova `tests/Feature/Gestionale/Beta16RitenutaVersataFuoriTest.php`.
+    '2026_11_28_240000_add_origine_to_deleghe_f24_table',
+    // I riquadri chiusi da un utente in un condominio: tabella `riquadri_chiusi`, con l'indice unico (utente, condominio, riquadro) e le chiavi esterne, una
+    // guardia per ognuno. Il suo uso lo prova `tests/Feature/Gestionale/RiquadroCreditiChiusoTest.php`.
+    '2026_11_29_100000_create_riquadri_chiusi_table',
+    // A chi va una spesa di una sola unità senza periodo, fuori dal periodo del piano da fatture: tabella `scelte_spese_senza_periodo`, con l'indice unico
+    // sulla riga di fattura e le chiavi esterne (la riga di fattura e il condominio cascade, la persona, il piano e l'utente nullOnDelete), una guardia
+    // per ognuno. Il suo uso lo prova `tests/Feature/Gestionale/AChiVaLaSpesaVecchiaTest.php`.
+    '2026_11_29_110000_create_scelte_spese_senza_periodo_table',
+    // L'eccedenza del già versato che un piano dà da restituire, per voce, unità e persona: tabella `eccedenze_gia_versato`, con l'indice
+    // (piano, voce) e le chiavi esterne in cascata, una guardia per ognuno, e il riempimento dai compiti dell'Inbox solo per i piani senza righe. Il suo uso
+    // lo prova `tests/Feature/Gestionale/EccedenzaGiaVersatoFraPiuPianiTest.php`.
+    '2026_11_29_120000_create_eccedenze_gia_versato_table',
+    // Come va dopo un passaggio la spesa data a una persona nel piano: tabella `scelte_spese_nel_passaggio`, indice unico (passaggio, riga di fattura),
+    // chiavi esterne (condominio, passaggio e riga di fattura cascade; persone, gestione, esercizio e utente nullOnDelete), una guardia per ognuno.
+    // Il suo uso lo prova `tests/Feature/Gestionale/SceltaNelPassaggioTest.php`.
+    '2026_11_29_130000_create_scelte_spese_nel_passaggio_table',
+    // Che cosa fa l'inquilino senza rate a suo nome con la sua parte: tabella `scelte_inquilino_senza_rate`, indice unico (esercizio, gestione, unità,
+    // inquilino), chiavi esterne (condominio, esercizio, gestione, unità e inquilino cascade; utente nullOnDelete), una guardia per ognuno. Il suo uso lo
+    // prova `tests/Feature/Gestionale/ProspettoSulConsuntivoTest.php`.
+    '2026_11_29_140000_create_scelte_inquilino_senza_rate_table',
+    // Il giorno del versamento nel già versato: una colonna nullable, una guardia sulla tabella e una sulla colonna, nessun travaso.
+    '2026_11_29_150000_add_data_versamento_to_contributi_versati_table',
+    // La scelta «a chi va» e il perché del già versato: due colonne nullable, una guardia sulla tabella e una per colonna, nessun travaso.
+    '2026_11_29_160000_add_a_chi_e_nota_to_contributi_versati_table',
+    // Il giorno dell'ultimo aggiornamento nei «Ricordamelo» dei compiti già scritti: solo dati, solo dove manca, nessuna struttura. Il suo uso lo prova
+    // `tests/Feature/Dashboard/InboxChiusureDaSoleTest.php`.
+    '2026_11_29_170000_scrivi_aggiornato_il_nei_ricordamelo_dei_compiti',
+    // L'autore vuoto di eventi, comunicazioni, segnalazioni e commenti: per ogni colonna tre passi con tre guardie; la discussione perde solo la chiave.
+    '2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti',
+    // Le «Verifica incassi» aperte di rate mai emesse, senza una risposta: solo dati, la seconda volta non trova niente. Il suo uso lo prova
+    // `tests/Feature/Gestionale/VerificaIncassiAllEmissioneTest.php`.
+    '2026_11_29_190000_togli_le_verifiche_incassi_di_rate_mai_emesse',
+    // La descrizione facoltativa dei backup (Coda 836): una colonna con la sua guardia.
+    '2026_11_30_090000_add_description_to_backups_table',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {
@@ -1698,5 +1751,128 @@ it('la migrazione della voce dell\'addebito interrotta dopo la colonna si ripren
     $migrazione->down();
     expect($stato())->toBe(['colonna' => false, 'indici' => [], 'chiavi' => []]);
     $migrazione->up();
+    expect($stato())->toBe($atteso);
+});
+
+it('la migrazione del fornitore della regolazione interrotta dopo la colonna si riprende e mette l\'indice e la chiave, uno per nome', function () {
+    // Che cosa non copre: MySQL (la suite gira su SQLite).
+    $percorso = database_path('migrations/2026_11_28_230000_add_fornitore_id_to_scritture_contabili.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_11_28_230000_add_fornitore_id_to_scritture_contabili');
+    $migrazione = require $percorso;
+    $stato = fn () => [
+        'colonna' => Schema::hasColumn('scritture_contabili', 'fornitore_id'),
+        'indici' => collect(Schema::getIndexes('scritture_contabili'))->pluck('name')->filter(fn ($n) => str_contains($n, 'fornitore_id'))->values()->all(),
+        'chiavi' => collect(Schema::getForeignKeys('scritture_contabili'))->filter(fn ($k) => $k['columns'] === ['fornitore_id'])
+            ->map(fn ($k) => $k['foreign_table'] . '(' . implode(',', $k['foreign_columns']) . ') ' . strtolower((string) $k['on_delete']))->values()->all(),
+    ];
+    $atteso = ['colonna' => true, 'indici' => ['scritture_contabili_fornitore_id_index'], 'chiavi' => ['fornitori(id) restrict']];
+    expect($stato())->toBe($atteso);
+
+    // Interrotta dopo la colonna: l'indice e la chiave mancano.
+    $migrazione->down();
+    Schema::table('scritture_contabili', fn ($t) => $t->unsignedBigInteger('fornitore_id')->nullable());
+    expect($stato())->toBe(['colonna' => true, 'indici' => [], 'chiavi' => []]);
+
+    $migrazione->up();
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+
+    $migrazione->down();
+    $migrazione->down();
+    expect($stato())->toBe(['colonna' => false, 'indici' => [], 'chiavi' => []]);
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+});
+
+
+it('la migrazione della voce assegnata dalle commissioni senza voce interrotta dopo le colonne si riprende e mette l\'indice e la chiave, uno per nome', function () {
+    // Che cosa non copre: MySQL (la suite gira su SQLite).
+    $percorso = database_path('migrations/2026_11_28_234000_add_voce_assegnata_to_righe_scritture.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_11_28_234000_add_voce_assegnata_to_righe_scritture');
+    $migrazione = require $percorso;
+    $stato = fn () => [
+        'colonne' => [Schema::hasColumn('righe_scritture', 'voce_assegnata_il'), Schema::hasColumn('righe_scritture', 'voce_assegnata_da')],
+        'indici' => collect(Schema::getIndexes('righe_scritture'))->pluck('name')->filter(fn ($n) => str_contains($n, 'voce_assegnata'))->values()->all(),
+        'chiavi' => collect(Schema::getForeignKeys('righe_scritture'))->filter(fn ($k) => $k['columns'] === ['voce_assegnata_da'])
+            ->map(fn ($k) => $k['foreign_table'] . '(' . implode(',', $k['foreign_columns']) . ') ' . strtolower((string) $k['on_delete']))->values()->all(),
+    ];
+    $atteso = ['colonne' => [true, true], 'indici' => ['righe_scritture_voce_assegnata_da_index'], 'chiavi' => ['users(id) set null']];
+    expect($stato())->toBe($atteso);
+
+    // Interrotta dopo le colonne: l'indice e la chiave mancano.
+    $migrazione->down();
+    Schema::table('righe_scritture', function ($t) {
+        $t->timestamp('voce_assegnata_il')->nullable();
+        $t->unsignedBigInteger('voce_assegnata_da')->nullable();
+    });
+    expect($stato())->toBe(['colonne' => [true, true], 'indici' => [], 'chiavi' => []]);
+
+    $migrazione->up();
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+
+    $migrazione->down();
+    $migrazione->down();
+    expect($stato())->toBe(['colonne' => [false, false], 'indici' => [], 'chiavi' => []]);
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+});
+
+it('la migrazione dell\'autore vuoto di eventi, comunicazioni, segnalazioni e commenti si riprende dopo ognuno dei suoi passi, e una riga senza autore resta', function () {
+    $path = database_path('migrations/2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti.php');
+    expect(file_exists($path))->toBeTrue('Migrazione non trovata: 2026_11_29_180000_autore_vuoto_di_comunicazioni_segnalazioni_eventi_e_commenti');
+    $migration = require $path;
+    $colonne = [['eventi', 'created_by'], ['comunicazioni', 'created_by'], ['segnalazioni', 'created_by'], ['commenti', 'user_id']];
+    $stato = fn () => collect(array_merge($colonne, [['commenti', 'discussione_user_id']]))->mapWithKeys(fn ($c) => [implode('.', $c) => [
+        'vuotabile' => (bool) collect(Schema::getColumns($c[0]))->firstWhere('name', $c[1])['nullable'],
+        'chiavi' => collect(Schema::getForeignKeys($c[0]))->filter(fn ($k) => $k['columns'] === [$c[1]])
+            ->map(fn ($k) => $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->values()->all(),
+    ]])->all();
+    $atteso = [
+        'eventi.created_by' => ['vuotabile' => true, 'chiavi' => ['users set null']],
+        'comunicazioni.created_by' => ['vuotabile' => true, 'chiavi' => ['users set null']],
+        'segnalazioni.created_by' => ['vuotabile' => true, 'chiavi' => ['users set null']],
+        'commenti.user_id' => ['vuotabile' => true, 'chiavi' => ['users set null']],
+        'commenti.discussione_user_id' => ['vuotabile' => true, 'chiavi' => []],
+    ];
+    expect($stato())->toBe($atteso);
+
+    // Com'era prima: le chiavi in cascata; le tre colonne obbligatorie tornano tali, eventi e la discussione restano vuotabili.
+    $migration->down();
+    expect($stato())->toBe([
+        'eventi.created_by' => ['vuotabile' => true, 'chiavi' => ['users cascade']],
+        'comunicazioni.created_by' => ['vuotabile' => false, 'chiavi' => ['users cascade']],
+        'segnalazioni.created_by' => ['vuotabile' => false, 'chiavi' => ['users cascade']],
+        'commenti.user_id' => ['vuotabile' => false, 'chiavi' => ['users cascade']],
+        'commenti.discussione_user_id' => ['vuotabile' => true, 'chiavi' => ['users cascade']],
+    ]);
+
+    // Interrotta dopo il primo passo di ogni colonna: la chiave in cascata tolta, la colonna ancora com'era.
+    foreach ($colonne as [$t, $c]) {
+        Schema::table($t, fn ($table) => $table->dropForeign([$c]));
+    }
+    $migration->up();
+    $migration->up();
+    expect($stato())->toBe($atteso);
+
+    // Interrotta dopo il secondo passo: la colonna vuotabile, nessuna chiave.
+    foreach ($colonne as [$t, $c]) {
+        Schema::table($t, fn ($table) => $table->dropForeign([$c]));
+    }
+    $migration->up();
+    expect($stato())->toBe($atteso);
+
+    // Una comunicazione che ha perso l'autore e una discussione con una persona che non c'è più: il ritorno indietro lascia vuotabile la colonna
+    // della comunicazione, non rimette la chiave della discussione, e non tocca le righe.
+    $id = DB::table('comunicazioni')->insertGetId(['subject' => 'Lavori', 'description' => 'Tetto', 'created_by' => null, 'priority' => 'bassa',
+        'slug' => 'lavori', 'reference' => 'r-1', 'created_at' => now(), 'updated_at' => now()]);
+    $commento = DB::table('commenti')->insertGetId(['commentable_type' => 'comunicazione', 'commentable_id' => $id, 'user_id' => null,
+        'discussione_user_id' => 987654, 'corpo' => 'Pagherò a rate', 'stato' => 'pubblicato', 'created_at' => now(), 'updated_at' => now()]);
+    $migration->down();
+    expect($stato()['comunicazioni.created_by'])->toBe(['vuotabile' => true, 'chiavi' => ['users cascade']])
+        ->and($stato()['commenti.discussione_user_id'])->toBe(['vuotabile' => true, 'chiavi' => []])
+        ->and(DB::table('comunicazioni')->where('id', $id)->exists())->toBeTrue()
+        ->and(DB::table('commenti')->where('id', $commento)->exists())->toBeTrue();
+    $migration->up();
     expect($stato())->toBe($atteso);
 });

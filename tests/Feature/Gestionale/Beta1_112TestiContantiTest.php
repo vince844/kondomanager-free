@@ -117,7 +117,7 @@ it('Coda 455 — controprova: contanti a € 4.999,99 passano, la soglia non si 
     $fattura = fatturaGrandeDeiContanti($ctx);
 
     $this->actingAs($this->user)
-        ->post(route('admin.gestionale.pagamenti-fornitori.store', [$condominio]), corpoPagamentoContanti($ctx, $fattura, 499999))
+        ->post(route('admin.gestionale.pagamenti-fornitori.store', [$condominio]), corpoPagamentoContanti($ctx, $fattura, 499999) + ['motivo_contanti' => 'Il fornitore chiede i contanti'])
         ->assertSessionHasNoErrors();
 
     expect(PagamentoFornitore::count())->toBe(1);

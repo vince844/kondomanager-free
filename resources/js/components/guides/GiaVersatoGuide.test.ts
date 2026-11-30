@@ -27,7 +27,8 @@ describe('GiaVersatoGuide — «Versato da» (decisione 17)', () => {
     });
 
     test('dice che lo sconto vale per tutti e due solo con la riga dell\'unità, e che con «Versato da» va alla sola persona', () => {
-        expect(guida).toContain('lo sconto dipende da «Versato da».</strong> Se la riga è dell\'<strong>unità</strong> (senza persona)');
+        expect(guida).toContain('lo sconto dipende da «Versato da».</strong>');
+        expect(guida).toContain('Se la riga è dell\'<strong>unità</strong> (senza persona)');
         expect(guida).toContain('venga diviso fra i due ruoli: lo sconto vale per tutti e due.');
         expect(guida).toContain('scegli la persona in «Versato da»: lo sconto va solo alla sua quota, e l\'eventuale avanzo resta a suo nome.');
         // La strada esiste: la guida non dice più che «questa non è la strada» per tenere distinti i due versamenti.
@@ -48,8 +49,10 @@ describe('GiaVersatoGuide — chi si può scegliere in «Versato da»', () => {
     test('anche chi ha venduto, con il periodo; il versamento senza persona si divide come il piano divide la spesa', () => {
         expect(guida).toContain('Chi si può scegliere in «Versato da»');
         expect(guida).toContain('Chi lo è stato, per esempio chi ha venduto: accanto al nome c\'è il periodo. L\'inquilino non c\'è.');
-        expect(guida).toContain('La pagina non ha la data del versamento: a chi va lo decidi tu.');
-        expect(guida).toContain('Senza persona è dell\'unità: dopo una vendita si divide in proporzione a quello che il piano chiede a ciascuno.');
+        expect(guida).toContain('Senza persona e senza data è dell\'unità: dopo una vendita si divide in proporzione a quello che il piano chiede a ciascuno.');
+        // Il versamento senza data si spiega in un modo solo, quello del piano.
+        expect(guida).not.toContain('a chi va lo decidi tu');
+        expect(guida).not.toContain('si divide per giorni');
         expect(guida).toContain('Quello che una persona ha versato oltre la sua parte resta suo, anche se ha venduto.');
     });
 
@@ -107,5 +110,32 @@ describe('GiaVersatoGuide — i giorni senza titolare', () => {
         expect(guida).toContain('I giorni in cui nessuno è titolare, fra chi esce e chi entra, non si chiedono a nessuno: la riga «Giorni senza titolare» dice quanto.');
         expect(pagina).toContain('data-testid="senza-titolare-dell-unita"');
         expect(pagina).toContain('Giorni senza titolare: non si chiedono a nessuno, il piano li mette fra le quote non assegnate');
+    });
+});
+
+describe('GiaVersatoGuide — la data del versamento', () => {
+    test('una scheda corta, a schema: che cosa fa, quando serve, che cosa succede, attenzione', () => {
+        expect(guida).toContain('<TabsTrigger value="data">La data</TabsTrigger>');
+        expect(guida).toContain('Dice a chi va un versamento senza persona.');
+        expect(guida).toContain('L\'unità è stata venduta nell\'anno.');
+        expect(guida).toContain('Va a chi era titolare quel giorno. Con più titolari, per le loro quote.');
+        expect(guida).toContain('Senza data resta dell\'unità e si divide in proporzione a quello che il piano chiede a ciascuno.');
+        expect(guida).toContain('Un giorno senza titolare lo lascia all\'unità: la frase sotto la riga è gialla.');
+        expect(guida).toContain('Due versamenti senza persona sulla stessa unità: intestane uno a una persona.');
+    });
+
+    test('il fatto su cui poggia: la pagina ha la colonna e la frase sotto la riga', () => {
+        expect(pagina).toContain('<th class="text-left px-3 py-3 font-bold">Data del versamento</th>');
+        expect(pagina).toContain('l\'unità non aveva un titolare: si divide per giorni.');
+    });
+
+    test('usufrutto e nuda proprietà: la scelta a schema, e la pagina ha le due scelte e il perché', () => {
+        expect(guida).toContain('Usufrutto e nuda proprietà');
+        expect(guida).toContain('<li><strong>Chi paga la voce:</strong> già scelto. Va a chi paga la voce (l\'ordinaria all\'usufruttuario).</li>');
+        expect(guida).toContain('<li><strong>Metà per uno:</strong> si divide per le quote di quel giorno.</li>');
+        // La scelta dice anche chi paga la voce quel giorno.
+        expect(pagina).toContain('`Chi paga la voce: ${elencoDi(chi)}` : \'Chi paga la voce\'');
+        expect(pagina).toContain("etichetta: 'Metà per uno'");
+        expect(pagina).toContain('placeholder="Perché (si vede qui e nel Registro)"');
     });
 });

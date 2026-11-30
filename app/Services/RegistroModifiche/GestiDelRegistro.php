@@ -91,8 +91,70 @@ final class GestiDelRegistro
                 ->soggetto('anagrafica', $subentro->anagrafica_entrante_id === null ? null : (int) $subentro->anagrafica_entrante_id)
                 ->rimando('passaggio', (int) $subentro->id, 'Passaggio dell\'unità ' . $immobile->etichetta);
 
-            return 'Passaggio registrato: ' . self::frasePassaggio($subentro, $immobile);
+            [$spese, $perche] = self::speseAssegnate($subentro);
+            $perche = self::conLeNoteDelPassaggio($perche, [$subentro]);
+            if ($perche !== null) {
+                $gesto->perche($perche);
+            }
+
+            return 'Passaggio registrato: ' . self::frasePassaggio($subentro, $immobile) . $spese;
         });
+    }
+
+    /**
+     * Come va la spesa che l'amministratore aveva dato nel piano a chi esce, scelta nel passaggio: «; Citofono, € 300,00: divisa per giorni» per il
+     * riepilogo, e le note del perché («Citofono: …») per il campo del perché. Vuoti se il passaggio non ha la scelta.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private static function speseAssegnate(Subentro $subentro): array
+    {
+        $pezzi = [];
+        $note = [];
+        foreach ((array) ($subentro->registro['spese_assegnate'] ?? []) as $s) {
+            $descrizione = (string) ($s['descrizione'] ?? 'Spesa dell\'unità');
+            $pezzi[] = sprintf('%s, %s: %s', $descrizione, \App\Helpers\MoneyHelper::format((int) ($s['importo'] ?? 0)),
+                \App\Models\Gestionale\SceltaSpesaNelPassaggio::inParole((string) ($s['scelta'] ?? ''), (string) ($s['uscente'] ?? ''), (string) ($s['entrante'] ?? '')));
+            if (! empty($s['nota'])) {
+                $note[] = $descrizione . ': ' . $s['nota'];
+            }
+        }
+
+        return [$pezzi === [] ? '' : '; ' . implode('; ', $pezzi), $note === [] ? null : implode("\n", $note)];
+    }
+
+    /**
+     * Il perché della riga del passaggio con le note scritte nel passaggio: «Nota: …» (la nota interna) e «Perché è stato registrato così: …», dopo quello
+     * che c'è già. Nei passaggi registrati insieme le note uguali si scrivono una volta. Nelle stampe le note non vanno.
+     *
+     * @param list<Subentro> $passaggi
+     */
+    private static function conLeNoteDelPassaggio(?string $perche, array $passaggi): ?string
+    {
+        $righe = $perche === null ? [] : [$perche];
+        foreach (['nota' => 'Nota: ', 'nota_cancello' => 'Perché è stato registrato così: '] as $campo => $prima) {
+            foreach ($passaggi as $p) {
+                $testo = trim((string) ($p->{$campo} ?? ''));
+                if ($testo !== '' && ! in_array($prima . $testo, $righe, true)) {
+                    $righe[] = $prima . $testo;
+                }
+            }
+        }
+
+        return $righe === [] ? null : implode("\n", $righe);
+    }
+
+    /** Le spese date nel piano a chi usciva che il passaggio aveva diviso o passato: con l'annullamento tornano a chi le aveva. */
+    private static function speseCheTornano(Subentro $passaggio): string
+    {
+        $pezzi = [];
+        foreach ((array) ($passaggio->registro['spese_assegnate'] ?? []) as $s) {
+            if (($s['scelta'] ?? 'resta') !== 'resta') {
+                $pezzi[] = sprintf('%s, %s: torna tutta a %s', (string) ($s['descrizione'] ?? 'Spesa dell\'unità'), \App\Helpers\MoneyHelper::format((int) ($s['importo'] ?? 0)), (string) ($s['uscente'] ?? ''));
+            }
+        }
+
+        return $pezzi === [] ? '' : '; ' . implode('; ', $pezzi);
     }
 
     /** Il gesto 4 all'indietro: «Passaggio annullato: …», con il motivo scritto. */
@@ -104,7 +166,7 @@ final class GestiDelRegistro
         return Gesto::su('condominio', 'passaggio', (int) $passaggio->id, 'Passaggio dell\'unità ' . $etichetta)
             ->nelCondominio((int) $passaggio->condominio_id)
             ->scheda('immobile', $immobile === null ? null : (int) $immobile->id)
-            ->riepilogo('Passaggio annullato: ' . self::frasePassaggio($passaggio, $immobile))
+            ->riepilogo('Passaggio annullato: ' . self::frasePassaggio($passaggio, $immobile) . self::speseCheTornano($passaggio))
             ->perche($nota)
             ->soggetto('anagrafica', $passaggio->anagrafica_uscente_id === null ? null : (int) $passaggio->anagrafica_uscente_id)
             ->soggetto('anagrafica', $passaggio->anagrafica_entrante_id === null ? null : (int) $passaggio->anagrafica_entrante_id)
@@ -128,6 +190,10 @@ final class GestiDelRegistro
             }
             self::soggettiDellInsieme($gesto, $passaggi)->oggetto((int) $passaggi[0]->id)
                 ->rimando('passaggio', (int) $passaggi[0]->id, 'Passaggio dell\'unità ' . $immobile->etichetta);
+            $perche = self::conLeNoteDelPassaggio(null, $passaggi);
+            if ($perche !== null) {
+                $gesto->perche($perche);
+            }
 
             return 'Passaggi registrati insieme: ' . self::fraseInsieme($passaggi, $immobile);
         });
@@ -332,16 +398,59 @@ final class GestiDelRegistro
             ->rimando('fattura_passiva', (int) $fattura->id, $nome);
     }
 
-    /** Il «già versato» di una voce adesso, per unità: unità => [etichetta, centesimi]. @return array<int, array{0: string, 1: ?string}> */
+    /**
+     * Le ritenute segnate versate fuori dal programma senza la scrittura («È già nel programma»): nessuna scrittura racconta il fatto, e la riga lo dice.
+     * «€ 300,00 di ritenute segnati come versati il 16/07/2026 con un altro F24, senza registrazioni», sulla delega nata dalla segnatura. Con la
+     * scrittura del versamento la riga la scrive la scrittura.
+     */
+    public static function versataFuoriSegnata(\App\Models\Gestionale\DelegaF24 $delega): Gesto
+    {
+        return self::sullaDelegaFuori($delega)
+            ->riepilogo(\App\Helpers\MoneyHelper::format((int) $delega->totale_debito).' di ritenute segnati come versati il '
+                .$delega->data_versamento->format('d/m/Y').' con un altro F24, senza registrazioni');
+    }
+
+    /** «Annulla la segnatura» della stessa delega, con il motivo: «Segnatura annullata: € 300,00 di ritenute tornano da versare». */
+    public static function segnaturaAnnullata(\App\Models\Gestionale\DelegaF24 $delega, string $motivo): Gesto
+    {
+        return self::sullaDelegaFuori($delega)
+            ->riepilogo('Segnatura annullata: '.\App\Helpers\MoneyHelper::format((int) $delega->totale_debito).' di ritenute tornano da versare')
+            ->perche($motivo);
+    }
+
+    /** La delega F24 nella riga: con il riferimento dell'F24 se c'è, se no con il giorno del versamento. */
+    private static function sullaDelegaFuori(\App\Models\Gestionale\DelegaF24 $delega): Gesto
+    {
+        $nome = filled($delega->protocollo) ? 'Delega F24 '.$delega->protocollo
+            : 'Delega F24 versata il '.$delega->data_versamento?->format('d/m/Y').' fuori dal programma';
+
+        return Gesto::su('contabilita', 'delega_f24', (int) $delega->id, $nome)->nelCondominio((int) $delega->condominio_id)
+            ->rimando('delega_f24', (int) $delega->id, $nome);
+    }
+
+    /**
+     * Il «già versato» di una voce adesso, per unità: unità => [etichetta, centesimi, versamenti, note]. I versamenti hanno il giorno e, quando c'è,
+     * la scelta «metà per uno», riga per riga («10/09/2024, metà per uno; 12/10/2024»): cambiare solo il giorno o la scelta di una riga è un cambio.
+     *
+     * @return array<int, array{0: string, 1: ?string, 2: string, 3: string}>
+     */
     public static function giaVersato(\App\Models\Gestionale\Conto $conto): array
     {
         $per = [];
         foreach (DB::table('contributi_versati')->leftJoin('immobili', 'immobili.id', '=', 'contributi_versati.immobile_id')
             ->where('contributi_versati.target_type', \App\Models\Gestionale\Conto::class)->where('contributi_versati.target_id', $conto->id)
-            ->groupBy('contributi_versati.immobile_id', 'immobili.interno', 'immobili.nome')
-            ->selectRaw('contributi_versati.immobile_id, immobili.interno, immobili.nome, SUM(contributi_versati.importo_cents) as totale')->get() as $r) {
+            ->orderBy('contributi_versati.data_versamento')
+            ->get(['contributi_versati.immobile_id', 'immobili.interno', 'immobili.nome', 'contributi_versati.importo_cents', 'contributi_versati.data_versamento',
+                'contributi_versati.a_chi', 'contributi_versati.nota']) as $r) {
             $etichetta = trim((string) $r->interno) !== '' ? 'Int. ' . trim((string) $r->interno) : (string) $r->nome;
-            $per[(int) $r->immobile_id] = [$etichetta, (string) (int) $r->totale];
+            $prima = $per[(int) $r->immobile_id] ?? [$etichetta, '0', '', ''];
+            $versamento = implode(', ', array_filter([
+                $r->data_versamento === null ? '' : \Carbon\CarbonImmutable::parse($r->data_versamento)->format('d/m/Y'),
+                $r->a_chi === \App\Models\Gestionale\ContributoVersato::A_CHI_QUOTE ? 'metà per uno' : '',
+            ]));
+            $versamenti = array_filter(array_unique([...($prima[2] === '' ? [] : explode('; ', $prima[2])), $versamento]));
+            $note = array_filter(array_unique([...($prima[3] === '' ? [] : explode("\n", $prima[3])), trim((string) $r->nota)]));
+            $per[(int) $r->immobile_id] = [$etichetta, (string) ((int) $prima[1] + (int) $r->importo_cents), implode('; ', $versamenti), implode("\n", $note)];
         }
 
         return $per;
@@ -350,8 +459,8 @@ final class GestiDelRegistro
     /**
      * P4: «Già versato della voce X: Int. 7 € 0,00 → € 120,00», un campo per unità cambiata.
      *
-     * @param array<int, array{0: string, 1: ?string}> $prima
-     * @param array<int, array{0: string, 1: ?string}> $dopo
+     * @param array<int, array{0: string, 1: ?string, 2?: string, 3?: string}> $prima
+     * @param array<int, array{0: string, 1: ?string, 2?: string, 3?: string}> $dopo
      * @return list<array<string, mixed>>
      */
     public static function campiDelGiaVersato(array $prima, array $dopo): array
@@ -360,14 +469,59 @@ final class GestiDelRegistro
         foreach (array_unique([...array_keys($prima), ...array_keys($dopo)]) as $unita) {
             $vPrima = (int) ($prima[$unita][1] ?? 0);
             $vDopo = (int) ($dopo[$unita][1] ?? 0);
-            if ($vPrima === $vDopo) {
+            $gPrima = (string) ($prima[$unita][2] ?? '');
+            $gDopo = (string) ($dopo[$unita][2] ?? '');
+            if ($vPrima === $vDopo && $gPrima === $gDopo && (string) ($prima[$unita][3] ?? '') === (string) ($dopo[$unita][3] ?? '')) {
                 continue;
             }
-            $campi[] = Campo::nuovo('immobile_' . $unita, $dopo[$unita][0] ?? $prima[$unita][0], \App\Helpers\MoneyHelper::format($vPrima),
-                \App\Helpers\MoneyHelper::format($vDopo), $vPrima, $vDopo);
+            $campi[] = Campo::nuovo('immobile_' . $unita, $dopo[$unita][0] ?? $prima[$unita][0], \App\Helpers\MoneyHelper::format($vPrima) . ($gPrima !== '' ? ' del ' . $gPrima : ''),
+                \App\Helpers\MoneyHelper::format($vDopo) . ($gDopo !== '' ? ' del ' . $gDopo : ''), $vPrima, $vDopo);
         }
 
         return $campi;
+    }
+
+    /**
+     * Il perché del gesto del già versato: le note delle unità cambiate, «Int. 1: Versato dai due insieme», una per riga. Null se non ce ne sono.
+     *
+     * @param array<int, array<int, ?string>> $prima
+     * @param array<int, array<int, ?string>> $dopo
+     */
+    public static function percheDelGiaVersato(array $prima, array $dopo): ?string
+    {
+        $righe = [];
+        foreach ($dopo as $unita => $r) {
+            if (($r[3] ?? '') !== '' && ($prima[$unita] ?? null) != $r) {
+                foreach (explode("\n", (string) $r[3]) as $nota) {
+                    $righe[] = $r[0] . ': ' . $nota;
+                }
+            }
+        }
+
+        return $righe === [] ? null : implode("\n", $righe);
+    }
+
+    /**
+     * Che cosa fa l'inquilino senza rate a suo nome con la sua parte: «Nora Verdi, Int. 2, senza rate (€ 190,55): rimborsa a chi ha le rate», con il perché
+     * scritto dall'amministratore. Una riga per salvataggio, anche se la scelta non cambia (il perché può essere nuovo).
+     */
+    public static function inquilinoSenzaRate(Condominio $condominio, \App\Models\Esercizio $esercizio, \App\Models\Gestionale\SceltaInquilinoSenzaRate $scelta, int $parte, ?string $prima): Gesto
+    {
+        $nome = (string) \App\Models\Anagrafica::whereKey($scelta->anagrafica_id)->value('nome');
+        $unita = (string) (Immobile::find($scelta->immobile_id)?->etichetta ?? '');
+        $come = fn (?string $s) => match ($s) {
+            \App\Models\Gestionale\SceltaInquilinoSenzaRate::AL_CONDOMINIO => 'al condominio',
+            \App\Models\Gestionale\SceltaInquilinoSenzaRate::FRA_LORO => 'non rimborsa, fra loro',
+            \App\Models\Gestionale\SceltaInquilinoSenzaRate::DUE_IMPORTI => 'due importi, ' . \App\Helpers\MoneyHelper::format((int) $scelta->importo_inquilino) . ' al condominio',
+            null => null,
+            default => 'rimborsa a chi ha le rate',
+        };
+
+        return Gesto::su('contabilita', 'scelta_inquilino_senza_rate', null, $nome . ($unita !== '' ? ', ' . $unita : ''))->nelCondominio($condominio)
+            ->soggetto('anagrafica', (int) $scelta->anagrafica_id)
+            ->riepilogo($nome . ($unita !== '' ? ', ' . $unita : '') . ', senza rate nell\'esercizio «' . $esercizio->nome . '» (' . \App\Helpers\MoneyHelper::format($parte) . '): '
+                . $come($scelta->scelta) . ($prima !== null && $prima !== $scelta->scelta ? ' (prima: ' . $come($prima) . ')' : ''))
+            ->perche($scelta->nota);
     }
 
     /**

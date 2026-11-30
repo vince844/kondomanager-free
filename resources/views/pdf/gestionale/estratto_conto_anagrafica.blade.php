@@ -7,6 +7,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 {{-- I titoli e i loro filetti hanno il colore della carta dello studio; senza un colore, quello di sempre. --}}
 @php
     $coloreTitoli = \App\Services\PDF\Carta::coloreDi($carta ?? null, '#1e3a5f');
+    // Un esercizio chiuso in testa (solo la stampa della pagina lo passa): il saldo è quello della sua fine, e non si chiede di versarlo.
+    $chiuso = $fasciaChiuso ?? null;
+    $titoloSaldo = $chiuso ? 'Saldo al ' . $chiuso['fine'] : 'Saldo finale';
+    $aDebito = $chiuso ? 'A DEBITO' : 'DA VERSARE';
 @endphp
 
 @section('title', 'Estratto Conto – ' . $anagrafica->nome)
@@ -19,13 +23,25 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         ESTRATTO CONTO — {{ strtoupper($anagrafica->nome) }}
     </h2>
     <div style="font-size: 8.5pt; color: #444; margin-top: 3px;">
+        {{-- La stampa della pagina dice quali esercizi; quella di un esercizio solo (il fascicolo per il legale) il suo nome e le sue date, come sempre. --}}
+        @isset($blocchi)
+        {{ count($blocchi) > 1 ? 'Esercizi' : 'Esercizio' }}: <strong>{{ $titoloEsercizi }}</strong>
+        @else
         Esercizio: <strong>{{ $esercizio->nome }}</strong>
         &nbsp;|&nbsp;
         (dal {{ $esercizio->data_inizio->format('d/m/Y') }} al {{ $esercizio->data_fine->format('d/m/Y') }})
+        @endisset
         &nbsp;|&nbsp;
         Stampato il <strong>{{ \App\Helpers\DateHelper::adessoUtente()->format('d/m/Y H:i') }}</strong>
     </div>
 </div>
+
+{{-- L'ESERCIZIO CHIUSO: com'era alla sua fine, e la cifra di oggi --}}
+@if($chiuso)
+<div style="margin-bottom: 10px; font-size: 8.5pt; color: #2d3748;">
+    Il {{ $chiuso['anno'] }} com'era il {{ $chiuso['fine'] }}.@if($chiuso['di_oggi']) <strong>{{ $chiuso['frase_oggi'] }}</strong>@endif
+</div>
+@endif
 
 {{-- SCHEDA ANAGRAFICA --}}
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 8.5pt;">
@@ -67,38 +83,47 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             <div style="font-size: 6pt; font-weight: bold; text-transform: uppercase; margin-top: 1px; color: {{ $saldoInizialeCents > 0 ? '#c53030' : ($saldoInizialeCents < 0 ? '#276749' : '#718096') }};">
                 {{ $saldoInizialeCents > 0 ? 'A DEBITO' : ($saldoInizialeCents < 0 ? 'A CREDITO' : 'PAREGGIO') }}
             </div>
+            {{-- Gli esercizi prima di quelli stampati stanno nel saldo iniziale: quanto. --}}
+            @if(!empty($stats['saldo_iniziale_precedenti']))
+            <div style="font-size: 6.5pt; margin-top: 2px; color: #4a5568;">{{ $stats['saldo_iniziale_precedenti'] }}</div>
+            @endif
         </td>
         <td style="width: 3px;"></td>
         {{-- Totale addebiti --}}
         <td style="width: 25%; padding: 6px 8px; border: 1px solid #d1dbe8; border-radius: 3px; background: #f9fafb;">
             <div style="font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: #999; letter-spacing: 0.5px; margin-bottom: 2px;">Totale addebiti</div>
             <div style="font-size: 10pt; font-weight: bold; color: #1a202c;">{{ $stats['totale_addebiti'] }}</div>
-            <div style="font-size: 6pt; text-transform: uppercase; margin-top: 1px; color: #aaa;">Rate emesse e addebiti</div>
+            <div style="font-size: 6pt; text-transform: uppercase; margin-top: 1px; color: #aaa;">{{ $stats['addebiti_frase'] ?? 'Rate emesse e addebiti' }}</div>
         </td>
         <td style="width: 3px;"></td>
         {{-- Totale versato --}}
         <td style="width: 25%; padding: 6px 8px; border: 1px solid #d1dbe8; border-radius: 3px; background: #f9fafb;">
             <div style="font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: #999; letter-spacing: 0.5px; margin-bottom: 2px;">Totale versato</div>
             <div style="font-size: 10pt; font-weight: bold; color: #276749;">{{ $stats['totale_versamenti'] }}</div>
-            <div style="font-size: 6pt; text-transform: uppercase; margin-top: 1px; color: #aaa;">Incassi registrati</div>
+            <div style="font-size: 6pt; text-transform: uppercase; margin-top: 1px; color: #aaa;">{{ $stats['versato_frase'] ?? 'Incassi registrati' }}</div>
         </td>
         <td style="width: 3px;"></td>
         {{-- Saldo finale --}}
         @php $saldoRaw = $stats['saldo_raw']; @endphp
         <td style="width: 25%; padding: 6px 8px; border: 1px solid {{ $saldoRaw > 0 ? '#fc8181' : ($saldoRaw < 0 ? '#68d391' : '#d1dbe8') }}; border-radius: 3px; background: {{ $saldoRaw > 0 ? '#fff5f5' : ($saldoRaw < 0 ? '#f0fff4' : '#f9fafb') }};">
-            <div style="font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#999') }}; letter-spacing: 0.5px; margin-bottom: 2px;">Saldo finale</div>
+            <div style="font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#999') }}; letter-spacing: 0.5px; margin-bottom: 2px;">{{ $titoloSaldo }}</div>
             <div style="font-size: 11pt; font-weight: bold; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#4a5568') }};">
                 {{ $stats['saldo_finale'] }}
             </div>
             <div style="font-size: 6pt; font-weight: bold; text-transform: uppercase; margin-top: 1px; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#718096') }};">
-                {{ $saldoRaw > 0 ? 'DA VERSARE' : ($saldoRaw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
+                {{ $saldoRaw > 0 ? $aDebito : ($saldoRaw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
             </div>
+            {{-- Il versato su una rata ancora in bozza: il saldo lo conta, la rata no, finché non è emessa. --}}
+            @if(!empty($stats['versato_su_bozze_frase']) && empty($fasciaChiuso))
+            <div style="font-size: 6.5pt; margin-top: 2px; color: #4a5568;">{{ $stats['versato_su_bozze_frase'] }}</div>
+            @endif
         </td>
     </tr>
 </table>
 
 {{-- CREDITO DISPONIBILE (B2, S6): è denaro del condòmino, e questo è il documento che gli si consegna --}}
-@if(($stats['credito_disponibile_raw'] ?? 0) > 0)
+{{-- Un esercizio passato in testa si stampa com'era alla sua fine: il credito di oggi non è suo. --}}
+@if(($stats['credito_disponibile_raw'] ?? 0) > 0 && ($creditoDiOggi ?? true) && empty($fasciaChiuso))
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 8pt;">
     <tr>
         <td style="padding: 6px 8px; border: 1px solid #90cdf4; border-radius: 3px; background: #ebf8ff;">
@@ -106,6 +131,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             &nbsp;&nbsp;<span style="font-size: 10pt; font-weight: bold; color: #2b6cb0;">{{ $stats['credito_disponibile'] }}</span>
             <span style="font-size: 7pt; color: #4a5568;">
                 &nbsp;— compensabile sulle prossime rate o rimborsabile{{ !empty($stats['compensabile_frase']) ? '. ' . $stats['compensabile_frase'] : '.' }}
+                @if(!empty($stats['credito_conguaglio']))
+                    Compreso il conguaglio del passaggio di proprietà: {{ $stats['credito_conguaglio'] }}.
+                @endif
             </span>
         </td>
     </tr>
@@ -156,7 +184,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 {{-- TITOLO SEZIONE MOVIMENTI --}}
 <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; color: #1e3a5f; border-bottom: 1px solid #cbd5e0; padding-bottom: 3px; margin-bottom: 5px; display: flex; justify-content: space-between;">
     Movimenti contabili
-    <span style="font-weight: normal; text-transform: none; color: #888; font-size: 7.5pt;">{{ $esercizio->nome }}</span>
+    <span style="font-weight: normal; text-transform: none; color: #888; font-size: 7.5pt;">{{ isset($blocchi) ? (count($blocchi) > 1 ? 'Esercizi ' : 'Esercizio ') . $titoloEsercizi : $esercizio->nome }}</span>
 </div>
 
 {{-- TABELLA MOVIMENTI --}}
@@ -172,21 +200,71 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         </tr>
     </thead>
     <tbody>
+        {{-- La sequenza delle righe. La stampa della pagina: per ogni esercizio, dal più recente, il titolo, il saldo iniziale, i movimenti in ordine di
+             data, il saldo di chiusura, e la differenza con l'esercizio sotto quando c'è. Quella di un esercizio solo (il fascicolo): il saldo iniziale e
+             i movimenti, come sempre. --}}
+        @php
+            $sequenza = [];
+            if (isset($blocchi)) {
+                foreach ($blocchi as $blocco) {
+                    $sequenza[] = ['k' => 'gruppo', 'testo' => $blocco['esercizio']['nome'] . ' · ' . $blocco['esercizio']['stato']];
+                    $prec = $blocco['precedente'];
+                    $sequenza[] = ['k' => 'apertura', 'data' => $blocco['esercizio']['inizio'], 'testo' => 'Saldo iniziale', 'cents' => $blocco['apertura_raw'], 'importo' => $blocco['apertura'],
+                        'sotto' => $prec === null ? null : ('Riportato dall\'esercizio ' . $prec['anno'] . ($prec['mostrato'] ? ', qui sotto' : ''))];
+                    foreach ($blocco['righe'] as $r) {
+                        $sequenza[] = ['k' => 'riga', 'riga' => $r];
+                    }
+                    if (count($blocco['righe']) === 0) {
+                        $sequenza[] = ['k' => 'vuoto'];
+                    }
+                    $sequenza[] = ['k' => 'chiusura', 'testo' => $blocco['etichetta_chiusura'], 'cents' => $blocco['chiusura_raw'], 'importo' => $blocco['chiusura']];
+                    if ($blocco['differenza'] !== null) {
+                        $sequenza[] = ['k' => 'differenza', 'testo' => $blocco['differenza']['frase']];
+                    }
+                }
+            } else {
+                $sequenza[] = ['k' => 'apertura', 'data' => $esercizio->data_inizio->format('d/m/Y'), 'testo' => 'Saldo iniziale esercizio', 'cents' => $saldoInizialeCents,
+                    'importo' => $stats['saldo_iniziale'], 'sotto' => null];
+                foreach ($timeline as $r) {
+                    $sequenza[] = ['k' => 'riga', 'riga' => $r];
+                }
+            }
+            $numeroRiga = 0;
+        @endphp
+        @foreach($sequenza as $voce)
+        @if($voce['k'] === 'gruppo')
+        <tr style="background: #eef2f8;">
+            <td colspan="6" style="padding: 4px 5px; font-weight: bold; color: #1e3a5f; border-top: 1px solid #b8c5d6;">{{ $voce['testo'] }}</td>
+        </tr>
+        @elseif($voce['k'] === 'apertura')
         {{-- Riga Saldo Iniziale --}}
         <tr style="background: #fffbeb; border-bottom: 0.3px solid #e2e8f0;">
-            <td style="padding: 4px 5px; color: #666; white-space: nowrap;">{{ $esercizio->data_inizio->format('d/m/Y') }}</td>
+            <td style="padding: 4px 5px; color: #666; white-space: nowrap;">{{ $voce['data'] }}</td>
             <td style="padding: 4px 5px; font-size: 6.5pt; color: #aaa;">—</td>
-            <td style="padding: 4px 5px; font-weight: 600; color: #1e3a5f;">Saldo iniziale esercizio</td>
+            <td style="padding: 4px 5px; font-weight: 600; color: #1e3a5f;">{{ $voce['testo'] }}@if($voce['sotto'] !== null)<div style="font-size: 6.5pt; font-weight: normal; color: #666; margin-top: 1px;">{{ $voce['sotto'] }}</div>@endif</td>
             <td style="padding: 4px 5px; text-align: right; color: #ccc;">—</td>
             <td style="padding: 4px 5px; text-align: right; color: #ccc;">—</td>
-            <td style="padding: 4px 5px; text-align: right; font-weight: bold; background: #f5f7fa; color: {{ $saldoInizialeCents > 0 ? '#c53030' : ($saldoInizialeCents < 0 ? '#276749' : '#718096') }};">
-                {{ $stats['saldo_iniziale'] }}
+            <td style="padding: 4px 5px; text-align: right; font-weight: bold; background: #f5f7fa; color: {{ $voce['cents'] > 0 ? '#c53030' : ($voce['cents'] < 0 ? '#276749' : '#718096') }};">
+                {{ $voce['importo'] }}
             </td>
         </tr>
-
+        @elseif($voce['k'] === 'vuoto')
+        <tr>
+            <td colspan="6" style="padding: 10px; text-align: center; color: #aaa; font-style: italic;">Nessun movimento registrato per questo esercizio.</td>
+        </tr>
+        @elseif($voce['k'] === 'chiusura')
+        <tr style="border-bottom: 0.3px solid #cbd5e0;">
+            <td colspan="5" style="padding: 4px 5px; text-align: right; font-weight: 600; color: #1e3a5f;">{{ $voce['testo'] }}</td>
+            <td style="padding: 4px 5px; text-align: right; font-weight: bold; background: #f5f7fa; white-space: nowrap; color: {{ $voce['cents'] > 0 ? '#c53030' : ($voce['cents'] < 0 ? '#276749' : '#718096') }};">{{ $voce['importo'] }}</td>
+        </tr>
+        @elseif($voce['k'] === 'differenza')
+        <tr>
+            <td colspan="6" style="padding: 4px 5px; font-size: 7pt; color: #7b341e; background: #fffaf0;">{{ $voce['testo'] }}</td>
+        </tr>
+        @else
+        @php $riga = $voce['riga']; $numeroRiga++; @endphp
         {{-- Righe Movimenti --}}
-        @foreach($timeline as $riga)
-        <tr style="border-bottom: 0.3px solid #edf2f7; {{ $loop->even ? 'background: #fafbfc;' : '' }}">
+        <tr style="border-bottom: 0.3px solid #edf2f7; {{ $numeroRiga % 2 === 0 ? 'background: #fafbfc;' : '' }}">
             <td style="padding: 4px 5px; color: #444; white-space: nowrap; vertical-align: top;">{{ $riga['data'] }}</td>
             <td style="padding: 4px 5px; font-size: 6.5pt; color: #999; vertical-align: top;">{{ $riga['protocollo'] ?? '—' }}</td>
             <td style="padding: 4px 5px; vertical-align: top;">
@@ -258,9 +336,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 </span>
             </td>
         </tr>
+        @endif
         @endforeach
 
-        @if(count($timeline) === 0)
+        @if(!isset($blocchi) && count($timeline) === 0)
         <tr>
             <td colspan="6" style="padding: 20px; text-align: center; color: #aaa; font-style: italic;">
                 Nessun movimento registrato per questo esercizio.
@@ -284,10 +363,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             <div style="font-size: 9pt; font-weight: bold; color: #276749;">{{ $stats['totale_versamenti'] }}</div>
         </td>
         <td style="width: 170px; padding: 6px 10px; text-align: right; vertical-align: bottom; white-space: nowrap; background: {{ $saldoRaw > 0 ? '#fff5f5' : ($saldoRaw < 0 ? '#f0fff4' : '#f5f8fc') }}; border: 1px solid {{ $saldoRaw > 0 ? '#fc8181' : ($saldoRaw < 0 ? '#68d391' : '#cbd5e0') }}; border-radius: 3px;">
-            <div style="font-size: 6.5pt; text-transform: uppercase; color: #1e3a5f; font-weight: 800; letter-spacing: 0.5px;">Saldo finale</div>
+            <div style="font-size: 6.5pt; text-transform: uppercase; color: #1e3a5f; font-weight: 800; letter-spacing: 0.5px;">{{ $titoloSaldo }}</div>
             <div style="font-size: 11pt; font-weight: bold; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#4a5568') }};">{{ $stats['saldo_finale'] }}</div>
             <div style="font-size: 5.5pt; font-weight: bold; text-transform: uppercase; color: {{ $saldoRaw > 0 ? '#c53030' : ($saldoRaw < 0 ? '#276749' : '#718096') }};">
-                {{ $saldoRaw > 0 ? 'DA VERSARE' : ($saldoRaw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
+                {{ $saldoRaw > 0 ? $aDebito : ($saldoRaw < 0 ? 'A CREDITO' : 'PAREGGIO') }}
             </div>
         </td>
     </tr>

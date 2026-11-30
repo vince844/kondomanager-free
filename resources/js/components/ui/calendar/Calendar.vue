@@ -28,7 +28,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
   >
     <CalendarHeader>
       <CalendarPrevButton />
-      <CalendarHeading />
+      <!-- Al posto del titolo una pagina può mettere altro (il campo del giorno mette i menu del mese e dell'anno). -->
+      <slot name="titolo">
+        <CalendarHeading />
+      </slot>
       <CalendarNextButton />
     </CalendarHeader>
 

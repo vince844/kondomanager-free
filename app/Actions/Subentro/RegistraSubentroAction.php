@@ -27,6 +27,7 @@ use App\Services\Subentro\ChiPagaAlPostoDellInquilino;
 use App\Services\Subentro\FermataDopoScrivi;
 use App\Services\Subentro\VociDaSpostare;
 use App\Services\Subentro\GuardieTitolarita;
+use App\Services\Subentro\SpeseAssegnateNelPassaggio;
 use App\Traits\HasEsercizio;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -149,7 +150,8 @@ final class RegistraSubentroAction
                 // l'anteprima propone coppie (un piano che non si riscrive più).
                 $sceltaDelConguaglio = $coppieProposte && (($tipo === 'successione' && ($anteprima['rate']['arretrato']['scelta'] ?? null) === Subentro::ARRETRATO_AL_DEFUNTO)
                     || $tipo === 'fine_locazione');
-                if ($sceltaDelConguaglio && ($dati['conguaglio'] ?? null) === null) {
+                // In prova la scelta che manca non è un rifiuto: la chiede il pannello.
+                if (! $prova && $sceltaDelConguaglio && ($dati['conguaglio'] ?? null) === null) {
                     throw ValidationException::withMessages(['conguaglio' => 'Scegli se scrivere il conguaglio: il programma non lo sceglie al posto tuo.']);
                 }
                 $rinuncia = $coppieProposte && ($sceltaDelConguaglio
@@ -259,7 +261,15 @@ final class RegistraSubentroAction
                         // Coda 245 (decisione 95.6 b): ciò che la regola del piano cambierebbe e la coppia di un passaggio dopo non scrive.
                         + (($anteprima['rate']['resto_del_piano'] ?? []) !== [] ? ['resto_del_piano' => $anteprima['rate']['resto_del_piano']] : [])
                         + ($coinquiliniLetti !== [] ? ['coinquilini_letti' => $coinquiliniLetti] : [])
-                        + (($anteprima['rate']['rinnovo_dopo_scrivi'] ?? []) !== [] ? ['rinnovo_dopo_scrivi' => $anteprima['rate']['rinnovo_dopo_scrivi']] : []),
+                        + (($anteprima['rate']['rinnovo_dopo_scrivi'] ?? []) !== [] ? ['rinnovo_dopo_scrivi' => $anteprima['rate']['rinnovo_dopo_scrivi']] : [])
+                        // Come va la spesa che l'amministratore ha dato nel piano a chi esce, con la nota del perché: lo storico e il registro delle modifiche la
+                        // leggono da qui, e la tabella delle scelte la ha per i conti.
+                        + (($anteprima['spese_assegnate'] ?? []) !== [] ? ['spese_assegnate' => SpeseAssegnateNelPassaggio::perIlRegistro($anteprima['spese_assegnate'],
+                            $anteprima['rate']['conguaglio'] !== null && ! $rinuncia)] : [])
+                        // La parte di ogni coppia che viene da spese di una sola unità: il consuntivo per persona la toglie dalle coppie (e dalla cifra
+                        // regolata fra le parti), perché quella spesa non è nelle quote. Con il conguaglio la chiave c'è sempre, anche vuota: un passaggio
+                        // senza la chiave è stato registrato prima che il registro la conservasse, e il consuntivo lo sa.
+                        + (($anteprima['rate']['conguaglio'] ?? null) !== null ? ['coppie_personali' => self::coppiePersonali($anteprima['rate']['conguaglio'], $uscente?->anagrafica_id)] : []),
                 ]);
 
                 // 5. Le pertinenze spuntate: la stessa operazione, una riga `subentri` ciascuna.
@@ -279,6 +289,11 @@ final class RegistraSubentroAction
                 $riassegnate = 0;
                 if ($conguaglio !== null && ! empty($conguaglio['bozze_riassegnate'])) {
                     $riassegnate = $this->riassegnaBozze($subentro, $conguaglio, $decorrenza, $utente);
+                }
+
+                // 6-bis-bis. Le scelte sulle spese date nel piano a chi esce: una riga per spesa, con le cifre del riquadro.
+                if (($anteprima['spese_assegnate'] ?? []) !== []) {
+                    app(SpeseAssegnateNelPassaggio::class)->scrivi($subentro, $anteprima['spese_assegnate'], $conguaglio['spese_assegnate'] ?? [], (int) $utente->id);
                 }
 
                 // 6-ter. Decisione 65 (2): l'arretrato del defunto, agli eredi per quota (righe di saldo a somma zero) o a suo nome.
@@ -908,6 +923,31 @@ final class RegistraSubentroAction
     }
 
     // --- La coppia in saldi (D9) --------------------------------------------------------------------
+
+    /**
+     * La parte di ogni coppia che viene da spese di una sola unità, per il registro: gestione, unità, esercizio, chi esce, chi entra e la cifra (positiva
+     * a debito di chi entra), che può avere un verso diverso da quello della coppia netta. Il consuntivo per persona la toglie dalle coppie e dalla cifra regolata fra le parti, perché quella spesa non è nelle quote.
+     *
+     * @return list<array{gestione_id: int, immobile_id: int, esercizio_id: ?int, anagrafica_uscente_id: int, anagrafica_entrante_id: int, importo: int}>
+     */
+    private static function coppiePersonali(?array $conguaglio, mixed $uscenteId): array
+    {
+        if ($conguaglio === null || $uscenteId === null) {
+            return [];
+        }
+        $esito = [];
+        foreach ($conguaglio['coppie'] ?? [] as $c) {
+            // Solo la parte personale nulla si salta: la coppia netta può avere il verso opposto, o essere più piccola, per la parte ordinaria.
+            if ((int) ($c['personale'] ?? 0) === 0) {
+                continue;
+            }
+            $esito[] = ['gestione_id' => (int) $c['gestione_id'], 'immobile_id' => (int) $c['immobile_id'], 'esercizio_id' => $c['esercizio_id'] === null ? null : (int) $c['esercizio_id'],
+                'anagrafica_uscente_id' => (int) $uscenteId, 'anagrafica_entrante_id' => (int) ($c['anagrafica_entrante_id'] ?? $conguaglio['anagrafica_entrante_id']),
+                'importo' => (int) $c['personale']];
+        }
+
+        return $esito;
+    }
 
     /** @param array<string,mixed> $conguaglio `AnteprimaPassaggio::calcola()['rate']['conguaglio']` */
     private function scriviCoppie(Condominio $condominio, Subentro $subentro, array $conguaglio, CarbonImmutable $decorrenza, array &$avvisi): int

@@ -9,6 +9,7 @@
  * - Il cartellino accanto a «Ricevute» dice solo quante ricevute sono da emettere; il giorno da cui le conta sta nel suggerimento, che si apre
  *   passando sopra il pulsante o arrivandoci con il tasto Tab. Senza ricevute da emettere non c'è né il cartellino né il suggerimento.
  * - I pulsanti stanno in un gruppo che non va a capo e non si stringe; a stringersi e ad andare a capo sono i filtri.
+ * - I due campi delle date dicono che filtrano la data del versamento (il server: `ElencoIncassiPerVersamentoTest`).
  *
  * Che cosa NON copre: il conteggio (lo fa il server, `ElencoRicevute::senzaRicevuta()`, nei test PHP della pagina delle ricevute) e l'aspetto
  * vero alle varie larghezze, che si guarda nel browser.
@@ -104,6 +105,14 @@ describe('il suggerimento vero', () => {
         await w.get('[data-azione="ricevute"]').trigger('focus');
         await flushPromises();
         expect(document.body.textContent).not.toContain('mai emesse');
+    });
+});
+
+describe('i due campi delle date', () => {
+    test('dicono che filtrano la data del versamento', () => {
+        const campi = monta(undefined).findAll('input[type="date"]');
+        expect(campi.map((c) => c.attributes('title'))).toEqual(['Versamento dal', 'Versamento al']);
+        expect(campi.map((c) => c.attributes('aria-label'))).toEqual(['Versamento dal', 'Versamento al']);
     });
 });
 

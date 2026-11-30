@@ -18,12 +18,13 @@ use Illuminate\Notifications\Messages\MailMessage;
  *
  * Parte dopo l'eliminazione, in coda: il commento è già eliminato (soft delete) e l'elemento può non esserci più, quindi la
  * notifica non dipende dal model e non ha uno stato da riverificare: porta con sé il testo (data, titolo, inizio del commento,
- * se era in attesa). Per un commento in attesa dice «non è stato pubblicato».
+ * se era in attesa). Per un commento in attesa dice «non è stato pubblicato». Quando gira rilegge solo la preferenza.
  */
 class CommentoEliminatoNotification extends LocalizedNotification implements ShouldQueue
 {
     use AvvisoSulCommentoDiUnAltro;
     use Queueable;
+    use RispettaLaPreferenzaDelCommento;
 
     public function __construct(Commento $commento)
     {
@@ -39,7 +40,7 @@ class CommentoEliminatoNotification extends LocalizedNotification implements Sho
 
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $notifiable instanceof User;
+        return $notifiable instanceof User && $this->preferenzaAncoraAccesa($notifiable, 'eliminato', $this->tipo === 'communication');
     }
 
     public function toMail(object $notifiable): MailMessage

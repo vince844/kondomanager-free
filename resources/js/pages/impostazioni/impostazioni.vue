@@ -46,6 +46,10 @@ const newVersion = computed(() => {
   return updateInfo?.new_version || '';
 })
 
+// Dove l'aggiornamento automatico è spento e resta il solo controllo (l'immagine Docker): la versione nuova, che si installa cambiando
+// l'immagine. La scheda lo dice, e il pulsante porta alla pagina che spiega come, non a un aggiornamento che lì non c'è.
+const avvisoVersione = computed(() => ((page.props as any).avviso_versione ?? null) as { versione: string } | null)
+
 // Le schede che chi guarda può aprire: le sceglie il server, con lo stesso controllo delle loro rotte (`ImpostazioniController::SCHEDE`).
 const schede = computed<string[]>(() => ((page.props as any).schede ?? []) as string[])
 const mostra = (chiave: string) => schede.value.includes(chiave)
@@ -132,11 +136,14 @@ const apps = computed(() => [
   ...(mostra('aggiornamento') ? [{
     name: 'impostazioni.dialogs.updates_title',
     logo: RefreshCw,
-    desc: updateAvailable.value 
+    desc: avvisoVersione.value
+        ? `È uscita la ${avvisoVersione.value.versione}: aggiorna l'immagine`
+        : updateAvailable.value
         ? trans('impostazioni.dialogs.updates_desc_available', { version: newVersion.value })
         : trans('impostazioni.dialogs.updates_desc_latest'),
     href: '/system/upgrade',
-    highlight: updateAvailable.value, 
+    highlight: updateAvailable.value || avvisoVersione.value !== null,
+    ...(avvisoVersione.value ? { actionLabel: 'impostazioni.aggiornamenti.come_aggiornare' } : {}),
   }] : []),
   {
     name: 'impostazioni.dialogs.patreon_title',

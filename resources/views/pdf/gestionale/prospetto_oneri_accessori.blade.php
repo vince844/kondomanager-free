@@ -43,6 +43,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         $v['modo'] === 'piano' && ! empty($v['chi']) => 'con la regola del piano, a chi sta al posto dell\'inquilino (' . $v['chi'] . ')' . $nelleRate($v),
         $v['modo'] === 'piano' => 'con la regola del piano' . $nelleRate($v),
         $v['modo'] === 'rate' => 'nelle sue rate',
+        // Sul consuntivo, come scelto nel conguaglio del rendiconto per l'inquilino senza rate a suo nome.
+        $v['modo'] === 'al_condominio' => 'nel suo conguaglio, al condominio',
+        $v['modo'] === 'fra_loro' => 'pagata da ' . $v['pagato_da'] . ', senza rimborso: fra le parti',
         $v['modo'] === 'conguaglio' => 'con il conguaglio del cambio d\'inquilino del ' . $data($v['conguaglio_del'] ?? null),
         // Decisione 83.3 (1.11.0-beta.50): il cambio d'inquilino che le parti hanno regolato fra loro, seguito da una fine scritta.
         $v['modo'] === 'regolato' => 'regolata fra le parti al cambio d\'inquilino del ' . $data($v['conguaglio_del'] ?? null),
@@ -110,9 +113,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                         <td style="padding: 3px 5px;">{{ $v['conto'] }}@if($piuPiani)<br><span style="color: #888; font-size: 6.8pt;">{{ $v['piano'] }}</span>@endif @if(! empty($v['nota']))<br><span style="color: #888; font-size: 6.8pt;">{{ $v['nota'] }}</span>@endif</td>
                         <td style="padding: 3px 5px;">
                             @if($v['millesimi'])
-                                {{ $v['tabella'] }}<br><span style="color: #888; font-size: 6.8pt;">{{ $numero($v['millesimi']['valore']) }} su {{ $numero($v['millesimi']['somma']) }} {{ $v['millesimi']['unita'] }}</span>
+                                {{ $v['tabella'] }}<br><span style="color: #888; font-size: 6.8pt;">{{ $numero($v['millesimi']['valore']) }}@if($v['millesimi']['somma'] !== null) su {{ $numero($v['millesimi']['somma']) }}@endif {{ $v['millesimi']['unita'] }}</span>
                             @else
-                                —
+                                {{-- Sul consuntivo, una voce divisa su più tabelle: i nomi, senza millesimi. --}}
+                                {{ $v['tabella'] ?: '—' }}
                             @endif
                         </td>
                         <td style="padding: 3px 5px; text-align: right;">{{ $v['quota_inquilino'] !== null ? $v['quota_inquilino'] . ' %' : '—' }}</td>
@@ -181,7 +185,16 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 @php($creditoNelWallet = (int) ($c['a_suo_credito_nel_wallet'] ?? 0))
                 {{-- Le righe sono «di cui» solo se sommano al totale come parti positive: con una parte a credito (un'entrata che nei giorni del conduttore supera la spesa) o con la riga del Wallet no. --}}
                 @php($diCui = ! $restituire && $entratiDopo === [] && $creditoNelWallet === 0 && min($c['nelle_sue_rate'], $c['con_il_conguaglio'] ?? 0, $c['regolato_fra_le_parti'] ?? 0) >= 0)
-                @php($parti = count(array_filter([$c['nelle_sue_rate'], $c['con_il_conguaglio'] ?? 0, $c['regolato_fra_le_parti'] ?? 0, $creditoNelWallet, $daRimborsare, ...array_values($entratiDopo)], fn ($x) => $x !== 0)))
+                @php($parti = count(array_filter([$c['nelle_sue_rate'], $c['con_il_conguaglio'] ?? 0, $c['regolato_fra_le_parti'] ?? 0, $creditoNelWallet, $daRimborsare, $c['nel_suo_conguaglio'] ?? 0, $c['senza_rimborso'] ?? 0, ...array_values($entratiDopo)], fn ($x) => $x !== 0)))
+                @foreach([['nel_suo_conguaglio', 'nel suo conguaglio, al condominio'], ['senza_rimborso', 'senza rimborso, fra le parti']] as [$chiave, $etichetta])
+                    @if(($c[$chiave] ?? 0) !== 0)
+                        <tr>
+                            <td colspan="5" style="padding: 2px 5px; font-size: 7.5pt;">{{ ($parti > 1 && $diCui ? 'di cui ' : '') . $etichetta }}</td>
+                            <td style="padding: 2px 5px; text-align: right; font-size: 7.5pt; white-space: nowrap;">{{ $euro(abs($c[$chiave])) }}</td>
+                            <td></td>
+                        </tr>
+                    @endif
+                @endforeach
                 @if($parti > 1 && $c['nelle_sue_rate'] !== 0)
                     <tr>
                         <td colspan="5" style="padding: 2px 5px; font-size: 7.5pt;">{{ $c['nelle_sue_rate'] < 0 ? 'a credito nelle sue rate' : ($diCui ? 'di cui già nelle sue rate' : 'nelle sue rate') }}</td>

@@ -204,7 +204,7 @@ return [
         'visibility'    => 'Um rascunho, ou uma comunicação a aguardar aprovação, não aparece aos condóminos; depois de publicada e aprovada, veem-na os condóminos a quem se dirige.',
         'priority'      => 'Selecione o nível de prioridade com que esta comunicação deve ser tratada. As prioridades podem influenciar a visibilidade ou a urgência no quadro.',
         'comments'      => 'Quando esta opção é selecionada, os comentários serão ativados para esta comunicação.',
-        'commenti_moderati' => 'Os comentários escritos pelos destinatários aguardam a aprovação de um administrador antes de ficarem visíveis.',
+        'commenti_moderati' => 'Os comentários escritos pelos destinatários aguardam a aprovação do gabinete antes de ficarem visíveis.',
         'ask_acknowledgement' => 'Abaixo do comunicado o condómino encontrará o botão «Confirmo que li», e na ficha verá quem confirmou e quem não confirmou. Não tem valor legal.',
         'featured'      => 'As comunicações em destaque são realçadas no quadro para atrair maior atenção.',
         'notify_update' => "Envia um email a quem já era destinatário, a dizer que a comunicação mudou. Deixe-a desligada se estiver a corrigir uma gralha: quem for adicionado agora recebe-a de qualquer forma, porque para ele é nova. Enquanto for um rascunho ou estiver a aguardar aprovação não é enviado nada; quando estiver publicada e aprovada, recebem-na todos os destinatários.",

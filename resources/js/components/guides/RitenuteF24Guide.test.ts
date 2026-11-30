@@ -24,12 +24,20 @@ describe('RitenuteF24Guide', () => {
         expect(sorgente).toContain('se ne registri il versamento, la scrittura va in quell\'esercizio');
     });
 
-    test('Coda 314 — la guida dice che le ritenute degli esercizi chiusi mai messe in una delega ricompaiono, e che una già versata fuori dal programma il programma non la riconosce', () => {
-        // Dalla 1.11.0-beta.59 ricompaiono, con la loro scadenza di legge anche passata (Coda 314, tutti gli esercizi);
-        // «Annulla» le toglie dai contatori ma il pulsante «Aggiorna scadenze» le conta ancora e le rifà.
+    test('Coda 314 — la guida dice che le ritenute degli esercizi chiusi mai messe in una delega ricompaiono, e che una già versata fuori dal programma si segna, perché annullare la delega non basta', () => {
+        // Dalla 1.11.0-beta.59 ricompaiono, con la loro scadenza di legge anche passata (Coda 314, tutti gli esercizi); dalla 1.12.0-beta.16
+        // una già versata con un altro programma si segna «Versata fuori dal programma», e annullare la delega non basta.
         expect(sorgente).toContain('Le ritenute degli esercizi chiusi che non sono mai finite in una delega ricompaiono qui');
-        expect(sorgente).toContain('il programma non lo sa e non c\'è un modo per dirglielo: non versarla una seconda volta');
-        expect(sorgente).toContain('il pulsante «Aggiorna scadenze» continua a contarla e la rifà al prossimo ricalcolo');
+        expect(sorgente).not.toContain('il programma non lo sa e non c\'è un modo per dirglielo');
+        expect(sorgente).toContain('Annullare la delega non basta: «Aggiorna scadenze» la rifà al prossimo ricalcolo.');
+    });
+
+    test('la guida dice «Versata fuori dal programma»: quando serve, che cosa scegli, che cosa succede, come si torna indietro', () => {
+        expect(sorgente).toContain('<strong>Quando serve.</strong> Una ritenuta in bozza che hai già versato con l\'F24 di un altro programma o della banca.');
+        expect(sorgente).toContain('<strong>Che cosa scegli.</strong>');
+        expect(sorgente).toContain('Se la data cade in un esercizio chiuso, resta solo «È già nel programma»');
+        expect(sorgente).toContain('<strong>Che cosa succede.</strong> Nasce una delega versata con le sole ritenute scelte');
+        expect(sorgente).toContain('<strong>Come si torna indietro.</strong> Sulla delega, «Annulla la segnatura» con il motivo.');
     });
 
     test('Coda 314 — la guida dice che lo storico dei vecchi esercizi resta nell\'elenco con il nome dell\'esercizio e che il «Versato» è quello dell\'esercizio corrente', () => {
@@ -81,9 +89,12 @@ describe('RitenuteF24Guide', () => {
         expect(sorgente).toContain('il programma si ferma e ti chiede di riportarla in bozza prima.');
     });
 
-    test('Coda 754 (10), decisione 704 — la guida dice l\'avviso della ritenuta già versata, non un blocco', () => {
-        expect(sorgente).toContain('Se storni un pagamento la cui ritenuta è già stata versata, il programma te lo dice;');
-        expect(sorgente).toContain('la delega del pagamento rifatto porta l\'avviso «non versarla di nuovo».');
+    test('la ritenuta già versata e il pagamento rifatto: la guida dice che si versa una volta, a schema, non un blocco', () => {
+        expect(sorgente).toContain('La ritenuta di una fattura si versa una volta: il pagamento rifatto della stessa fattura riconosce quella già versata, e non la porta in una delega nuova.');
+        expect(sorgente).toContain('<strong>Che cosa succede.</strong>');
+        expect(sorgente).toContain('<strong>Che cosa controllare.</strong>');
+        expect(sorgente).toContain('La riga della delega versata resta con il mese del primo pagamento.');
+        expect(sorgente).not.toContain('la delega del pagamento rifatto porta l\'avviso «non versarla di nuovo».');
         expect(sorgente).not.toContain('storna prima il versamento con «Storna» nella scheda della delega');
     });
 });

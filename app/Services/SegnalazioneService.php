@@ -186,7 +186,7 @@ class SegnalazioneService
         $user = Auth::user();
 
         $isAdmin = $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) ||
-                   $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+                   $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
 
         $query = $isAdmin
             ? $this->buildAdminBaseQuery()
@@ -209,6 +209,6 @@ class SegnalazioneService
     {
         $user = Auth::user();
         return $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) ||
-               $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+               $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
     }
 }

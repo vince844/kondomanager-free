@@ -37,13 +37,15 @@ describe('PianoRateDettaglioGuide — i piani nati con le versioni più vecchie 
     test('«Ricalcola» si rifiuta per le due forme, con il perché e la strada del messaggio', () => {
         const t = testo();
 
-        expect(t).toContain('Sulla gestione usata in più esercizi il pulsante non è bloccato, ma si rifiuta per due forme di piano che vengono di solito dalle versioni più vecchie: '
-            + 'il piano senza il suo esercizio salvato (anche dal cestino delle voci), e il piano ordinario senza voci associate quando la gestione ha, in un altro '
-            + 'esercizio, un piano che prende le voci del preventivo: uno straordinario o il piano degli addebiti non contano, perché non prendono voci.');
+        expect(t).toContain('Sulla gestione usata in più esercizi il pulsante non è bloccato, ma si rifiuta per due forme di piano che vengono di solito dalle versioni più vecchie:');
+        expect(t).toContain('il piano senza il suo esercizio salvato (anche dal cestino delle voci);');
+        expect(t).toContain('il piano ordinario senza voci associate quando la gestione ha, in un altro esercizio, un piano che prende le voci del preventivo: '
+            + 'uno straordinario o il piano degli addebiti non contano, perché non prendono voci.');
         expect(t).toContain('Il programma non sa a quale esercizio appartiene, o quali voci gli spettano, e ricalcolandolo potrebbe spostare il già versato da un esercizio '
             + 'all\'altro o chiedere due volte le stesse voci.');
-        expect(t).toContain('dice la strada: eliminarlo dall\'elenco dei piani rate (un piano approvato si riporta prima in bozza) e crearlo di nuovo dalla pagina dei piani '
-            + 'rate del suo esercizio, scegliendo le voci.');
+        expect(t).toContain('Il messaggio nomina il piano, la gestione e gli esercizi, e dice la strada:');
+        expect(t).toContain('eliminarlo dall\'elenco dei piani rate (un piano approvato si riporta prima in bozza);');
+        expect(t).toContain('crearlo di nuovo dalla pagina dei piani rate del suo esercizio, scegliendo le voci.');
         expect(t).toContain('È la strada anche quando un altro messaggio chiede di ricalcolare quel piano, per esempio prima di emetterlo dopo una vendita.');
     });
 
@@ -53,9 +55,11 @@ describe('PianoRateDettaglioGuide — i piani nati con le versioni più vecchie 
     });
 
     test('il cestino non toglie l\'ultima voce del piano, e la guida dice perché e che cosa fare', () => {
-        expect(testo()).toContain('L\'ultima voce di un piano ordinario non si toglie: un piano senza voci, al ricalcolo, prende tutte le voci della gestione che nessun altro '
-            + 'piano del suo esercizio ha già, quindi anche quella appena tolta se nessun altro piano l\'ha. Se il piano deve chiedere un\'altra voce, si aggiunge prima '
-            + 'con «Sincronizza», se è libera, e poi si toglie questa; se non serve più, si elimina dall\'elenco dei piani rate.');
+        const t = testo();
+        expect(t).toContain('L\'ultima voce di un piano ordinario non si toglie: un piano senza voci, al ricalcolo, prende tutte le voci della gestione che nessun altro '
+            + 'piano del suo esercizio ha già, quindi anche quella appena tolta se nessun altro piano l\'ha.');
+        expect(t).toContain('Se il piano deve chiedere un\'altra voce, si aggiunge prima con «Sincronizza», se è libera, e poi si toglie questa; se non serve più, '
+            + 'si elimina dall\'elenco dei piani rate.');
     });
 
     test('Coda 489 — sulla gestione con un esercizio solo il piano senza voci associate si ricalcola, e il ricalcolo gli scrive le voci', () => {
@@ -80,6 +84,10 @@ describe('PianoRateDettaglioGuide — i piani nati con le versioni più vecchie 
     });
 
     test('controprova — il pulsante resta bloccato nei tre casi di prima, che la pagina vede da sola', () => {
-        expect(testo()).toContain('È bloccato in tre casi: se qualche rata è già a giornale;');
+        const t = testo();
+        expect(t).toContain('È bloccato in tre casi:');
+        expect(t).toContain('se qualche rata è già a giornale;');
+        expect(t).toContain('se su una sua quota c\'è un incasso, un credito usato o un rimborso, anche su una rata in bozza;');
+        expect(t).toContain('se un passaggio di titolarità ha preso il piano nel suo conguaglio o lo tiene fermo');
     });
 });

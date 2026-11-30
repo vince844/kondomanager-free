@@ -24,13 +24,13 @@ const page = usePage<{ fornitore: Fornitore}>()
 </script>
 
 <template>
-  <div class="flex items-center justify-between w-full mb-3 space-x-2">
+  <div class="flex flex-wrap items-center justify-between gap-2 w-full mb-3">
 
     <Link 
       as="button"
       v-if="hasPermission([Permission.EDIT_ANAGRAFICHE])"
       :href="route(generateRoute('fornitori.anagrafiche.create'), { fornitore: page.props.fornitore.id })" 
-      class="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary/90 order-last lg:order-none lg:ml-auto"
+      class="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 order-last lg:order-none lg:ml-auto"
     >
       <Plus class="w-4 h-4" />
       <span>Associa</span>
@@ -39,7 +39,7 @@ const page = usePage<{ fornitore: Fornitore}>()
     <Link
       as="button"
       :href="generatePath('fornitori')"
-      class="w-full lg:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary/90"
+      class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
     >
       <List class="w-4 h-4" />
       <span>Fornitori</span>

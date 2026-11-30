@@ -139,9 +139,12 @@ function salvaImpostazioniCommenti() {
     );
 }
 
+// I numeri della testata contano le discussioni di adesso, come l'elenco: non quelle di prima del cambio dei destinatari, in sola lettura.
+const discussioniDiAdesso = computed(() => (props.discussioni ?? []).filter((d) => d.tipo !== 'prima'));
+
 // I pubblicati e gli in attesa, come il contatore dell'elenco; non i nascosti che chi modera legge in grigio (decisione 457).
 const totaleCommenti = computed(() => {
-    return (props.discussioni ?? []).reduce((acc, d) => acc + (d.commenti ?? []).filter((c) => c.stato !== 'nascosto').length, 0);
+    return discussioniDiAdesso.value.reduce((acc, d) => acc + (d.commenti ?? []).filter((c) => c.stato !== 'nascosto').length, 0);
 });
 
 // Decisione 441: per chi modera, quanti commenti aspettano l'approvazione (come l'intestazione dei commenti delle segnalazioni).
@@ -150,7 +153,7 @@ const commentiInAttesa = computed(() => {
         return 0;
     }
 
-    return (props.discussioni ?? []).reduce((acc, d) => acc + (d.commenti ?? []).filter((c) => c.stato === 'in_attesa').length, 0);
+    return discussioniDiAdesso.value.reduce((acc, d) => acc + (d.commenti ?? []).filter((c) => c.stato === 'in_attesa').length, 0);
 });
 </script>
 

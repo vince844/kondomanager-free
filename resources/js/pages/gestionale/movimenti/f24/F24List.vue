@@ -61,6 +61,8 @@ const props = defineProps<{
     riepilogo: {
         da_versare_cents: number;
         versato_cents: number;
+        /** La riga sotto il «Versato», quando una delega è stata versata dopo la fine del suo esercizio. */
+        nota_versato?: string | null;
         scadute: number;
         prossima_scadenza: string | null;
     };
@@ -314,6 +316,9 @@ const calcola = () => {
                                     <!-- Coda 314: l'elenco mostra anche le versate dei vecchi esercizi, ma il totale è solo quello dell'esercizio corrente. -->
                                     <p v-if="esercizio" class="text-[11px] text-slate-400">
                                         dell'esercizio «{{ esercizio.nome }}»
+                                    </p>
+                                    <p v-if="riepilogo.nota_versato" data-testid="nota-versato" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                        {{ riepilogo.nota_versato }}
                                     </p>
                                 </div>
                             </div>

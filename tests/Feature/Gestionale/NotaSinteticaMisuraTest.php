@@ -7,7 +7,8 @@
  * La misura della nota sintetica nel condominio grande delle misure del conguaglio (3.000 unità, 3.300 persone, 30 voci, 300 passaggi): la lettura dei
  * fatti che le altre parti del fascicolo non leggono (i crediti per anzianità, le lettere, i passaggi, i piani, i sei mesi) e la stampa della nota più lunga
  * che la pagina permette: ogni campo al suo massimo (cinque testi da 5.000 caratteri; ogni fatto tenuto e riscritto, ogni causa, ogni spiegazione e ogni
- * risposta della dichiarazione da 2.000; 30 contratti con le note, 30 debiti certi, 30 cose da decidere da 500; i dipendenti da 500). È il costo fisso della
+ * risposta della dichiarazione da 2.000; 30 contratti con le note, 30 debiti certi, 30 cose da decidere da 500; i dipendenti e le tre righe delle
+ * questioni pendenti da 500). È il costo fisso della
  * parte nel tetto del fascicolo ({@see \App\Services\Gestionale\FascicoloDelRendiconto::NOTA_SECONDI}, {@see \App\Services\Gestionale\FascicoloDelRendiconto::NOTA_MB}):
  * le letture che il fascicolo fa già (i controlli, la Sintesi, il conguaglio) restano fuori dalla misura.
  */
@@ -61,6 +62,7 @@ it('nel condominio grande la nota più lunga che la pagina permette sta nel cost
         'da_decidere' => array_fill(0, NotaSinteticaDelRendiconto::RIGHE_ELENCO, $riga),
         'dichiarazione' => $tutte('ci_sono'),
         'dipendenti' => ['stato' => 'ci_sono', 'testo' => $riga],
+        'questioni' => ['tracce' => array_fill_keys(array_keys(NotaSinteticaDelRendiconto::TRACCE), $riga)],
     ]), User::factory()->create());
 
     gc_collect_cycles();

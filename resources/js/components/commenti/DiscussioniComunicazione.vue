@@ -15,7 +15,8 @@ import Commento, { type CommentoData } from '@/components/commenti/Commento.vue'
 // persone, o privata, una discussione per persona con lo studio.
 export interface DiscussioneItem {
   chiave: string;
-  tipo?: 'tutti' | 'persona';
+  // `prima`: i commenti scritti prima di cambiare i destinatari, solo nel pannello e in sola lettura.
+  tipo?: 'tutti' | 'persona' | 'prima';
   titolo: string;
   puo_scrivere: boolean;
   commenti: CommentoData[];
@@ -125,7 +126,7 @@ function apriDiscussione(chiave: string) {
       <template v-else>
         <!-- Titolo della discussione con una persona, se ce ne sono più di una o se si è nel pannello; la discussione unica non ne ha -->
         <div
-          v-if="discussione.tipo !== 'tutti' && (mostraTitolo || (porta === 'admin' && discussione.tipo === 'persona'))"
+          v-if="discussione.tipo !== 'tutti' && (mostraTitolo || discussione.tipo === 'prima' || (porta === 'admin' && discussione.tipo === 'persona'))"
           class="pb-2 border-b border-slate-200 dark:border-slate-800"
         >
           <div class="flex items-center gap-2">

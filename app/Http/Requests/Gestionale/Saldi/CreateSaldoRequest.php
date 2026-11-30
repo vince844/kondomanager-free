@@ -119,25 +119,18 @@ class CreateSaldoRequest extends FormRequest
      * B2 (S5): le righe del conguaglio di un passaggio (`subentro_id`) non occupano il posto — dopo un subentro l'entrante deve poter registrare
      * un suo pregresso sulla stessa gestione. Dalla 1.11.0-beta.53 nemmeno le righe legate a un passaggio (`passaggio_id`): il posto conta un
      * saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio.
-     * Il saldo solidale (senza persona) è uno solo per esercizio, gestione e unità.
+     * Il saldo solidale (senza persona) è uno solo per esercizio, gestione e unità. La regola vive in `Saldo::scopePostoOccupato`, che usa anche
+     * l'importazione.
      */
     public static function fraseDelPostoOccupato(int $esercizioId, int $gestioneId, int $immobileId, ?int $anagraficaId): ?string
     {
-        $query = Saldo::where('esercizio_id', $esercizioId)
-            ->where('gestione_id', $gestioneId)
-            ->where('immobile_id', $immobileId)
-            ->whereNull('subentro_id')
-            ->whereNull('passaggio_id');
-
-        if ($anagraficaId === null) {
-            return (clone $query)->whereNull('anagrafica_id')->exists()
-                ? 'Esiste già un saldo solidale per questo immobile in questa gestione. Modifica quello esistente.'
-                : null;
+        if (! Saldo::postoOccupato($esercizioId, $gestioneId, $immobileId, $anagraficaId)->exists()) {
+            return null;
         }
 
-        return (clone $query)->where('anagrafica_id', $anagraficaId)->exists()
-            ? 'Esiste già un saldo per questa anagrafica in questa gestione.'
-            : null;
+        return $anagraficaId === null
+            ? 'Esiste già un saldo solidale per questo immobile in questa gestione. Modifica quello esistente.'
+            : 'Esiste già un saldo per questa anagrafica in questa gestione.';
     }
 
     /** Il passaggio padre a cui la riga si lega, la sua unità, la persona e la gestione: ogni rifiuto dice il campo e la ragione. */

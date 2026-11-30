@@ -21,6 +21,8 @@ defineProps<{
     motivo: MotivoDellaProva | null;
     testo: string | null;
     suggerimento?: string | null;
+    /** La posta dell'hosting: l'hosting dice solo se ha preso l'email (Coda 720). */
+    hosting?: boolean;
     /** «Riprova» c'è quando si sa verso chi riprovare. */
     puoRiprovare?: boolean;
 }>();
@@ -34,6 +36,8 @@ defineEmits<{ (e: 'correggi', campo: CampoDaCorreggere): void; (e: 'riprova'): v
         <Check class="mt-0.5 h-[18px] w-[18px] shrink-0" />
         <p v-if="casella === 'pec'" class="[overflow-wrap:anywhere]">La prova è partita {{ quando }} e il gestore l'ha accettata. Nella casella PEC arrivano la ricevuta di
             accettazione e, poco dopo, quella di consegna: guardale lì.</p>
+        <p v-else-if="hosting" class="[overflow-wrap:anywhere]" data-testid="prova-presa-dall-hosting">L'hosting ha preso la prova {{ quando }}. Guarda in {{ destinatario }},
+            anche nello spam: se fra 10 minuti non c'è, è stata scartata.</p>
         <p v-else class="[overflow-wrap:anywhere]">La prova è partita {{ quando }} verso {{ destinatario }}.</p>
     </div>
     <div v-else class="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"

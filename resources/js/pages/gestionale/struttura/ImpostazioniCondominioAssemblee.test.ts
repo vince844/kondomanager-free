@@ -58,7 +58,7 @@ describe('la sezione «Le assemblee» delle impostazioni del condominio', () => 
         expect(s.find('[data-testid="info-teste"]').exists()).toBe(true);
         expect(pulito(s.get('[data-testid="da-sapere"]').text())).toContain('Le comunioni nate da titoli diversi restano distinte anche nell\'assemblea');
         expect(pulito(s.get('[data-testid="da-sapere"]').text())).not.toContain('Non c\'è una sentenza');
-        expect(pulito(s.get('[data-testid="da-sapere"]').text())).toContain('Cass. 25558/2020');
+        expect(pulito(s.get('[data-testid="da-sapere"]').text())).toContain('Una persona, una testa; un\'unità in comproprietà, un rappresentante (art. 67 c. 2 disp. att.).');
         expect(pulito(s.get('[data-testid="da-sapere"]').text())).toContain('art. 67 c. 2 disp. att.');
     });
 

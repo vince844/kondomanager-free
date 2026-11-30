@@ -218,7 +218,7 @@ class InteressiController extends Controller
     /** Le persone sono di questo condominio, tutte; altrimenti 404 per tutta la richiesta. */
     private function assicuraPersone(Condominio $condominio, array $persone): void
     {
-        $delCondominio = Anagrafica::whereIn('id', $persone ?: [0])->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count();
+        $delCondominio = Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $persone ?: [0])->count();
         abort_unless($persone !== [] && $delCondominio === count($persone), 404);
     }
 }

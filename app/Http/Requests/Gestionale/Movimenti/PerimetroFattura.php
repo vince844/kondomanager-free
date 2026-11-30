@@ -73,12 +73,23 @@ final class PerimetroFattura
         return ['bail', 'nullable', 'integer', Rule::exists('casse', 'conto_contabile_id')->where('condominio_id', $condominioId)->where('tipo', 'fondo'),
             function (string $campo, mixed $valore, \Closure $rifiuta) use ($condominioId): void {
                 $id = self::comeUnId($valore);
-                $fondo = $id === null ? null : Cassa::query()->where('condominio_id', $condominioId)->where('tipo', 'fondo')->where('conto_contabile_id', $id)->first();
-                if ($fondo !== null && ! $fondo->is_utilizzabile_per_imprevisti) {
-                    $rifiuta(sprintf('Il fondo «%s» non si può usare per questa spesa: %s. Scegli un fondo generico, o sbloccalo con la deroga assembleare '
-                        . 'dalla scheda della cassa, con la motivazione.', $fondo->nome, self::perCheNonSiUsa($fondo->sottotipo_fondo, $fondo->vincolo_descrizione)));
+                $motivo = $id === null ? null : self::fondoCheNonSiUsa($condominioId, $id);
+                if ($motivo !== null) {
+                    $rifiuta($motivo);
                 }
             }];
+    }
+
+    /** La frase del rifiuto se il fondo (il mastro di una cassa di tipo fondo del condominio) non si può usare; null se si può, o se non è un fondo. */
+    private static function fondoCheNonSiUsa(int $condominioId, int $contoContabileId): ?string
+    {
+        $fondo = Cassa::query()->where('condominio_id', $condominioId)->where('tipo', 'fondo')->where('conto_contabile_id', $contoContabileId)->first();
+        if ($fondo === null || $fondo->is_utilizzabile_per_imprevisti) {
+            return null;
+        }
+
+        return sprintf('Il fondo «%s» non si può usare per questa spesa: %s. Scegli un fondo generico, o sbloccalo con la deroga assembleare '
+            . 'dalla scheda della cassa, con la motivazione.', $fondo->nome, self::perCheNonSiUsa($fondo->sottotipo_fondo, $fondo->vincolo_descrizione));
     }
 
     /** Perché un fondo non si può usare, in parole: «è vincolato ai lavori («Tetto»)», «non ha un tipo, e un fondo senza tipo conta come vincolato». */
@@ -123,9 +134,9 @@ final class PerimetroFattura
 
     /**
      * Le righe con un capitolo e un importo non possono stare su una voce di entrata: sull'entrata la fattura crea uno sforo e il piano che lo
-     * recupera accredita ai condòmini invece di chiedere. Restano fuori le righe con l'unità (il capitolo non va sulla voce comune: il servizio lo tiene
-     * come voce dell'addebito solo se è una voce di spesa della gestione, `FatturaPassivaService::voceDellAddebito`), quelle a € 0,00 (testo del
-     * documento) e quelle di sopravvenienza (il capitolo lo scarta il servizio). Una riga negativa conta come una positiva.
+     * recupera accredita ai condòmini invece di chiedere. Vale anche per la riga di un'unità: lì la voce è la voce dell'addebito e decide chi paga, e
+     * il servizio la terrebbe solo se è di spesa (`FatturaPassivaService::voceDellAddebito`), buttandola in silenzio. Restano fuori le righe a € 0,00
+     * (testo del documento) e quelle di sopravvenienza (il capitolo lo scarta il servizio). Una riga negativa conta come una positiva.
      *
      * Il tipo si legge solo per gli id interi (anche scritti «+5», come li accetta la regola), non già in errore e dentro il condominio: una voce di un
      * altro condominio prende il rifiuto del perimetro e non si nomina.
@@ -141,7 +152,7 @@ final class PerimetroFattura
 
         $candidate = [];
         foreach ($righe as $idx => $riga) {
-            if (! is_array($riga) || ! empty($riga['immobile_id']) || (float) ($riga['importo_imponibile'] ?? 0) === 0.0
+            if (! is_array($riga) || (float) ($riga['importo_imponibile'] ?? 0) === 0.0
                 || filter_var($riga['is_sopravvenienza'] ?? false, FILTER_VALIDATE_BOOLEAN) || $validator->errors()->has("righe.{$idx}.conto_id")) {
                 continue;
             }
@@ -174,9 +185,9 @@ final class PerimetroFattura
     /**
      * Coda 687 (decisione 507): le voci delle righe sono della gestione scelta. La scrittura della fattura va sulla gestione del modulo e la riga sulla voce:
      * con una voce di un'altra gestione la spesa stava a giornale su una gestione e a preventivo su un'altra (la prova B4: la modifica la portava
-     * sull'ordinaria e la voce restava della straordinaria). Restano fuori le righe di un'unità (il capitolo non va sulla voce comune, e come voce dell'addebito
-     * il servizio tiene solo una voce della gestione), quelle a € 0,00, quelle già in errore
-     * e le voci di un altro condominio, che prendono il rifiuto del perimetro.
+     * sull'ordinaria e la voce restava della straordinaria). Vale anche per la riga di un'unità: la voce dell'addebito di un'altra gestione il servizio la
+     * butterebbe in silenzio, e il passaggio deciderebbe al suo posto chi paga. La voce di un piano dei conti senza gestione è ammessa, come nel servizio.
+     * Restano fuori le righe a € 0,00, quelle già in errore e le voci di un altro condominio, che prendono il rifiuto del perimetro.
      *
      * @param  mixed  $righe  le righe della richiesta
      * @param  bool  $saltaFuoriPreventivo  alla registrazione la riga «Fuori preventivo» non ha ancora la sua voce (la crea il servizio, nella gestione scelta)
@@ -190,7 +201,7 @@ final class PerimetroFattura
 
         $candidate = [];
         foreach ($righe as $idx => $riga) {
-            if (! is_array($riga) || ! empty($riga['immobile_id']) || (float) ($riga['importo_imponibile'] ?? 0) === 0.0 || $validator->errors()->has("righe.{$idx}.conto_id")
+            if (! is_array($riga) || (float) ($riga['importo_imponibile'] ?? 0) === 0.0 || $validator->errors()->has("righe.{$idx}.conto_id")
                 || ($saltaFuoriPreventivo && filter_var($riga['is_sopravvenienza'] ?? false, FILTER_VALIDATE_BOOLEAN))) {
                 continue;
             }
@@ -210,12 +221,35 @@ final class PerimetroFattura
 
         foreach ($candidate as $idx => $contoId) {
             $voce = $voci->get($contoId);
-            if ($voce === null || (int) $voce->gestione_id === $gestione) {
+            if ($voce === null || $voce->gestione_id === null || (int) $voce->gestione_id === $gestione) {
                 continue;
             }
             $validator->errors()->add("righe.{$idx}.conto_id", "La voce «{$voce->nome}» è della gestione «{$voce->gestione}», e la fattura è su «{$nomeScelta}»: "
                 . "scegli una voce di «{$nomeScelta}», oppure la gestione «{$voce->gestione}».");
         }
+    }
+
+    /**
+     * La gestione della fattura è legata al suo esercizio. La regola `exists` guarda solo il condominio: una gestione del 2026 su una fattura
+     * dell'esercizio 2027 passava, e la spesa finiva nei conti di un altro anno. Una gestione senza esercizi (dati vecchi) resta ammessa, come nel
+     * menu della pagina, che la mostra per ogni esercizio.
+     */
+    public static function rifiutaGestioneDiUnAltroEsercizio(Validator $validator, mixed $gestioneId, mixed $esercizioId): void
+    {
+        $gestione = self::comeUnId($gestioneId);
+        $esercizio = self::comeUnId($esercizioId);
+        if ($gestione === null || $esercizio === null || $validator->errors()->has('gestione_id') || $validator->errors()->has('esercizio_id')) {
+            return;
+        }
+
+        $esercizi = \Illuminate\Support\Facades\DB::table('esercizio_gestione')->where('gestione_id', $gestione)->pluck('esercizio_id')->map(fn ($id) => (int) $id);
+        if ($esercizi->isEmpty() || $esercizi->contains($esercizio)) {
+            return;
+        }
+
+        $nomeGestione = \App\Models\Gestione::whereKey($gestione)->value('nome');
+        $nomeEsercizio = \App\Models\Esercizio::whereKey($esercizio)->value('nome');
+        $validator->errors()->add('gestione_id', "La gestione «{$nomeGestione}» non è dell'esercizio «{$nomeEsercizio}»: scegline una di questo esercizio.");
     }
 
     /**
@@ -252,8 +286,11 @@ final class PerimetroFattura
                     }
                     break;
                 case 'fondo_riserva':
+                    // Il fondo che copre una pregressa è un fondo che si può usare, come nello sforo e nella finestra «Fuori preventivo» (`regolaFondo`).
                     if (! Cassa::query()->where('condominio_id', $condominioId)->where('tipo', 'fondo')->where('conto_contabile_id', $fonte)->exists()) {
                         $validator->errors()->add($campo, 'Il fondo di riserva scelto non appartiene a questo condominio.');
+                    } elseif (($motivo = self::fondoCheNonSiUsa($condominioId, $fonte)) !== null) {
+                        $validator->errors()->add($campo, $motivo);
                     }
                     break;
                 case 'sopravvenienza':

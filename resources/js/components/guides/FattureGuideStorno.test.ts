@@ -28,8 +28,14 @@ describe('FattureGuide — l\'eccezione dello storno (Coda 455, punto 6d)', () =
 
     test('il paragrafo di «Storna — non consentito» dice che anche con gli incassi lo storno si rifiuta per quella spesa, e la strada', () => {
         expect(sorgente).toContain(
-            'Con gli incassi lo storno resta possibile, tranne un caso: la fattura con righe su unità specifiche (una spesa ad personam) che una rata emessa ha già chiesto non si storna nemmeno così, perché lo storno toglierebbe la spesa dall\'unità una seconda volta. Si risale dal piano come dice il motivo: di norma si stornano gli incassi delle sue rate, si annullano le emissioni, si riporta il piano in bozza e lo si elimina; poi si storna la fattura.',
+            'Con gli incassi lo storno resta possibile, tranne un caso: la fattura con righe su unità specifiche (una spesa ad personam) che una rata emessa ha già chiesto non si storna nemmeno così, perché lo storno toglierebbe la spesa dall\'unità una seconda volta.',
         );
+        // La strada, a passi numerati (tappa 8 della beta.16).
+        expect(sorgente).toContain('Si risale dal piano come dice il motivo. Di norma:');
+        const passi = ['Si stornano gli incassi delle sue rate.', 'Si annullano le emissioni.', 'Si riporta il piano in bozza e lo si elimina.', 'Poi si storna la fattura.'];
+        const dove = passi.map((p) => sorgente.indexOf(`>${p}<`));
+        expect(dove.every((i) => i > -1)).toBe(true);
+        expect([...dove].sort((a, b) => a - b)).toEqual(dove);
     });
 
     test('non dice «una sola unità»: il codice guarda le righe con un\'unità, una o più', () => {

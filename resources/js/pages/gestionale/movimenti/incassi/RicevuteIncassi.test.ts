@@ -236,6 +236,28 @@ describe('chi riceve che cosa', () => {
         expect((axiosPost.mock.calls.at(-1)![1] as { solo_persone: number[] }).solo_persone).toEqual([2, 3]);
         expect(testo()).toContain('Mandato a io@studio.it il messaggio di Carlo Bruni');
     });
+
+    test('«Mandane una a me» manda anche la casella «Escludi le già inviate», come l\'invio', async () => {
+        await monta();
+        await apriIlBlocco('invio', anteprima({ gia_inviate: { ricevute: 1, incassi: [1] } }));
+        axiosPost.mockResolvedValueOnce({ data: { indirizzo: 'io@studio.it', persona: 'Anna Bruni', ricevute: 1 } });
+
+        await clic('Mandane una a me');
+
+        expect((axiosPost.mock.calls.at(-1)![1] as { escludi_gia_inviate: number }).escludi_gia_inviate).toBe(1);
+    });
+});
+
+describe('le esclusioni di una sola ricevuta (Coda 512)', () => {
+    test('al singolare: «1 di un incasso annullato esclusa», e «Escludi quella già inviata o in coda»', async () => {
+        await monta();
+        await apriIlBlocco('invio', anteprima({ annullati: 1, senza_versamento: 1, piu_persone: 1, gia_inviate: { ricevute: 1, incassi: [1] } }));
+
+        expect(testo()).toContain('3 ricevute, 1 di un incasso annullato esclusa, 1 senza denaro esclusa (le rate coperte solo dal credito), '
+            + '1 con le rate di più persone esclusa (si leggono nell\'estratto conto di ciascuna).');
+        expect(testo()).toContain('Escludi quella già inviata o in coda');
+        expect(testo()).not.toContain('Escludi le 1');
+    });
 });
 
 describe('la nota e il bollo', () => {
@@ -387,6 +409,26 @@ describe('le conferme prima di mandare di nuovo', () => {
 });
 
 describe('gli avvisi della pagina', () => {
+    test('le ricevute in coda da più di un\'ora dicono che cosa guardare, non il file .env; le ferme da più di 3 giorni portano all\'Action inbox', async () => {
+        await monta({ in_coda_da_tempo: 2, email_ferme: { quante: 3, dal: '2026-11-30', url: '/admin/inbox?condominio_id=3&email_ferme=3' } });
+
+        const inCoda = document.body.querySelector('[data-testid="ricevute-in-coda"]')!.textContent!.replace(/\s+/g, ' ');
+        expect(inCoda).toContain('2 ricevute sono in coda da più di un\'ora. Di solito vuol dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare.');
+        expect(inCoda).not.toContain('SCHEDULE_QUEUE_WORKER');
+        const ferme = document.body.querySelector('[data-testid="ricevute-ferme"]')!;
+        expect(ferme.textContent!.replace(/\s+/g, ' ').trim()).toBe('3 ricevute sono ferme dal 30/11: decidi nell\'Action inbox');
+
+        // Le email partono mentre la pagina aspetta: il pianificatore non c'entra.
+        await monta({ in_coda_da_tempo: 1, email_subito: true });
+        const subito = document.body.querySelector('[data-testid="ricevute-in-coda"]')!.textContent!.replace(/\s+/g, ' ');
+        expect(subito).toContain('1 ricevuta è in coda da più di un\'ora. Questa installazione manda le email mentre la pagina aspetta');
+        expect(subito).not.toContain('pianificatore');
+        expect(ferme.querySelector('a')!.getAttribute('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
+
+        await monta();
+        expect(document.body.querySelector('[data-testid="ricevute-ferme"]')).toBeNull();
+    });
+
     test('le mai emesse di incassi registrati da poco con un versamento più vecchio si possono includere', async () => {
         await monta({ registrati_di_recente: { numero: 2, dal: '2026-08-10' } });
 

@@ -40,8 +40,8 @@ beforeEach(fn () => test()->seed(TipologieImmobiliSeeder::class));
  *   Su un condominio con ordinaria e straordinaria servirà scegliere, e la scelta non c'è.
  * - **La colonna `Saldi di fine Es. prec.`** come fonte alternativa: si legge solo `Saldo
  *   finale`, che è quella più precisa (§17.5).
- * - **L'unità ambigua risolta dall'utente**: il rilievo si produce, la schermata che lo risolve
- *   non esiste.
+ * - **L'unità ambigua scelta dall'utente**: qui il livello da solo si ferma; la scelta nella schermata
+ *   di conferma la prova `SaldoConLUnitaDaScegliereTest`.
  */
 function bundleCompleto(): ImportContext
 {
@@ -223,7 +223,8 @@ it('non indovina quando il numero di unità è ambiguo fra due palazzine', funct
     expect($codici)->toContain('saldi.unita_ambigua');
 
     $ambiguo = collect($esiti['saldi']->rilievi)->firstWhere('codice', 'saldi.unita_ambigua');
-    expect($ambiguo->rimedio)->toContain('palazzina alla volta')
+    expect($ambiguo->rimedio)->toContain('nella schermata di conferma')
+        ->and($ambiguo->rimedio)->not->toContain('palazzina alla volta')
         ->and(Saldo::count())->toBe(0);
 });
 

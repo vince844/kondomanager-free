@@ -72,6 +72,7 @@ function rpgMisure(string $pdf): array
 
 it('la Sintesi di Via Roma: deliberato € 4.110,00; costi € 4.131,00 = 100,5 % con «di cui per capitolo € 3.978,50»; quote pagate € 3.700,00 su € 4.110,00; liquidità € 5.219,00 secondo la contabilità; le due fasce; il risultato −21,00 con i suoi due termini', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     $props = rpgProps($this, 'admin.gestionale.esercizi.rendiconto.sintesi', $s);
     $si = $props['sintesi'];
@@ -205,6 +206,7 @@ it('la stampa del riepilogo si compila, con il riquadro «Come leggere» e le su
 
 it('la stampa della situazione ha in testa l\'esito dei controlli con la riga fissa; le parti si stampano da sole', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     $dati = null;
     View::composer('pdf.gestionale.stato_patrimoniale', function ($v) use (&$dati) {
@@ -242,6 +244,7 @@ it('la stampa della situazione ha in testa l\'esito dei controlli con la riga fi
 
 it('il fascicolo: le parti nell\'ordine fisso qualunque sia l\'ordine delle spunte; il frontespizio con l\'esito e l\'indice; le pagine sono quelle dell\'indice; i file temporanei non restano', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     $dati = null;
     View::composer('pdf.gestionale.rendiconto_frontespizio', function ($v) use (&$dati) {
@@ -315,6 +318,7 @@ it('il fascicolo: ogni parte esce con la misura delle pagine della sua stampa da
 
 it('il fascicolo di Via Roma parla a chi lo riceve: che cosa vogliono dire gli esiti, le parole di tutti al posto di quelle del programma, il nome della parte accanto al numero di pagina', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     $t = vrmTestiDelFascicolo($s, $s['e']);
     $pagina = collect($t['fascicolo']['indice'])->firstWhere('parte', 'controlli')['pagina'];

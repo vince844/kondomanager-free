@@ -19,7 +19,7 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
 import vSelect from 'vue-select'
 import MoneyInput from '@/components/MoneyInput.vue'
 import SuggerimentoEntrataUsufrutto from './SuggerimentoEntrataUsufrutto.vue'
-import { Info, Lock, TriangleAlert } from 'lucide-vue-next'
+import { CircleAlert, Info, Lock, TriangleAlert } from 'lucide-vue-next'
 import { trans } from 'laravel-vue-i18n'
 import type { Conto } from '@/types/gestionale/conti'
 import type { TabellaDropdown } from '@/types/gestionale/tabelle'
@@ -121,6 +121,21 @@ const isImportoLocked = isBloccata
 const capitoloSelezionabile = (c: CapitoloDropdown) => !c.blocco
 const ciSonoCapitoliBloccati = computed(() => capitoli.value.some((c) => !!c.blocco))
 const hasSottoconti = computed(() => (props.conto?.sottoconti?.length ?? 0) > 0)
+
+// Il segno del tipo come lo legge il server (`Conto::segnoDelTipo`): «uscita» è una spesa.
+const diSpesa = (tipo: string) => tipo === 'spesa' || tipo === 'uscita'
+const sottovoci = computed(() => props.conto?.sottoconti ?? [])
+const nomiDi = (voci: Conto[]) => voci.map((v) => v.nome).join(', ')
+// Il server rifiuta il cambio di tipo finché sotto ci sono voci del tipo di oggi (`UpdateContoRequest`): la riga lo dice mentre si sceglie.
+const vociCheFermanoIlTipo = computed(() => {
+  const conto = props.conto
+  if (!conto || diSpesa(form.tipo) === diSpesa(conto.tipo)) return []
+  return sottovoci.value.filter((v) => diSpesa(v.tipo) === diSpesa(conto.tipo))
+})
+// Un capitolo di entrata con voci di spesa sotto: la scelta del tipo si vede anche col capitolo acceso, perché da lì si riporta a «Spesa».
+const speseSotto = computed(() => (props.conto && !diSpesa(props.conto.tipo) ? sottovoci.value.filter((v) => diSpesa(v.tipo)) : []))
+const alContrario = computed(() => speseSotto.value.length > 0)
+const mostraTipo = computed(() => !isCapitolo.value || alContrario.value)
 // Ha già una tabella millesimale reale collegata: se true, trasformare questo
 // conto in capitolo cancellerebbe dati veri (tabella + ripartizioni), non un
 // record vuoto — serve conferma esplicita, mai un'eliminazione silenziosa.
@@ -247,6 +262,10 @@ watch(() => form.parent_id, () => {
   form.clearErrors('parent_id')
 })
 
+watch(() => form.codice, () => {
+  form.clearErrors('codice')
+})
+
 const closeModal = () => emit('update:show', false)
 
 const resetForm = () => {
@@ -352,6 +371,7 @@ const submit = () => {
                 v-model="form.codice"
                 :placeholder="trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.placeholders.code')"
                 class="mt-1"
+                :aria-invalid="form.errors.codice ? 'true' : undefined"
               />
             </div>
             <div class="col-span-3">
@@ -365,6 +385,10 @@ const submit = () => {
               />
               <InputError :message="form.errors.nome" />
             </div>
+            <p v-if="form.errors.codice" class="col-span-4 -mt-2 flex items-center gap-1.5 text-xs text-red-600 dark:text-red-500" data-errore-codice>
+              <CircleAlert class="h-3.5 w-3.5 shrink-0" />
+              <span class="truncate" :title="form.errors.codice">{{ form.errors.codice }}</span>
+            </p>
           </div>
 
           <div>
@@ -376,7 +400,7 @@ const submit = () => {
             />
           </div>
 
-          <div v-if="!isCapitolo" class="flex items-center gap-6 pb-2">
+          <div v-if="mostraTipo" class="flex items-center gap-6 pb-2">
             <Label class="font-medium">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.labels.movement_type') }}</Label>
             <div class="flex items-center gap-2">
               <input id="spesa" v-model="form.tipo" type="radio" value="spesa" :disabled="isBloccata" />
@@ -387,7 +411,34 @@ const submit = () => {
               <Label for="entrata">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.options.income') }}</Label>
             </div>
           </div>
-          <InputError v-if="!isCapitolo" :message="form.errors.tipo" />
+          <InputError :message="form.errors.tipo" />
+
+          <div v-if="vociCheFermanoIlTipo.length" data-testid="capitolo-non-cambia-tipo"
+               class="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200">
+            <p class="flex items-center gap-1.5 font-semibold">
+              <TriangleAlert class="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              Questo capitolo non può diventare «{{ diSpesa(form.tipo) ? 'Spesa (uscita)' : 'Entrata' }}»
+            </p>
+            <p class="mt-1">
+              {{ vociCheFermanoIlTipo.length === 1 ? 'Sotto c\'è una voce di' : 'Sotto ci sono voci di' }}
+              {{ diSpesa(props.conto.tipo) ? 'spesa' : 'entrata' }}: {{ nomiDi(vociCheFermanoIlTipo) }}.
+              {{ vociCheFermanoIlTipo.length === 1 ? 'Spostala' : 'Spostale' }} prima fuori dal capitolo, poi cambia il tipo.
+            </p>
+          </div>
+
+          <div v-else-if="alContrario && !diSpesa(form.tipo) && !isBloccata" data-testid="capitolo-al-contrario-nella-finestra"
+               class="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200">
+            <p class="flex items-center gap-1.5 font-semibold">
+              <TriangleAlert class="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              Capitolo di entrata con voci di spesa
+            </p>
+            <p v-if="speseSotto.length === sottovoci.length" class="mt-1">
+              {{ speseSotto.length === 1 ? 'Sotto c\'è una voce di spesa' : 'Sotto ci sono voci di spesa' }}: {{ nomiDi(speseSotto) }}. Scegli «Spesa (uscita)» e salva.
+            </p>
+            <p v-else class="mt-1">
+              Ha anche voci di entrata, quindi il tipo non si cambia: sposta fuori dal capitolo le voci di spesa ({{ nomiDi(speseSotto) }}).
+            </p>
+          </div>
 
           <div class="flex flex-col gap-3 border-y border-gray-100 py-3">
             <div class="flex items-center justify-between">
@@ -485,7 +536,7 @@ const submit = () => {
             <InputError :message="form.errors.tabella_millesimale_id" />
           </div>
 
-          <div v-if="!isCapitolo && !suPiuTabelle" class="grid grid-cols-3 gap-4 bg-gray-50 p-3 rounded-md">
+          <div v-if="!isCapitolo && !suPiuTabelle" class="grid grid-cols-3 gap-4 bg-gray-50 dark:bg-slate-900 p-3 rounded-md">
             <div>
               <Label class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.owner_percent') }}</Label>
               <Input v-model="form.percentuale_proprietario" class="h-8 mt-1" placeholder="100" :disabled="isBloccata" />
@@ -503,9 +554,9 @@ const submit = () => {
 
           <SuggerimentoEntrataUsufrutto v-if="!isCapitolo && !suPiuTabelle && form.tipo === 'entrata'" />
 
-          <div v-if="!isCapitolo" class="bg-slate-50 p-4 rounded-md border border-slate-200 grid grid-cols-2 gap-4">
+          <div v-if="!isCapitolo" class="bg-slate-50 dark:bg-slate-900 p-4 rounded-md border border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-4">
             <div>
-              <Label for="fornitore" class="text-xs font-semibold uppercase text-slate-500">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.labels.suggested_supplier') }}</Label>
+              <Label for="fornitore" class="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.labels.suggested_supplier') }}</Label>
               <select
                 id="fornitore"
                 v-model="form.default_fornitore_id"
@@ -514,11 +565,11 @@ const submit = () => {
                 <option :value="null">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.options.none') }}</option>
                 <option v-for="f in props.fornitori || []" :key="f.id" :value="f.id">{{ f.ragione_sociale }}</option>
               </select>
-              <p class="text-[10px] text-slate-500 mt-1">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.help.supplier_prefill') }}</p>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.help.supplier_prefill') }}</p>
             </div>
 
             <div>
-              <Label for="tipo_spesa" class="text-xs font-semibold uppercase text-slate-500">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.labels.fiscal_expense_nature') }}</Label>
+              <Label for="tipo_spesa" class="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{{ trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.labels.fiscal_expense_nature') }}</Label>
               <select
                 id="tipo_spesa"
                 v-model="form.tipo_spesa"

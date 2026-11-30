@@ -30,7 +30,7 @@ class DocumentoPolicy
     {
 
         if (
-            $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) &&
+            $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) &&
             $user->hasPermissionTo(Permission::VIEW_ARCHIVE_DOCUMENTS->value)
         ) {
             return Response::allow();
@@ -78,7 +78,7 @@ class DocumentoPolicy
         // Fuori dal pannello solo l'archivio: gli allegati del gestionale (`documentable`) restano
         // dell'amministratore anche quando sono agganciati al palazzo dell'utente.
         if ($user->hasPermissionTo(Permission::EDIT_ARCHIVE_DOCUMENTS->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
                 || ($documento->documentable_type === null && $this->nelPerimetroDellUtente($user, $documento)))) {
             return Response::allow();
         }
@@ -98,7 +98,7 @@ class DocumentoPolicy
     public function delete(User $user, Documento $documento): Response
     {
         if ($user->hasPermissionTo(Permission::DELETE_ARCHIVE_DOCUMENTS->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
                 || ($documento->documentable_type === null && $this->nelPerimetroDellUtente($user, $documento)))) {
             return Response::allow();
         }

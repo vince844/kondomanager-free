@@ -73,9 +73,9 @@ it('T297.3 la distinta porta la riga al valore del calcolo, la dice scritta con 
 
     expect($testo)->toContain('Rimborso vecchio (scritta con il meno) 240,00')
         ->toContain('Totale Rimborso vecchio 240,00')
-        ->toContain('TOTALE PREVENTIVO € 1.440,00')
+        ->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.440,00')
         ->toContain('ENTRATE € 240,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 1.200,00')
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 1.200,00')
         ->toContain(B53SN_NOTA_DISTINTA)
         ->not->toContain('Rimborso vecchio -240,00')
         ->not->toContain('960,00')
@@ -117,7 +117,7 @@ it('T297.4 con il piano di prima della correzione ogni totale dice quello che ch
         ->and(collect($cruscotto)->only(['spese', 'entrate', 'da_ripartire', 'pianificato', 'delta', 'percentuale'])->all())->toEqual($attesi + ['pianificato' => 120000, 'delta' => 0, 'percentuale' => 100])
         ->and($cruscotto['orfani'])->toBe([])
         ->and([$copertura['budget'], $copertura['pianificato'], $copertura['delta'], $copertura['message']])->toBe([24000, 24000, 0, 'Copertura perfetta.']);
-    expect($testo)->toContain('TOTALE PREVENTIVO € 1.440,00')->toContain('DA RIPARTIRE (spese meno entrate) € 1.200,00');
+    expect($testo)->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.440,00')->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 1.200,00');
 });
 
 it('T297.5 la pagina del piano di prima della correzione non elenca la spesa negativa fra le voci non coperte', function () {
@@ -204,8 +204,9 @@ it('T297.11 controprova — una spesa positiva e un\'entrata scritta con il meno
         ->and([$elenco['importo_totale'], $elenco['importo_entrate']])->toBe([120000, 24000])
         ->and([$dati['totalePreventivo'], $dati['totaleEntrate'], $dati['totaleDaRipartire']])->toBe([120000, 24000, 96000])
         ->and(collect($c)->only(['spese', 'entrate', 'da_ripartire'])->all())->toEqual(['spese' => 120000, 'entrate' => 24000, 'da_ripartire' => 96000]);
-    expect($testo)->toContain('Proventi antenna (entrata) -240,00')
-        ->toContain('TOTALE PREVENTIVO € 1.200,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 960,00')
+    // L'entrata scritta con il meno sta fra le entrate, in positivo, e senza la nota delle spese.
+    expect($testo)->toContain('ENTRATE (riducono la spesa) Proventi antenna 240,00')
+        ->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.200,00')
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 960,00')
         ->not->toContain('scritta con il meno');
 });

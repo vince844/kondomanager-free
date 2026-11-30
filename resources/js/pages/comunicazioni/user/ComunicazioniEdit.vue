@@ -157,6 +157,7 @@ const submit = () => {
                     @update:modelValue="form.clearErrors('priority')" 
                     :reduce="(priority: PriorityType) => priority.value"
                   >
+                    <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
                     <!-- Dropdown list items -->
                     <template #option="{ label, icon }">
                       <div class="flex items-center gap-2">
@@ -189,7 +190,9 @@ const submit = () => {
                     :placeholder="trans('comunicazioni.placeholder.buildings')"
                     @update:modelValue="form.clearErrors('condomini_ids')" 
                     :reduce="(option: Building) => option.value"
-                  />
+                  >
+                    <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
+                  </v-select>
               
                   <InputError :message="form.errors.condomini_ids" />
 

@@ -6,8 +6,7 @@
 namespace App\Services\Posta;
 
 use App\Settings\PecSettings;
-use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\Crypt;
+use App\Support\SegretoCifrato;
 
 /**
  * Il punto solo da cui il programma legge la casella PEC dello studio (decisione 564: le PEC delle convocazioni partono dal programma). La casella si imposta
@@ -69,14 +68,7 @@ class CasellaPec
     /** La password salvata in chiaro; `null` se non c'è o non si decifra più (la chiave dell'applicazione è cambiata). */
     public static function decifra(?string $cifrata): ?string
     {
-        if (! filled($cifrata)) {
-            return null;
-        }
-        try {
-            return Crypt::decryptString((string) $cifrata);
-        } catch (DecryptException) {
-            return null;
-        }
+        return SegretoCifrato::decifra($cifrata);
     }
 
     protected function impostazioni(): ?PecSettings

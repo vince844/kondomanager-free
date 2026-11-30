@@ -278,3 +278,49 @@ it('rifiuta di preparare l\'aggiornamento se gli automatismi sono disattivati', 
 
     expect(File::exists(public_path('km-update.php')))->toBeFalse();
 });
+
+it('Coda 90 (b): un secondo «Avvia» con un aggiornamento già partito si ferma, e il file di scambio resta quello di prima', function () {
+    Role::firstOrCreate(['name' => 'amministratore', 'guard_name' => 'web']);
+    $amministratore = User::factory()->create(['email_verified_at' => now()]);
+    $amministratore->assignRole('amministratore');
+    Illuminate\Support\Facades\Http::fake(['*latest.json' => Illuminate\Support\Facades\Http::response([
+        'latest_stable' => '99.0.0',
+        'releases' => [['version' => '99.0.0', 'url' => 'https://example.test/km_v99.zip', 'hash' => str_repeat('a', 64), 'requirements' => ['php' => '8.0.0']]],
+    ])]);
+    app(UpdateService::class)->prepareForUpgrade(releaseFinta());
+    $prima = File::get(updateBridgeFileDiScambio());
+
+    $this->actingAs($amministratore)->from(route('system.upgrade.index'))
+        ->post(route('system.upgrade.launch'))
+        ->assertRedirect(route('system.upgrade.index'))
+        ->assertSessionHasErrors(['msg' => 'Un aggiornamento è già partito: aspetta che finisca.']);
+
+    expect(File::get(updateBridgeFileDiScambio()))->toBe($prima);
+});
+
+it('Coda 760 (2): preparando un aggiornamento si dimentica la risposta tenuta «il database è a posto», così l\'amministratore va alla conferma', function () {
+    Illuminate\Support\Facades\Cache::put('system.needs_upgrade', false, 300);
+
+    app(UpdateService::class)->prepareForUpgrade(releaseFinta());
+
+    expect(Illuminate\Support\Facades\Cache::has('system.needs_upgrade'))->toBeFalse();
+});
+
+it('un file di scambio senza scadenza vale dieci minuti da quando è stato scritto, non per sempre', function () {
+    $ponte = base_path('storage/app/update_bridge.json');
+    $c_era = File::exists($ponte) ? File::get($ponte) : null;
+    File::put($ponte, json_encode(['security' => ['token' => str_repeat('c', 64)]]));
+
+    try {
+        expect(app(UpdateService::class)->isUpgradeInProgress())->toBeTrue();
+
+        File::put($ponte, json_encode(['security' => ['token' => str_repeat('c', 64)]]));
+        touch($ponte, time() - 3600);
+        clearstatcache();
+
+        expect(app(UpdateService::class)->isUpgradeInProgress())->toBeFalse()
+            ->and(File::exists($ponte))->toBeFalse();
+    } finally {
+        $c_era === null ? File::delete($ponte) : File::put($ponte, $c_era);
+    }
+});

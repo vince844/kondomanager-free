@@ -120,6 +120,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         @if($u['voci'] === [])
             <tr><td colspan="4" class="d">{{ ($g['non_divisa'] ?? false) ? 'La spesa di questa gestione non è ancora divisa: il conguaglio non è ancora calcolato.' : 'Nessuna spesa dell\'esercizio su questa unità.' }}</td></tr>
         @endif
+        @foreach($u['senza_rate'] ?? [] as $frase)
+            <tr class="di"><td class="ri" colspan="4">{{ $frase }}</td></tr>
+        @endforeach
         @if($u['gia_versato_unita'] !== 0)
             <tr><td colspan="3">Già versato dell'unità prima delle rate, tolto dalle voci: già compreso negli importi qui sopra</td><td class="n">{{ $euro(-$u['gia_versato_unita']) }}</td></tr>
         @endif

@@ -147,6 +147,9 @@ class UpdateFatturaRequest extends FormRequest
             $righe = $this->input('righe', []);
             $isNotaCreditoGuardia = $this->route('fattura')?->tipo_documento === 'nota_credito';
 
+            // La modifica tiene l'esercizio della fattura: la gestione scelta deve essere di quello.
+            PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio($validator, $this->input('gestione_id'), $this->route('fattura')?->esercizio_id);
+
             // ⚠️ **Una nota di credito deve restare un credito — il vincolo è sul documento.**
             // Ha sostituito il `min:0` per riga (vedi il docblock di `rules()`): le singole righe
             // di una nota possono essere negative, perché la nota che storna una fattura con una
@@ -317,6 +320,12 @@ class UpdateFatturaRequest extends FormRequest
         $fattura = $this->route('fattura');
         $fornitore = $fattura?->fornitore;
         if (! $fornitore || ! $fornitore->soggetto_ritenuta || $fornitore->regime_forfetario || ! $fornitore->tipo_ritenuta) {
+            return;
+        }
+
+        // La natura del percipiente decide il codice tributo solo per l'appalto (1019 o 1020): per il lavoro autonomo e gli altri regimi il codice
+        // non dipende da lei, e la conferma non si chiede (issue 60).
+        if (! \App\Enums\Fiscale\TipoRitenuta::dedotto($fornitore->tipo_ritenuta, $fornitore->perc_ritenuta)->dipendeDallaNatura()) {
             return;
         }
 

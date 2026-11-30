@@ -36,6 +36,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/GestionaleTestHelpers.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 require_once __DIR__.'/LetturaDebitiProva.php';
 
 uses(RefreshDatabase::class);
@@ -267,14 +268,17 @@ it('una rata emessa con una data futura non è dovuta prima di quella data, nemm
     expect($morosita)->toBeNull()->and($l['totali']['scaduto'])->toBe(0);
 });
 
-it('il rimborso di un credito delle entrate con la rata in bozza sta fra le righe su rate non ancora emesse, mai nel residuo', function () {
+it('il rimborso di un credito delle entrate già scritto con la rata in bozza sta fra le righe su rate non ancora emesse, mai nel residuo', function () {
     // Una voce «entrata» di € 2.400,00 contro € 1.200,00 di spesa: le quote di Ugo sono −10000, senza riporto. Rimborso dei 10000
-    // della rata 1 in bozza: DARE «Crediti verso condomini» a nome di Ugo con la rata 1.
+    // della rata 1 in bozza: DARE «Crediti verso condomini» a nome di Ugo con la rata 1. Oggi il rimborso aspetta l'emissione della
+    // rata; quelli già scritti così restano, e la lettura li legge da qui.
     $this->travelTo('2026-03-20 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'rata_zero', [], 120000, '2026-01-05', 5, 240000);
     $quota1 = RataQuote::findOrFail(lcdQuota($s, 'ugo', 1));
     expect((int) $quota1->importo)->toBe(-10000)->and($quota1->scrittura_contabile_id)->toBeNull();
-    app(\App\Actions\Gestionale\Rimborsi\RimborsaCreditoAction::class)->execute($s['c'], $s['e'], $quota1, $s['cassa'], CarbonImmutable::parse('2026-03-10'), 10000, null, $this->user->id);
+    expect(fn () => app(\App\Actions\Gestionale\Rimborsi\RimborsaCreditoAction::class)->execute($s['c'], $s['e'], $quota1, $s['cassa'], CarbonImmutable::parse('2026-03-10'), 10000, null, $this->user->id))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    t4e_rimborsoGiaScritto($quota1, $s['cassa'], '2026-03-10', 10000);
 
     $l = lcdLeggi($s, 'ugo');
     expect($l['rate'])->toBe([])

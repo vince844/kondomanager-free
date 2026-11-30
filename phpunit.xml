@@ -25,6 +25,16 @@
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- La posta del .env non entra nella suite: una prova che costruisce il trasporto SMTP da sé si collegherebbe al server
+             vero con le credenziali vere. Così al più si arriva a un server di prova sulla macchina. -->
+        <env name="MAIL_URL" value="null"/>
+        <env name="MAIL_SCHEME" value="null"/>
+        <env name="MAIL_HOST" value="127.0.0.1"/>
+        <env name="MAIL_PORT" value="1025"/>
+        <env name="MAIL_USERNAME" value="null"/>
+        <env name="MAIL_PASSWORD" value="null"/>
+        <env name="MAIL_FROM_ADDRESS" value="prove@example.test"/>
+        <env name="MAIL_FROM_NAME" value="KondoManager"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

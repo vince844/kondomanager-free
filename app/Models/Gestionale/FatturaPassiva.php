@@ -261,6 +261,10 @@ class FatturaPassiva extends Model
                  . 'Se vuoi tornare indietro, elimina la nota di credito generata dallo storno.';
         }
 
+        if ($motivo = $this->motivoBloccoRitornoInVita()) {
+            return $motivo;
+        }
+
         // Coda 165 (1.11.0-beta.36): una nota del fornitore collegata resterebbe senza la fattura che rettifica — la
         // chiave esterna la scollegherebbe in silenzio.
         if ($note = $this->elencoNoteCollegate()) {
@@ -322,6 +326,46 @@ class FatturaPassiva extends Model
     }
 
     /**
+     * Perché la nota dello storno non si elimina — o `null`. Eliminarla riporta in vita la fattura che storna (`FatturaPassivaController::destroy`),
+     * che torna a occupare il suo numero nell'indice unico (`chiave_storno` a 0): se intanto lo stesso documento è stato registrato di nuovo, ci
+     * sarebbero due fatture vive uguali. Si guarda solo sulle note dello storno: quelle con `dati_extra.nota_storno` e quelle più vecchie, che
+     * portano il numero «STORNO-…»; la fattura che storna è quella che ha l'id della nota in `dati_extra.stornata_da_id`.
+     */
+    public function motivoBloccoRitornoInVita(): ?string
+    {
+        if (! $this->exists || $this->tipo_documento !== 'nota_credito') {
+            return null;
+        }
+        if (empty($this->dati_extra['nota_storno'] ?? null) && ! str_starts_with((string) $this->numero_documento, 'STORNO-')) {
+            return null;
+        }
+
+        $originale = static::query()->where('condominio_id', $this->condominio_id)->where('dati_extra->stornata_da_id', $this->id)->first();
+        if ($originale === null) {
+            return null;
+        }
+
+        $dataDocumento = $originale->getRawOriginal('data_documento');
+        $registrataDiNuovo = static::query()
+            ->where('condominio_id', $originale->condominio_id)
+            ->where('fornitore_id', $originale->fornitore_id)
+            ->where('numero_documento', $originale->numero_documento)
+            ->where('data_documento', $dataDocumento)
+            ->where('chiave_storno', 0)
+            ->whereKeyNot($originale->id)
+            ->exists();
+        if (! $registrataDiNuovo) {
+            return null;
+        }
+
+        // Si storna solo una fattura (`motivoBloccoStorno` rifiuta le note di credito): l'originale è sempre una fattura.
+        $data = $originale->data_documento?->format('d/m/Y') ?? '';
+
+        return "La fattura n. {$originale->numero_documento} del {$data} che questa nota storna è stata registrata di nuovo: eliminando la nota "
+             . 'tornerebbero due fatture uguali. Se vuoi tenere quella di prima, elimina o storna prima quella registrata dopo.';
+    }
+
+    /**
      * Lo stesso valore, esposto come attributo perché possa viaggiare nel
      * payload con `->append('motivo_blocco_eliminazione')`. Non è una colonna:
      * resta fuori dal database e non viene mai scritto.
@@ -372,7 +416,7 @@ class FatturaPassiva extends Model
     /**
      * Il piano più avanzato fra i gradi chiesti, cercati nell'ordine in cui si passano — o `null`. Con una fattura divisa
      * fra più piani (Coda 156) non conta il primo piano, conta quello che chiede più passi: una fattura in un piano in
-     * bozza e in uno che ha già incassato si storna, non si modifica.
+     * bozza e in uno che ha già incassato non si modifica, e non si storna finché il piano in bozza c'è (`motivoBloccoStorno`).
      *
      * @return array{piano: PianoRate, grado: string}|null
      */
@@ -418,12 +462,19 @@ class FatturaPassiva extends Model
         }
 
         // Coda 165 (1.11.0-beta.36): lo storno annulla la fattura per intero, e la nota del fornitore resterebbe — il
-        // credito verso il fornitore conterebbe due volte.
+        // credito verso il fornitore conterebbe due volte. Scollegare la nota non è una via: la nota resta, e lo storno conta il credito due volte lo
+        // stesso. Le due vie vere: la nota del fornitore per la parte che resta (il netto della fattura meno le note collegate), oppure eliminare la
+        // nota sbagliata.
         if ($note = $this->elencoNoteCollegate()) {
             $una = $this->noteCollegate->count() === 1;
+            $resta = abs((int) $this->netto_a_pagare) - (int) $this->noteCollegate->sum(fn ($n) => abs((int) $n->netto_a_pagare));
 
-            return "La fattura ha {$note} del fornitore " . ($una ? 'collegata' : 'collegate') . ': stornarla conterebbe '
-                 . 'due volte il credito verso il fornitore. Scollega o elimina prima ' . ($una ? 'la nota' : 'le note')
+            return "La fattura ha {$note} del fornitore " . ($una ? 'collegata' : 'collegate') . ': lo storno annullerebbe tutta la fattura e '
+                 . ($una ? 'la nota resterebbe' : 'le note resterebbero') . ', e il credito verso il fornitore conterebbe due volte. '
+                 . ($resta > 0
+                     ? 'Se la fattura va annullata del tutto, registra la nota del fornitore per la parte che resta (' . MoneyHelper::format($resta) . '). '
+                     : '')
+                 . ($una ? 'Se la nota è sbagliata, eliminala (non scollegarla)' : 'Se le note sono sbagliate, eliminale (non scollegarle)')
                  . ', poi storna la fattura.';
         }
 
@@ -1052,6 +1103,30 @@ class FatturaPassiva extends Model
     }
 
     // ── Accessor originali ───────────────────────────────────────────────────
+
+    /**
+     * Le pregresse coperte per intero dai saldi iniziali (le coperture `rata_0` e `saldo_patrimoniale` pari almeno al debito della fattura, il
+     * totale o il netto se più basso): il debito d'apertura di un condominio preso a metà anno, con la data dentro la gestione e legittimo.
+     *
+     * @param  list<int>  $ids
+     * @return array<int,true>
+     */
+    public static function coperteDaiSaldiIniziali(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return DB::table('fatture_passive as f')
+            ->join('fattura_coperture as c', 'c.fattura_passiva_id', '=', 'f.id')
+            ->whereIn('f.id', $ids)->whereIn('c.tipo_copertura', ['rata_0', 'saldo_patrimoniale'])
+            ->groupBy('f.id', 'f.totale_documento', 'f.netto_a_pagare')
+            ->selectRaw('f.id, f.totale_documento, f.netto_a_pagare, SUM(ABS(c.importo)) as coperto')
+            ->get()
+            ->filter(fn ($r) => (int) $r->coperto > 0 && (int) $r->coperto >= min(abs((int) $r->totale_documento), abs((int) $r->netto_a_pagare)))
+            ->mapWithKeys(fn ($r) => [(int) $r->id => true])
+            ->all();
+    }
 
     public function getImportoCopertoAttribute(): int
     {

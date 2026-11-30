@@ -204,7 +204,7 @@ return [
         'visibility'  => 'A draft, or a communication awaiting approval, is not shown to residents; once published and approved, the residents it is addressed to can see it.',
         'priority'    => 'The priority level may affect the visibility or urgency on the bulletin board.',
         'comments'    => 'When this option is selected, comments will be enabled for this communication.',
-        'commenti_moderati' => 'Comments written by recipients await administrator approval before becoming visible.',
+        'commenti_moderati' => 'Comments written by recipients await the management office\'s approval before becoming visible.',
         'ask_acknowledgement' => 'Below the communication the resident will find the button "I confirm I have read", and in the details you see who confirmed and who did not. Has no legal value.',
         'featured'    => 'Featured communications are highlighted on the bulletin board to draw more attention.',
         'notify_update' => "Sends an email to those who were already recipients, telling them the communication has changed. Leave it off if you are fixing a typo: anyone added to the audience now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it.",

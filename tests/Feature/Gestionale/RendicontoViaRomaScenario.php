@@ -123,10 +123,10 @@ function vrmFattura($test, array $s, \App\Models\Fornitore $f, string $numero, a
     return FatturaPassiva::where('numero_documento', $numero)->where('condominio_id', $s['c']->id)->firstOrFail();
 }
 
-/** Un pagamento dalla rotta: allocazioni [[fattura, tipo, centesimi]], la commissione in centesimi con la sua voce. */
-function vrmPaga($test, array $s, \App\Models\Fornitore $f, array $allocazioni, string $data, int $commissione = 0, ?int $voceCommissione = null): PagamentoFornitore
+/** Un pagamento dalla rotta: allocazioni [[fattura, tipo, centesimi]], la commissione in centesimi con la sua voce; `$extra` aggiunge campi (un motivo). */
+function vrmPaga($test, array $s, \App\Models\Fornitore $f, array $allocazioni, string $data, int $commissione = 0, ?int $voceCommissione = null, array $extra = []): PagamentoFornitore
 {
-    $test->actingAs($test->user)->post(route('admin.gestionale.pagamenti-fornitori.store', [$s['c']]), [
+    $test->actingAs($test->user)->post(route('admin.gestionale.pagamenti-fornitori.store', [$s['c']]), $extra + [
         'fornitore_id' => $f->id, 'esercizio_id' => $s['e']->id, 'conto_corrente_id' => $s['cassa']->conto_contabile_id, 'data_pagamento' => $data,
         'metodo_pagamento' => 'bonifico', 'iban_beneficiario' => 'IT60X0542811101000000123456', 'importo_commissioni_cents' => $commissione, 'bonifico_parlante' => false,
         'voce_commissione_id' => $voceCommissione, 'allow_overdraft' => true, 'iban_confermato_manualmente' => true, 'conferma_duplicato_verificato' => true,
@@ -228,6 +228,18 @@ function vrmTestiDelFascicolo(array $s, \App\Models\Esercizio $e, array $parti =
     }
 
     return $parti;
+}
+
+/**
+ * Una cassa fondo vuota, senza nessun movimento: con un fondo il controllo dei vincoli di un esercizio finito resta «da leggere»; senza fondi e senza
+ * vincoli torna (Coda 556). La usano le prove che guardano come si presenta un controllo «da leggere».
+ */
+function vrmFondoVuoto(array $s): void
+{
+    $conto = \App\Models\Gestionale\ContoContabile::create(['condominio_id' => $s['c']->id, 'codice' => '10.90', 'nome' => 'Fondo lavori', 'tipo' => 'attivo',
+        'ruolo' => 'conto_fondo', 'categoria' => 'liquidita']);
+    \App\Models\Gestionale\Cassa::create(['condominio_id' => $s['c']->id, 'conto_contabile_id' => $conto->id, 'nome' => 'Fondo lavori', 'tipo' => 'fondo',
+        'sottotipo_fondo' => 'vincolato_lavori', 'attiva' => true, 'saldo_iniziale' => 0]);
 }
 
 /** Il testo di una stampa: senza i tag (una cella, un paragrafo o un a capo diventano uno spazio), con le entità sciolte e gli spazi in fila uno solo. */

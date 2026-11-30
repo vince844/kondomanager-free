@@ -7,7 +7,7 @@
  * La schermata di conferma dell'aggiornamento del database.
  *
  * Questi test esistono per un difetto preciso, quello della beta.31: partendo da una
- * 1.9.x il pulsante «Avvia aggiornamento» restava disabilitato per sempre, e nessun
+ * 1.9.x il pulsante «Aggiorna il database» restava disabilitato per sempre, e nessun
  * aggiornamento poteva partire. Il sistema riporta su questa schermata a ogni accesso
  * finché l'aggiornamento non è completato, quindi l'amministratore restava murato fuori
  * dal proprio gestionale.
@@ -95,7 +95,7 @@ describe('aggiornamento da una versione senza infrastruttura di backup (1.9.x)',
      * L'invariante che conta più di tutte, gemella di quella già presidiata lato server
      * in `PreUpgradeBackupTest`: l'uscita deve esistere sempre.
      */
-    test('il pulsante «Avvia aggiornamento» è attivo senza dover confermare nulla', () => {
+    test('il pulsante «Aggiorna il database» è attivo senza dover confermare nulla', () => {
         const wrapper = render({ canBackup: false });
 
         expect(primaryButton(wrapper).attributes('disabled')).toBeUndefined();
@@ -152,7 +152,7 @@ describe('quando non c è nulla da aggiornare', () => {
         const wrapper = render({ needsUpgrade: false, canBackup: true });
 
         expect(wrapper.text()).toContain('Non ci sono aggiornamenti del database pendenti');
-        expect(wrapper.text()).not.toContain('Avvia aggiornamento');
+        expect(wrapper.text()).not.toContain('Aggiorna il database');
     });
 });
 
@@ -239,5 +239,22 @@ describe('il backup di sicurezza che fallisce al primo passo', () => {
         expect(wrapper.text()).toContain('mkdir(): Permission denied');
         expect(formPost).not.toHaveBeenCalled();
         expect(primaryButton(wrapper).attributes('disabled')).toBeUndefined();
+    });
+});
+
+/** Coda 760 (2): dove l'aggiornamento è dal pannello, la conferma dice che gli altri vedono la pagina di attesa; altrove non lo promette. */
+describe('la pagina di attesa durante l\'aggiornamento', () => {
+    const frase = 'Fino alla fine dell\'aggiornamento condòmini e collaboratori vedono una pagina di attesa.';
+
+    test('con l\'aggiornamento dal pannello la conferma lo dice', () => {
+        expect(render({ paginaDiAttesa: true }).text()).toContain(frase);
+    });
+
+    test('senza, la conferma non lo promette', () => {
+        expect(render({ paginaDiAttesa: false }).text()).not.toContain('pagina di attesa');
+    });
+
+    test('a database già allineato non c\'è niente da dire', () => {
+        expect(render({ paginaDiAttesa: true, needsUpgrade: false }).text()).not.toContain('pagina di attesa');
     });
 });

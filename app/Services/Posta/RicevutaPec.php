@@ -5,6 +5,7 @@
 
 namespace App\Services\Posta;
 
+use App\Support\XmlInEntrata;
 use Carbon\CarbonImmutable;
 
 /**
@@ -54,9 +55,21 @@ final class RicevutaPec
         return self::daiDati($xml);
     }
 
-    /** Dal `daticert.xml`. Null se non è un `postacert` con il giorno e l'ora. */
+    /**
+     * Dal `daticert.xml`. Null se non è un `postacert` con il giorno e l'ora, se è in una codifica che non si legge, o se dichiara entità: il file dei
+     * dati del gestore non ne dichiara, e uno che lo fa non è una ricevuta. Il DOCTYPE da solo non lo esclude.
+     */
     public static function daiDati(string $xml): ?self
     {
+        try {
+            $xml = XmlInEntrata::inUtf8($xml);
+        } catch (\UnexpectedValueException) {
+            return null;
+        }
+        if (XmlInEntrata::dichiaraEntita($xml)) {
+            return null;
+        }
+
         $precedente = libxml_use_internal_errors(true);
         try {
             // Senza la rete e senza sostituire le entità: il file arriva da fuori.
@@ -66,6 +79,11 @@ final class RicevutaPec
             libxml_use_internal_errors($precedente);
         }
         if ($doc === false || strtolower($doc->getName()) !== 'postacert') {
+            return null;
+        }
+        // Anche l'albero caricato non porta entità dichiarate.
+        $albero = dom_import_simplexml($doc)->ownerDocument;
+        if ($albero?->doctype !== null && $albero->doctype->entities->length > 0) {
             return null;
         }
         $giorno = trim((string) ($doc->dati->data->giorno ?? ''));

@@ -650,7 +650,7 @@ export function azioniConsigliate(sp: SaldoPrevisto, recupero: Recupero, dati: D
     return azioni.filter((a): a is AzioneConsigliata => a !== null);
 }
 
-/** I fatti scritti sul grafico: il recupero (sopra), le fatture del primo giorno sotto zero (sotto), le rate che entrano dopo (sopra). */
+/** I fatti scritti sul grafico: il recupero (sopra), le fatture del primo giorno sotto zero con il resto di quel giorno (sotto), le rate che entrano dopo (sopra). */
 export function fattiDelGrafico(sp: SaldoPrevisto, recuperato: number): Array<{ indice: number; testo: string; sopra: boolean }> {
     const p = primoSottoZero(conRate(sp));
     const fatti: Array<{ indice: number; testo: string; sopra: boolean }> = [];
@@ -660,9 +660,22 @@ export function fattiDelGrafico(sp: SaldoPrevisto, recuperato: number): Array<{ 
     }
     const maggiore = (valore: (i: number) => number, da = 0) => sp.giorni.reduce((m, _, i) => (i >= da && valore(i) > 0 && (m < 0 || valore(i) > valore(m)) ? i : m), -1);
     const f = p !== null && sp.giorni[p].uscite > 0 ? p : maggiore((i) => sp.giorni[i].uscite);
-    if (f >= 0) fatti.push({ indice: f, testo: `${giorno(sp, f)} · fatture ${euroSegno(-sp.giorni[f].uscite)}`, sopra: false });
+    // Coda 654: se nel giorno delle fatture si muove anche altro (le rate che scadono, un movimento già registrato), l'etichetta è una sola, con il totale:
+    // la linea si muove della differenza, non delle sole fatture.
+    let insieme = false;
+    if (f >= 0) {
+        const g = sp.giorni[f];
+        const rate = rateDelGiorno(sp, f);
+        const registrati = g.registrati ?? 0;
+        insieme = rate > 0 || registrati !== 0;
+        const pezzi = [`fatture ${euroSegno(-g.uscite)}`];
+        if (rate > 0) pezzi.push(`${g.quante_rate_in_scadenza === 1 ? 'rata' : 'rate'} ${piu(rate)}`);
+        if (registrati !== 0) pezzi.push(`movimenti registrati ${piu(registrati)}`);
+        fatti.push({ indice: f, testo: `${giorno(sp, f)} · ${pezzi.join(', ')}${insieme ? `: ${piu(rate + registrati - g.uscite)}` : ''}`, sopra: false });
+    }
     const r = p !== null ? sp.giorni.findIndex((_, i) => i > p && rateDelGiorno(sp, i) > 0) : maggiore((i) => rateDelGiorno(sp, i));
-    if (r >= 0) fatti.push({ indice: r, testo: `${giorno(sp, r)} · rate ${piu(rateDelGiorno(sp, r))}`, sopra: true });
+    // Le rate di quel giorno sono già nell'etichetta delle fatture.
+    if (r >= 0 && !(insieme && r === f)) fatti.push({ indice: r, testo: `${giorno(sp, r)} · rate ${piu(rateDelGiorno(sp, r))}`, sopra: true });
 
     return fatti;
 }
@@ -754,8 +767,13 @@ export function pluginDeiFatti(fatti: () => Array<{ indice: number; testo: strin
             for (const f of fatti()) {
                 const punto = punti[f.indice];
                 if (!punto) continue;
-                const larghezza = ctx.measureText(f.testo).width + 14;
-                const altezza = 22;
+                // Sul telefono l'etichetta di un giorno con più movimenti può essere più larga del grafico: il totale va sulla riga sotto (Coda 654).
+                const intera = ctx.measureText(f.testo).width + 14;
+                const taglio = f.testo.lastIndexOf(': ');
+                const righe = intera > chart.chartArea.right - chart.chartArea.left && taglio > 0
+                    ? [f.testo.slice(0, taglio), `totale ${f.testo.slice(taglio + 2)}`] : [f.testo];
+                const larghezza = Math.max(...righe.map((r) => ctx.measureText(r).width)) + 14;
+                const altezza = 22 + (righe.length - 1) * 15;
                 const x = Math.min(Math.max(punto.x - larghezza / 2, chart.chartArea.left), chart.chartArea.right - larghezza);
                 const y = Math.min(Math.max(f.sopra ? punto.y - altezza - 10 : punto.y + 10, chart.chartArea.top), chart.chartArea.bottom - altezza);
                 ctx.fillStyle = c.sfondo;
@@ -768,7 +786,7 @@ export function pluginDeiFatti(fatti: () => Array<{ indice: number; testo: strin
                 ctx.stroke();
                 ctx.fillStyle = c.scritta;
                 ctx.textBaseline = 'middle';
-                ctx.fillText(f.testo, x + 7, y + altezza / 2);
+                righe.forEach((r, n) => ctx.fillText(r, x + 7, y + 11 + n * 15));
             }
             ctx.restore();
         },

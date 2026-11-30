@@ -132,6 +132,8 @@ describe('i testi dei documenti', () => {
     it('le righe: stampata (mai «spedizione»), inviata, in coda, non partita', () => {
         const riga = (altro: object) => ({ id: 1, canale: 'email', destinatario: 'a@x.it', stato: 'inviata', quando: '2026-03-01 10:00', errore: null, ...altro });
         expect(testoRigaDelDocumento(riga({ canale: 'stampa', destinatario: null, stato: 'stampata' }))).toBe('Stampata il 01/03/2026 alle 10:00');
+        expect(testoRigaDelDocumento(riga({ canale: 'stampa', destinatario: null, stato: 'stampata', formato: 'zip' }))).toBe('Scaricata il 01/03/2026 alle 10:00 in un PDF per persona');
+        expect(testoRigaDelDocumento(riga({ canale: 'stampa', destinatario: null, stato: 'stampata', formato: 'per_email' }))).toBe('PDF preparato per l\'email il 01/03/2026 alle 10:00');
         expect(testoRigaDelDocumento(riga({}))).toBe('Inviata il 01/03/2026 alle 10:00 a a@x.it, consegna non provata');
         expect(testoRigaDelDocumento(riga({ stato: 'in_coda' }))).toBe('In coda dal 01/03/2026 alle 10:00, per a@x.it');
         expect(testoRigaDelDocumento(riga({ stato: 'non_partita', errore: 'Indirizzo rifiutato.' }))).toBe('Non partita il 01/03/2026 alle 10:00, per a@x.it: Indirizzo rifiutato.');

@@ -70,6 +70,13 @@ class CalcoloQuoteService
     private ?Gestione $gestioneCorrente = null;
     /** Il tipo della gestione del piano da fatture che si calcola (`calcolaDaFattureStraordinarie`); nullo fuori di lì. */
     private ?string $tipoGestioneDelleFatture = null;
+    /** @var array<int, \App\Models\Gestionale\SceltaSpesaSenzaPeriodo> a chi va la spesa di un'unità fuori dal periodo del piano, per riga di fattura */
+    private array $scelteSpese = [];
+
+    /** @var array<int, array<int, int>> chi paga quanto della spesa data a una persona nel piano, dopo le scelte dei passaggi, per riga di fattura */
+    private array $spesePerPersona = [];
+    /** @var list<array{riga_fattura_id: int, frase: string}> le scelte «chi indico io» la cui persona non è più titolare, lette in sola lettura */
+    private array $scelteNonValide = [];
     private array $pivotOverrides = [];
     private ?\Carbon\Carbon $pianoRateCreatedAt = null;
 
@@ -79,6 +86,12 @@ class CalcoloQuoteService
      * (`esercizioDi`); senza un piano, o con un piano che non ne ha uno nemmeno dedotto, le sole righe senza esercizio.
      */
     private ?int $esercizioDelGiaVersato = null;
+
+    /**
+     * Il piano che si calcola, per il già versato che gli altri piani della voce hanno già tolto (`nettingGiaVersato`, con
+     * `QuotaDellaChiamata::dagliAltriPiani`); nullo senza un piano, per il piano dalle fatture straordinarie e per il consuntivo.
+     */
+    private ?PianoRate $pianoDelGiaVersato = null;
 
     /** Coda 483: il messaggio con cui la guardia del già versato fermerebbe la generazione, nella lettura che la fa girare senza fermarsi; null se non la ferma. */
     private ?string $nonSiGenera = null;
@@ -267,6 +280,9 @@ class CalcoloQuoteService
      */
     private ?array $perTabella = null;
 
+    /** Il registro è spento da una lettura in corso ({@see inSilenzio}): le chiamate dentro non lo spengono di nuovo. */
+    private bool $inSilenzio = false;
+
     /**
      * Nel consuntivo: i giorni in cui qualcosa cambia fra i titolari delle unità del condominio (gli inizi, e i giorni dopo le fini), in ordine.
      * Due giorni senza un cambio in mezzo hanno gli stessi titolari, quindi gli stessi pesi: la firma di un periodo di un giorno solo.
@@ -331,6 +347,10 @@ class CalcoloQuoteService
      */
     public function calcolaPerGestione(Gestione $gestione, ?PianoRate $pianoRate = null, bool $soloLettura = false, PeriodoCompetenza|EsitoCompetenza|null $periodo = null, bool $guardiaSenzaFermarsi = false, bool $diSoliSaldi = false): array
     {
+        // Coda 571: in sola lettura il motore non scrive nel registro, come nel consuntivo.
+        if ($soloLettura && ! $this->inSilenzio) {
+            return $this->inSilenzio(fn () => $this->calcolaPerGestione($gestione, $pianoRate, $soloLettura, $periodo, $guardiaSenzaFermarsi, $diSoliSaldi));
+        }
         $this->gestioneCorrente = $gestione;
         $this->nonSiGenera = null;
         // Decisione 12 anche dal ramo dei capitoli: una gestione **straordinaria** ripartita senza la data
@@ -361,6 +381,7 @@ class CalcoloQuoteService
         $this->pivotOverrides   = [];
         $this->pianoRateCreatedAt = $pianoRate?->created_at;
         $this->esercizioDelGiaVersato = $pianoRate !== null ? $this->esercizioDi($pianoRate)?->id : null;
+        $this->pianoDelGiaVersato = $pianoRate !== null && $pianoRate->tipo !== 'straordinario' ? $pianoRate : null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
         $this->eccedenzeCopertura = [];
@@ -1051,6 +1072,46 @@ class CalcoloQuoteService
     }
 
     /**
+     * Una cifra su una voce come il motore la porta alle voci che la dividono sulle loro tabelle: la voce stessa se ha tabelle (o non ha sottovoci), le sue
+     * sottovoci se è un capitolo senza tabelle, con le quote di `ripartoFraIFigli` (le sottovoci nate fino alla creazione del piano), a ogni livello:
+     * `conto_id => centesimi`. La legge il tetto sulle voci per quello che un piano ha ricevuto su un capitolo con «Sposta spesa»
+     * (`TettoSulleVoci::ricevutoConSpostaSpesa`): il ricevuto sta sulle sottovoci, dove il motore lo chiede.
+     *
+     * @return array<int, int>
+     */
+    public function comeLaDivideIlMotore(PianoRate $piano, int $contoId, int $importo): array
+    {
+        $voci = $this->vociDellaGestione($piano->gestione);
+        $esito = [];
+        $prima = $this->pianoRateCreatedAt;
+        $this->pianoRateCreatedAt = $piano->created_at;
+        try {
+            $scendi = function (int $id, int $cifra) use (&$scendi, $voci, &$esito): void {
+                $voce = $voci[$id] ?? null;
+                if ($voce === null || (int) $voce->tabelle_millesimali_count > 0 || $voce->sottoconti->isEmpty()) {
+                    $esito[$id] = ($esito[$id] ?? 0) + $cifra;
+
+                    return;
+                }
+                [, $quote] = $this->ripartoFraIFigli($voce, $cifra);
+                if ($quote === []) {
+                    $esito[$id] = ($esito[$id] ?? 0) + $cifra;
+
+                    return;
+                }
+                foreach ($quote as $figlioId => $quota) {
+                    $scendi((int) $figlioId, (int) $quota);
+                }
+            };
+            $scendi($contoId, $importo);
+        } finally {
+            $this->pianoRateCreatedAt = $prima;
+        }
+
+        return $esito;
+    }
+
+    /**
      * Quanto chiede un piano su ogni voce che divide sulle sue tabelle, con la discesa del motore (`processaConti`): `conto_id => [centesimi, riga]`,
      * dove `riga` è la voce della riga del piano da cui il motore ci arriva (la voce stessa, o un capitolo sopra di lei). Le righe con il loro importo,
      * o senza con l'importo della voce; un capitolo senza tabelle divide il suo importo fra le sottovoci nate fino alla creazione del piano
@@ -1182,6 +1243,10 @@ class CalcoloQuoteService
      */
     public function calcolaDaFattureStraordinarie(PianoRate $pianoRate, PeriodoCompetenza|EsitoCompetenza|null $periodo = null, bool $soloLettura = false, bool $conNoteCollegate = true): array
     {
+        // Coda 571: in sola lettura il motore non scrive nel registro, come nel consuntivo.
+        if ($soloLettura && ! $this->inSilenzio) {
+            return $this->inSilenzio(fn () => $this->calcolaDaFattureStraordinarie($pianoRate, $periodo, $soloLettura, $conNoteCollegate));
+        }
         // La natura della gestione del piano, per l'addebito diretto di un'unità in usufrutto (`ordinariaAllUsufruttuario`).
         $this->tipoGestioneDelleFatture = $pianoRate->gestione?->tipo;
         $this->impostaCompetenzaBase($periodo, NaturaGestione::Straordinaria);
@@ -1194,6 +1259,7 @@ class CalcoloQuoteService
         $this->pivotCapitoloIds = [];
         $this->destinatariCambiati = [];
         $this->esercizioDelGiaVersato = $this->esercizioDi($pianoRate)?->id;
+        $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
         $this->eccedenzeCopertura = [];
@@ -1207,6 +1273,14 @@ class CalcoloQuoteService
         // Carichiamo le fatture col pivot: importo_collegato è la quota della
         // fattura effettivamente finanziata da QUESTO piano (residuo/split).
         $fatture = $pianoRate->fattureStraordinarie()->get();
+        // A chi va la spesa di un'unità con la data fuori dal periodo del piano: la scelta scritta per la riga (`AChiVaLaSpesaVecchia`).
+        $this->scelteSpese = \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::perRighe(DB::table('righe_fattura')->whereIn('fattura_passiva_id', $fatture->pluck('id')->all())
+            ->whereNotNull('immobile_id')->pluck('id')->map(fn ($id) => (int) $id)->all());
+        // E dopo un passaggio, come l'amministratore ha scelto che vada la spesa data a una persona (`SpeseAssegnateNelPassaggio::perRighe`).
+        $personali = array_keys(array_filter($this->scelteSpese, fn ($s) => $s->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA));
+        $conPassaggi = \App\Services\Subentro\SpeseAssegnateNelPassaggio::conPassaggi($personali);
+        $this->spesePerPersona = $conPassaggi === [] ? [] : array_intersect_key(\App\Services\Subentro\SpeseAssegnateNelPassaggio::perRighe(array_keys($conPassaggi)), $conPassaggi);
+        $this->scelteNonValide = [];
 
         if ($fatture->isEmpty()) {
             throw new \RuntimeException(
@@ -1293,13 +1367,14 @@ class CalcoloQuoteService
             if ($fattura->is_pregresso) {
                 // Una copertura «sopravvenienza» senza voce (un dato delle versioni di prima: oggi la registrazione la rifiuta) non ha tabelle: con le
                 // altre la pagava la tabella della parte con la voce. Ci si ferma e si dice che cosa si può fare: la pregressa non si modifica
-                // (`FatturaPassivaService::motivoBloccoModifica`), e dopo lo storno lo stesso documento non si registra di nuovo (l'indice `unique_ft`).
+                // (`FatturaPassivaService::motivoBloccoModifica`): si storna e si registra di nuovo con la voce (la stornata non occupa più il suo
+                // numero nell'indice unico, `chiave_storno`), oppure il piano si fa senza di lei.
                 $senzaVoce = (int) DB::table('fattura_coperture')->where('fattura_passiva_id', $fattura->id)->where('tipo_copertura', 'sopravvenienza')
                     ->whereNull('conto_id')->sum('importo');
                 if ($senzaVoce !== 0) {
                     throw new \RuntimeException(sprintf('Impossibile generare: la fattura pregressa n. %s ha una copertura «Fuori preventivo» di € %s senza voce, e il '
-                        . 'piano non sa su quali tabelle chiederla. Una pregressa non si modifica, e stornata non si registra di nuovo con lo stesso '
-                        . 'numero e la stessa data dello stesso fornitore: oggi questa fattura non entra in un piano. Crea il piano senza di lei.',
+                        . 'piano non sa su quali tabelle chiederla. Una pregressa non si modifica: stornala e registrala di nuovo con la voce della '
+                        . 'copertura, oppure crea il piano senza di lei.',
                         $fattura->numero_documento ?? 'S/N', number_format(abs($senzaVoce) / 100, 2, ',', '.')));
                 }
                 $coperture = DB::table('fattura_coperture')
@@ -1457,15 +1532,26 @@ class CalcoloQuoteService
                 if ($importoComp === 0) continue;
 
                 if (!is_null($c['immobile_id'])) {
+                    // La spesa data a una persona nel piano, dopo un passaggio in cui l'amministratore l'ha divisa: una parte per persona, ognuna
+                    // sul tratto in cui era titolare dell'unità (`divisioneNelPassaggio`).
+                    $divisa = $this->divisioneNelPassaggio($fattura, $esitoFattura, (int) $c['immobile_id'], $c['riga_id'] ?? null, $importoComp, $soloLettura);
+                    if ($divisa !== null) {
+                        foreach ($divisa as [$competenzaDellaParte, $persona, $parte]) {
+                            $this->impostaCompetenzaCorrente($competenzaDellaParte);
+                            $this->addebitaDiretto($c['immobile_id'], $parte, $totali, $c['riga_id'] ?? null, $c['conto_id'], $c['descrizione'] ?? null, $c['voce_addebito'] ?? null, $persona);
+                        }
+                        $this->impostaCompetenzaCorrente($esitoFattura);
+                        continue;
+                    }
                     // La spesa di una sola unità senza competenza scritta, su una gestione ordinaria, è di chi era titolare il giorno della
                     // fattura: lo stesso giorno del consuntivo per persona (`ConsuntivoPerPersona::personali`). Prima si divideva sui giorni del
-                    // piano, e il conguaglio spostava la differenza fra chi vende e chi compra. La spesa vecchia senza periodo si divide ancora sui
-                    // giorni del piano (`giornoDellaSpesaPersonale`), e il consuntivo per persona la divide sui giorni della stessa base.
-                    $giorno = $this->giornoDellaSpesaPersonale($fattura, $esitoFattura);
+                    // piano, e il conguaglio spostava la differenza fra chi vende e chi compra. La spesa con la data fuori dal periodo del piano va
+                    // come l'amministratore ha scelto nel carrello (`giornoDellaSpesaPersonale`): sui giorni del piano, se non ha scelto altro.
+                    [$giorno, $soloPersona] = $this->giornoDellaSpesaPersonale($fattura, $esitoFattura, (int) $c['immobile_id'], $c['riga_id'] ?? null, $soloLettura);
                     if ($giorno !== null) {
                         $this->impostaCompetenzaCorrente($giorno);
                     }
-                    $this->addebitaDiretto($c['immobile_id'], $importoComp, $totali, $c['riga_id'] ?? null, $c['conto_id'], $c['descrizione'] ?? null, $c['voce_addebito'] ?? null);
+                    $this->addebitaDiretto($c['immobile_id'], $importoComp, $totali, $c['riga_id'] ?? null, $c['conto_id'], $c['descrizione'] ?? null, $c['voce_addebito'] ?? null, $soloPersona);
                     if ($giorno !== null) {
                         $this->impostaCompetenzaCorrente($esitoFattura);
                     }
@@ -1575,9 +1661,33 @@ class CalcoloQuoteService
             'competenze_scritte' => [], 'divisioni' => [], 'letture' => []];
         $natura = NaturaGestione::daStringa($gestione->tipo);
 
-        $registro = Log::getFacadeRoot();
-        Log::swap(new \Psr\Log\NullLogger());
+        return $this->inSilenzio(function () use ($gestione, $esercizio, $cifre, $opzioni, $esito, $natura) {
+            return $this->calcolaConsuntivo($gestione, $esercizio, $cifre, $opzioni, $esito, $natura);
+        });
+    }
 
+    /**
+     * Le letture del motore (la stampa, la ricostruzione, il consuntivo) non scrivono nel registro: si spegne e si rimette com'era, anche se il calcolo
+     * si ferma con un'eccezione (Coda 571).
+     */
+    private function inSilenzio(callable $fai): mixed
+    {
+        $registro = Log::getFacadeRoot();
+        $prima = $this->inSilenzio;
+        Log::swap(new \Psr\Log\NullLogger());
+        $this->inSilenzio = true;
+
+        try {
+            return $fai();
+        } finally {
+            Log::swap($registro);
+            $this->inSilenzio = $prima;
+        }
+    }
+
+    /** Il corpo del consuntivo di una gestione ({@see consuntivoPerGestione}), con il registro spento. */
+    private function calcolaConsuntivo(Gestione $gestione, \App\Models\Esercizio $esercizio, array $cifre, array $opzioni, array $esito, NaturaGestione $natura): array
+    {
         try {
             $this->preparaConsuntivo($gestione, $esercizio, $natura, $opzioni);
 
@@ -1684,7 +1794,6 @@ class CalcoloQuoteService
             $esito['righe'] = $this->righeDettaglio;
             $esito['per_tabella'] = $this->perTabella;
         } finally {
-            Log::swap($registro);
             $this->dimenticaLaLettura();
         }
 
@@ -1713,6 +1822,7 @@ class CalcoloQuoteService
         $this->competenzaPerConto = true;
         $this->pivotCapitoloIds = [];
         $this->esercizioDelGiaVersato = null;
+        $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
         $this->destinatariCambiati = [];
@@ -2591,24 +2701,135 @@ class CalcoloQuoteService
     // =========================================================================
 
     /**
-     * Il giorno della fattura come competenza della sua spesa per una sola unità, quando la fattura non ne scrive una e la gestione è ordinaria:
-     * `null` se la fattura ha la sua competenza (vale quella), se la gestione è straordinaria (vale la delibera) o se il calcolo è senza periodo.
-     * `null` anche per una spesa vecchia senza periodo, una pregressa o una fattura di un giorno prima del periodo del piano: non si indovina chi era
-     * titolare quando il costo è maturato, e la spesa si divide sui giorni di quest'anno, come la base. Per farla pagare a chi era titolare allora si
-     * scrive il periodo sulla fattura (il carrello lo dice).
+     * La competenza della spesa di una sola unità, quando la fattura non ne scrive una e la gestione è ordinaria: `[esito, persona]`, con `[null, null]`
+     * se la fattura ha la sua competenza (vale quella), se la gestione è straordinaria (vale la delibera) o se il calcolo è senza periodo.
+     *
+     * - La fattura con la data dentro il periodo del piano: il giorno della fattura, chi era titolare quel giorno.
+     * - La fattura con la data fuori dal periodo (prima del suo inizio, o dopo la sua fine): il programma non indovina chi era titolare quando il costo
+     *   è maturato, e vale la scelta dell'amministratore nel carrello (`SceltaSpesaSenzaPeriodo`): sui giorni del periodo (`[null, null]`, come la
+     *   base: la scelta già proposta, e quella di chi non ha scelto), sul giorno della fattura, o sulla persona indicata, nel tratto in cui era titolare
+     *   dell'unità fra il giorno della fattura e il periodo (`AChiVaLaSpesaVecchia::trattoDellaPersona`). Se non lo è più (un passaggio annullato) la
+     *   generazione si ferma con la frase; in sola lettura si va sui giorni del periodo e la frase si legge con `getScelteNonValide()`.
+     *
+     * @return array{0: ?EsitoCompetenza, 1: ?int}
      */
-    private function giornoDellaSpesaPersonale(object $fattura, ?EsitoCompetenza $esitoFattura): ?EsitoCompetenza
+    private function giornoDellaSpesaPersonale(object $fattura, ?EsitoCompetenza $esitoFattura, ?int $immobileId = null, ?int $rigaId = null, bool $soloLettura = false): array
     {
         if ($esitoFattura === null || $this->competenzaBase === null || $this->competenzaBase->natura === NaturaGestione::Straordinaria
             || $esitoFattura->gradino === GradinoCompetenza::Dichiarata || empty($fattura->data_documento) || ! empty($fattura->is_pregresso)) {
-            return null;
+            return [null, null];
         }
         $giorno = $fattura->data_documento instanceof \DateTimeInterface ? $fattura->data_documento->format('Y-m-d') : substr((string) $fattura->data_documento, 0, 10);
-        if ($this->competenzaBase->periodi !== null && $giorno < $this->competenzaBase->periodi->dal()->format('Y-m-d')) {
-            return null;
+        $base = $this->competenzaBase->periodi;
+        $fuori = $base !== null && ($giorno < $base->dal()->format('Y-m-d') || $giorno > $base->al()->format('Y-m-d'));
+        if (! $fuori) {
+            return [(new RisolutoreCompetenza())->perFattura($giorno, $giorno, $this->competenzaBase), null];
         }
 
-        return (new RisolutoreCompetenza())->perFattura($giorno, $giorno, $this->competenzaBase);
+        $scelta = $rigaId !== null ? ($this->scelteSpese[$rigaId] ?? null) : null;
+        if ($scelta?->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::GIORNO_DELLA_FATTURA) {
+            return [(new RisolutoreCompetenza())->perFattura($giorno, $giorno, $this->competenzaBase), null];
+        }
+        if ($scelta?->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA && $immobileId !== null) {
+            $tratto = $scelta->anagrafica_id === null ? null
+                : \App\Services\Gestionale\AChiVaLaSpesaVecchia::trattoDellaPersona($immobileId, (int) $scelta->anagrafica_id, $giorno, $base);
+            if ($tratto === null) {
+                $frase = \App\Services\Gestionale\AChiVaLaSpesaVecchia::fraseNonPiuTitolare($fattura, $immobileId, $scelta->anagrafica_id === null ? null : (int) $scelta->anagrafica_id);
+                if (! $soloLettura) {
+                    throw new \RuntimeException($frase);
+                }
+                $this->scelteNonValide[] = ['riga_fattura_id' => (int) $rigaId, 'frase' => $frase];
+
+                return [null, null];
+            }
+
+            return [(new RisolutoreCompetenza())->perFattura($tratto->dal->toDateString(), $tratto->al->toDateString(), $this->competenzaBase), (int) $scelta->anagrafica_id];
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * La spesa data a una persona nel piano («chi indico io») dopo un passaggio in cui l'amministratore ha scelto come va (`SpeseAssegnateNelPassaggio`):
+     * `list<[competenza, persona, centesimi]>`, l'importo del piano diviso nello stesso rapporto delle cifre scelte (resti maggiori), ognuna sul tratto in
+     * cui la persona era titolare dell'unità fra il giorno della fattura e il periodo. Null se la riga non ha scelte di passaggi, o se la scelta del
+     * carrello non vale qui (la data della fattura dentro il periodo): allora vale la strada di sempre (`giornoDellaSpesaPersonale`).
+     *
+     * @return list<array{0: EsitoCompetenza, 1: int, 2: int}>|null
+     */
+    private function divisioneNelPassaggio(object $fattura, ?EsitoCompetenza $esitoFattura, int $immobileId, ?int $rigaId, int $importo, bool $soloLettura): ?array
+    {
+        if ($rigaId === null || ! isset($this->spesePerPersona[$rigaId])) {
+            return null;
+        }
+        [, $persona] = $this->giornoDellaSpesaPersonale($fattura, $esitoFattura, $immobileId, $rigaId, $soloLettura);
+        if ($persona === null) {
+            return null;
+        }
+        $parti = $this->spesePerPersona[$rigaId];
+        $importi = MoneyHelper::ripartisciPerQuote($importo, array_map(fn (int $c) => (float) abs($c), $parti));
+        $giorno = $fattura->data_documento instanceof \DateTimeInterface ? $fattura->data_documento->format('Y-m-d') : substr((string) $fattura->data_documento, 0, 10);
+        $base = $this->competenzaBase->periodi;
+        $esito = [];
+        foreach (array_keys($parti) as $aid) {
+            $cents = (int) ($importi[$aid] ?? 0);
+            if ($cents === 0) {
+                continue;
+            }
+            $tratto = \App\Services\Gestionale\AChiVaLaSpesaVecchia::trattoDellaPersona($immobileId, (int) $aid, $giorno, $base);
+            if ($tratto === null) {
+                $frase = \App\Services\Gestionale\AChiVaLaSpesaVecchia::fraseNonPiuTitolare($fattura, $immobileId, (int) $aid);
+                if (! $soloLettura) {
+                    throw new \RuntimeException($frase);
+                }
+                $this->scelteNonValide[] = ['riga_fattura_id' => (int) $rigaId, 'frase' => $frase];
+
+                return null;
+            }
+            $esito[] = [(new RisolutoreCompetenza())->perFattura($tratto->dal->toDateString(), $tratto->al->toDateString(), $this->competenzaBase), (int) $aid, $cents];
+        }
+
+        return $esito === [] ? null : $esito;
+    }
+
+    /**
+     * Le scelte «chi indico io» la cui persona non è più titolare dell'unità, trovate dall'ultimo calcolo in sola lettura del piano da fatture: lì il
+     * calcolo è andato sui giorni del periodo; «Ricalcola» si ferma con la stessa frase.
+     *
+     * @return list<array{riga_fattura_id: int, frase: string}>
+     */
+    public function getScelteNonValide(): array
+    {
+        return $this->scelteNonValide;
+    }
+
+    /**
+     * Come il motore divide la spesa di una sola unità con una competenza data, senza un piano: le righe del dettaglio dell'addebito diretto
+     * (persona, importo, giorni) e lo scoperto. La legge l'anteprima del carrello (`AChiVaLaSpesaVecchia`), così le cifre prima di creare il piano
+     * sono quelle che il piano chiede.
+     *
+     * @return array{righe: list<array<string, mixed>>, scoperto: int}
+     */
+    public function anteprimaDellaSpesaDiUnUnita(Gestione $gestione, int $immobileId, int $importo, ?EsitoCompetenza $competenza, ?int $voceDellAddebito = null, ?int $soloPersona = null): array
+    {
+        $this->tipoGestioneDelleFatture = $gestione->tipo;
+        $this->competenzaBase = $competenza;
+        $this->impostaCompetenzaCorrente($competenza);
+        $this->scopertiAccumulati = [];
+        $this->addebitiDiretti = [];
+        $this->righeDettaglio = [];
+        $this->destinatariCambiati = [];
+        $totali = [];
+        try {
+            $this->addebitaDiretto($immobileId, $importo, $totali, null, null, null, $voceDellAddebito, $soloPersona);
+
+            return [
+                'righe' => array_values(array_filter($this->righeDettaglio, fn (array $r) => ($r['tipo'] ?? null) === 'ad_personam')),
+                'scoperto' => (int) array_sum(array_column($this->scopertiAccumulati, 'importo')),
+            ];
+        } finally {
+            $this->tipoGestioneDelleFatture = null;
+        }
     }
 
     /**
@@ -2618,7 +2839,7 @@ class CalcoloQuoteService
      * @param int $importoCents L'importo in centesimi
      * @param array &$totali Array in cui accumulare la quota
      */
-    private function addebitaDiretto(int $immobileId, int $importoCents, array &$totali, ?int $rigaFatturaId = null, ?int $contoId = null, ?string $descrizione = null, ?int $voceDellAddebito = null): void
+    private function addebitaDiretto(int $immobileId, int $importoCents, array &$totali, ?int $rigaFatturaId = null, ?int $contoId = null, ?string $descrizione = null, ?int $voceDellAddebito = null, ?int $soloPersona = null): void
     {
         $occupanti = $this->titolari->vincolaQuery(
             DB::table('anagrafica_immobile')->where('immobile_id', $immobileId),
@@ -2628,6 +2849,11 @@ class CalcoloQuoteService
         $occupantiSenzaPeriodo = $this->periodo === null
             ? $occupanti
             : $this->titolari->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $immobileId))->get();
+        // La spesa che l'amministratore ha dato a una persona («chi indico io»): solo le sue righe, con il ruolo che aveva sull'unità.
+        if ($soloPersona !== null) {
+            $occupanti = $occupanti->where('anagrafica_id', $soloPersona)->values();
+            $occupantiSenzaPeriodo = $occupantiSenzaPeriodo->where('anagrafica_id', $soloPersona)->values();
+        }
 
         // Il ripiego di prima era **piatto**: non trovando un proprietario prendeva qualunque
         // occupante attivo, quindi anche l'inquilino — che verso il condominio non è debitore.
@@ -3801,6 +4027,15 @@ class CalcoloQuoteService
         $this->ultimoNettingPersonaPerChiave = [];
         // Coda 438: il già versato che vale nell'esercizio di questo piano (decisione 183.1).
         $copertureDettagliate = ContributoVersato::perImmobileESoggetto(Conto::class, $conto->id, $this->esercizioDelGiaVersato);
+        // Il già versato si toglie una volta sola fra i piani della voce: quello che gli altri piani attivi hanno già tolto non si toglie di nuovo, e
+        // la quota di questo piano si misura sulla parte della voce che gli altri non chiedono già (`QuotaDellaChiamata::dagliAltriPiani`).
+        $dagliAltri = ['tolto' => [], 'lordo' => 0];
+        if ($copertureDettagliate !== [] && $this->pianoDelGiaVersato !== null) {
+            $dagliAltri = \App\Services\Riparto\QuotaDellaChiamata::dagliAltriPiani($this->pianoDelGiaVersato, (int) $conto->id, $this->esercizioDelGiaVersato);
+            foreach ($copertureDettagliate as $immobileId => $parti) {
+                $copertureDettagliate[$immobileId] = \App\Services\Riparto\QuotaDellaChiamata::cheResta($parti, $dagliAltri['tolto'][$immobileId] ?? []);
+            }
+        }
         // La lettura per unità (somma di tutte le righe, con e senza persona) resta la base dei log e
         // del caso storico; la parte per persona si applica dopo quella dell'unità, qui sotto.
         $coperture = collect($copertureDettagliate)->map(fn (array $parti) => array_sum($parti));
@@ -3854,7 +4089,16 @@ class CalcoloQuoteService
         // veniva scomputata solo in parte. Vedi `GiaVersatoSottoDecurtazioneTest`.
         // B2: mai sotto il totale che il piano straordinario distribuisce su questo conto (più chiamate,
         // una per competenza): con `conti.importo` a zero la quota resta 1 solo se la chiamata è una.
+        //
+        // **Il già versato che resta, sulla parte della voce che resta da chiedere.** La proporzione su tutta la voce regge solo se tutti i piani
+        // della voce sono calcolati sulla stessa voce: alzata da uno sforo fra il preventivo e l'integrativo, l'integrativo toglieva di nuovo una parte
+        // del già versato che il preventivo aveva già tolto tutto (€ 240,98 che nessun piano chiedeva); abbassata fra l'acconto e il saldo, il saldo
+        // ne toglieva meno del resto. Il nominale si riduce di quello che gli altri piani chiedono, e il già versato (qui sopra) di quello che hanno
+        // tolto: il piano che chiede tutto quello che resta della voce toglie tutto quello che resta del già versato.
         $totaleNominale = max((int) round(abs((int) $conto->importo) * $fattoreCopertura), $this->nominaleMinimoPerConto[$conto->id] ?? 0);
+        if ($dagliAltri['lordo'] > 0) {
+            $totaleNominale = max(0, $totaleNominale - $dagliAltri['lordo']);
+        }
         $totaleQuestaChiamata = abs(array_sum($importiDistributi));
         $quota = ($totaleNominale > 0 && $totaleQuestaChiamata < $totaleNominale)
             ? $totaleQuestaChiamata / $totaleNominale

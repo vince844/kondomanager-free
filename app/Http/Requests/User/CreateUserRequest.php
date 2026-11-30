@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\User;
 
+use App\Support\TestoDelModulo;
 use App\Models\Anagrafica;
 use App\Models\User;
 use App\Traits\ValidaConcessioneRuoli;
@@ -63,7 +64,7 @@ class CreateUserRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge([
-            'email'  => Str::lower($this->input('email')),
+            'email'  => TestoDelModulo::riscrivi($this->input('email'), fn ($v) => Str::lower($v)),
         ]);
     }
 

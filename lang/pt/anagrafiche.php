@@ -17,7 +17,6 @@ return [
 
     // O portal de uma conta sem registo (CheckHasAnagrafica): a página dos próprios dados diz porque se chega lá.
     'account_without_anagrafica' => 'A sua conta ainda não está associada a um registo: para usar o portal, preencha aqui os seus dados.',
-    'panel_without_anagrafica' => 'O portal dos condóminos só abre com um registo associado à conta, e a sua não tem nenhum: use o painel de administração.',
 
     // As páginas e as ações dos registos do painel, para quem não tem a permissão (AnagraficaPolicy).
     'permessi' => [

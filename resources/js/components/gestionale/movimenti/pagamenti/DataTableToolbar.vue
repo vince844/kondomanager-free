@@ -84,7 +84,7 @@ const resetFilters = () => {
     <div class="flex items-center space-x-2">
       <!-- Ricerca libera -->
       <div class="relative">
-        <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+        <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-slate-400">
           <Search class="h-4 w-4" />
         </div>
         <Input
@@ -97,7 +97,7 @@ const resetFilters = () => {
       <!-- Filtro Metodo -->
       <div class="w-40 lg:w-48">
         <Select v-model="selectedMetodo">
-          <SelectTrigger class="w-full bg-white h-8">
+          <SelectTrigger class="w-full bg-white dark:bg-slate-950 h-8">
             <SelectValue placeholder="Tutti i metodi" />
           </SelectTrigger>
           <SelectContent>
@@ -114,7 +114,7 @@ const resetFilters = () => {
       <!-- Filtro Stato -->
       <div class="w-40 lg:w-48">
         <Select v-model="selectedStato">
-          <SelectTrigger class="w-full bg-white h-8">
+          <SelectTrigger class="w-full bg-white dark:bg-slate-950 h-8">
             <SelectValue placeholder="Tutti gli stati" />
           </SelectTrigger>
           <SelectContent>
@@ -137,7 +137,7 @@ const resetFilters = () => {
         v-if="isFiltered"
         variant="ghost"
         @click="resetFilters"
-        class="h-8 px-2 lg:px-3 text-slate-500 hover:text-slate-700"
+        class="h-8 px-2 lg:px-3 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
       >
         <X class="h-4 w-4 mr-1 lg:mr-2" />
         <span class="hidden lg:inline">Azzera filtri</span>

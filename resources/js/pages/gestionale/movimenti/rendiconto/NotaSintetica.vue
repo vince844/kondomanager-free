@@ -6,7 +6,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 /**
  * La scheda «Nota sintetica» del rendiconto: cinque parti, sempre nello stesso ordine; in ognuna i fatti che il programma propone, con la cifra e la scheda
- * da cui vengono, da tenere, togliere o riscrivere, e il testo dell'amministratore. Nessun fatto è tenuto di serie: la nota è sua. Gli elenchi (contratti,
+ * da cui vengono, da tenere, togliere o riscrivere, e il testo dell'amministratore. Nessun fatto è tenuto di serie: la nota è sua. Nelle questioni
+ * pendenti le tre righe «Azioni legali», «Sinistri», «Liti», che se vuote non si stampano. Gli elenchi (contratti,
  * polizze e verifiche; altri debiti certi; le cose da decidere), i dipendenti e la dichiarazione sulle liti, le impugnazioni e i sinistri. La copia
  * dall'anno prima o da un altro condominio porta i testi e gli elenchi, mai i fatti; una dichiarazione copiata resta da confermare. «Genera la nota» fa
  * tutto questo in un clic e lascia una riga nel registro. Le frasi e le cifre arrivano dal server (`NotaSinteticaDelRendiconto`, `FattiDellaNota`); la
@@ -48,6 +49,7 @@ interface ContoBanca { cassa_id: number; cassa: string; data: string; estratto: 
 interface StatoFatto { stato: 'tenuto' | 'tolto'; riscritto?: string | null; proposto?: string | null; il?: string | null }
 interface Contenuto {
     parti: Record<string, { testo: string }>; fatti: Record<string, StatoFatto>; cause: Record<string, string>; spiegazioni: Record<string, string>;
+    questioni: { tracce: Record<string, string> };
     contratti: Contratto[]; dipendenti: { stato: 'nessuno' | 'ci_sono' | null; testo: string; da_confermare?: boolean }; debiti_certi: Debito[];
     dichiarazione: Record<string, Risposta>; da_decidere: string[]; banca: Record<string, Banca>;
 }
@@ -61,7 +63,7 @@ interface Nota {
 const props = defineProps<{
     condominio: Building; condomini: Building[]; esercizio: Esercizio; esercizi: Esercizio[]; nota: Nota;
     anno_prima: { id: number; nome: string } | null; altri: { esercizio_id: number; esercizio: string; condominio_id: number; condominio: string }[];
-    testi_studio: TestoStudio[]; puo_salvare_testi: boolean; tipi_contratto: Record<string, string>;
+    testi_studio: TestoStudio[]; puo_salvare_testi: boolean; tipi_contratto: Record<string, string>; tracce: Record<string, string>; contraddice: Record<string, string>;
     dichiarazione: Record<string, { domanda: string; nessuna: string; ci_sono: string }>; lunghezza: number; righe_elenco: number;
     lunghezza_frase?: number; lunghezza_riga?: number;
 }>();
@@ -85,6 +87,7 @@ const opzioniCifra = { prefix: '', suffix: '', thousands: '.', decimal: ',', pre
 const opzioniSaldo = { ...opzioniCifra, disableNegative: false };
 const daServer = (c: any): Contenuto => ({
     parti: JSON.parse(JSON.stringify(c.parti)), fatti: JSON.parse(JSON.stringify(c.fatti ?? {})), cause: { ...(c.cause ?? {}) }, spiegazioni: { ...(c.spiegazioni ?? {}) },
+    questioni: { tracce: { ...(c.questioni?.tracce ?? {}) } },
     contratti: (c.contratti ?? []).map((r: any) => ({ ...r, importo: dalServer(r.importo), scadenza: r.scadenza ?? '' })),
     dipendenti: { ...c.dipendenti }, debiti_certi: (c.debiti_certi ?? []).map((r: any) => ({ ...r, importo: dalServer(r.importo), scadenza: r.scadenza ?? '' })),
     dichiarazione: JSON.parse(JSON.stringify(c.dichiarazione)), da_decidere: [...(c.da_decidere ?? [])],
@@ -173,6 +176,14 @@ const confermaDichiarazione = (k: string) => { cont.value.dichiarazione[k].da_co
 const rispondi = (k: string) => { cont.value.dichiarazione[k].da_confermare = false; tocca(); };
 const confermaDipendenti = () => { cont.value.dipendenti.da_confermare = false; tocca(); };
 
+/* ─── Una riga scritta delle questioni pendenti toglie dalla stampa la risposta «nessuna» che la contraddice ─── */
+/** La risposta che con questa riga non si stamperà, fino alla prima virgola; null se non c'è niente da togliere. */
+const nonSiStampa = (riga: string): string | null => {
+    const domanda = props.contraddice[riga];
+    if ((cont.value.questioni.tracce[riga] ?? '').trim() === '' || cont.value.dichiarazione[domanda]?.stato !== 'nessuna') return null;
+    return props.dichiarazione[domanda].nessuna.split(',')[0];
+};
+
 /* ─── Gli elenchi ─── */
 const contrattoVuoto = (): Contratto => ({ tipo: 'contratto', cosa: '', con_chi: '', importo: '', scadenza: '', rinnovo: '', note: '' });
 const aggiungiContratto = (r: Partial<Contratto> = {}) => { if (cont.value.contratti.length < props.righe_elenco) { cont.value.contratti.push({ ...contrattoVuoto(), ...r }); tocca(); } };
@@ -254,6 +265,7 @@ const parole = computed(() => {
         });
         pezzi.push(cont.value.parti[p.chiave]?.testo ?? '');
     });
+    Object.entries(cont.value.questioni.tracce).forEach(([k, t]) => { if ((t ?? '').trim() !== '') pezzi.push(`${props.tracce?.[k] ?? ''} ${t}`); });
     cont.value.contratti.forEach((c) => pezzi.push(`${c.cosa} ${c.con_chi} ${c.rinnovo} ${c.note}`));
     cont.value.debiti_certi.forEach((d) => pezzi.push(`${d.creditore} ${d.fonte}`));
     Object.values(cont.value.dichiarazione).forEach((d) => { if (!d.da_confermare) pezzi.push(d.testo); });
@@ -446,7 +458,7 @@ const pageGuides = [
                                     <p v-for="n in nonProposti(p.chiave)" :key="n.chiave">{{ n.perche }}</p>
                                 </details>
 
-                                <!-- 2. La gestione: accanto alla liquidità, il saldo secondo la banca di ogni conto. -->
+                                <!-- 1. La gestione: accanto alla liquidità, il saldo secondo la banca di ogni conto. -->
                                 <div v-if="p.chiave === 'gestione' && banche.length" class="space-y-2" data-test="banche">
                                     <p class="font-medium text-slate-700 dark:text-slate-300">Il saldo secondo la banca (dal suo estratto conto)</p>
                                     <p class="text-[11.5px] text-slate-500 dark:text-slate-400" data-test="spiega-saldo-banca">È il saldo che leggi sull'estratto conto che ti manda la banca, di solito alla fine dell'esercizio: il programma non legge i file della banca. Lo confronta con il saldo registrato in KondoManager alla stessa data, e nella nota scrive le due cifre. Se sono diverse, spiega perché.</p>
@@ -464,10 +476,22 @@ const pageGuides = [
                                     </div>
                                 </div>
 
+                                <!-- 3. Le questioni pendenti, sotto i fatti: tre righe dell'amministratore, che se vuote non si stampano. -->
+                                <div v-if="p.chiave === 'questioni'" class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 sm:p-4 space-y-2" data-test="tracce">
+                                    <div v-for="(titolo, k) in props.tracce" :key="k" class="space-y-1" :data-traccia="k">
+                                        <label class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                                            <span class="sm:w-44 shrink-0 text-slate-700 dark:text-slate-300">{{ titolo }}</span>
+                                            <input v-model="cont.questioni.tracce[k]" type="text" :maxlength="lunghezzaRiga" placeholder="Nessuna: la riga non si stampa"
+                                                class="h-9 w-full min-w-0 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-[13px]" @input="tocca" />
+                                        </label>
+                                        <p v-if="nonSiStampa(String(k))" class="text-[11.5px] text-amber-800 dark:text-amber-300 sm:pl-[11.75rem]" data-test="non-si-stampa">La dichiarazione «{{ nonSiStampa(String(k)) }}» non si stamperà.</p>
+                                    </div>
+                                </div>
+
                                 <TestoDellaNota v-model="cont.parti[p.chiave].testo" :tipo="p.chiave" :testi="testi" :puo-salvare="props.puo_salvare_testi" :condominio-id="props.condominio.id"
                                     :lunghezza="props.lunghezza" :righe="4" etichetta="Il tuo testo per questa parte" @update:model-value="tocca" @testi="testi = $event" />
 
-                                <!-- 3. I rapporti in corso: contratti, polizze e verifiche; i dipendenti. -->
+                                <!-- 2. I rapporti in corso: contratti, polizze e verifiche; i dipendenti. -->
                                 <div v-if="p.chiave === 'rapporti'" class="space-y-2" data-test="contratti">
                                     <p class="font-medium text-slate-700 dark:text-slate-300">Contratti, polizze e verifiche periodiche</p>
                                     <div v-for="(c, i) in cont.contratti" :key="i" class="grid gap-1.5 md:grid-cols-6 items-start" :data-contratto="i">
@@ -503,7 +527,7 @@ const pageGuides = [
                                     </div>
                                 </div>
 
-                                <!-- 4. Le questioni pendenti: la dichiarazione, gli altri debiti certi, le cose da decidere in assemblea. -->
+                                <!-- 3. Le questioni pendenti: la dichiarazione, gli altri debiti certi, le cose da decidere in assemblea. -->
                                 <div v-if="p.chiave === 'questioni'" class="space-y-3">
                                     <div class="space-y-2" data-test="dichiarazione">
                                         <p class="font-medium text-slate-700 dark:text-slate-300">La tua dichiarazione (il programma non sa delle cause: il silenzio non vuol dire che non ce ne sono)</p>

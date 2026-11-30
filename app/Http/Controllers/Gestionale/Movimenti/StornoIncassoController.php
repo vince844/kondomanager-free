@@ -107,10 +107,11 @@ class StornoIncassoController extends Controller
                           ->orWhere('meta->context->rata_id', (string) $rata->id);
                     })
                     ->where('is_completed', true) // Solo se era già stato completato
-                    ->update([
+                    // Un modello alla volta: la riapertura passa dal modello, che la segna come una cosa nuova per l'Inbox.
+                    ->get()->each(fn (Evento $compito) => $compito->update([
                         'is_completed' => false,
                         'completed_at' => null,
-                    ]);
+                    ]));
             }
             // Puliamo la cache della inbox dell'amministratore per far ricomparire il badge rosso
             InboxService::clearAdminCache();
@@ -153,26 +154,54 @@ class StornoIncassoController extends Controller
     }
 
     /**
-     * Se la ricevuta dell'incasso è già stata stampata o inviata, la conferma dello storno lo dice: la persona ha in mano la ricevuta di un
-     * versamento che non risulterà più (1.12.0-beta.2). Null se la ricevuta non è mai uscita.
+     * Se la ricevuta dell'incasso, o l'avviso di compensazione, è già uscito (stampato, scaricato o inviato), la conferma dello storno lo dice: la
+     * persona ha in mano la carta di un fatto che non risulterà più. Nomina gli indirizzi a cui è partito, fino a tre, poi quanti sono. La ricevuta
+     * e l'avviso stanno nello stesso registro e hanno ognuno la sua frase. Null se non è uscito niente.
      */
     private static function fraseDellaRicevuta(ScritturaContabile $incasso): ?string
     {
         $uscite = \App\Models\Gestionale\RegistroInvio::where('documentabile_type', ScritturaContabile::class)
             ->where('documentabile_id', $incasso->id)
-            ->whereIn('stato', [\App\Models\Gestionale\RegistroInvio::STATO_STAMPATA, \App\Models\Gestionale\RegistroInvio::STATO_INVIATA])
-            ->orderByDesc('id')
+            ->whereIn('tipo', [\App\Models\Gestionale\RegistroInvio::TIPO_RICEVUTA, \App\Models\Gestionale\RegistroInvio::TIPO_AVVISO_COMPENSAZIONE])
+            ->whereIn('stato', \App\Models\Gestionale\RegistroInvio::STATI_USCITI)
+            ->orderBy('id')
             ->get();
-        if ($uscite->isEmpty()) {
-            return null;
+        [$ricevute, $avvisi] = $uscite->partition(fn ($r) => $r->tipo === \App\Models\Gestionale\RegistroInvio::TIPO_RICEVUTA);
+
+        $frasi = [];
+        if ($ricevute->isNotEmpty()) {
+            $frasi[] = 'La ricevuta di questo incasso è stata ' . self::comeEUscito($ricevute, 'stampata o scaricata', 'inviata')
+                . '. Dopo lo storno la ricevuta si può ristampare o, se era partita per email, rimandare: esce con «INCASSO ANNULLATO». Se e come dirlo alla persona lo decidi tu.';
+        }
+        if ($avvisi->isNotEmpty()) {
+            $frasi[] = 'L\'avviso di compensazione di questo incasso è stato ' . self::comeEUscito($avvisi, 'stampato', 'inviato')
+                . ': dopo lo storno non è più vero, e il programma non lo rifà.' . ($ricevute->isEmpty() ? ' Se dirlo alla persona lo decidi tu.' : '');
         }
 
-        $giorno = fn ($e) => $e->emesso_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y');
-        $inviata = $uscite->firstWhere('stato', \App\Models\Gestionale\RegistroInvio::STATO_INVIATA);
-        $prima = $inviata
-            ? 'La ricevuta di questo incasso è stata inviata a ' . $inviata->destinatario . ' il ' . $giorno($inviata) . '.'
-            : 'La ricevuta di questo incasso è stata stampata il ' . $giorno($uscite->first()) . '.';
+        return $frasi === [] ? null : implode(' ', $frasi);
+    }
 
-        return $prima . ' Dopo lo storno la ricevuta si può ristampare o, se era partita per email, rimandare: esce con «INCASSO ANNULLATO». Se e come dirlo alla persona lo decidi tu.';
+    /**
+     * «stampata o scaricata il 03/02/2026», oppure «inviata a a@… e b@… il 07/11/2026», oppure tutte e due unite da «e»: come è uscito il documento di
+     * queste righe. La carta e l'email sono due copie che la persona può avere in mano.
+     */
+    private static function comeEUscito(\Illuminate\Support\Collection $righe, string $stampato, string $inviato): string
+    {
+        $giorno = fn ($e) => $e->emesso_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y');
+        [$inviate, $stampate] = $righe->partition(fn ($r) => $r->stato === \App\Models\Gestionale\RegistroInvio::STATO_INVIATA);
+        $carta = $stampate->isEmpty() ? null : $stampato . ' il ' . $giorno($stampate->last());
+        if ($inviate->isEmpty()) {
+            return (string) $carta;
+        }
+        $indirizzi = $inviate->pluck('destinatario')->filter()->unique(fn (string $d) => mb_strtolower($d))->values()->all();
+        $a = match (true) {
+            count($indirizzi) > 3 => count($indirizzi) . ' indirizzi',
+            count($indirizzi) > 1 => implode(', ', array_slice($indirizzi, 0, -1)) . ' e ' . end($indirizzi),
+            default => (string) ($indirizzi[0] ?? ''),
+        };
+        // Partito in giorni diversi, il giorno detto è l'ultimo, e la frase lo dice.
+        $quando = $inviate->map($giorno)->unique()->count() > 1 ? ', l\'ultima volta il ' : ' il ';
+
+        return ($carta === null ? '' : $carta . ' e ') . $inviato . ' a ' . $a . $quando . $giorno($inviate->sortBy('emesso_il')->last());
     }
 }

@@ -88,9 +88,12 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <div style="font-size: 9pt; color: #444; margin-top: 3px;">Registrazione n. {{ $a['incasso']['numero'] ?? '' }} del {{ $giorno($a['incasso']['data'] ?? null) }}</div>
     </div>
 
+    {{-- Coda 578 (R9): che cosa è successo, in parole. «Coperto dal credito» faceva credere pagata la rata: l'istantanea ha solo quanto il credito
+         ha pagato di ogni rata, non l'importo della rata né il resto, quindi si dice in una riga che quello che manca resta da versare (anche se la
+         scadenza è passata: per questo non «entro la scadenza»). --}}
     <div style="font-size: 10pt; line-height: 1.5; margin-bottom: 12px;">
-        Il {{ $giorno($a['incasso']['data'] ?? null) }} {{ $credito }} è stato usato per le rate qui sotto, senza un versamento nuovo: per un totale di
-        <strong>{{ $euro((int) ($a['importo'] ?? 0)) }}</strong>.
+        Il {{ $giorno($a['incasso']['data'] ?? null) }} {{ $credito }} è stato usato per pagare {{ count((array) ($a['quote'] ?? [])) === 1 ? 'la rata' : 'le rate' }} qui sotto, per
+        <strong>{{ $euro((int) ($a['importo'] ?? 0)) }}</strong> in tutto. Lei non ha fatto un nuovo versamento.
     </div>
 
     <table style="width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 6px;">
@@ -99,7 +102,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 <th style="text-align: left; padding: 4px; border-bottom: 1px solid #c0ccd8;">Unità</th>
                 <th style="text-align: left; padding: 4px; border-bottom: 1px solid #c0ccd8;">Rata</th>
                 <th style="text-align: left; padding: 4px; border-bottom: 1px solid #c0ccd8;">Scadenza</th>
-                <th style="text-align: right; padding: 4px; border-bottom: 1px solid #c0ccd8;">Coperto dal credito</th>
+                <th style="text-align: right; padding: 4px; border-bottom: 1px solid #c0ccd8;">Pagato con il credito</th>
             </tr>
         </thead>
         <tbody>
@@ -117,6 +120,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             </tr>
         </tbody>
     </table>
+
+    <div style="font-size: 9pt; color: #333; margin-top: 4px;">
+        {{ count((array) ($a['quote'] ?? [])) === 1 ? 'Il credito può non aver pagato tutta la rata' : 'Il credito può non aver pagato tutte le rate per intero' }}: quello che ancora manca resta da versare.
+    </div>
 
     <table style="width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 10px;">
         <tr>

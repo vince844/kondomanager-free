@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
+// Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
+// @vitest-environment jsdom
+
+/**
+ * I due riquadri in testa alla pagina dei saldi iniziali.
+ *
+ * Quello ambra, «Rendi incassabili questi saldi», conta anche i saldi di altri esercizi della gestione, perché la generazione li prende, e li dice a parte.
+ * Quello grigio nomina i saldi col lucchetto che nessun piano rate tiene, con le unità da cui riaprirli: l'unità si sceglie col suo nome. Le cifre
+ * vengono dal server (`PianoDiSoliSaldiTest`), le parole dalla bozza.
+ *
+ * Cosa resta scoperto: il server, il tema scuro, la prova a video.
+ */
+
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+
+vi.mock('@inertiajs/vue3', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
+    Head: { template: '<span />' },
+    Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+    router: { post: vi.fn(), put: vi.fn(), delete: vi.fn(), reload: vi.fn(), patch: vi.fn(), get: vi.fn() },
+    usePage: () => ({ props: { flash: {}, auth: { user: { roles: ['amministratore'], permissions: [] } } } }),
+}));
+vi.mock('@/composables/permissions', () => ({
+    usePermission: () => ({ generatePath: (p: string) => `/${p}`, generateRoute: (n: string) => n, hasPermission: () => true, hasRole: () => true }),
+}));
+(globalThis as unknown as { route: unknown }).route = (nome: string) => `/${nome}`;
+
+const SaldiList = (await import('@/pages/gestionale/saldi/SaldiList.vue')).default;
+
+const IMMOBILI = [
+    { id: 5, nome: 'Scala A – Int. 1', interno: '1', saldi: [], anagrafiche: [] },
+    { id: 6, nome: 'Scala A – Int. 2', interno: '2', saldi: [], anagrafiche: [] },
+];
+const stubs = {
+    GestionaleLayout: { template: '<div><slot /></div>' }, StrutturaLayout: { template: '<div><slot /></div>' }, PageHeaderGuide: { template: '<div />' },
+    SaldiGuide: true, DichiaraOrigineDialog: true, Head: { template: '<span />' },
+    SaldiDetailPanel: { name: 'SaldiDetailPanel', props: ['immobile'], template: '<div data-testid="pannello">{{ immobile.nome }}</div>' },
+};
+
+let pagina: VueWrapper | null = null;
+
+afterEach(() => {
+    pagina?.unmount();
+    pagina = null;
+    document.body.innerHTML = '';
+});
+
+async function monta(extra: Record<string, unknown>) {
+    pagina = mount(SaldiList, {
+        attachTo: document.body,
+        props: { condominio: { id: 28, nome: 'Via dei Tigli 4' } as never, condomini: [], esercizio: { id: 41, nome: '2026' }, immobili: IMMOBILI as never, gestioni: [], saldi_incassabili: [], ...extra },
+        global: { stubs, mocks: { route: (n: string) => `/${n}` } },
+    });
+    await flushPromises();
+}
+
+const normalizza = (t: string | null | undefined) => (t ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+const uno = (testid: string) => document.body.querySelector(`[data-testid="${testid}"]`) as HTMLElement | null;
+
+describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
+    const incassabili = [{ gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 3, totale: 126000,
+        altri_esercizi: [{ esercizio: 'Esercizio 2027', numero: 1, totale: 5000 }] }];
+
+    test('dice quanto dei saldi non è dell\'esercizio della pagina', async () => {
+        await monta({ saldi_incassabili: incassabili });
+
+        const t = normalizza(uno('saldi-incassabili')!.textContent);
+        expect(t).toContain('3 saldi non sono ancora in un piano rate: € 1260,00 da incassare. Un saldo si incassa solo dentro una rata.');
+        expect(t).toContain('di cui 1 saldo, € 50,00, dell\'esercizio 2027: questa pagina non lo mostra, ma il piano lo prende.');
+    });
+
+    test('al plurale, un esercizio per riga', async () => {
+        await monta({ saldi_incassabili: [{ ...incassabili[0], altri_esercizi: [
+            { esercizio: 'Esercizio 2025', numero: 2, totale: 7550 },
+            { esercizio: 'Gestione 2027', numero: 1, totale: -1200 },
+        ] }] });
+
+        const righe = [...document.body.querySelectorAll('[data-testid="saldi-di-altri-esercizi"]')].map((r) => normalizza(r.textContent));
+        expect(righe).toEqual([
+            'di cui 2 saldi, € 75,50, dell\'esercizio 2025: questa pagina non li mostra, ma il piano li prende.',
+            'di cui 1 saldo, € -12,00, dell\'esercizio Gestione 2027: questa pagina non lo mostra, ma il piano lo prende.',
+        ]);
+    });
+
+    test('controprova — senza saldi di altri esercizi la riga non c\'è', async () => {
+        await monta({ saldi_incassabili: [{ gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 3, totale: 126000 }] });
+
+        expect(uno('saldi-di-altri-esercizi')).toBeNull();
+    });
+});
+
+describe('i saldi col lucchetto che nessun piano rate tiene', () => {
+    const chiuso = [{ gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 1, totale: 3451, unita: [{ immobile_id: 5, nome: 'Scala A – Int. 1' }] }];
+
+    test('il riquadro li nomina con le parole della bozza', async () => {
+        await monta({ saldi_col_lucchetto_senza_piano: chiuso });
+
+        const t = normalizza(uno('saldi-col-lucchetto')!.textContent);
+        expect(t).toContain('Saldi iniziali · Gestione ordinaria 2026: 1 saldo col lucchetto, € 34,51, che nessun piano rate tiene');
+        expect(t).toContain('Nessuna rata lo chiede. Si riapre dall\'unità, dal lucchetto: Scala A – Int. 1');
+    });
+
+    test('il clic sul nome dell\'unità apre il suo pannello', async () => {
+        await monta({ saldi_col_lucchetto_senza_piano: chiuso });
+        expect(uno('pannello')).toBeNull();
+
+        (uno('saldi-col-lucchetto')!.querySelector('button') as HTMLButtonElement).click();
+        await flushPromises();
+
+        expect(normalizza(uno('pannello')!.textContent)).toBe('Scala A – Int. 1');
+    });
+
+    test('più saldi su due unità, al plurale; un credito si dice a credito e non si «chiede»', async () => {
+        await monta({ saldi_col_lucchetto_senza_piano: [
+            { gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 2, totale: 5000, unita: [{ immobile_id: 5, nome: 'Scala A – Int. 1' }, { immobile_id: 6, nome: 'Scala A – Int. 2' }] },
+            { gestione_id: 53, gestione: 'Straordinaria tetto', numero: 1, totale: -1200, unita: [{ immobile_id: 6, nome: 'Scala A – Int. 2' }] },
+        ] });
+
+        const riquadri = [...document.body.querySelectorAll('[data-testid="saldi-col-lucchetto"]')].map((r) => normalizza(r.textContent));
+        expect(riquadri[0]).toContain('2 saldi col lucchetto, € 50,00, che nessun piano rate tiene');
+        expect(riquadri[0]).toContain('Nessuna rata li chiede. Si riaprono dalle unità, dal lucchetto: Scala A – Int. 1, Scala A – Int. 2');
+        expect(riquadri[1]).toContain('1 saldo col lucchetto, € 12,00 a credito, che nessun piano rate tiene');
+        expect(riquadri[1]).toContain('Nessuna rata lo scala. Si riapre dall\'unità, dal lucchetto: Scala A – Int. 2');
+    });
+
+    test('controprova — senza saldi col lucchetto il riquadro non c\'è', async () => {
+        await monta({ saldi_col_lucchetto_senza_piano: [] });
+
+        expect(uno('saldi-col-lucchetto')).toBeNull();
+    });
+});
+
+describe('la guida dei saldi', () => {
+    async function guida() {
+        const SaldiGuide = (await import('@/components/guides/SaldiGuide.vue')).default;
+        const conSlot = { template: '<div><slot /></div>' };
+        pagina = mount(SaldiGuide, { attachTo: document.body, props: { open: true },
+            global: { stubs: { Sheet: conSlot, SheetContent: conSlot, SheetHeader: conSlot, SheetTitle: conSlot, SheetDescription: conSlot } } });
+        await flushPromises();
+
+        return normalizza(document.body.textContent);
+    }
+
+    test('dice che la pagina conta i lucchetti senza piano, e quali sono', async () => {
+        expect(await guida()).toContain('La pagina li conta sopra l\'elenco delle unità e dice quali sono.');
+    });
+
+    test('dice che il totale conta anche gli altri esercizi della gestione', async () => {
+        expect(await guida()).toContain('Altri esercizi: il totale conta anche i saldi di altri esercizi della gestione, perché il piano li prende: la riga sotto li dice.');
+    });
+});

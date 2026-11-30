@@ -366,7 +366,7 @@ it('T297.55 il capitolo che è a sua volta un sottoconto, con un piano approvato
 });
 
 /**
- * «Rimborso» al terzo livello («Manutenzione» → «Impianti» → «Rimborso», € 100,00 sulla tabella «Proprietà», poi riscritto a −10000), con il piano
+ * «Rimborso» al terzo livello («Manutenzione» → «Impianti» → «Rimborso», € 300,00 sulla tabella «Proprietà», poi riscritto a −10000), con il piano
  * «Preventivo B», nato quando «Rimborso» era ancora positivo, che tiene la riga `$riga` («impianti», il padre diretto, o «rimborso») con la copia
  * `$copia`; `$approvato`: «Preventivo B» è approvato. `$fratello`: «Caldaia» € 200,00 sotto «Impianti». Il piano «Ordinario 2026», in bozza, tiene
  * «Spese generali» e basta.
@@ -386,7 +386,9 @@ function b53sspTerzoLivelloNelPreventivoB($test, string $riga, bool $approvato =
         'natura_spesa' => 'ordinaria', 'importo' => $importo, 'parent_id' => $padre, 'is_capitolo' => $capitolo]);
     $s['capitolo'] = $voce('Manutenzione', 0, null, true);
     $s['impianti'] = $voce('Impianti', 0, $s['capitolo']->id, true);
-    $lega($s['rimborso'] = $voce('Rimborso', 10000, $s['impianti']->id, false));
+    // € 300,00 prima di riscriverla a −10000: «Impianti» vale almeno la copia € 300,00 che «Preventivo B» ne chiede, e il tetto sul capitolo intero, che
+    // ferma anche un piano solo chiesto con una cifra più alta di quanto vale, lo lascia passare. Il motore legge l'importo di dopo, −10000.
+    $lega($s['rimborso'] = $voce('Rimborso', 30000, $s['impianti']->id, false));
     if ($fratello) {
         $lega($s['caldaia'] = $voce('Caldaia', 20000, $s['impianti']->id, false));
     }
@@ -510,6 +512,9 @@ function b53sspCapitoloCheNonLoRipartisce($test, bool $natoDopo): array
     $s['pulizia'] = b52tVoce($test, $s, 'Pulizia scale', 'spesa', '300,00', $s['tabella']);
 
     if (! $natoDopo) {
+        // L'Ascensore a € 700,00: il capitolo intero (Ascensore e Rimborso) vale € 800,00, quanto il piano ne chiede fra la copia € 700,00 del capitolo e
+        // la riga € 100,00 di «Rimborso»; con € 600,00 il tetto sul capitolo intero ferma il piano, che da solo chiederebbe € 800,00 su € 700,00.
+        DB::table('conti')->where('id', $s['ascensore']->id)->update(['importo' => 70000]);
         $legame = DB::table('conto_tabella_millesimale')->insertGetId(['conto_id' => $s['capitolo']->id, 'tabella_id' => $s['tabella']->id, 'coefficiente' => 100, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('conto_tabella_ripartizioni')->insert(['conto_tabella_millesimale_id' => $legame, 'soggetto' => 'proprietario', 'percentuale' => 100, 'created_at' => now(), 'updated_at' => now()]);
         b53snCrea($test, $s, ['numero_rate' => 12, 'capitoli_ids' => [$s['capitolo']->id, $s['rimborso']->id, $s['pulizia']->id], 'capitoli_config' => [

@@ -5,6 +5,7 @@
 
 namespace App\Livewire\Installer;
 
+use App\Support\Errori\MessaggioPerLaPagina;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Attributes\On;
@@ -90,7 +91,7 @@ class MailSettings extends Component
                 $this->mailFromName = $data['mail_from_name'] ?? $this->mailFromName;
             }
         } catch (\Exception $e) {
-            $this->dispatch('wizard.error', ['message' => "Failed to load progress: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::guasto($e, 'installazione: lettura dei dati salvati')]);
 
             return;
         }

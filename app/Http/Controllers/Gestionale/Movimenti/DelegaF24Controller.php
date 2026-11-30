@@ -9,6 +9,7 @@ use App\Traits\OrdinaElenco;
 
 use App\Actions\Gestionale\Movimenti\ConfermaVersamentoF24Action;
 use App\Actions\Gestionale\Movimenti\GeneraDelegheF24Action;
+use App\Actions\Gestionale\Movimenti\SegnaVersataFuoriF24Action;
 use App\Actions\Gestionale\Movimenti\StornaVersamentoF24Action;
 use App\Enums\Fiscale\StatoDelegaF24;
 use App\Helpers\MoneyHelper;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\Gestionale\DelegaF24;
 use App\Services\Gestionale\F24\PromemoriaDelleRitenute;
+use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
 use App\Services\Gestionale\ModelloF24Service;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasCondomini;
@@ -66,6 +68,7 @@ class DelegaF24Controller extends Controller
         private GeneraDelegheF24Action $genera,
         private ConfermaVersamentoF24Action $conferma,
         private StornaVersamentoF24Action $storna,
+        private SegnaVersataFuoriF24Action $fuori,
     ) {}
 
     public function index(Request $request, Condominio $condominio): Response
@@ -124,7 +127,8 @@ class DelegaF24Controller extends Controller
 
         // Il riepilogo guarda TUTTE le deleghe dell'elenco, non la pagina corrente: un
         // totale «da versare» che cambia sfogliando sarebbe un numero senza significato.
-        $riepilogo = $this->riepilogo((clone $base)->get(), $esercizio);
+        $tutte = (clone $base)->get();
+        $riepilogo = $this->riepilogo($tutte, $esercizio) + ['nota_versato' => $this->notaDelVersato($tutte, $condominio)];
 
         // Le righe per pagina si risolvono qui, una volta: la scelta esplicita se c'è, altrimenti
         // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
@@ -133,15 +137,17 @@ class DelegaF24Controller extends Controller
         $deleghe = $filtrata
             ->with('righe')
             // Le scadenze aperte per prime, e fra queste la più vicina in cima: è l'ordine
-            // in cui vanno affrontate. Lo storico viene dopo, anch'esso per scadenza crescente.
+            // in cui vanno affrontate. Lo storico viene dopo, dalla scadenza più recente.
             //
             // ⚠️ Resta l'ordine **finché nessuno chiede altro**: `ordina()` azzera ciò che trova
             // (`reorder()`) proprio perché un ordinamento chiesto dev'essere il criterio primario e
             // non uno spareggio dietro questo `CASE`. Senza `predefinita`, una richiesta senza
             // `sort` lascia la query com'è e l'ordine di lavoro sopravvive.
             ->orderByRaw("CASE WHEN stato IN ('bozza','confermata') THEN 0 ELSE 1 END")
-            ->orderBy('data_scadenza')
-            ->orderBy('id')
+            ->orderByRaw("CASE WHEN stato IN ('bozza','confermata') THEN data_scadenza END")
+            ->orderByRaw("CASE WHEN stato IN ('bozza','confermata') THEN id END")
+            ->orderByDesc('data_scadenza')
+            ->orderByDesc('id')
             ->tap(fn ($q) => $this->ordina($q, $ordinamento, self::colonneOrdinabili()))
             ->paginate($perPage)
             ->withQueryString();
@@ -185,6 +191,8 @@ class DelegaF24Controller extends Controller
             // (decisione 704): lo scadenzario lo dice prima del versamento, con il collegamento alla delega.
             'avvisi_ritenute_gia_versate' => (clone $base)->aperte()->orderBy('data_scadenza')->orderBy('id')->get()
                 ->flatMap(fn (DelegaF24 $d) => array_map(fn (string $m) => ['delega_id' => $d->id, 'messaggio' => $m], $d->avvisiRitenuteGiaVersate()))
+                // La stessa ritenuta già versata due volte, con la delega del secondo versamento: il di più è un credito verso l'Erario.
+                ->concat(self::versateDueVolte($condominio))
                 ->values()
                 ->all(),
             'condominio' => $condominio,
@@ -230,7 +238,20 @@ class DelegaF24Controller extends Controller
                 $condominio->esercizi()->pluck('nome', 'id'),
             ),
             'banche' => $this->banche($condominio),
+            // Per la finestra «Versata fuori dal programma»: con la data in un esercizio chiuso, o fuori da ogni esercizio, l'uscita dalla banca non
+            // si registra (`SegnaVersataFuoriF24Action::motivoUscitaNonRegistrabile`). La pagina lo dice prima; il server lo rifiuta comunque.
+            'esercizi' => $condominio->esercizi()->orderBy('data_inizio')->get(['id', 'nome', 'stato', 'data_inizio', 'data_fine'])
+                ->map(fn ($e) => ['nome' => $e->nome, 'aperto' => $e->stato === 'aperto',
+                    'dal' => $e->data_inizio?->toDateString(), 'al' => $e->data_fine?->toDateString()])
+                ->values()->all(),
+            // La guida della scheda, con le soglie di legge come nello scadenzario.
+            'soglie' => [
+                'appalti_cents' => (int) config('fiscale.plafond.appalto_4'),
+                'professionisti_cents' => (int) config('fiscale.plafond.lavoro_autonomo_20'),
+            ],
             'motivo_blocco_modifica' => $delega->motivoBloccoModifica(),
+            // Prima di «Annulla la segnatura» senza scrittura: la data in un esercizio chiuso o col rendiconto approvato cambia le stampe di allora.
+            'avviso_annulla_segnatura' => StornaVersamentoF24Action::avvisoAnnullaSegnatura($delega),
             // La ritenuta di una fattura già versata con un'altra delega, per un pagamento poi stornato (decisione 704): non va versata di nuovo.
             'avvisi_ritenute_gia_versate' => $delega->avvisiRitenuteGiaVersate(),
             // Il modello ministeriale si stampa comunque: questi campi non sbarrano la
@@ -311,6 +332,13 @@ class DelegaF24Controller extends Controller
             ],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        // La cassa è quella del conto da cui esce il denaro: una cassa di un altro conto (i contanti, pagando dalla banca) metterebbe l'uscita
+        // sulla cassa sbagliata nel registro. Senza la cassa, il versamento prende quella del conto.
+        $cassaDelConto = DB::table('casse')->where('condominio_id', $condominio->id)->where('conto_contabile_id', (int) $dati['conto_corrente_id'])->value('id');
+        if (($dati['cassa_id'] ?? null) !== null && $cassaDelConto !== null && (int) $dati['cassa_id'] !== (int) $cassaDelConto) {
+            return back()->withErrors(['cassa_id' => ConfermaVersamentoF24Action::CASSA_NON_DEL_CONTO]);
+        }
 
         try {
             $this->conferma->esegui(
@@ -399,7 +427,14 @@ class DelegaF24Controller extends Controller
         ]);
 
         try {
-            $this->storna->esegui($delega, $dati['motivo'], $dati['data_storno'] ?? null);
+            $stornata = $this->storna->esegui($delega, $dati['motivo'], $dati['data_storno'] ?? null);
+
+            // «Annulla la segnatura» di una ritenuta versata fuori dal programma: con la scrittura si storna anche il versamento, senza no.
+            if ($stornata->isFuoriDalProgramma()) {
+                return back()->with($this->flashSuccess($stornata->scrittura_contabile_id === null
+                    ? 'Segnatura annullata: le ritenute tornano da versare e rientrano nel prossimo calcolo.'
+                    : 'Segnatura annullata e versamento stornato: le ritenute tornano da versare e rientrano nel prossimo calcolo.'));
+            }
 
             return back()->with($this->flashSuccess(
                 'Versamento stornato: le ritenute tornano da versare e rientrano nel prossimo calcolo.'
@@ -408,6 +443,97 @@ class DelegaF24Controller extends Controller
         } catch (\DomainException $e) {
             return back()->withErrors(['storno' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Le ritenute di una delega in bozza segnate «versate fuori dal programma» (la finestra della scheda della delega, che si apre anche dal menu
+     * dello scadenzario). Nasce una delega versata con le sole ritenute scelte; con l'uscita da registrare, la scrittura del versamento.
+     * Le regole e i rifiuti stanno in {@see SegnaVersataFuoriF24Action}.
+     *
+     * La delega della rotta si legge qui e non con il binding: scelte tutte le ritenute la bozza si cancella, e il secondo invio della stessa
+     * finestra (la stessa chiave) deve portare alla delega già nata, non a un 404.
+     */
+    public function versataFuori(Request $request, Condominio $condominio, string $delega): RedirectResponse
+    {
+        $chiave = (string) $request->input('idempotency_key');
+        $trovata = DelegaF24::find((int) $delega);
+        if ($trovata === null) {
+            $gia = \Illuminate\Support\Str::isUuid($chiave)
+                ? DelegaF24::where('condominio_id', $condominio->id)->where('origine', DelegaF24::ORIGINE_FUORI)->where('idempotency_key', $chiave)->first()
+                : null;
+            abort_if($gia === null, 404);
+
+            return $this->allaDelegaSegnata($request, $condominio, $gia, 0);
+        }
+        $delega = $trovata;
+        abort_if($delega->condominio_id !== $condominio->id, 403, 'Accesso non autorizzato.');
+
+        $dati = $request->validate([
+            'pagamenti' => ['required', 'array', 'min:1'],
+            'pagamenti.*' => ['integer'],
+            // Il giorno di chi lavora, non quello del server: alle 00:30 di Roma in UTC è ancora ieri.
+            'data_versamento' => ['required', 'date', 'before_or_equal:'.\App\Helpers\DateHelper::oggiUtente()],
+            // Il riferimento dell'F24 è unico fra tutte le deleghe; la stessa finestra inviata due volte non lo trova «già usato».
+            'protocollo' => ['nullable', 'string', 'max:40', \Illuminate\Validation\Rule::unique('deleghe_f24', 'protocollo')
+                ->where(fn ($q) => $q->where(fn ($w) => $w->whereNull('idempotency_key')->orWhere('idempotency_key', '!=', $chiave)))],
+            'uscita' => ['required', 'in:da_registrare,gia_nel_programma'],
+            // Lo stesso conto del versamento di una delega (`conferma`): del condominio, con una sua cassa da cui si paga.
+            'conto_corrente_id' => [
+                'nullable', 'required_if:uscita,da_registrare', 'integer',
+                \Illuminate\Validation\Rule::exists('conti_contabili', 'id')->where('condominio_id', $condominio->id),
+                \Illuminate\Validation\Rule::exists('casse', 'conto_contabile_id')
+                    ->where('condominio_id', $condominio->id)
+                    ->whereIn('tipo', ['banca', 'contanti', 'virtuale']),
+            ],
+            'idempotency_key' => ['required', 'uuid'],
+        ], [
+            'pagamenti.required' => 'Scegli almeno una ritenuta.',
+            'data_versamento.required' => 'Scrivi la data del versamento.',
+            'data_versamento.before_or_equal' => 'La data del versamento non può essere dopo oggi.',
+            'protocollo.unique' => 'Questo riferimento è già su un\'altra delega F24.',
+            'conto_corrente_id.required_if' => 'Scegli il conto da cui è uscito il denaro.',
+        ]);
+
+        // Una ritenuta di un altro condominio, o che non c'è: la richiesta non è di questa pagina.
+        $ids = array_values(array_unique(array_map('intval', $dati['pagamenti'])));
+        abort_if(\App\Models\Gestionale\PagamentoFornitore::whereIn('id', $ids)->where('condominio_id', $condominio->id)->count() !== count($ids), 404);
+
+        // Il versamento non viene prima della ritenuta: con una data prima del pagamento la ritenuta uscirebbe dallo scadenzario senza mai contare
+        // versata nei giorni in mezzo.
+        $primoPagamento = \App\Models\Gestionale\PagamentoFornitore::whereIn('id', $ids)->min('data_pagamento');
+        if ($primoPagamento !== null && substr((string) $dati['data_versamento'], 0, 10) < substr((string) $primoPagamento, 0, 10)) {
+            return back()->withErrors(['data_versamento' => 'Il versamento non può essere prima del pagamento: la ritenuta più vecchia che hai scelto è del '
+                .\Carbon\Carbon::parse($primoPagamento)->format('d/m/Y').'.']);
+        }
+
+        $registra = $dati['uscita'] === 'da_registrare';
+
+        try {
+            $esito = $this->fuori->esegui(
+                $condominio, $delega, $ids, $dati['data_versamento'], filled($dati['protocollo'] ?? null) ? trim($dati['protocollo']) : null,
+                $registra, $registra ? (int) $dati['conto_corrente_id'] : null, null, $dati['idempotency_key'],
+            );
+        } catch (\DomainException $e) {
+            $campo = match ($e->getCode()) { 1 => 'pagamenti', 2 => 'stato_delega', 3 => 'uscita', default => 'versata_fuori' };
+
+            return back()->withErrors([$campo => $e->getMessage()]);
+        }
+
+        return $this->allaDelegaSegnata($request, $condominio, $esito['delega'], (int) $esito['resta']);
+    }
+
+    /** La scheda della delega nata dalla segnatura, con la frase: la cifra, il giorno, la scrittura, e quanto resta nella bozza. */
+    private function allaDelegaSegnata(Request $request, Condominio $condominio, DelegaF24 $fuori, int $resta): RedirectResponse
+    {
+        $frase = sprintf('%s segnati come versati il %s fuori dal programma, %s.',
+            MoneyHelper::format((int) $fuori->totale_debito), $fuori->data_versamento->format('d/m/Y'),
+            $fuori->scrittura_contabile_id === null ? 'senza registrazioni' : 'con l\'uscita dal conto');
+        if ($resta > 0) {
+            $frase .= ' Nella delega restano '.MoneyHelper::format($resta).' da versare.';
+        }
+
+        return redirect()->route(\Illuminate\Support\Str::before((string) $request->route()->getName(), 'f24.').'f24.show', [$condominio->id, $fuori->id])
+            ->with($this->flashSuccess($frase));
     }
 
     /**
@@ -441,6 +567,33 @@ class DelegaF24Controller extends Controller
     }
 
     // ── Supporto ─────────────────────────────────────────────────────────────
+
+    /**
+     * Le ritenute di una fattura versate più di una volta (un pagamento stornato e quello rifatto, versati tutti e due prima che il pagamento
+     * rifatto riconoscesse la ritenuta già versata), oppure la fattura stornata e registrata di nuovo con una ritenuta più bassa di quella
+     * versata: una riga per fattura, con la cifra in più e la delega del versamento.
+     *
+     * @return list<array{delega_id:int, messaggio:string}>
+     */
+    private static function versateDueVolte(Condominio $condominio): array
+    {
+        return array_map(function (array $v) {
+            $data = $v['data_versamento'] === null ? '—' : \Carbon\Carbon::parse($v['data_versamento'])->format('d/m/Y');
+
+            return [
+                'delega_id' => $v['delega_id'],
+                'messaggio' => $v['due_volte']
+                    ? sprintf(
+                        'La ritenuta della fattura n. %s di %s è stata versata due volte: %s in più all\'Erario con la delega del %s. È un credito verso l\'Erario: si recupera in compensazione con un F24.',
+                        $v['numero'] ?? '—', $v['fornitore'] ?? 'fornitore', MoneyHelper::format($v['importo']), $data,
+                    )
+                    : sprintf(
+                        'La ritenuta della fattura n. %s di %s è di %s, e con la delega del %s ne sono stati versati %s per la stessa fattura registrata prima e poi stornata: %s in più all\'Erario. È un credito verso l\'Erario: si recupera in compensazione con un F24.',
+                        $v['numero'] ?? '—', $v['fornitore'] ?? 'fornitore', MoneyHelper::format($v['ritenuta']), $data, MoneyHelper::format($v['versata']), MoneyHelper::format($v['importo']),
+                    ),
+            ];
+        }, app(RitenuteGiaVersateDelleFatture::class)->leggi((int) $condominio->id)['versata_in_piu']);
+    }
 
     /**
      * Che cosa dice «Aggiorna scadenze» quando non c'è niente da mettere in una delega nuova (Coda 754 (10)).
@@ -533,6 +686,27 @@ class DelegaF24Controller extends Controller
             ->get()
             ->map(fn ($r) => (array) $r)
             ->all();
+    }
+
+    /**
+     * La riga sotto il «Versato»: il totale è per l'esercizio della delega, non per l'anno del versamento. Si dice solo quando è successo che una delega sia
+     * stata versata dopo la fine del suo esercizio (la ritenuta di dicembre, versata a gennaio); altrimenti null.
+     */
+    private function notaDelVersato($deleghe, Condominio $condominio): ?string
+    {
+        $esercizi = $condominio->esercizi()->get()->keyBy('id');
+        $dopo = $deleghe->where('stato', StatoDelegaF24::VERSATA)
+            ->filter(fn (DelegaF24 $d) => $d->data_versamento !== null && ($fine = $esercizi->get($d->esercizio_id)?->data_fine) !== null && $d->data_versamento->gt($fine))
+            ->sortByDesc('data_versamento')->first();
+        if ($dopo === null) {
+            return null;
+        }
+        $esercizio = $esercizi->get($dopo->esercizio_id);
+        [$anno, $annoDopo] = [$esercizio->data_fine->year, $dopo->data_versamento->year];
+
+        return $annoDopo > $anno
+            ? sprintf('Le deleghe del %d versate nel %d sono nel «Versato» del %d.', $anno, $annoDopo, $anno)
+            : sprintf('Le deleghe di «%s» versate dopo la sua fine sono nel suo «Versato».', $esercizio->nome);
     }
 
     /**

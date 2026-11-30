@@ -65,11 +65,13 @@ class IncassoRateService
             $query->where('stato', $stato);
         }
 
+        // L'elenco è per data del versamento (`data_competenza`), come il registro di contabilità: un versamento del 20/12 registrato il 10/01 è
+        // di dicembre. La data della registrazione resta scritta nella riga.
         $query
-            ->when($dataDa, fn ($q, $v) => $q->whereDate('data_registrazione', '>=', $v))
-            ->when($dataA, fn ($q, $v) => $q->whereDate('data_registrazione', '<=', $v));
+            ->when($dataDa, fn ($q, $v) => $q->whereDate('data_competenza', '>=', $v))
+            ->when($dataA, fn ($q, $v) => $q->whereDate('data_competenza', '<=', $v));
 
-        return $query->orderByDesc('data_registrazione')
+        return $query->orderByDesc('data_competenza')
             ->orderByDesc('numero_protocollo');
     }
 

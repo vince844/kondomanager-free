@@ -98,6 +98,8 @@ return [
         'jobs',
         'job_batches',
         'failed_jobs',
+        // Le email ferme da più di 72 ore: come la coda, non si portano in una copia (un ripristino non deve rimandare email di un altro momento).
+        'email_ferme',
         'password_reset_tokens',
     ],
 

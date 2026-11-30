@@ -9,6 +9,9 @@ use App\Helpers\MoneyHelper;
 use App\Models\Anagrafica;
 use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
+use App\Models\Gestionale\SceltaInquilinoSenzaRate;
+use App\Services\Gestionale\ConsuntivoPerPersona;
+use App\Services\Gestionale\FogliDelConguaglio;
 use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
 use App\Models\Saldo;
@@ -96,8 +99,11 @@ final class ProspettoOneriAccessori
      *   totale_inquilino: int
      * }
      */
-    public function calcola(Immobile $unita, Esercizio $esercizio): array
+    public function calcola(Immobile $unita, Esercizio $esercizio, string $base = 'preventivo'): array
     {
+        if ($base === 'consuntivo') {
+            return $this->sulConsuntivo($unita, $esercizio);
+        }
         $periodoEsercizio = PeriodoCompetenza::daEsercizio($esercizio);
         [$piani, $esclusi] = $this->pianiDellEsercizio($unita, $esercizio);
         $this->catene = [];
@@ -374,11 +380,16 @@ final class ProspettoOneriAccessori
         // Coda 364: e chi è entrato con il conguaglio di un cambio d'inquilino, per i giorni di un conduttore entrato dopo. Coda 366: o con la parte regolata fra le parti.
         $pagateDopoIlCambio = self::modiDegliEntratiDopo(array_merge([], ...array_values($voci)));
 
+        // Chi il prospetto chiede di far rimborsare: solo per lui ha senso dire di non chiedere due volte.
+        $conUnaParte = array_keys(array_filter($voci, fn (array $v) => (int) array_sum(array_column($v, 'importo')) !== 0));
+
         return [
             'unita'         => ['id' => (int) $unita->id, 'etichetta' => $unita->etichetta_estesa],
             'esercizio'     => ['id' => (int) $esercizio->id, 'nome' => $esercizio->nome, 'dal' => $periodoEsercizio?->dal->toDateString(), 'al' => $periodoEsercizio?->al->toDateString()],
             'intestazione'  => [...$this->intestazione($pianiLetti, $esclusi, $pagateAllaFine, $gruppiDelPiano !== [], $this->soloConLaRegolaDelPiano($voci, $senza), $approvatiFuori, $pagateDopoIlCambio,
-                $insieme !== [], $this->entratiDopoIlPiano($insieme, $nelleRateDi)), ...$frasiDellUscita],
+                $insieme !== [], $this->entratiDopoIlPiano($insieme, $nelleRateDi)), ...$frasiDellUscita,
+                ...$this->sceltePerIlPreventivo($unita, $esercizio, array_map(fn (PianoRate $p) => (int) $p->id, $piani), $conUnaParte)],
+            'base'          => 'preventivo',
             'piani'         => $pianiLetti,
             'piani_esclusi' => $esclusi,
             'piani_approvati_fuori' => $approvatiFuori,
@@ -386,6 +397,185 @@ final class ProspettoOneriAccessori
             'senza_conduttore' => ['voci' => $voceSenza, 'totale' => $totaleSenza] + ($senzaDelPiano !== null ? ['regola_del_piano' => $senzaDelPiano] : []),
             'totale_inquilino' => $totaleInquilino,
             // R22: il totale del ruolo inquilino si legge diviso — ai conduttori, e ciò che resta a chi ha pagato.
+            'totale_conduttori' => $totaleInquilino - $totaleSenza,
+        ];
+    }
+
+    /**
+     * Sul preventivo, l'inquilino senza rate per cui nel conguaglio del rendiconto vale una scelta diversa da «Rimborsa», salvata o proposta: una
+     * frase, perché la stessa parte non si chieda due volte.
+     *
+     * @param  list<int>  $pianiIds
+     * @param  list<int>  $conUnaParte  chi nel prospetto ha una parte
+     * @return list<string>
+     */
+    private function sceltePerIlPreventivo(Immobile $unita, Esercizio $esercizio, array $pianiIds, array $conUnaParte): array
+    {
+        $frasi = [];
+        $scelte = $conUnaParte === [] ? [] : app(ConsuntivoPerPersona::class)->scelteDegliInquiliniSenzaRate($esercizio, (int) $unita->id, $pianiIds);
+        foreach (array_intersect_key($scelte, array_flip($conUnaParte)) as $anagraficaId => $sue) {
+            $nome = (string) Anagrafica::whereKey($anagraficaId)->value('nome');
+            foreach (array_diff($sue, [SceltaInquilinoSenzaRate::RIMBORSA]) as $scelta) {
+                $frasi[] = $nome . ': nel conguaglio del rendiconto «' . self::nomeDellaScelta($scelta) . '». Non chiedere due volte la stessa parte: vale il prospetto sul consuntivo.';
+            }
+        }
+
+        return $frasi;
+    }
+
+    private static function nomeDellaScelta(string $scelta): string
+    {
+        return match ($scelta) {
+            SceltaInquilinoSenzaRate::AL_CONDOMINIO => 'Al condominio',
+            SceltaInquilinoSenzaRate::FRA_LORO => 'Non rimborsa',
+            SceltaInquilinoSenzaRate::DUE_IMPORTI => 'Due importi',
+            default => 'Rimborsa',
+        };
+    }
+
+    /**
+     * Il prospetto sul consuntivo: la spesa registrata dell'esercizio, divisa per i giorni dal consuntivo per persona ({@see ConsuntivoPerPersona}).
+     * La parte dell'inquilino di ogni voce è la spesa dell'unità per la quota inquilino del riparto dei piani dell'esercizio. A ogni conduttore la sua
+     * parte: con le rate a suo nome «nelle sue rate» (il conguaglio glielo propone il rendiconto); senza, come dice la scelta del conguaglio
+     * («Rimborsa»: da rimborsare a chi ha le rate; «Al condominio»: nel suo conguaglio; «Non rimborsa»: fra le parti; «Due importi»: le due parti). I
+     * giorni senza conduttore restano a chi ha le rate. Le strade delle fini e dei cambi fra conduttori restano sul preventivo.
+     */
+    private function sulConsuntivo(Immobile $unita, Esercizio $esercizio): array
+    {
+        $periodoEsercizio = PeriodoCompetenza::daEsercizio($esercizio);
+        $iid = (int) $unita->id;
+        // Con la spesa per tabella: ogni riga ha la tabella e i millesimi dell'unità, gli stessi del foglio del conguaglio (Coda 869).
+        $letto = app(ConsuntivoPerPersona::class)->perEsercizio($esercizio, perTabella: true);
+        [$piani, $esclusi] = $this->pianiDellEsercizio($unita, $esercizio);
+        $righeInquilino = $this->titolari->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $iid)->where('tipologia', 'inquilino'))
+            ->orderBy('data_inizio')->get();
+
+        // La quota inquilino di ogni voce sull'unità, dagli importi congelati del riparto dei piani dell'esercizio.
+        $inq = [];
+        $tutto = [];
+        foreach ($piani as $piano) {
+            $dettaglio = DettaglioRiparto::perPiano($piano);
+            foreach ($dettaglio['righe'] as $r) {
+                if ((int) ($r['immobile_id'] ?? 0) !== $iid || ($r['tipo'] ?? null) !== 'riparto') {
+                    continue;
+                }
+                $conto = (int) ($r['conto_id'] ?? 0);
+                $tutto[$conto] = ($tutto[$conto] ?? 0) + (int) $r['importo'];
+                $inq[$conto] = ($inq[$conto] ?? 0) + (($r['ruolo_richiesto'] ?? null) === 'inquilino' ? (int) $r['importo'] : 0);
+            }
+        }
+        $nomiConti = DB::table('conti')->whereIn('id', array_keys($tutto) ?: [0])->pluck('nome', 'id')->all();
+        $giorniDi = [];
+        foreach ($righeInquilino as $r) {
+            $t = $periodoEsercizio === null ? null : $this->titolari->trattoEffettivo($r, $periodoEsercizio, $righeInquilino);
+            if ($t !== null) {
+                $giorniDi[(int) $r->anagrafica_id] = ($giorniDi[(int) $r->anagrafica_id] ?? 0) + $t->giorni();
+            }
+        }
+        $giorniAnno = $periodoEsercizio?->giorni() ?? 0;
+        $nomeDi = fn (array $ids) => implode(', ', array_map(fn ($id) => (string) Anagrafica::whereKey($id)->value('nome'), $ids));
+        // La tabella, i millesimi e il periodo: i primi due con la regola del foglio del conguaglio, la competenza è il periodo dell'esercizio.
+        $aidsSullUnita = [];
+        foreach ($letto['persone'] as $perPersona) {
+            foreach ($perPersona as $aid => $perUnita) {
+                if (isset($perUnita[$iid])) {
+                    $aidsSullUnita[(int) $aid] = (int) $aid;
+                }
+            }
+        }
+        $contesto = app(FogliDelConguaglio::class)->contesto($esercizio, $letto, array_values($aidsSullUnita));
+        $competenzaEsercizio = $periodoEsercizio === null ? null : InsiemePeriodi::uno($periodoEsercizio)->toArray();
+        $riga = fn (int $gid, int $conto, int $importo, ?int $giorni, string $modo, ?string $pagatoDa = null, ?string $nota = null) => array_replace([
+            'piano' => '', 'piano_rate_id' => 0, 'conto_id' => $conto, 'conto' => (string) ($nomiConti[$conto] ?? 'Voce'), 'tabella_id' => 0,
+            'quota_inquilino' => ($tutto[$conto] ?? 0) !== 0 ? (int) round(100 * ($inq[$conto] ?? 0) / $tutto[$conto]) : null,
+            'competenza' => $competenzaEsercizio, 'nota' => $nota, 'importo' => $importo, 'giorni' => $giorni, 'tratti' => null, 'modo' => $modo, 'pagato_da' => $pagatoDa,
+        ], FogliDelConguaglio::tabellaDellaVoce($letto, $contesto, $gid, $conto, $iid));
+
+        $voci = [];
+        $senza = [];
+        $totaleInquilino = 0;
+        foreach ($letto['gestioni'] as $gid => $g) {
+            $spesa = [];
+            $pagatori = [];
+            foreach ($letto['persone'][$gid] ?? [] as $aid => $perUnita) {
+                foreach ($perUnita[$iid]['voci'] ?? [] as $conto => $c) {
+                    $spesa[$conto] = ($spesa[$conto] ?? 0) + (int) $c;
+                }
+            }
+            $diConduttori = [];
+            $senzaRate = $g['conduttori_senza_rate'][$iid] ?? [];
+            foreach ($senzaRate as $aid => $x) {
+                $pagatori = [...$pagatori, ...$x['chi_ha_le_rate']];
+                $chi = $nomeDi($x['chi_ha_le_rate']);
+                $restano = (int) $x['importo_inquilino'] === 0 ? [] : ((int) $x['importo_inquilino'] === (int) $x['parte'] ? $x['voci']
+                    : MoneyHelper::ripartisciPerQuote((int) $x['importo_inquilino'], array_map(fn (int $c) => (float) abs($c), $x['voci'])));
+                foreach ($x['voci'] as $conto => $c) {
+                    $diConduttori[$conto] = ($diConduttori[$conto] ?? 0) + (int) $c;
+                    $suo = (int) ($restano[$conto] ?? 0);
+                    if ($suo !== 0) {
+                        $voci[$aid][] = $riga((int) $gid, (int) $conto, $suo, (int) $x['giorni'], 'al_condominio');
+                    }
+                    if ((int) $c - $suo !== 0) {
+                        $voci[$aid][] = $riga((int) $gid, (int) $conto, (int) $c - $suo, (int) $x['giorni'], $x['scelta'] === SceltaInquilinoSenzaRate::FRA_LORO ? 'fra_loro' : 'proprietario', $chi);
+                    }
+                }
+            }
+            // L'inquilino con le rate a suo nome: la sua parte è nelle sue rate, e il conguaglio glielo propone il rendiconto.
+            foreach ($letto['persone'][$gid] ?? [] as $aid => $perUnita) {
+                if (! isset($giorniDi[(int) $aid]) || isset($senzaRate[$aid]) || ! isset($perUnita[$iid])) {
+                    continue;
+                }
+                foreach ($perUnita[$iid]['voci'] ?? [] as $conto => $c) {
+                    if ((int) $c !== 0 && isset($inq[$conto]) && $inq[$conto] !== 0) {
+                        $diConduttori[$conto] = ($diConduttori[$conto] ?? 0) + (int) $c;
+                        $voci[(int) $aid][] = $riga((int) $gid, (int) $conto, (int) $c, $giorniDi[(int) $aid], 'rate');
+                    }
+                }
+            }
+            if ($pagatori === []) {
+                foreach ($letto['persone'][$gid] ?? [] as $aid => $perUnita) {
+                    if (! isset($giorniDi[(int) $aid]) && isset($perUnita[$iid])) {
+                        $pagatori[] = (int) $aid;
+                    }
+                }
+            }
+            $giorniSenza = max(0, $giorniAnno - (int) array_sum($giorniDi));
+            foreach ($spesa as $conto => $c) {
+                if (($tutto[$conto] ?? 0) === 0 || ($inq[$conto] ?? 0) === 0) {
+                    continue;
+                }
+                $parteInquilino = (int) round($c * $inq[$conto] / $tutto[$conto]);
+                $totaleInquilino += $parteInquilino;
+                $resto = $parteInquilino - (int) ($diConduttori[$conto] ?? 0);
+                if ($resto !== 0) {
+                    $senza[] = $riga((int) $gid, (int) $conto, $resto, $giorniSenza, 'proprietario', $nomeDi(array_values(array_unique($pagatori))));
+                }
+            }
+        }
+
+        $conduttori = collect($voci)->map(fn (array $v, int $anagraficaId) => $this->sezione($anagraficaId, $this->accorpa($v), $righeInquilino, $periodoEsercizio))
+            ->sortBy(fn ($c) => ($c['periodo']['dal'] ?? '9999') . '|' . $c['nome'])->values()->all();
+        $voceSenza = $this->accorpa($senza);
+        $totaleSenza = (int) array_sum(array_column($voceSenza, 'importo'));
+        $testa = $this->intestazione([], []);
+
+        return [
+            'unita'         => ['id' => $iid, 'etichetta' => $unita->etichetta_estesa],
+            'esercizio'     => ['id' => (int) $esercizio->id, 'nome' => $esercizio->nome, 'dal' => $periodoEsercizio?->dal->toDateString(), 'al' => $periodoEsercizio?->al->toDateString()],
+            'intestazione'  => [
+                $testa[0],
+                'Gli importi sono quelli del consuntivo, dalla spesa registrata dell\'esercizio, divisa per i giorni di ogni conduttore con la quota inquilino del riparto dei piani.',
+                'Le spese si dividono per giorni di conduzione, con la stessa regola del riparto, e non per consumi: dove c\'è la contabilizzazione del calore il risultato è un altro.',
+                'Accanto a ogni voce: «nelle sue rate» se la voce è intestata al conduttore nelle rate (il conguaglio glielo propone il rendiconto); «pagata da …» se la paga chi ha le rate, ed è da rimborsare; «nel suo conguaglio» o «senza rimborso» come scelto nel conguaglio del rendiconto.',
+                'Le parti fra conduttori dopo una fine o un cambio d\'inquilino restano quelle del prospetto sul preventivo.',
+            ],
+            'base'          => 'consuntivo',
+            'piani'         => [],
+            'piani_esclusi' => $esclusi,
+            'piani_approvati_fuori' => [],
+            'conduttori'    => $conduttori,
+            'senza_conduttore' => ['voci' => $voceSenza, 'totale' => $totaleSenza],
+            'totale_inquilino' => $totaleInquilino,
             'totale_conduttori' => $totaleInquilino - $totaleSenza,
         ];
     }
@@ -772,6 +962,9 @@ final class ProspettoOneriAccessori
         // paga a chi li aveva (`vociDelRipreso`): lì la sua parte resta a lui perché nessuno gliela rimborsa.
         if ($suoi !== [] && ! $ceduti) {
             $voci[$chi][] = $suaVoce($suoiLordi, $suoi[0]['giorni'], $suoi[0]['tratti'], $pz['modo']);
+        } elseif ($suoi !== []) {
+            // Nei giorni ceduti la sua parte è già nella riga di chi li aveva: una riga a importo zero dice i suoi giorni, che la colonna «Giorni» conta.
+            $voci[$chi][] = $suaVoce(0, $suoi[0]['giorni'], $suoi[0]['tratti'], $pz['modo'], ['nota' => 'suoi giorni dopo il rientro: la cifra è nella riga dei giorni scoperti']);
         }
         foreach ($v as $anagraficaId => $lista) {
             $voci[$anagraficaId] = [...($voci[$anagraficaId] ?? []), ...$lista];
@@ -2465,6 +2658,9 @@ final class ProspettoOneriAccessori
         // Coda 413 (P-2): il credito nel Wallet della coppia dell'uscita di chi aveva preso il posto di chi è uscito con «Non scriverlo», quando il suo pezzo era regolato fra le parti
         // (`vociDelRipreso`): non è da rimborsare a nessuno, come le altre parti del piede, e ha la sua riga.
         $credito = (int) array_sum(array_map(fn ($v) => $v['modo'] === 'credito' ? $v['importo'] : 0, $voci));
+        // Sul consuntivo: la parte che il condominio chiede all'inquilino nel suo conguaglio, e quella che le parti regolano fra loro, senza rimborso.
+        $nelConguaglio = (int) array_sum(array_map(fn ($v) => $v['modo'] === 'al_condominio' ? $v['importo'] : 0, $voci));
+        $senzaRimborso = (int) array_sum(array_map(fn ($v) => $v['modo'] === 'fra_loro' ? $v['importo'] : 0, $voci));
 
         return [
             'anagrafica_id' => $anagraficaId,
@@ -2487,8 +2683,10 @@ final class ProspettoOneriAccessori
             'regolato_fra_le_parti_formattato' => MoneyHelper::format($regolato),
             'a_suo_credito_nel_wallet' => $credito,
             'a_suo_credito_nel_wallet_formattato' => MoneyHelper::format($credito),
-            'da_rimborsare' => $totale - $rate - $conguaglio - $regolato - $credito,
-            'da_rimborsare_formattato' => MoneyHelper::format($totale - $rate - $conguaglio - $regolato - $credito),
+            'nel_suo_conguaglio' => $nelConguaglio,
+            'senza_rimborso' => $senzaRimborso,
+            'da_rimborsare' => $totale - $rate - $conguaglio - $regolato - $credito - $nelConguaglio - $senzaRimborso,
+            'da_rimborsare_formattato' => MoneyHelper::format($totale - $rate - $conguaglio - $regolato - $credito - $nelConguaglio - $senzaRimborso),
             // Coda 252.2 (1.11.0-beta.51): chi è uscito ha nelle sue rate i giorni dopo l'uscita, e la sua sezione li restituisce. Un conduttore
             // che riceve (un'entrata che nei suoi giorni supera la spesa) ha il totale e la parte da rimborsare negativi come lui, ma non è
             // uscito: la stampa non deve dire «da restituire a …: i giorni dopo la sua uscita» di chi è ancora lì.
@@ -2633,7 +2831,7 @@ final class ProspettoOneriAccessori
         $legendaDelPiano = '«con la regola del piano» è la parte del conduttore, per quota e per giorni sull\'intera voce, con ciò che ne ha già nelle sue rate; sotto il totale, «con il conguaglio della fine locazione del …» ciò che il conguaglio di un passaggio ha scritto in saldi, e «da rimborsare» o «da restituire» ciò che le parti regolano fra loro, con il nome e il passaggio che l\'ha lasciato.';
         $frasi = [
             // R21 (Fase 1-bis): la regola come norma, con le fonti di §3.1 delle pertinenze.
-            'Non è un riparto e non è una richiesta di pagamento del condominio. Verso il condominio risponde il proprietario: l\'amministratore può esigere i contributi solo dai condòmini, non dal conduttore, anche quando le rate sono intestate a lui (artt. 1123 c.c. e 63 disp. att. c.c.; Cass. 17039/2007). È il prospetto con cui il proprietario regola con il conduttore le spese che il riparto pone a carico dell\'inquilino.',
+            'Non è un riparto e non è una richiesta di pagamento del condominio. Verso il condominio risponde il proprietario: l\'amministratore può esigere i contributi solo dai condòmini, non dal conduttore, anche quando le rate sono intestate a lui (artt. 1123 c.c. e 63 disp. att. c.c.). È il prospetto con cui il proprietario regola con il conduttore le spese che il riparto pone a carico dell\'inquilino.', // Cass. 17039/2007
             match (true) {
                 // Coda 359 (decisione 115.3): un piano approvato dell'esercizio che il prospetto non sa leggere si nomina; «Nessun piano rate approvato» solo quando è vero.
                 $piani === [] && $approvatiFuori !== [] => sprintf('Il prospetto è vuoto: %s «%s» di questo esercizio non si %s leggere qui, e il perché è qui sotto.',
@@ -2648,8 +2846,8 @@ final class ProspettoOneriAccessori
             // Coda 298: subito dopo la regola, chi è entrato dopo la generazione di un piano mentre un altro conduttore era in carica.
             ...array_map(fn (array $e) => self::fraseDellEntratoDopo($e), $entratiDopo),
             $soloIlPiano
-                ? 'Accanto a ogni voce: ' . $legendaDelPiano . ' Ciò che è nelle rate del conduttore è un pagamento diretto, che non lo rende debitore del condominio (Cass. 19650/2006).'
-                : 'Accanto a ogni voce: «nelle sue rate» se la voce è già intestata al conduttore nelle rate — un pagamento diretto, che non lo rende debitore del condominio (Cass. 19650/2006); «con il conguaglio del cambio d\'inquilino del …» se un cambio d\'inquilino registrato dopo la generazione del piano ha dato quei giorni al nuovo conduttore con il conguaglio — anche questo è un pagamento diretto; '
+                ? 'Accanto a ogni voce: ' . $legendaDelPiano . ' Ciò che è nelle rate del conduttore è un pagamento diretto, che non lo rende debitore del condominio.'
+                : 'Accanto a ogni voce: «nelle sue rate» se la voce è già intestata al conduttore nelle rate — un pagamento diretto, che non lo rende debitore del condominio; «con il conguaglio del cambio d\'inquilino del …» se un cambio d\'inquilino registrato dopo la generazione del piano ha dato quei giorni al nuovo conduttore con il conguaglio — anche questo è un pagamento diretto; '
                 . ($altri !== ''
                     ? '«pagata da …» se l\'ha pagata qualcun altro: un titolare perché nei giorni del piano nessun inquilino era registrato' . $altri . ' — è la parte da rimborsare.'
                     : '«pagata da …» se l\'ha pagata un titolare perché nei giorni del piano nessun inquilino era registrato — è la parte da rimborsare.')

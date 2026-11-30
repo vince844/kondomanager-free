@@ -11,6 +11,9 @@
  * - «Mostra il dettaglio» e «Scrivi le correzioni» insieme, nello stesso gruppo, fuori dal dettaglio;
  * - il testo lungo di prima dentro il dettaglio, non sotto il titolo.
  *
+ * In sola lettura il riquadro si chiude con «Chiudi», per l'utente (la rotta `gestionale.riallinea-crediti.chiudi`, con l'impronta delle voci:
+ * `RiquadroCreditiChiusoTest`); chiuso, resta una riga con «Mostra», che lo riapre per questa visita.
+ *
  * Si monta come `IncassoRateList.test.ts` (`shallowMount`, i segnaposto rendono il contenuto: il dettaglio è nel DOM anche chiuso).
  *
  * Che cosa NON copre: l'apertura vera del dettaglio con il clic (il componente `Collapsible` di reka-ui, sostituito); il disegno a 390 px e il tema scuro (a
@@ -19,11 +22,15 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+
+const posta = vi.hoisted(() => vi.fn());
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<span />' },
     usePage: () => ({ props: { flash: {}, auth: { user: { roles: ['amministratore'], permissions: [] } } } }),
+    router: { post: posta, visit: vi.fn() },
 }));
 vi.mock('@/composables/permissions', () => ({
     usePermission: () => ({ generatePath: (p: string) => `/${p}`, generateRoute: (n: string) => n, hasPermission: () => true, hasRole: () => true }),
@@ -32,7 +39,7 @@ vi.mock('@/composables/permissions', () => ({
 
 const IncassoRateList = (await import('./IncassoRateList.vue')).default;
 
-function monta(riallineamento: Record<string, unknown>) {
+function monta(riallineamento: Record<string, unknown>, riquadro?: { impronta: string | null; chiuso: boolean }) {
     return shallowMount(IncassoRateList, {
         props: {
             condominio: { id: 16, nome: 'Via roma' } as never,
@@ -43,6 +50,7 @@ function monta(riallineamento: Record<string, unknown>) {
             stats: { totale_incassi: 0, incassi_mese: 0, stornati: 0 },
             filters: {},
             riallineamento_crediti: { compensazioni: [], rate: [], da_emettere: [], restano: [], ad_personam: [], ad_personam_non_calcolabili: [], ...riallineamento } as never,
+            riquadro_crediti: riquadro,
         },
         global: { renderStubDefaultSlot: true, mocks: { route: (name: string) => `/${name}` } },
     });
@@ -92,5 +100,56 @@ describe('il riquadro «Crediti da riallineare»', () => {
         expect(testo(w.find('[data-testid="riallineamento-sintesi"]'))).toBe('Niente da scrivere: nel dettaglio, per ogni voce, il perché e, dove c\'è, la strada.');
         expect(testo(w)).not.toContain('Scrivi le correzioni');
         expect(testo(w.findComponent({ name: 'CollapsibleContent' }))).toContain('Resta com\'è: l\'esercizio è chiuso.');
+    });
+});
+
+const IMPRONTA = 'a'.repeat(64);
+const SOLA_LETTURA = { restano: [{ motivo: 'l\'esercizio è chiuso' }] };
+const aperto = (w: ReturnType<typeof monta>) => w.find('[data-testid="riquadro-riallineamento"]').exists();
+const rigaChiusa = (w: ReturnType<typeof monta>) => w.find('[data-testid="riquadro-riallineamento-chiuso"]');
+const pulsante = (w: ReturnType<typeof monta>, nome: string) => w.findAllComponents({ name: 'Button' }).find((b) => testo(b) === nome);
+
+describe('«Chiudi» sul riquadro in sola lettura', () => {
+    test('c\'è «Chiudi», e il clic manda l\'impronta delle voci', async () => {
+        posta.mockClear();
+        const w = monta(SOLA_LETTURA, { impronta: IMPRONTA, chiuso: false });
+
+        expect(aperto(w)).toBe(true);
+        pulsante(w, 'Chiudi')!.vm.$emit('click');
+        await nextTick();
+
+        expect(posta).toHaveBeenCalledTimes(1);
+        expect(posta.mock.calls[0][0]).toBe('/gestionale.riallinea-crediti.chiudi');
+        expect(posta.mock.calls[0][1]).toEqual({ impronta: IMPRONTA });
+    });
+
+    test('chiuso dall\'utente: al suo posto la riga con «Mostra», che lo riapre', async () => {
+        const w = monta(SOLA_LETTURA, { impronta: IMPRONTA, chiuso: true });
+
+        expect(aperto(w)).toBe(false);
+        expect(testo(rigaChiusa(w).find('p'))).toBe('Crediti da riallineare: 1 voce che resta com\'è. Chiuso da te.');
+        expect(testo(rigaChiusa(w).find('button'))).toBe('Mostra');
+
+        await rigaChiusa(w).find('button').trigger('click');
+        expect(aperto(w)).toBe(true);
+        expect(rigaChiusa(w).exists()).toBe(false);
+    });
+
+    test('le voci sono contate tutte, al plurale: quelle che restano, la spesa ad personam che resta, i piani da controllare a mano', () => {
+        const w = monta({
+            restano: [{ motivo: 'l\'esercizio è chiuso' }],
+            ad_personam: [{ rata_id: 1, numero_rata: 1, piano: 'P', immobile_id: 1, unita: 'Int. 1', data: null, esercizio: null, esercizio_aperto: false, importo: 100, azione: 'resta', motivo: 'chiuso' }],
+            ad_personam_non_calcolabili: [{ piano_id: 3, piano: 'Q', motivo: 'senza registro' }],
+        }, { impronta: IMPRONTA, chiuso: true });
+
+        expect(testo(rigaChiusa(w).find('p'))).toBe('Crediti da riallineare: 3 voci che restano come sono. Chiuso da te.');
+    });
+
+    test('con una scrittura da fare o una rata da emettere «Chiudi» non c\'è, e il riquadro resta aperto', () => {
+        for (const voci of [{ compensazioni: [COMPENSAZIONE] }, { da_emettere: [{ rata_id: 1, numero_rata: 0, piano: 'P', url: '/x' }] }]) {
+            const w = monta(voci, { impronta: null, chiuso: false });
+            expect(aperto(w)).toBe(true);
+            expect(pulsante(w, 'Chiudi')).toBeUndefined();
+        }
     });
 });

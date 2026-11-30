@@ -22,6 +22,7 @@ import { priorityConstants, publishedConstants } from '@/lib/comunicazioni/const
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { usePermission } from "@/composables/permissions";
 import { Permission } from '@/enums/Permission';
+import RigaDelPortaleSpento, { type StatoDelPortale } from '@/components/portale/RigaDelPortaleSpento.vue';
 import AllegatiCampoModuli from '@/components/allegati/AllegatiCampoModuli.vue';
 import '@vuepic/vue-datepicker/dist/main.css';
 import axios from 'axios';
@@ -52,6 +53,8 @@ const props = defineProps<{
   // «Commenti in moderazione» la sceglie solo chi può approvare i commenti: per gli altri vale il di serie, e la casella non c'è.
   puo_scegliere_moderazione?: boolean;
   programmazione?: ProgrammazioneProp | null;
+  // Il portale dei condòmini spento: la comunicazione si salva come bozza, senza programmazione né avvisi, e la riga dice perché (decisione 332).
+  portale?: StatoDelPortale | null;
   // «Avviso anche in bacheca» dalla convocazione di un'assemblea: il testo già scritto, con le frasi pubbliche dei punti.
   // Con un punto senza la frase per la bacheca, `manca_la_frase` lo dice: in bacheca va solo la materia del punto, mai il testo dell'avviso.
   // «Avvisa i condòmini» dal seguito di una delibera: `cosa_da_fare_id` torna con il salvataggio, e la comunicazione nasce come bozza da rileggere.
@@ -112,11 +115,17 @@ const form = useForm({
     allegati: [] as File[],
 });
 
-const statoSelezionato = ref<boolean | 'scheduled'>(!props.precompilata?.cosa_da_fare_id);
+/** Col portale dei condòmini spento la comunicazione nasce bozza: niente «Pubblicata» né programmazione, e la riga dice perché. */
+const portaleSpento = computed(() => props.portale?.acceso === false);
+
+const statoSelezionato = ref<boolean | 'scheduled'>(props.portale?.acceso === false ? false : !props.precompilata?.cosa_da_fare_id);
+if (props.portale?.acceso === false) {
+    form.is_published = false;
+}
 
 const optionsStato = computed(() => {
     const options = [...publishedConstants];
-    if (props.programmazione?.puo_programmare) {
+    if (props.programmazione?.puo_programmare && !portaleSpento.value) {
         options.push({
             value: 'scheduled' as unknown as boolean,
             label: 'comunicazioni.publication.scheduled',
@@ -298,7 +307,9 @@ const submit = () => {
                                 :placeholder="trans('comunicazioni.placeholder.buildings')"
                                 @update:modelValue="form.clearErrors('condomini_ids')" 
                                 :reduce="(condomini: Building) => condomini.id"
-                            />
+                            >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
+                            </v-select>
                             <InputError :message="form.errors.condomini_ids" />
                         </div>
 
@@ -315,7 +326,9 @@ const submit = () => {
                                 @update:modelValue="form.clearErrors('anagrafiche')"
                                 :reduce="(anagrafica: Anagrafica) => anagrafica.id"
                                 :disabled="form.condomini_ids.length === 0"
-                            />
+                            >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
+                            </v-select>
                             <InputError :message="form.errors.anagrafiche" />
                         </div>
 
@@ -329,9 +342,10 @@ const submit = () => {
                     <CardDescription>{{ trans('comunicazioni.section.settings_desc') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="space-y-6">
+                    <RigaDelPortaleSpento v-if="portaleSpento && props.portale" :portale="props.portale" />
                     <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
 
-                        <div class="sm:col-span-3">
+                        <div v-if="!portaleSpento" class="sm:col-span-3">
                             <div class="flex items-center gap-2 min-h-[24px]">
                                 <Label for="stato">{{ trans('comunicazioni.label.visibility') }}</Label>
                                 <HoverCard>
@@ -360,6 +374,7 @@ const submit = () => {
                                 @option:selecting="chiudiMenuVisibilita"
                                 :reduce="(opt: any) => opt.value"
                             >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
                                 <template #option="{ label, icon }">
                                     <div class="flex items-center gap-2">
                                         <component :is="icon" class="w-4 h-4 text-muted-foreground" />
@@ -422,6 +437,7 @@ const submit = () => {
                                 @update:modelValue="form.clearErrors('priority')" 
                                 :reduce="(priority: PriorityType) => priority.value"
                             >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
                                 <template #option="{ label, icon }">
                                     <div class="flex items-center gap-2">
                                         <component :is="icon" class="w-4 h-4 text-muted-foreground" />

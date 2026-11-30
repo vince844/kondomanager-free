@@ -42,7 +42,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     }),
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave, transChoice: (chiave: string) => chiave }));
-vi.mock('@/composables/useTabellaServer', () => ({ useTabellaServer: () => ({ filtra: vi.fn() }) }));
+vi.mock('@/composables/useTabellaServer', () => ({ useTabellaServer: () => ({ filtra: vi.fn(), filtroIniziale: () => '' }) }));
 
 const route = (nome: string, parametri?: Record<string, unknown>) => `/${nome}${parametri ? `/${Object.values(parametri).join('/')}` : ''}`;
 (globalThis as Record<string, unknown>).route = route;

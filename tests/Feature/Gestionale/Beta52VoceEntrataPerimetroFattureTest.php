@@ -354,3 +354,45 @@ it('controprova — la fonte di una copertura del proprio condominio scritta «+
 
     expect(FatturaPassiva::where('numero_documento', 'PREG-FORMA-MIA')->count())->toBe(1);
 });
+
+// ─── La copertura dal fondo di una pregressa: un fondo che si può usare ─────────────────────────────────────────────────────────────
+
+it('la copertura di una pregressa su un fondo senza tipo, o vincolato ai lavori, si rifiuta come nello sforo', function () {
+    $s = be52Scenario($this);
+    be52MastriPregresso($s);
+    $f = be52Fornitore();
+    $senzaTipo = be52Fondo($s, 'Fondo senza tipo');
+    DB::table('casse')->where('conto_contabile_id', $senzaTipo->id)->update(['sottotipo_fondo' => null]);
+    $tetto = be52Fondo($s, 'Fondo tetto');
+    DB::table('casse')->where('conto_contabile_id', $tetto->id)->update(['sottotipo_fondo' => 'vincolato_lavori', 'vincolo_descrizione' => 'Tetto']);
+
+    $registra = fn (int $fondoId, string $num) => $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]),
+        be52PayloadPregressa($s, $f, ['coperture' => [['tipo_copertura' => 'fondo_riserva', 'importo' => 610.00, 'fonte_id' => $fondoId]]], $num));
+
+    $registra($senzaTipo->id, 'PREG-700A');
+    $erroreSenzaTipo = be52Errori()['coperture.0.fonte_id'][0] ?? null;
+    $registra($tetto->id, 'PREG-700B');
+    $erroreTetto = be52Errori()['coperture.0.fonte_id'][0] ?? null;
+
+    expect($erroreSenzaTipo)->toBe('Il fondo «Fondo senza tipo» non si può usare per questa spesa: non ha un tipo, e un fondo senza tipo conta come vincolato. '
+            . 'Scegli un fondo generico, o sbloccalo con la deroga assembleare dalla scheda della cassa, con la motivazione.')
+        ->and($erroreTetto)->toBe('Il fondo «Fondo tetto» non si può usare per questa spesa: è vincolato ai lavori («Tetto»). '
+            . 'Scegli un fondo generico, o sbloccalo con la deroga assembleare dalla scheda della cassa, con la motivazione.')
+        ->and(FatturaPassiva::whereIn('numero_documento', ['PREG-700A', 'PREG-700B'])->count())->toBe(0);
+});
+
+it('controprova — la copertura di una pregressa sul fondo generico, o su quello sbloccato dall\'assemblea, passa il controllo del fondo', function () {
+    $s = be52Scenario($this);
+    be52MastriPregresso($s);
+    $f = be52Fornitore();
+    $generico = be52Fondo($s, 'Fondo generico');
+    DB::table('casse')->where('conto_contabile_id', $generico->id)->update(['sottotipo_fondo' => 'generico']);
+    $sbloccato = be52Fondo($s, 'Fondo sbloccato');
+    DB::table('casse')->where('conto_contabile_id', $sbloccato->id)->update(['sottotipo_fondo' => 'vincolato_lavori', 'vincolo_descrizione' => 'Tetto', 'is_override_assemblea' => true]);
+
+    foreach ([[$generico->id, 'PREG-700G'], [$sbloccato->id, 'PREG-700S']] as [$fondoId, $num]) {
+        $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]),
+            be52PayloadPregressa($s, $f, ['coperture' => [['tipo_copertura' => 'fondo_riserva', 'importo' => 610.00, 'fonte_id' => $fondoId]]], $num));
+        expect(be52Errori())->not->toHaveKey('coperture.0.fonte_id');
+    }
+});

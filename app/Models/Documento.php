@@ -5,6 +5,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\RegistraLeModifiche;
 use App\Traits\RisolveIFigliDelleRotte;
@@ -27,6 +28,28 @@ class Documento extends Model
         'mime_type',
         'file_size',
     ];
+
+    /** La lunghezza della colonna `name`. */
+    private const NOME_MASSIMO = 255;
+
+    /**
+     * La colonna `name` è lunga 255 caratteri: su MySQL un nome più lungo fa fallire il salvataggio. Il nome di un file
+     * caricato arriva da più di venti punti del programma, quindi si accorcia qui, in scrittura, tenendo l'estensione
+     * (`relazione_….pdf`) e contando i caratteri, non i byte (Coda 532).
+     */
+    protected function name(): Attribute
+    {
+        return Attribute::make(set: function (?string $nome) {
+            if ($nome === null || mb_strlen($nome) <= self::NOME_MASSIMO) {
+                return $nome;
+            }
+
+            // Un punto in mezzo a una frase non è un'estensione: poche lettere o cifre, alla fine, senza spazi.
+            $estensione = preg_match('/\.[A-Za-z0-9]{1,10}$/', $nome, $trovata) ? $trovata[0] : '';
+
+            return mb_substr($nome, 0, self::NOME_MASSIMO - mb_strlen($estensione)).$estensione;
+        });
+    }
 
     /**
      * Le categorie del documento — **più d'una**, dalla 1.11.0-beta.10.

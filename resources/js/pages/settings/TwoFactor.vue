@@ -98,7 +98,7 @@ const toggleRecoveryCodes = () => {
             {{ trans('settings.two_factor.disabled') }}
           </Badge>
           
-          <p class="-translate-y-1 text-stone-500 dark:text-stone-400">
+          <div class="-translate-y-1 text-stone-500 dark:text-stone-400">
             {{ trans('settings.two_factor.intro') }}
             <p class="mt-3">
             {{ trans('settings.two_factor.download_app') }}
@@ -118,7 +118,7 @@ const toggleRecoveryCodes = () => {
             </a>
             <br>
             {{ trans('settings.two_factor.follow_steps') }}
-          </p>
+          </div>
 
           <Dialog :open="showModal" @update:open="showModal = $event">
             <DialogTrigger as-child>
@@ -258,7 +258,7 @@ const toggleRecoveryCodes = () => {
             variant="outline"
             class="bg-green-50 text-green-700 border-green-200 hover:bg-green-50"
           >
-            {{ trans('settings.two_factor.enabled') }}=
+            {{ trans('settings.two_factor.enabled') }}
           </Badge>
           <p class="text-stone-500 dark:text-stone-400">
             {{ trans('settings.two_factor.enabled_description') }}

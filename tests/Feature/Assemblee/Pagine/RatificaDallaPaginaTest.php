@@ -198,7 +198,7 @@ it('la motivazione dello sforo, scritta alla registrazione, va nel punto della s
     $fattura->update(['dati_extra' => ['override_budget' => ['motivazione' => $sforo, 'importo_sforo' => 30000, 'strategia_rientro' => 'conguaglio_fine_anno']]]);
 
     $proposto = collect(\App\Services\Assemblee\ProposteDellOrdineDelGiorno::per($s->c, null))->firstWhere('chiave', 'dal_programma')['punti'][0];
-    expect($proposto['testo_pubblico'])->toBe("Ratifica della spesa oltre il preventivo di € 1.800,00 per riparazione della colonna dell'acqua\nMotivazione: " . $sforo . '.')
+    expect($proposto['testo_pubblico'])->toBe("Ratifica della spesa di € 1.800,00, di cui € 300,00 oltre il preventivo, per riparazione della colonna dell'acqua\nMotivazione: " . $sforo . '.')
         ->and($proposto['frase'])->toBe('La spesa supera il preventivo: la ratifica è dell\'assemblea. Motivazione: ' . $sforo . '.')
         ->and($proposto['dati'])->toBe(['motivazione' => $sforo, 'motivazione_di' => 'sforo']);
     // La finestra «Paga per l'urgenza» la riceve per partire già scritta.

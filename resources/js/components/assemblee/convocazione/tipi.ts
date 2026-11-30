@@ -178,7 +178,7 @@ export interface SchedaDellaConvocazione {
   bacheca: { acceso: boolean; adesso: string; si_puo: boolean; perche: string | null; url: string | null };
   prova: { attivo: boolean; perche: string | null };
   foglio: { quante: number };
-  /** «L'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).» */
+  /** «L'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3).» La pronuncia: Cass. 16399/2025. */
   email_semplice: string;
   riconvoca: { si_puo: boolean; perche: string | null; costo: string | null };
   gestisce: boolean;

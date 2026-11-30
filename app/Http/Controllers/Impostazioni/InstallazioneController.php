@@ -10,8 +10,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\User;
 use App\Services\Documenti\SpazioDocumenti;
+use App\Support\DiarioDellAvvio;
 use App\Support\FunzioniInstallazione;
 use App\Support\PersistenzaStorage;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,7 +26,7 @@ use Inertia\Response;
  */
 class InstallazioneController extends Controller
 {
-    public function __invoke(SpazioDocumenti $spazio): Response
+    public function __invoke(SpazioDocumenti $spazio, DiarioDellAvvio $diario): Response
     {
         Gate::allowIf(
             fn (User $user) => $user->hasPermissionTo(Permission::MANAGE_GENERAL_SETTINGS->value),
@@ -44,6 +46,27 @@ class InstallazioneController extends Controller
             'funzioni' => FunzioniInstallazione::mappa(),
             'documenti_stato' => PersistenzaStorage::statoDocumenti(),
             'gestione_piano_url' => config('kondomanager.gestione_piano_url') ?: null,
+            // L'avvio del contenitore (Coda 625): fuori dal contenitore non c'è.
+            'ultimo_avvio' => config('kondomanager.container', false) ? $this->ultimoAvvio($diario) : null,
         ]);
+    }
+
+    /** @return array{esito: string, passo: ?string, data: string, ora: string, secondi: ?int}|null */
+    private function ultimoAvvio(DiarioDellAvvio $diario): ?array
+    {
+        $avvio = $diario->ultimoAvvio();
+        if ($avvio === null) {
+            return null;
+        }
+
+        $quando = Carbon::parse($avvio['inizio'])->setTimezone((string) config('app.user_timezone', 'Europe/Rome'));
+
+        return [
+            'esito' => $avvio['esito'],
+            'passo' => $avvio['passo'],
+            'data' => $quando->format('d/m'),
+            'ora' => $quando->format('H:i'),
+            'secondi' => $avvio['secondi'],
+        ];
     }
 }

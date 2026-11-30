@@ -962,7 +962,7 @@ it('testi T4, controprova — la nota della vendita piena è al netto della copp
     expect($nota['residuo_uscente_cents'])->toBe(39452)
         ->and($nota['residuo_lordo_cents'])->toBe(80000)
         ->and($nota['coppia_cents'])->toBe(40548)
-        ->and($nota['testo'])->toBe('Acquirente Elsa risponde in solido con Venditore Ugo per i contributi di Interno 1 (Int. 1) relativi agli esercizi 2026 e 2025 (art. 63 co. 4 disp. att. c.c.). Nessuna quota è intestata ad Acquirente Elsa per quel periodo: a nome di Venditore Ugo risultano oggi € 394,52 non pagati su questa unità (€ 800,00 nelle rate, di cui € 405,48 già a debito di Acquirente Elsa con il conguaglio del 1 maggio 2026). Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo (Cass. 11199/2021).');
+        ->and($nota['testo'])->toBe('Acquirente Elsa risponde in solido con Venditore Ugo per i contributi di Interno 1 (Int. 1) relativi agli esercizi 2026 e 2025 (art. 63 co. 4 disp. att. c.c.). Nessuna quota è intestata ad Acquirente Elsa per quel periodo: a nome di Venditore Ugo risultano oggi € 394,52 non pagati su questa unità (€ 800,00 nelle rate, di cui € 405,48 già a debito di Acquirente Elsa con il conguaglio del 1 maggio 2026). Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo.');
 });
 
 it('testi T7 — nello storico anche le righe toccate dalla riserva portano il sottotipo del passaggio (la riga chiusa di chi vende, la sua riga d\'usufrutto, la nuda proprietà di chi compra), così la riga e il passaggio hanno lo stesso nome', function () {
@@ -1079,7 +1079,7 @@ it('straordinaria in una catena, piano senza righe di riparto (anteriore alla be
     $frasi = implode("\n", $conguaglio['frasi']);
     expect($conguaglio['coppie'])->toBe([])
         ->and($frasi)
-        ->toContain("Sulla gestione Facciata (straordinaria): le quote emesse a Venditore Ugo ({$aUgo}) non passano a chi entra: l'assemblea ha deliberato il {$data}, quando l'unità era di {$eraDi} (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236).");
+        ->toContain("Sulla gestione Facciata (straordinaria): le quote emesse a Venditore Ugo ({$aUgo}) non passano a chi entra: l'assemblea ha deliberato il {$data}, quando l'unità era di {$eraDi} (art. 63 disp. att. c.c.).");
     // Dalla .42 il piano è emesso (marzo e aprile, € 400,00) prima della vendita a Zeta, che lo prende nel conguaglio: le quattro
     // bozze seguono la delibera. Deliberata prima, restano a Ugo; deliberata dopo, passano a Zeta, e sono davvero sue.
     $delibera === '2026-02-15'
@@ -1097,7 +1097,7 @@ it('testi T5, vendita piena — il blocco 2 dice che la straordinaria segue la c
     $frasi = implode("\n", ruAnteprima($this, $s, ['tipo' => 'vendita', 'riga_uscente_id' => $s['rigaV'], 'anagrafica_entrante_id' => $s['a']->id, 'decorrenza' => '2026-05-01', 'quota' => 100, 'tipologia' => 'proprietario',
         'copia_autentica' => true, 'copia_autentica_il' => '2026-05-06', 'estremi_titolo' => 'rep. 1', 'pertinenze' => [], 'ho_letto' => true, 'nota_cancello' => 'Vendita piena, rogito letto'])['rate']['frasi']);
     expect($frasi)
-        ->toContain('Le rate già emesse non si toccano. Il conguaglio fra Venditore Ugo e Acquirente Elsa è proposto come due righe di saldo che sommano a zero, sulla gestione di ciascun piano: la quota ordinaria è divisa in proporzione ai giorni; la quota straordinaria va a chi era titolare alla data della delibera o, se la fattura dichiara la competenza, si divide per giorni su quella (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236).')
+        ->toContain('Le rate già emesse non si toccano. Il conguaglio fra Venditore Ugo e Acquirente Elsa è proposto come due righe di saldo che sommano a zero, sulla gestione di ciascun piano: la quota ordinaria è divisa in proporzione ai giorni; la quota straordinaria va a chi era titolare alla data della delibera o, se la fattura dichiara la competenza, si divide per giorni su quella (art. 63 disp. att. c.c.).')
         ->not->toContain('per intero a chi era titolare alla data della delibera');
 });
 

@@ -32,7 +32,7 @@ class SegnalazioniStatsController extends Controller
 
         if(
             $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) || 
-            $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) 
+            $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) 
         {
 
             $counts = Segnalazione::selectRaw("

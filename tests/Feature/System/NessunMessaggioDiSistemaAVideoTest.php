@@ -32,6 +32,15 @@ const CATCH_CHE_MOSTRANO_IL_TESTO = [
     'app/Http/Controllers/Impostazioni/MailSettingsController.php' => 'la risposta del server di posta',
 ];
 
+/**
+ * Il wizard d'installazione, che non chiede l'accesso: nessun testo di sistema, salvo i due pulsanti di diagnosi, che mostrano la
+ * risposta chiesta (la connessione al database, l'email di prova). File => [quanti `catch` al massimo, motivo].
+ */
+const CATCH_DEL_WIZARD_CHE_MOSTRANO_IL_TESTO = [
+    'app/Livewire/Installer/FixedEnvironmentSettings.php' => [1, '«Testa connessione»: la risposta del server del database'],
+    'app/Livewire/Installer/MailSettings.php' => [1, 'l\'email di prova: il rifiuto del server di posta'],
+];
+
 function guastoDelDatabase(): QueryException
 {
     return new QueryException('mysql', 'insert into `casse` (`nome`) values (?)', ['Banca'],
@@ -107,18 +116,20 @@ it('l\'aggiornamento che non si prepara per un guasto non mostra il testo nell\'
     expect($errore)->not->toContain('SQLSTATE')->toContain('problema del programma');
 });
 
-it('nessun catch generico dei controller mette il testo dell\'eccezione in pagina', function () {
+/** @return list<string> i `catch` generici della cartella che mettono in pagina il testo dell'eccezione, come "file:riga" */
+function catchCheMostranoIlTesto(string $cartella, array $esclusi = []): array
+{
     $catch = '/catch\s*\(\s*([\\\\\w|\s]+?)\s+\$(\w+)\s*\)\s*\{/';
-    $registro = '/(\\\\?Illuminate\\\\Support\\\\Facades\\\\)?Log::\w+\s*\(|report\s*\(|ErroriDiagnosticabili::registra\s*\(|MessaggioPerLaPagina::di\s*\(|logger\(\)->\w+\(/';
+    $registro = '/(\\\\?Illuminate\\\\Support\\\\Facades\\\\)?Log::\w+\s*\(|report\s*\(|ErroriDiagnosticabili::registra\s*\(|MessaggioPerLaPagina::(?:di|guasto)\s*\(|logger\(\)->\w+\(/';
     $trovati = [];
 
-    $file = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path('app/Http/Controllers')));
+    $file = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path($cartella)));
     foreach ($file as $f) {
         if ($f->getExtension() !== 'php') {
             continue;
         }
         $relativo = str_replace(base_path().'/', '', $f->getPathname());
-        if (array_key_exists($relativo, CATCH_CHE_MOSTRANO_IL_TESTO)) {
+        if (in_array($relativo, $esclusi, true)) {
             continue;
         }
         $sorgente = file_get_contents($f->getPathname());
@@ -157,5 +168,16 @@ it('nessun catch generico dei controller mette il testo dell\'eccezione in pagin
         }
     }
 
-    expect($trovati)->toBe([]);
+    return $trovati;
+}
+
+it('nessun catch generico dei controller mette il testo dell\'eccezione in pagina', function () {
+    expect(catchCheMostranoIlTesto('app/Http/Controllers', array_keys(CATCH_CHE_MOSTRANO_IL_TESTO)))->toBe([]);
+});
+
+it('nessun catch generico del wizard mette il testo dell\'eccezione in pagina, salvo i pulsanti di diagnosi', function () {
+    $perFile = collect(catchCheMostranoIlTesto('app/Livewire/Installer'))->countBy(fn (string $r) => explode(':', $r)[0]);
+    $troppi = $perFile->filter(fn (int $quanti, string $file) => $quanti > (CATCH_DEL_WIZARD_CHE_MOSTRANO_IL_TESTO[$file][0] ?? 0));
+
+    expect($troppi->all())->toBe([]);
 });

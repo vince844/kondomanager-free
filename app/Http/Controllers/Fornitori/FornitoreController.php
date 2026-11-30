@@ -379,6 +379,15 @@ class FornitoreController extends Controller
                 );
             }
 
+            // Le regolazioni immediate hanno il fornitore sulla registrazione, e il registro di contabilità lo nomina (la chiave esterna lo impedirebbe
+            // comunque, con una frase generica).
+            $regolazioni = \App\Models\Gestionale\ScritturaContabile::withTrashed()->where('fornitore_id', $fornitore->id)->count();
+            if ($regolazioni > 0) {
+                return back()->with($this->flashError("Il fornitore «{$fornitore->ragione_sociale}» ha {$regolazioni} "
+                    .($regolazioni === 1 ? 'regolazione immediata' : 'regolazioni immediate')
+                    .' nel giornale: non si può eliminare, perché il registro di contabilità lo nomina.'));
+            }
+
             // Iniziamo la transazione per essere sicuri che la pulizia sia completa
             DB::beginTransaction();
 

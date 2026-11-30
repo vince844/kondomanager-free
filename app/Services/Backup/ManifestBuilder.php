@@ -40,6 +40,9 @@ class ManifestBuilder
             // 'full' = database + documenti + .env; 'db_only' = solo dump database
             'contents' => $backup->type ?? Backup::TYPE_FULL,
             'encrypted' => (bool) $backup->encrypted,
+            // La descrizione di quando il backup è nato (Coda 836): serve a un archivio portato su un'altra installazione.
+            // Chiave in più, ignorata dai lettori precedenti, senza alzare `manifest_format`.
+            'description' => $backup->description,
             'app' => [
                 'name' => (string) config('app.name'),
                 // ⚠️ La versione REGISTRATA A DATABASE, non quella dei file.

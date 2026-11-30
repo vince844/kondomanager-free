@@ -248,9 +248,7 @@ class SegnalazioneController extends Controller
             'createdBy.anagrafica',
             'condominio',
             'commenti.autore.anagrafica',
-            'commentiInAttesa' => function ($query) use ($user) {
-                $query->where('user_id', $user->id)->with('autore.anagrafica');
-            },
+            ...RegoleCommenti::inAttesaInScheda($user, $segnalazione, 'user'),
         ];
 
         if (app(\App\Settings\GeneralSettings::class)->segnalazioni_assegnazione_visibile_nel_portale) {

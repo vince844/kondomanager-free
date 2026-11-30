@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import MoneyInput from '@/components/MoneyInput.vue';
 import InputError from '@/components/InputError.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { AlertCircle, CheckCircle2, RotateCcw,  User, Building, ArrowRight, FileText, Receipt, ArrowRightLeft, Info, Lock, Wallet } from 'lucide-vue-next';
+import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw,  User, Building, ArrowRight, FileText, Receipt, ArrowRightLeft, Info, Lock, Wallet } from 'lucide-vue-next';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { usePermission } from "@/composables/permissions";
 import { usePaymentDistribution } from '@/composables/usePaymentDistribution';
@@ -31,6 +31,7 @@ import { FRASE_VERSAMENTO_ACCORDO, firmaOrdine, fraseFuoriOrdine, imputazioneMan
 import { oggiLocale } from '@/lib/giorno';
 import { centesimiAlDebitoEreditato, chiaveEreditato, debitoEreditatoDaMandare, fraseDelDebitoPassato, intestatariDellaRicevuta, perchéNonVaIlDebitoEreditato, scelteAgliEredi,
     spaccatoDellAllocato, tuttoNellaRiga, type DebitoEreditatoDellIncasso, type IntestatarioDellaRicevuta, type SuccessioneDelDefunto } from '@/lib/gestionale/addebiti/debitoEreditatoNellIncasso';
+import { avvisoRataNonEmessa } from '@/lib/gestionale/incassi/rataNonEmessa';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 
 const props = defineProps<{
@@ -699,13 +700,32 @@ const previewContabile = computed(() => {
     }).filter(Boolean) as any[];
 
     return {
-        hasData: righePagate.length > 0 || importo > 0,
+        // Solo con almeno una rata spuntata, anche a credito: con il solo importo scritto non c'è niente da registrare, e il server rifiuta.
+        hasData: righePagate.length > 0,
         totale_versato: importo,
         allocato_rate: totalAllocato.value,
         anticipo: eccedenza,
         righe: righePagate
     };
 });
+
+/**
+ * «Conferma incasso» resta spento finché non c'è niente da registrare: nessuna rata spuntata e nessuna cifra sul debito ereditato. Il motivo,
+ * con le parole del server (`StoreIncassoRateRequest`), sta sotto il pulsante.
+ */
+const senzaRighe = computed(() => !previewContabile.value.hasData && centesimiEreditato.value === 0);
+
+/**
+ * Le rate non ancora emesse scelte nel modulo: quelle che ricevono il versamento (importo positivo) e quelle da cui si preleva il credito (importo
+ * negativo). L'incasso resta permesso, e sotto le rate l'avviso dice che cosa ne segue.
+ */
+const nonEmesseScelte = (verso: (importo: number) => boolean) => form.dettaglio_pagamenti
+    .filter((p: any) => verso(Number(p.importo)))
+    .map((p: any) => rateList.value.find((r) => r.id === p.rata_id))
+    .filter((r: any) => r && (!r.is_emitted || Number(r.is_emitted) === 0)) as Array<{ descrizione: string; pregresso?: boolean }>;
+const rateNonEmesseSpuntate = computed(() => nonEmesseScelte((importo) => importo > 0));
+const rateNonEmesseDaCuiSiPreleva = computed(() => nonEmesseScelte((importo) => importo < 0));
+const avvisoNonEmessa = computed(() => avvisoRataNonEmessa(rateNonEmesseSpuntate.value, rateNonEmesseDaCuiSiPreleva.value));
 
 /**
  * Numero di serie della ricerca in corso.
@@ -774,9 +794,8 @@ const svuotaRicerca = () => {
     creditiRifiutati.value.clear();
     rawRateList.value = [];
 
-    // L'importo si azzera per **sicurezza**, non per pulizia. Lasciandolo, in modalità immobile
-    // togliere l'unità lascerebbe `pagante_id` valorizzato e `previewContabile.hasData` vero
-    // (basta importo maggiore di zero): «Conferma incasso» acceso sopra un elenco vuoto.
+    // L'importo si azzera per **sicurezza**, non per pulizia: era di quella ricerca. Lasciandolo, in modalità immobile
+    // togliere l'unità lascerebbe `pagante_id` valorizzato e un anticipo scritto sopra un elenco vuoto.
     // Il prezzo è che si perde anche `prefill_importo` arrivato dal link della segnalazione —
     // riselezionando la stessa persona l'elenco torna, l'importo no.
     form.importo_totale = '';
@@ -1808,11 +1827,14 @@ onMounted(async () => {
                         </div>
                         <Button
                             @click="submit"
-                            :disabled="form.processing || verificandoOrdine || !(previewContabile.hasData || centesimiEreditato > 0) || !form.pagante_id || !!sceltaMancante"
+                            :disabled="form.processing || verificandoOrdine || senzaRighe || !form.pagante_id || !!sceltaMancante"
                             class="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-md transition-all text-sm"
                         >
                             <CheckCircle2 class="w-4 h-4 mr-2" /> Conferma incasso
                         </Button>
+                        <p v-if="senzaRighe" data-testid="motivo-senza-righe" class="mt-2 px-1 text-center text-xs leading-snug text-amber-700 dark:text-amber-300">
+                            Scegli almeno una rata da pagare, o il debito ereditato da coprire.
+                        </p>
                     </div>
                 </div>
 
@@ -1857,8 +1879,8 @@ onMounted(async () => {
                         <div class="px-3 py-2 border-b bg-gray-50/50 flex justify-between items-center shrink-0">
                             <div class="flex items-center gap-4">
                                 <div class="flex items-center bg-white border rounded-md px-1 py-0.5 h-7 shadow-sm cursor-pointer select-none" @click="toggleMode">
-                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'auto' ? 'bg-primary text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
-                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'manual' ? 'bg-primary text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
+                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
+                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
                                 </div>
 
                                 <div class="flex items-center gap-2 ml-2 border-l pl-4">
@@ -2203,6 +2225,20 @@ onMounted(async () => {
                                 <div class="text-center">
                                     <p class="font-medium text-sm text-slate-500">Nessuna rata visualizzata</p>
                                     <p class="text-xs text-slate-400 mt-1">Seleziona un condomino o un immobile per iniziare</p>
+                                </div>
+                            </div>
+
+                            <!-- L'incasso su una rata non ancora emessa resta permesso: l'avviso sta sotto le rate e, se l'elenco scorre, resta in vista. -->
+                            <div v-if="avvisoNonEmessa" class="sticky bottom-0 z-10 bg-white px-3 pb-3 pt-2">
+                                <div data-testid="avviso-rata-non-emessa" role="status"
+                                    class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                    <p class="flex items-center gap-1.5 text-xs font-bold">
+                                        <AlertTriangle class="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                                        <span data-testid="titolo-rata-non-emessa">{{ avvisoNonEmessa.titolo }}</span>
+                                    </p>
+                                    <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-snug">
+                                        <li v-for="(punto, i) in avvisoNonEmessa.punti" :key="i">{{ punto }}</li>
+                                    </ul>
                                 </div>
                             </div>
                         </div>

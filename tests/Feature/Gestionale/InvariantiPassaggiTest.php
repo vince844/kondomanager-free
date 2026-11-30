@@ -1407,7 +1407,7 @@ it('coerenza, decisione 28.8 b — la nota di solidarietà della vendita della s
     $note = app(\App\Services\Subentro\NotaSolidarieta::class)->per($s['c'], $carlo);
     expect($note)->toHaveCount(1)
         ->and($note[0]['testo'])->toStartWith("Compratore Carlo risponde in solido con {$venditore} per i contributi di Interno 1 (Int. 1) relativi agli esercizi 2026 e 2025 (art. 63 co. 4 disp. att. c.c.).")
-        ->toEndWith("Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo (Cass. 11199/2021). Dal 1 settembre 2026 Compratore Carlo, nudo proprietario, {$finale} per i contributi di Interno 1 (Int. 1) (art. 67 ult. co. disp. att. c.c.).");
+        ->toEndWith("Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo. Dal 1 settembre 2026 Compratore Carlo, nudo proprietario, {$finale} per i contributi di Interno 1 (Int. 1) (art. 67 ult. co. disp. att. c.c.).");
 })->with([
     // Un nudo proprietario e un usufruttuario, sulla stessa quota.
     'rivendita della nuda proprietà nata da una riserva' => ['riserva', 'Acquirente Elsa', 'e Venditore Ugo, usufruttuario, rispondono in solido'],

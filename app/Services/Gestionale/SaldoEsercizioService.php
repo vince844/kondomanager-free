@@ -10,6 +10,7 @@ use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestione;
 use App\Models\Saldo;
+use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper; 
 use Illuminate\Support\Facades\DB;
 
@@ -179,7 +180,7 @@ class SaldoEsercizioService
         return sprintf(
             "Saldo Netto %s processato il %s",
             $importoFormattato,
-            now()->format('d/m/Y H:i')
+            DateHelper::istanteUtente(now())
         );
     }
 }

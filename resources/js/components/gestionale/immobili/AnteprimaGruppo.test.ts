@@ -132,6 +132,24 @@ describe('AnteprimaGruppo — l\'insieme di passaggi (tappa 7, decisione 705)', 
         expect(w.findAll('input[type="checkbox"], button[role="checkbox"]')).toHaveLength(1);
     });
 
+    test('la spesa che hai assegnato a chi esce: il blocco con le frasi del server, come nel pannello di un passaggio solo', () => {
+        const spesa = {
+            riga_fattura_id: 7, descrizione: 'Citofono', importo: 30000, importo_formattato: '€ 300,00', parte: 30000, parte_formattata: '€ 300,00', fattura_del: '15/11/2025',
+            piano: 'Spese Interno 5', uscente: 'Cecilia Angeli', entrante: 'Luca Toscani', riserva: false, consigliata: 'giorni', scelta: 'giorni', nota: 'Accordo nel rogito',
+            scelte: {}, nella_coppia: 3781, nella_coppia_formattato: '€ 37,81',
+            frasi: ['Citofono, € 300,00: per giorni.', 'Conguaglio di questa spesa: € 37,81 a debito di Luca Toscani, a credito di Cecilia Angeli.', 'Nota: «Accordo nel rogito»'],
+        };
+        const w = monta({ dati: gruppo({ spese_assegnate: [spesa] }) });
+        const blocchi = w.findAll('[data-testid="pannello-spesa-assegnata"]');
+
+        expect(blocchi).toHaveLength(1);
+        expect(blocchi[0].text().replace(/\s+/g, ' ')).toContain('Spesa che hai assegnato a Cecilia Angeli');
+        expect(blocchi[0].text().replace(/\s+/g, ' ')).toContain('a debito di Luca Toscani, a credito di Cecilia Angeli');
+        expect(blocchi[0].findAll('p')[2].classes()).toContain('text-xs');
+        // Senza spese il blocco non c'è.
+        expect(monta().find('[data-testid="pannello-spesa-assegnata"]').exists()).toBe(false);
+    });
+
     test('il riquadro «In tutto» dice quello che arriva a chi entra, con la frase del server', () => {
         const w = monta();
 

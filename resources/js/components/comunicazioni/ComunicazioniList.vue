@@ -12,6 +12,7 @@ import { CircleArrowDown, CircleArrowRight, CircleArrowUp, CircleAlert, Tags } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { trans } from 'laravel-vue-i18n';
 import type { Comunicazione } from '@/types/comunicazioni';
+import { statoNonUscita } from '@/lib/pubblicazione';
 
 const props = defineProps<{
     comunicazioni: Comunicazione[];
@@ -43,6 +44,9 @@ const toggleExpanded = (id: number) => {
         expandedIds.value.add(id);
     }
 };
+
+// Le proprie non ancora uscite portano lo stesso segno degli elenchi.
+const segnoNonUscita = (riga: Comunicazione) => statoNonUscita('comunicazioni', riga.is_published, riga.is_approved);
 
 const truncate = (text: string, length: number = 120) => {
     return text.length > length ? `${text.slice(0, length)}...` : text;
@@ -99,6 +103,14 @@ const truncate = (text: string, length: number = 120) => {
                                 name: comunicazione.created_by.user.name
                             }) }}
                         </p>
+                        <span
+                            v-if="segnoNonUscita(comunicazione)"
+                            data-stato-non-uscita
+                            class="mt-0.5 inline-flex items-center gap-1 text-xs font-normal text-gray-500 dark:text-slate-400"
+                        >
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="segnoNonUscita(comunicazione)?.dotClass"></span>
+                            {{ trans(segnoNonUscita(comunicazione)?.chiave ?? '') }}
+                        </span>
 
                         <!-- Description -->
                         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">

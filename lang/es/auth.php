@@ -27,6 +27,8 @@ return [
     'too_many_2fa_attempts'     => 'Too many two-factor authentication attempts. Try again in :seconds seconds.',
     'two_factor_expired'        => 'La verificación del código ha caducado: introduce de nuevo email y contraseña.',
     'two_factor_restart'        => 'Demasiados códigos erróneos: introduce de nuevo email y contraseña.',
+    'two_factor_key_changed'    => 'La clave de esta instalación ha cambiado: el código no se puede comprobar. Quien gestiona la instalación tiene que volver a poner la clave anterior.',
+    'two_factor_key_restart'    => 'La clave de esta instalación ha cambiado: introduce de nuevo tu email y contraseña.',
     
     /* ------------------------------------------------------------------
      | Headers, Titles and Descriptions

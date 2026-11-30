@@ -388,3 +388,91 @@ it('Coda 447 — se l espressione per le righe del database non si può valutare
         @unlink($percorso);
     }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Coda 462 — le righe del database che scriveva il file di installazione
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Come il file di installazione a file singolo lascia il `.env` su un hosting condiviso o dietro un proxy: sostituisce sul posto le righe commentate del
+ * file di esempio, quindi le tre righe finiscono subito sotto i due commenti, consecutive.
+ */
+const PROXY_INSTALLATORE_COMMENTI = "# Database advanced configuration, only change if necessary\n"
+    ."# Esempio: MySQL 5.5 o precedenti senza supporto utf8mb4/InnoDB\n";
+
+const PROXY_INSTALLATORE_FIRMA = PROXY_INSTALLATORE_COMMENTI.PROXY_PONTE_RIGHE_DB;
+
+/** Il `.env` di un'installazione fatta così: la firma in mezzo, il proxy già scritto più sotto, altre righe dopo. */
+const PROXY_INSTALLATORE_ENV = PROXY_PONTE_ENV."\n".PROXY_INSTALLATORE_FIRMA."\nSESSION_DRIVER=file\nTRUSTED_PROXIES=PRIVATE_SUBNETS\n";
+
+it('Coda 462 — toglie le tre righe che il file di installazione ha scritto sotto i due commenti, con la nota al loro posto', function () {
+    [$esito, $dopo] = proxyPonteApplica(PROXY_INSTALLATORE_ENV);
+    // La stessa nota che il provider lascia per le righe del ponte (Coda 447).
+    $nota = substr(proxyPonteApplica(PROXY_PONTE_ENV."\n\n".PROXY_PONTE_BLOCCO_NUOVO."\n".PROXY_PONTE_RIGHE_DB)[1],
+        strlen(PROXY_PONTE_ENV."\n\n".PROXY_PONTE_BLOCCO_NUOVO."\n"));
+
+    expect($esito)->toBe('ripulito')
+        ->and(proxyPonteAssegnazioniDb($dopo))->toBe([])
+        ->and($dopo)->toBe(PROXY_PONTE_ENV."\n".PROXY_INSTALLATORE_COMMENTI.$nota."\nSESSION_DRIVER=file\nTRUSTED_PROXIES=PRIVATE_SUBNETS\n");
+});
+
+it('Coda 462 — dopo la pulizia il .env si legge senza le variabili del database, e il giro dopo non cambia niente', function () {
+    $percorso = proxyPonteEnv(PROXY_INSTALLATORE_ENV);
+    $provider = new UpgradePatchServiceProvider(app());
+
+    try {
+        expect($provider->sistemaIlFileEnv($percorso))->toBe('ripulito');
+        $dopoUno = file_get_contents($percorso);
+
+        expect(Dotenv\Dotenv::parse($dopoUno))->toBe([
+            'APP_NAME' => 'Kondomanager', 'APP_ENV' => 'production', 'DB_HOST' => 'localhost',
+            'SESSION_DRIVER' => 'file', 'TRUSTED_PROXIES' => 'PRIVATE_SUBNETS',
+        ])
+            ->and($provider->sistemaIlFileEnv($percorso))->toBe('gia-configurato')
+            ->and(file_get_contents($percorso))->toBe($dopoUno);
+    } finally {
+        @unlink($percorso);
+    }
+});
+
+it('Coda 462 — la firma vale anche senza nessuna riga dei proxy, e il blocco dei proxy arriva al giro dopo', function () {
+    $percorso = proxyPonteEnv(PROXY_PONTE_ENV."\n".PROXY_INSTALLATORE_FIRMA);
+    $provider = new UpgradePatchServiceProvider(app());
+
+    try {
+        expect($provider->sistemaIlFileEnv($percorso))->toBe('ripulito')
+            ->and(proxyPonteAssegnazioniDb(file_get_contents($percorso)))->toBe([])
+            ->and($provider->sistemaIlFileEnv($percorso))->toBe('aggiunto')
+            ->and(proxyPonteAssegnazioni(file_get_contents($percorso)))->toBe(['TRUSTED_PROXIES='.UpgradePatchServiceProvider::VALORE]);
+    } finally {
+        @unlink($percorso);
+    }
+});
+
+it('Coda 462 — chi le righe le ha scritte a mano resta com\'è', function (string $righe) {
+    $prima = PROXY_PONTE_ENV."\n".$righe."\nTRUSTED_PROXIES=PRIVATE_SUBNETS\n";
+
+    [$esito, $dopo] = proxyPonteApplica($prima);
+
+    expect($esito)->toBe('gia-configurato')
+        ->and($dopo)->toBe($prima);
+})->with([
+    'il motore come suggerisce il file di esempio' => [PROXY_INSTALLATORE_COMMENTI."DB_CHARSET=utf8\nDB_COLLATION=utf8_unicode_ci\nDB_ENGINE=InnoDB\n"],
+    'le righe scommentate, con gli spazi in fondo che aveva il file di esempio' => [PROXY_INSTALLATORE_COMMENTI."DB_CHARSET=utf8      \nDB_COLLATION=utf8_unicode_ci  \nDB_ENGINE=\"InnoDB ROW_FORMAT=DYNAMIC\"\n"],
+    'le tre righe senza i due commenti' => [PROXY_PONTE_RIGHE_DB],
+    'con uno solo dei due commenti' => ["# Esempio: MySQL 5.5 o precedenti senza supporto utf8mb4/InnoDB\n".PROXY_PONTE_RIGHE_DB],
+    'con un commento proprio al posto del primo' => ["# le mie\n# Esempio: MySQL 5.5 o precedenti senza supporto utf8mb4/InnoDB\n".PROXY_PONTE_RIGHE_DB],
+    'con una riga vuota fra i commenti e le righe' => [PROXY_INSTALLATORE_COMMENTI."\n".PROXY_PONTE_RIGHE_DB],
+    'con un altro set di caratteri' => [PROXY_INSTALLATORE_COMMENTI."DB_CHARSET=utf8mb4\nDB_COLLATION=utf8_unicode_ci\nDB_ENGINE=\"InnoDB ROW_FORMAT=DYNAMIC\"\n"],
+    'con il motore seguito da un commento' => [PROXY_INSTALLATORE_COMMENTI."DB_CHARSET=utf8\nDB_COLLATION=utf8_unicode_ci\nDB_ENGINE=\"InnoDB ROW_FORMAT=DYNAMIC\" # mio\n"],
+    'solo due righe' => [PROXY_INSTALLATORE_COMMENTI."DB_CHARSET=utf8\nDB_COLLATION=utf8_unicode_ci\n"],
+    'il file di esempio com\'è, con le righe commentate' => [PROXY_INSTALLATORE_COMMENTI."# DB_CHARSET=utf8      \n# DB_COLLATION=utf8_unicode_ci  \n# DB_ENGINE=InnoDB\n"],
+]);
+
+it('Coda 462 — la firma vale anche in un .env salvato con le righe di Windows, e la nota ha lo stesso fine riga', function () {
+    [$esito, $dopo] = proxyPonteApplica(str_replace("\n", "\r\n", PROXY_INSTALLATORE_ENV));
+
+    expect($esito)->toBe('ripulito')
+        ->and(proxyPonteAssegnazioniDb($dopo))->toBe([])
+        ->and(str_replace("\r\n", '', $dopo))->not->toContain("\n");
+});

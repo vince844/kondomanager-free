@@ -104,6 +104,17 @@ describe('AnagraficheList — i piani che cambiano dopo una quota corretta', () 
         expect(t).toContain('Strada: «Ricalcola» dalla pagina del piano.');
     });
 
+    test('fermo (la spesa data a chi non è più titolare): la frase del server al posto di «Ricalcola», anche in bozza', () => {
+        const fermo = 'Impossibile calcolare: la spesa dell\'unità Interno 5 della fattura n. 12 del 15/11/2025 è data a Rossi, che fra quella data e il periodo del piano '
+            + 'non risulta più titolare dell\'unità. Per scegliere di nuovo a chi va, elimina il piano in bozza e ricrealo dal carrello (se ha rate emesse, prima annulla le emissioni).';
+        const w = monta({ riga: RIGA, piani: [{ ...PREVENTIVO, stato: 'bozza', fermo }] });
+        const t = testo(w, '[data-testid="piano-che-cambia"]');
+
+        expect(t).toContain(`«Ricalcola» si ferma. ${fermo}`);
+        expect(t).not.toContain('Strada: «Ricalcola» dalla pagina del piano.');
+        expect(w.find('[data-testid="strada-ferma"]').exists()).toBe(true);
+    });
+
     test('la guida a cassetto si apre con le quattro righe', async () => {
         const w = monta({ riga: RIGA, piani: [PREVENTIVO] });
         expect(w.find('[data-testid="guida-quota-corretta"]').exists()).toBe(false);

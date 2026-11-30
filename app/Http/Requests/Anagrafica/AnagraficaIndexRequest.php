@@ -43,6 +43,8 @@ class AnagraficaIndexRequest extends FormRequest
             'page'             => ['sometimes', 'integer', 'min:1'],
             'per_page'         => ['sometimes', 'integer'],
             'nome'             => ['sometimes', 'string', 'max:255'],
+            // «Guardale» dell'avviso: solo chi non ha più un'unità nel suo condominio (`AnagraficaController::senzaUnita`).
+            'senza_unita'      => ['sometimes', 'nullable', 'boolean'],
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili())));
     }
 }

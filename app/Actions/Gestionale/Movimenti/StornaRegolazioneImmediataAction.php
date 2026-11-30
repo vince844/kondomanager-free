@@ -99,6 +99,8 @@ class StornaRegolazioneImmediataAction
                     : ($scrittura->data_competenza?->format('Y-m-d') ?? DateHelper::oggiUtente()),
                 'causale' => mb_substr($causale, 0, 255),
                 'tipo_movimento' => TipoMovimentoContabile::STORNO_REGOLAZIONE_IMMEDIATA,
+                // Lo storno ha il fornitore della registrazione che annulla.
+                'fornitore_id' => $scrittura->fornitore_id,
                 'stato' => 'registrata',
                 'created_by' => Auth::id(),
                 'note' => 'Annullamento prot. '.$scrittura->numero_protocollo,

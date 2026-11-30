@@ -166,13 +166,17 @@ const soglia = (cents: number) =>
                     <TabsContent value="delega" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Aggiorna scadenze»</h3>
-                            <p>
-                                Ricalcola le deleghe in bozza a partire dai pagamenti registrati. Le bozze non
-                                sono documenti: si rifanno da capo ogni volta, e quelle di un esercizio chiuso passano
-                                all'esercizio corrente. Le deleghe confermate, versate, stornate o annullate non le tocca.
-                                Il pulsante <strong>diventa ambra con un numero</strong> quando ci sono ritenute
-                                operate che non stanno ancora in nessuna delega.
-                            </p>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li>Ricalcola le deleghe in bozza a partire dai pagamenti registrati.</li>
+                                <li>
+                                    Le bozze non sono documenti: si rifanno da capo ogni volta, e quelle di un esercizio chiuso passano
+                                    all'esercizio corrente. Le deleghe confermate, versate, stornate o annullate non le tocca.
+                                </li>
+                                <li>
+                                    Il pulsante <strong>diventa ambra con un numero</strong> quando ci sono ritenute
+                                    operate che non stanno ancora in nessuna delega.
+                                </li>
+                            </ul>
                         </section>
 
                         <section>
@@ -196,20 +200,35 @@ const soglia = (cents: number) =>
                                 il nuovo non le toglie dall'elenco, e le ritenute di dicembre, che si versano entro il
                                 16 gennaio, restano in vista. Il cumulo delle soglie non si interrompe al cambio di esercizio.
                             </p>
-                            <p class="mt-2">
-                                «Aggiorna scadenze» rifà tutte le bozze, di qualunque esercizio, e le fa nascere nell'esercizio
-                                corrente. Una delega di un altro esercizio ne porta il nome nell'elenco e nella sua scheda: se
-                                ne registri il versamento, la scrittura va in quell'esercizio. Le deleghe già versate, stornate
-                                o annullate dei vecchi esercizi restano nell'elenco, con il nome del loro esercizio; il totale
-                                «Versato» è quello dell'esercizio corrente.
-                            </p>
+                            <ul class="ml-5 mt-2 list-disc space-y-1.5">
+                                <li>«Aggiorna scadenze» rifà tutte le bozze, di qualunque esercizio, e le fa nascere nell'esercizio corrente.</li>
+                                <li>Una delega di un altro esercizio ne porta il nome nell'elenco e nella sua scheda: se ne registri il versamento, la scrittura va in quell'esercizio.</li>
+                                <li>
+                                    Le deleghe già versate, stornate o annullate dei vecchi esercizi restano nell'elenco, con il nome del loro esercizio; il totale
+                                    «Versato» è quello dell'esercizio corrente.
+                                </li>
+                            </ul>
                             <p class="mt-2">
                                 Le ritenute degli esercizi chiusi che non sono mai finite in una delega ricompaiono qui, con la
-                                loro scadenza di legge, anche se è già passata. Se una di queste l'hai già versata fuori dal
-                                programma, il programma non lo sa e non c'è un modo per dirglielo: non versarla una seconda volta.
-                                Annullare la delega la toglie da «Da versare» e da «Scadute», ma il pulsante «Aggiorna scadenze»
-                                continua a contarla e la rifà al prossimo ricalcolo, insieme alle ritenute che le stanno accanto.
+                                loro scadenza di legge, anche se è già passata. Se una l'hai già versata con un altro programma,
+                                segnala «Versata fuori dal programma» (sotto). Annullare la delega non basta: «Aggiorna scadenze»
+                                la rifà al prossimo ricalcolo.
                             </p>
+                        </section>
+
+                        <section data-guida="versata-fuori">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Versata fuori dal programma»</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li><strong>Quando serve.</strong> Una ritenuta in bozza che hai già versato con l'F24 di un altro programma o della banca.</li>
+                                <li><strong>Dove si trova.</strong> Sulla delega in bozza, sotto «Registra versamento»; nello scadenzario, nel menu «···» della bozza.</li>
+                                <li><strong>Che cosa scegli.</strong> Le ritenute versate, la data del versamento, il riferimento dell'F24 se lo hai. La data non è dopo oggi, né prima del pagamento più vecchio fra quelli scelti.</li>
+                                <li><strong>L'uscita dalla banca.</strong> «Da registrare»: il programma scrive il versamento, DARE 2202 / AVERE banca. «È già nel programma»: non scrive niente, se l'uscita l'avevi già registrata.</li>
+                                <li><strong>Con un esercizio chiuso.</strong> Se la data cade in un esercizio chiuso, resta solo «È già nel programma»: la banca di quell'esercizio non si tocca più.</li>
+                                <li><strong>Che cosa succede.</strong> Nasce una delega versata con le sole ritenute scelte, con il segno «Fuori dal programma». Esce dallo scadenzario e non torna con «Aggiorna scadenze». Le ritenute non scelte restano nella bozza.</li>
+                                <li><strong>Che cosa resta.</strong> Il modello F24 non si stampa: c'è già stato. Con «È già nel programma» il debito verso l'Erario resta sul conto finché non lo chiude la registrazione che avevi fatto: la situazione patrimoniale lo dice.</li>
+                                <li><strong>Come si torna indietro.</strong> Sulla delega, «Annulla la segnatura» con il motivo. Se avevi registrato l'uscita, si storna anche il versamento. Le ritenute tornano da versare.</li>
+                                <li><strong>Senza l'uscita registrata</strong> l'annullamento vale anche per i giorni passati. Se la data è in un esercizio chiuso o con il rendiconto approvato, la scheda lo dice prima.</li>
+                            </ul>
                         </section>
 
                         <section>
@@ -282,10 +301,14 @@ const soglia = (cents: number) =>
                                 uguale e contrario invece di riscrivere il passato. Dopo lo storno le ritenute
                                 tornano da versare e rientrano nel prossimo calcolo.
                             </p>
-                            <p class="mt-2">
-                                Se storni un pagamento la cui ritenuta è già stata versata, il programma te lo dice;
-                                la delega del pagamento rifatto porta l'avviso «non versarla di nuovo».
-                            </p>
+                            <div class="mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" data-guida="ritenuta-gia-versata">
+                                <p class="font-semibold text-slate-900 dark:text-slate-100">Il pagamento stornato con la ritenuta già versata</p>
+                                <ul class="mt-1 list-disc space-y-1 pl-5">
+                                    <li><strong>Che cosa succede.</strong> La ritenuta di una fattura si versa una volta: il pagamento rifatto della stessa fattura riconosce quella già versata, e non la porta in una delega nuova. Lo storno e la registrazione del pagamento rifatto lo dicono, con la cifra e la data della delega.</li>
+                                    <li><strong>Che cosa controllare.</strong> La riga della delega versata resta con il mese del primo pagamento. Se il bonifico non si rifà, la ritenuta versata resta un credito verso l'Erario.</li>
+                                    <li><strong>Le deleghe di prima.</strong> Una delega nata prima con la stessa ritenuta lo dice nella scheda e nello scadenzario: in bozza si rifà con «Aggiorna scadenze», confermata si riporta in bozza. Se la stessa ritenuta è già stata versata due volte, lo scadenzario dice la cifra in più.</li>
+                                </ul>
+                            </div>
                             <div class="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                                 <AlertTriangle class="h-4 w-4 shrink-0" />
                                 <p>

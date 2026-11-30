@@ -5,6 +5,7 @@
 
 namespace App\Services\Gestionale;
 
+use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
@@ -54,12 +55,18 @@ class StatoPatrimonialePaginaService
             .'. Vuol dire che un pagamento ha usato il denaro di un fondo, che sta sullo stesso conto.';
     }
 
+    /** Che cosa fare con una riga di cassa senza la sua cassa (o con la cassa di un altro conto). */
+    public const RIMEDIO_RIGHE_SENZA_CASSA = 'Storna la registrazione e rifalla dalla sua pagina: la cassa la prende dal conto. Un versamento F24 si storna dalla scheda della delega e si versa di nuovo.';
+
     /** Che cosa fare quando la parte libera di un conto va sotto zero. */
     public const RIMEDIO_LIBERO_SOTTO_ZERO = 'Di solito è un pagamento fatto con il denaro di un fondo senza il giroconto prima. Se la spesa era del fondo, registra il '
         .'giroconto dal fondo al conto con la data del pagamento; se non lo era, il fondo va ricostituito con un giroconto dal conto, quando il conto lo permette.';
 
     /** Vincoli e casse fondo, per un esercizio finito: i vincoli dichiarati si leggono a oggi, e il confronto alla data di fine non si fa. */
     public const NOTA_VINCOLI_A_OGGI = 'I vincoli dichiarati si leggono a oggi: questo confronto vale per l\'esercizio aperto, non alla data di un esercizio finito. Il programma non dà il residuo vincolato di un fondo alla data di fine, perché i vincoli dichiarati non hanno una data: il saldo di ogni cassa fondo a quella data è nella situazione patrimoniale, e i suoi movimenti nel mastrino del suo conto. Il movimento dei fondi dice per ogni fondo l\'iniziale, l\'accantonato e l\'utilizzato dell\'esercizio; il residuo vincolato di un\'opera si legge anche con l\'importo votato dall\'assemblea, che questo prospetto non riporta.';
+
+    /** Vincoli e casse fondo di un esercizio finito senza casse fondo e senza vincoli dichiarati (Coda 556): il controllo torna. */
+    public const FRASE_NIENTE_VINCOLI = 'Nessuna cassa fondo e nessun vincolo dichiarato: non c\'è niente da confrontare.';
 
     /** Il movimento dei fondi: che cosa dice ogni colonna, e che cosa la tabella non dice. */
     public const FRASE_MOVIMENTO_FONDI = 'Per ogni fondo, le sue entrate e uscite per cassa dell\'esercizio: accantonato è quanto è entrato nel fondo, utilizzato quanto ne è uscito, '
@@ -125,7 +132,7 @@ class StatoPatrimonialePaginaService
         $raccordo = $this->raccordo($flussi, $risultatoGestione['risultato']);
         $debiti = $this->debiti($condominio, $foto, $al);
         $oltreIlConfine = $this->annoACavallo->perLaCassa($condominio, $esercizio, $al);
-        $controlli = $this->controlli($foto, $riepilogo, $liquidita, $raccordo, $stato, $oltreIlConfine);
+        $controlli = $this->controlli($foto, $riepilogo, $liquidita, $raccordo, $stato, $oltreIlConfine, $this->righeSenzaLaLoroCassa($condominio, $esercizio));
 
         $vociPerRuolo = fn (array $voci, string $ruolo) => (int) collect($voci)->where('ruolo', $ruolo)->sum('saldo');
 
@@ -338,7 +345,9 @@ class StatoPatrimonialePaginaService
             if (isset($fuori[$id])) {
                 continue;
             }
-            $suNonPagate += $f['ritenuta_del_residuo'];
+            // Al più le ritenute ancora da versare della fattura: dopo lo storno di un pagamento con la ritenuta già versata il residuo torna
+            // intero, ma l'Erario quella ritenuta l'ha già (la ritenuta di una fattura si versa una volta).
+            $suNonPagate += $f['segno'] > 0 ? min($f['ritenuta_del_residuo'], $f['ritenute_da_versare']) : $f['ritenuta_del_residuo'];
             if ($f['residuo'] < 0) {
                 $f['nota_credito'] ? $noteOltre[] = $f : $pagatoInPiu[] = $f;
 
@@ -382,10 +391,185 @@ class StatoPatrimonialePaginaService
             'saldo_fornitori' => $saldoFornitori,
             'saldo_erario' => $saldoErario,
             'erario_su_fatture_non_pagate' => $suNonPagate,
+            // Le ritenute rimaste sui debiti verso l'Erario da una compensazione con una nota di credito senza ritenuta: nessun F24 le verserà.
+            'erario_da_compensazioni' => $this->ritenuteRimasteDalleCompensazioni((int) $condominio->id, $al),
+            // Le ritenute segnate versate fuori dal programma senza l'uscita: versate, ma ancora sui debiti verso l'Erario finché non le chiude la
+            // registrazione che l'amministratore aveva fatto. Si nominano qui, perché il saldo del conto non sembri un debito da versare.
+            'erario_versate_fuori' => $this->versateFuoriSenzaScrittura((int) $condominio->id, $al, $saldoErario),
             'scarto' => $scarto,
             'scarto_voci' => $voci,
             'per_gestione' => $perGestione,
         ];
+    }
+
+    /**
+     * Le righe delle scritture dell'esercizio sul conto contabile di una cassa con la cassa vuota o con un'altra cassa: il registro e le entrate e
+     * uscite per cassa le contano sulla cassa scritta nella riga, la situazione sul conto. Un versamento F24 scritto da una richiesta senza la cassa
+     * lo faceva (€ 800,00 di differenza fra i due riporti dell'esercizio dopo). Una riga per registrazione, con il numero e l'importo.
+     *
+     * @return list<array{scrittura_id:int, protocollo:?string, data:string, cassa:string, importo:int}>
+     */
+    private function righeSenzaLaLoroCassa(Condominio $condominio, Esercizio $esercizio): array
+    {
+        return DB::table('righe_scritture as rs')
+            ->join('scritture_contabili as sc', fn ($j) => $j->on('sc.id', '=', 'rs.scrittura_id')->whereNull('sc.deleted_at'))
+            ->join('casse as c', 'c.conto_contabile_id', '=', 'rs.conto_contabile_id')
+            ->where('sc.condominio_id', $condominio->id)
+            ->where('sc.esercizio_id', $esercizio->id)
+            ->where('c.condominio_id', $condominio->id)
+            ->where(fn ($q) => $q->whereNull('rs.cassa_id')->orWhereColumn('rs.cassa_id', '!=', 'c.id'))
+            ->groupBy('sc.id', 'sc.numero_protocollo', 'sc.data_competenza', 'c.nome')
+            ->orderBy('sc.data_competenza')->orderBy('sc.id')
+            ->selectRaw('sc.id, sc.numero_protocollo, sc.data_competenza, c.nome, SUM(rs.importo) as importo')
+            ->get()
+            ->map(fn ($r) => ['scrittura_id' => (int) $r->id, 'protocollo' => $r->numero_protocollo, 'data' => substr((string) $r->data_competenza, 0, 10),
+                'cassa' => (string) $r->nome, 'importo' => (int) $r->importo])
+            ->all();
+    }
+
+    /** La frase delle righe di cassa senza la loro cassa: quante, la somma, e le prime registrazioni per numero. */
+    private static function fraseRigheSenzaCassa(array $righe, callable $fmt): string
+    {
+        $n = count($righe);
+        $elenco = implode(', ', array_map(fn ($r) => ($r['protocollo'] ?? '#'.$r['scrittura_id']).' del '.Carbon::parse($r['data'])->format('d/m/Y').' su «'.$r['cassa'].'»',
+            array_slice($righe, 0, 5))).($n > 5 ? ' e altre '.($n - 5) : '');
+
+        return ($n === 1 ? 'Una registrazione ha una riga' : $n.' registrazioni hanno righe').' sul conto di una cassa senza la sua cassa, o con la cassa di un altro conto ('
+            .$fmt((int) array_sum(array_column($righe, 'importo'))).'): '.$elenco.'. Il registro e le entrate e uscite per cassa le contano altrove.';
+    }
+
+    /**
+     * Le deleghe delle ritenute segnate versate fuori dal programma con «È già nel programma» (nessuna scrittura), versate entro la data, per la
+     * sola parte che i debiti verso l'Erario portano ancora: nessun F24 la chiederà. Una segnatura annullata (la delega stornata) non conta.
+     *
+     * «È già nel programma» è la scelta di chi l'uscita l'aveva già registrata: se quella registrazione ha chiuso il debito (DARE 2202 / AVERE
+     * banca), la cifra non è più sul conto, e dirla «ancora fra i debiti» toglierebbe due volte la stessa ritenuta. La parte ancora sul conto è la
+     * cifra segnata meno le registrazioni in dare sul conto delle ritenute che non vengono dai documenti e dalle deleghe del programma (fatture,
+     * note, pagamenti, versamenti F24 e i loro storni), entro la data e non stornate. Non si ricava dal saldo: sul conto possono stare altre cifre
+     * scritte a mano, come le ritenute del programma di prima, e non sono le ritenute segnate fuori. La parte si dà alle segnature più recenti.
+     *
+     * @return list<array{delega_id:int, importo:int, data_versamento:string, frase:string, frase_per_la_stampa:string}>
+     */
+    private function versateFuoriSenzaScrittura(int $condominioId, string $al, int $saldoErario): array
+    {
+        $dopo = Carbon::parse($al)->addDay()->format('Y-m-d');
+
+        $deleghe = DB::table('deleghe_f24')
+            ->where('condominio_id', $condominioId)
+            ->where('origine', \App\Models\Gestionale\DelegaF24::ORIGINE_FUORI)
+            ->where('stato', \App\Enums\Fiscale\StatoDelegaF24::VERSATA->value)
+            ->whereNull('scrittura_contabile_id')
+            ->where('data_versamento', '<', $dopo)
+            ->orderBy('data_versamento')->orderBy('id')
+            ->get(['id', 'totale_debito', 'data_versamento']);
+        if ($deleghe->isEmpty()) {
+            return [];
+        }
+
+        $inPiu = min(max(0, (int) $deleghe->sum('totale_debito') - $this->chiuseAManoSulContoDelleRitenute($condominioId, $dopo)), max(0, $saldoErario));
+
+        $esito = [];
+        foreach ($deleghe->reverse() as $d) {
+            if ($inPiu <= 0) {
+                break;
+            }
+            $importo = min($inPiu, (int) $d->totale_debito);
+            $inPiu -= $importo;
+            $data = substr((string) $d->data_versamento, 0, 10);
+            $cifra = '€ '.number_format($importo / 100, 2, ',', '.');
+            array_unshift($esito, ['delega_id' => (int) $d->id, 'importo' => $importo, 'data_versamento' => $data,
+                'frase' => $cifra.' versati fuori dal programma il '.Carbon::parse($data)->format('d/m/Y')
+                    .' senza registrazioni: restano sui debiti verso l\'Erario finché non li chiude la registrazione già fatta',
+                // La stampa la leggono i condòmini: senza le parole del programma.
+                // Quando di quel versamento resta solo una parte, la frase non dice che quella è la cifra versata.
+                'frase_per_la_stampa' => $cifra.($importo < (int) $d->totale_debito ? ' di ritenute del versamento del ' : ' di ritenute risultano versati il ')
+                    .Carbon::parse($data)->format('d/m/Y')
+                    .($importo < (int) $d->totale_debito ? ' con un altro F24 non sono ancora registrati nei conti' : ' con un altro F24; il versamento non è ancora registrato nei conti')
+                    .', per questo restano fra i debiti verso l\'Erario.']);
+        }
+
+        return $esito;
+    }
+
+    /**
+     * Quanto il conto delle ritenute ha in dare, prima di `$dopo`, da registrazioni che non sono di una fattura, di una nota, di un pagamento o di un
+     * versamento F24 (né dei loro storni): le chiusure scritte a mano, come il versamento già registrato di chi sceglie «È già nel programma».
+     * Una registrazione stornata prima di `$dopo` non conta.
+     */
+    private function chiuseAManoSulContoDelleRitenute(int $condominioId, string $dopo): int
+    {
+        $delProgramma = array_map(fn (TipoMovimentoContabile $t) => $t->value, [
+            TipoMovimentoContabile::FATTURA_ACQUISTO, TipoMovimentoContabile::NOTA_CREDITO_FORNITORE, TipoMovimentoContabile::STORNO_FATTURA,
+            TipoMovimentoContabile::PAGAMENTO_FORNITORE, TipoMovimentoContabile::STORNO_PAGAMENTO_FORNITORE,
+            TipoMovimentoContabile::PAGAMENTO_F24, TipoMovimentoContabile::STORNO_PAGAMENTO_F24,
+        ]);
+
+        return (int) DB::table('righe_scritture as r')
+            ->join('scritture_contabili as s', fn ($j) => $j->on('s.id', '=', 'r.scrittura_id')->whereNull('s.deleted_at'))
+            ->join('conti_contabili as c', 'c.id', '=', 'r.conto_contabile_id')
+            ->where('s.condominio_id', $condominioId)
+            ->where('c.condominio_id', $condominioId)
+            ->where('c.ruolo', 'debiti_erario_ritenute')
+            ->where('r.tipo_riga', 'dare')
+            ->where('s.data_competenza', '<', $dopo)
+            ->whereNotIn('s.tipo_movimento', $delProgramma)
+            ->whereNotExists(fn ($q) => $q->from('scritture_contabili as st')->whereColumn('st.scrittura_padre_id', 's.id')->whereNull('st.deleted_at')
+                ->where('st.data_competenza', '<', $dopo))
+            ->sum('r.importo');
+    }
+
+    /**
+     * Le fatture con la ritenuta compensate, entro la data, con una nota di credito dello stesso fornitore **senza** ritenuta: la ritenuta della
+     * parte compensata è rimasta sui debiti verso l'Erario alla registrazione della fattura, e nessun pagamento la porterà in un F24 (il pagamento
+     * trattiene la ritenuta solo sulla parte pagata dal conto). La cifra è la ritenuta della fattura meno quella della parte non compensata
+     * (`PagamentoFornitoreService::ritenutaDellaQuota`): con la fattura € 1.000,00 + IVA, ritenuta € 40,00, e la nota € 200,00 + IVA senza
+     * ritenuta, € 40,00 − € 31,73 = € 8,27. Le compensazioni di un pagamento stornato entro la data non contano.
+     *
+     * @return list<array{fattura_id:int, fattura:string, note:list<string>, fornitore:?string, importo:int, frase:string}>
+     */
+    private function ritenuteRimasteDalleCompensazioni(int $condominioId, string $al): array
+    {
+        $dopo = Carbon::parse($al)->addDay()->format('Y-m-d');
+        $righe = DB::table('fattura_scrittura as ff')
+            ->join('fatture_passive as f', 'f.id', '=', 'ff.fattura_passiva_id')
+            ->join('scritture_contabili as sc', fn ($j) => $j->on('sc.id', '=', 'ff.scrittura_contabile_id')->whereNull('sc.deleted_at'))
+            ->join('pagamenti_fornitori as pf', 'pf.scrittura_contabile_id', '=', 'sc.id')
+            ->join('fattura_scrittura as fn', fn ($j) => $j->on('fn.scrittura_contabile_id', '=', 'sc.id')->where('fn.tipo', 'compensazione'))
+            ->join('fatture_passive as n', fn ($j) => $j->on('n.id', '=', 'fn.fattura_passiva_id')->on('n.fornitore_id', '=', 'f.fornitore_id'))
+            ->leftJoin('fornitori as fo', 'fo.id', '=', 'f.fornitore_id')
+            ->where('sc.condominio_id', $condominioId)
+            ->where('sc.data_competenza', '<', $dopo)
+            ->whereNull('pf.pagamento_padre_id')
+            ->where('ff.tipo', 'compensazione')->where('ff.importo_allocato', '>', 0)
+            ->where('f.importo_ritenuta', '>', 0)->where('f.netto_a_pagare', '>', 0)
+            ->where('n.netto_a_pagare', '<', 0)->where('n.importo_ritenuta', 0)
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('scritture_contabili as st')->whereColumn('st.scrittura_padre_id', 'sc.id')
+                ->where('st.tipo_movimento', 'storno_pagamento_fornitore')->whereNull('st.deleted_at')->where('st.data_competenza', '<', $dopo))
+            ->orderBy('f.id')->orderBy('sc.id')->orderBy('n.id')
+            ->get(['f.id', 'f.numero_documento', 'f.importo_ritenuta', 'f.netto_a_pagare', 'fo.ragione_sociale', 'sc.id as scrittura_id', 'ff.importo_allocato',
+                'n.numero_documento as nota', 'fn.importo_allocato as alla_nota']);
+
+        $esito = [];
+        foreach ($righe->groupBy('id') as $id => $perFattura) {
+            $f = $perFattura->first();
+            // Per ogni pagamento, la parte della fattura compensata con le note senza ritenuta (al più quanto quelle note danno).
+            $compensato = 0;
+            foreach ($perFattura->groupBy('scrittura_id') as $perPagamento) {
+                $compensato += min((int) $perPagamento->first()->importo_allocato, (int) $perPagamento->sum(fn ($r) => abs((int) $r->alla_nota)));
+            }
+            $ritenuta = (int) $f->importo_ritenuta;
+            $netto = (int) $f->netto_a_pagare;
+            $rimasta = $ritenuta - PagamentoFornitoreService::ritenutaDellaQuota($ritenuta, $netto, max(0, $netto - $compensato));
+            if ($rimasta <= 0) {
+                continue;
+            }
+            $numero = (string) ($f->numero_documento ?? 'FT#'.$id);
+            $note = $perFattura->pluck('nota')->map(fn ($n) => (string) $n)->unique()->values()->all();
+            $esito[] = ['fattura_id' => (int) $id, 'fattura' => $numero, 'note' => $note, 'fornitore' => $f->ragione_sociale, 'importo' => $rimasta,
+                'frase' => '€ '.number_format($rimasta / 100, 2, ',', '.').' restano da una compensazione con una nota senza ritenuta ('.$numero.' con '.implode(', ', $note).')'];
+        }
+
+        return $esito;
     }
 
     /**
@@ -519,7 +703,7 @@ class StatoPatrimonialePaginaService
      *
      * @param  array{dopo_la_fine: array{netto:int, lordo:int, numero:int}, di_un_esercizio_dopo: array{netto:int, lordo:int, numero:int}, fuori_da_ogni_esercizio: array{fuori:int, nel_periodo:int, prevale:bool}}  $oltre
      */
-    private function controlli(array $foto, array $riepilogo, array $liquidita, array $raccordo, string $stato, array $oltre): array
+    private function controlli(array $foto, array $riepilogo, array $liquidita, array $raccordo, string $stato, array $oltre, array $senzaCassa = []): array
     {
         $ricavi = $foto['ricavi'];
         $lnc = $foto['liquidita_non_contabilizzata'];
@@ -533,7 +717,10 @@ class StatoPatrimonialePaginaService
         $liquiditaFoto = $liquidita['liquidita_totale'];
         $finali = $riepilogo['totale']['finale'];
         $finaliAlGiorno = $finali - $oltre['dopo_la_fine']['netto'] + $oltre['di_un_esercizio_dopo']['netto'];
-        $r2Torna = $liquiditaFoto === $finaliAlGiorno;
+        // Le righe sul conto di una cassa senza la cassa, o con un'altra cassa: le entrate e uscite per cassa le contano altrove (o da nessuna parte),
+        // anche quando i due totali coincidono. Il controllo non torna e le dice, con la registrazione.
+        $r2Totali = $liquiditaFoto === $finaliAlGiorno;
+        $r2Torna = $r2Totali && $senzaCassa === [];
         $contiSenzaCassa = collect($liquidita['altra_voci'])->filter(fn ($v) => str_contains($v['voce'], 'senza cassa'))->sum('saldo');
         $fuoriDaOgniEsercizio = $oltre['fuori_da_ogni_esercizio']['prevale'];
         $lordiOltre = array_values(array_filter([$oltre['dopo_la_fine']['lordo'], $oltre['di_un_esercizio_dopo']['lordo']]));
@@ -622,9 +809,9 @@ class StatoPatrimonialePaginaService
                     'scoperto' => 'Un fondo ha meno di quanto gli è stato assegnato come vincolo: mancano '.$fmt($liquidita['scoperto_fondi']).'.',
                     'non_accantonato' => $fmt($liquidita['vincolo_non_accantonato']).' dichiarati vincolati stanno nella liquidità libera, non in un fondo: il vincolo esiste, l\'accantonamento no.',
                     'segnalazione' => self::NOTA_VINCOLI_A_OGGI,
-                    default => $liquidita['vincolo_registrato'] === 0
+                    default => ($liquidita['niente_da_confrontare'] ?? false) ? self::FRASE_NIENTE_VINCOLI : ($liquidita['vincolo_registrato'] === 0
                         ? 'Nessun contributo è dichiarato vincolato: i fondi tengono '.$fmt($liquidita['in_fondi']).' senza vincoli da coprire.'
-                        : 'Ogni euro dichiarato vincolato ha una cassa fondo che lo tiene.',
+                        : 'Ogni euro dichiarato vincolato ha una cassa fondo che lo tiene.'),
                 },
                 'rimedio' => match ($liquidita['esito_r8']) {
                     'scoperto' => 'Accantona nel fondo con un giroconto dalla banca, o correggi il vincolo dichiarato nei contributi versati.',
@@ -645,9 +832,15 @@ class StatoPatrimonialePaginaService
                 'destra' => $finaliAlGiorno,
                 'finale_riepilogo' => $finali,
                 'esito' => $r2Torna ? 'quadra' : 'non_quadra',
+                // Le righe senza la loro cassa, e con i due totali uguali il segno fra le cifre resta «=».
+                // Con i totali uguali ma il controllo rosso, le due cifre non dicono che cosa non va: la riga in grande lo dice (anche nella stampa).
+                ...($senzaCassa === [] ? [] : ['righe_senza_cassa' => $senzaCassa] + ($r2Totali ? ['segno' => '=', 'cifra_testo' => count($senzaCassa) === 1
+                    ? '1 registrazione sulla cassa sbagliata ('.$fmt((int) array_sum(array_column($senzaCassa, 'importo'))).')'
+                    : count($senzaCassa).' registrazioni sulla cassa sbagliata ('.$fmt((int) array_sum(array_column($senzaCassa, 'importo'))).')'] : [])),
                 'nota' => trim(($oltreNelProspetto === [] ? '' : 'La disponibilità finale delle entrate e uscite per cassa è '.$fmt($finali).'; '.implode(' e ', $oltreNelProspetto)
                         .', fra entrate e uscite: vedi il controllo «Registrazioni oltre il confine dell\'esercizio». ')
-                    .($r2Torna
+                    .($senzaCassa === [] ? '' : self::fraseRigheSenzaCassa($senzaCassa, $fmt).' ')
+                    .($r2Totali
                         ? self::FRASE_BANCA
                         : ($contiSenzaCassa !== 0
                             ? 'Un conto di liquidità ha movimenti ma nessuna cassa che lo rappresenti: le entrate e uscite per cassa non lo vedono.'
@@ -656,14 +849,16 @@ class StatoPatrimonialePaginaService
                                     .'cassa: vedi il controllo «Registrazioni oltre il confine dell\'esercizio». '.ControlliDelRendiconto::fraseFuoriDaOgniEsercizio($oltre['fuori_da_ogni_esercizio'])
                                 : 'La liquidità della situazione (per data) e la disponibilità finale delle entrate e uscite per cassa (per esercizio) non contano le stesse righe di cassa, e la differenza non viene dalle registrazioni oltre il confine: una scrittura di cassa non torna, o una registrazione di un esercizio successivo ha una data che non è dopo la fine di questo (un anno scritto male).')))),
                 'rimedio' => $r2Torna ? null
-                    : ($contiSenzaCassa !== 0
+                    : ($r2Totali
+                        ? self::RIMEDIO_RIGHE_SENZA_CASSA
+                        : ($senzaCassa !== [] ? self::RIMEDIO_RIGHE_SENZA_CASSA.' ' : '').($contiSenzaCassa !== 0
                         // Coda 754 (1): nessuna pagina riaggancia una cassa a un conto; l'eliminazione ora storna l'apertura.
                         ? 'Di solito il conto è di una cassa eliminata con la sua apertura ancora a giornale, da una versione che non la stornava: oggi, '
                             .'eliminando una risorsa, il programma storna anche la sua apertura. Chi gestisce l\'installazione trova questi conti, con il saldo, '
                             .'con il comando «php artisan kondomanager:verifica-aperture-casse»; come sistemarli lo decide l\'amministratore.'
                         : ($fuoriDaOgniEsercizio
                             ? AnnoACavallo::RIMEDIO_FUORI
-                            : 'Apri il Libro Giornale: la diagnosi dello sbilancio trova una scrittura che non quadra, e il registro di contabilità una riga di cassa senza la sua cassa. Una registrazione di un esercizio successivo con la data sbagliata la trovi nel Libro Giornale di quell\'esercizio, cercandola per data.')),
+                            : 'Apri il Libro Giornale: la diagnosi dello sbilancio trova una scrittura che non quadra, e il registro di contabilità una riga di cassa senza la sua cassa. Una registrazione di un esercizio successivo con la data sbagliata la trovi nel Libro Giornale di quell\'esercizio, cercandola per data.'))),
                 'azione' => $r2Torna ? null : ($contiSenzaCassa !== 0 ? 'casse' : ($fuoriDaOgniEsercizio ? 'esercizio' : 'libro-giornale')),
             ],
             [

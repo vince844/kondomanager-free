@@ -43,15 +43,15 @@ it('il pulsante della scheda dell\'utente si chiama «Salva»', function () {
         ->not->toContain("trans('users.actions.edit_user')");
 });
 
-it('la finestra di eliminazione dice che comunicazioni e segnalazioni scritte dall\'utente spariscono per tutti', function (string $lingua) {
+it('la finestra di eliminazione dice che comunicazioni e segnalazioni scritte dall\'utente restano, con l\'autore eliminato', function (string $lingua) {
     app()->setLocale($lingua);
     $frase = mb_strtolower(__('users.dialogs.delete_user_description'));
 
     $parole = [
-        'it' => ['comunicazioni', 'segnalazioni', 'per tutti'],
-        'en' => ['notices', 'reports', 'for everyone'],
-        'es' => ['comunicaciones', 'incidencias', 'para todos'],
-        'pt' => ['comunicações', 'ocorrências', 'para todos'],
+        'it' => ['comunicazioni', 'segnalazioni', 'restano', 'utente eliminato'],
+        'en' => ['notices', 'reports', 'stay', 'deleted user'],
+        'es' => ['comunicaciones', 'incidencias', 'se quedan', 'usuario eliminado'],
+        'pt' => ['comunicações', 'ocorrências', 'ficam', 'utilizador eliminado'],
     ][$lingua];
 
     foreach ($parole as $parola) {
@@ -59,7 +59,7 @@ it('la finestra di eliminazione dice che comunicazioni e segnalazioni scritte da
     }
 })->with('lingue');
 
-it('eliminato l\'utente, le sue comunicazioni e segnalazioni non ci sono più', function () {
+it('eliminato l\'utente, le sue comunicazioni e segnalazioni restano, senza autore', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
 
     $amministratore = User::factory()->create(['email_verified_at' => now()]);
@@ -78,6 +78,8 @@ it('eliminato l\'utente, le sue comunicazioni e segnalazioni non ci sono più', 
         ->assertSessionHasNoErrors();
 
     expect(User::find($autore->id))->toBeNull();
-    expect(Comunicazione::withoutGlobalScopes()->find($comunicazione->id))->toBeNull();
-    expect(Segnalazione::withoutGlobalScopes()->find($segnalazione->id))->toBeNull();
+    expect(Comunicazione::withoutGlobalScopes()->find($comunicazione->id)?->created_by)->toBeNull()
+        ->and(Comunicazione::withoutGlobalScopes()->whereKey($comunicazione->id)->exists())->toBeTrue()
+        ->and(Segnalazione::withoutGlobalScopes()->whereKey($segnalazione->id)->exists())->toBeTrue()
+        ->and(Segnalazione::withoutGlobalScopes()->find($segnalazione->id)->created_by)->toBeNull();
 });

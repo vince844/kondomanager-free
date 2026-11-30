@@ -80,28 +80,34 @@ defineEmits(['update:open']);
               <p class="mb-3">
                 Sono le tre cose del file che spostano davvero dei soldi, e su tutte e tre l'ultima parola resta a te.
               </p>
-              <ul class="space-y-2 list-disc pl-5">
-                <li><strong>Ogni riga ha una casella «Concorre alla base ritenuta»</strong>, spuntata di default:
-                    decide se quell'importo entra nel calcolo. Lascia spuntata la riga del compenso vero e proprio;
-                    togli la spunta a ciò che non è reddito del professionista — un contributo di cassa
-                    previdenziale, un rimborso spese documentato (art. 15 TUIR). Vale anche se stai scrivendo la
-                    fattura a mano, non solo quando arriva dal file.</li>
-                <li><strong>Il contributo di cassa previdenziale</strong> — il 4 o 5% che un geometra, un ingegnere
-                    o un avvocato addebita in parcella — entra come riga di spesa con la sua IVA, perché è parte del
-                    corrispettivo. E se quel contributo concorre alla base della ritenuta lo dice il documento
-                    stesso: leggo quello, invece di deciderlo io.</li>
-                <li><strong>Se il file dichiara una ritenuta e il fornitore in anagrafica non è segnato come
-                    soggetto</strong>, te lo dico e ti mostro i due importi uno sotto l'altro. Non blocco e non
-                    correggo niente: l'anagrafica descrive il fornitore <em>oggi</em>, il file descrive
-                    <em>quel</em> documento, e la differenza può essere una casella dimenticata come una fattura di
-                    soli materiali. Decidi tu.</li>
-                <li><strong>Vale anche al contrario</strong>: se io tratterrei una ritenuta e il file non ne
-                    dichiara nessuna, te lo dico ugualmente. Che il fornitore non la scriva non vuol dire che non sia
-                    dovuta — l'obbligo di versarla è del condominio, non suo.</li>
-                <li><strong>Un contributo previdenziale non è una ritenuta d'acconto.</strong> Se il file ne dichiara
-                    uno (INPS, ENASARCO, ENPAM) te lo nomino a parte: quello lo versa il fornitore al proprio ente,
-                    non tu con l'F24.</li>
-              </ul>
+              <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">Ogni riga ha una casella «Concorre alla base ritenuta», spuntata di default</p>
+                  <p class="mt-1">Decide se quell'importo entra nel calcolo.</p>
+                  <p class="mt-1"><strong>Lascia spuntata</strong> la riga del compenso vero e proprio.</p>
+                  <p class="mt-1"><strong>Togli la spunta</strong> a ciò che non è reddito del professionista — un contributo di cassa previdenziale, un rimborso spese documentato (art. 15 TUIR).</p>
+                  <p class="mt-1">Vale anche se stai scrivendo la fattura a mano, non solo quando arriva dal file.</p>
+                </div>
+                <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">Il contributo di cassa previdenziale</p>
+                  <p class="mt-1">È il 4 o 5% che un geometra, un ingegnere o un avvocato addebita in parcella: entra come riga di spesa con la sua IVA, perché è parte del corrispettivo.</p>
+                  <p class="mt-1">E se quel contributo concorre alla base della ritenuta lo dice il documento stesso: leggo quello, invece di deciderlo io.</p>
+                </div>
+                <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">Se il file dichiara una ritenuta e il fornitore in anagrafica non è segnato come soggetto</p>
+                  <p class="mt-1">Te lo dico e ti mostro i due importi uno sotto l'altro.</p>
+                  <p class="mt-1">Non blocco e non correggo niente: l'anagrafica descrive il fornitore <em>oggi</em>, il file descrive <em>quel</em> documento, e la differenza può essere una casella dimenticata come una fattura di soli materiali. Decidi tu.</p>
+                </div>
+                <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">Vale anche al contrario</p>
+                  <p class="mt-1">Se io tratterrei una ritenuta e il file non ne dichiara nessuna, te lo dico ugualmente.</p>
+                  <p class="mt-1">Che il fornitore non la scriva non vuol dire che non sia dovuta — l'obbligo di versarla è del condominio, non suo.</p>
+                </div>
+                <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">Un contributo previdenziale non è una ritenuta d'acconto.</p>
+                  <p class="mt-1">Se il file ne dichiara uno (INPS, ENASARCO, ENPAM) te lo nomino a parte: quello lo versa il fornitore al proprio ente, non tu con l'F24.</p>
+                </div>
+              </div>
               <p class="mt-3">
                 Creando un fornitore dal file, se l'aliquota dichiarata è chiara e i conti tornano ti propongo già
                 spuntata la casella della ritenuta e il regime giusto — <strong>proposti</strong>: li togli o li
@@ -112,27 +118,61 @@ defineEmits(['update:open']);
 
             <section>
               <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Panel + Ledger: dati a sinistra, voci a destra</h3>
-              <p class="mb-3">
-                A sinistra i dati del documento (fornitore, numero, date, conto di addebito, allegato
-                PDF/XML/P7M); a destra il <strong>registro voci di spesa</strong>: una o più righe, ognuna
-                agganciata a un capitolo di spesa, con il proprio imponibile e la propria aliquota IVA.
-                Alla registrazione nasce la scrittura in partita doppia con protocollo <strong>FTP</strong>
-                e il debito verso il fornitore entra nello scadenziario.
-              </p>
+              <div class="mb-3 grid gap-3 sm:grid-cols-2">
+                <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">A sinistra</p>
+                  <p class="mt-1">I dati del documento (fornitore, numero, date, conto di addebito, allegato PDF/XML/P7M).</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                  <p class="font-semibold text-slate-900 dark:text-white">A destra</p>
+                  <p class="mt-1">Il <strong>registro voci di spesa</strong>: una o più righe, ognuna agganciata a un capitolo di spesa, con il proprio imponibile e la propria aliquota IVA.</p>
+                </div>
+              </div>
+              <p class="mb-3">Alla registrazione nasce la scrittura in partita doppia con protocollo <strong>FTP</strong> e il debito verso il fornitore entra nello scadenziario.</p>
               <ul class="space-y-2 list-disc pl-5">
                 <li><strong>Fattura / Nota credito</strong>: il selettore in alto a sinistra. La nota di credito
                     inverte i segni contabili — la usi per stornare importi a favore del condominio.</li>
-                <li><strong>Fattura che la nota rettifica</strong>: per la nota di credito del fornitore, sotto il
-                    fornitore scegli la fattura che corregge (di qualunque esercizio); dall'XML la propone il
-                    programma quando numero e data la trovano senza dubbi. Collegata, la fattura vale al netto della
-                    nota nel carrello dei piani rate e nel cruscotto. Se la fattura sta in un piano rate che non ha
-                    ancora incassato, la nota non si registra finché il piano non è tolto, e il riquadro dice come; se
-                    il piano ha incassato si registra, dopo una conferma: le rate restano e la differenza si sistema
-                    con una delibera, di solito nel conguaglio del consuntivo.</li>
+              </ul>
+              <div class="my-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <p class="font-semibold text-slate-900 dark:text-white">Fattura che la nota rettifica</p>
+                <p class="mt-1">Per la nota di credito del fornitore, sotto il fornitore scegli la fattura che corregge (di qualunque esercizio); dall'XML la propone il programma quando numero e data la trovano senza dubbi.</p>
+                <p class="mt-1">Collegata, la fattura vale al netto della nota nel carrello dei piani rate e nel cruscotto.</p>
+                <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                  <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                    <p class="font-semibold text-slate-900 dark:text-white">La fattura sta in un piano rate che non ha ancora incassato</p>
+                    <p class="mt-1">La nota non si registra finché il piano non è tolto, e il riquadro dice come.</p>
+                  </div>
+                  <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                    <p class="font-semibold text-slate-900 dark:text-white">Il piano ha incassato</p>
+                    <p class="mt-1">La nota si registra, dopo una conferma: le rate restano e la differenza si sistema con una delibera, di solito nel conguaglio del consuntivo.</p>
+                  </div>
+                </div>
+              </div>
+              <ul class="space-y-2 list-disc pl-5">
                 <li><strong>Ritenuta d'acconto</strong>: se il fornitore è soggetto a ritenuta (dalla sua
                     anagrafica), il modulo separa da solo il netto da pagare dalla quota per l'Erario.</li>
+              </ul>
+              <div class="my-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <p class="font-semibold text-slate-900 dark:text-white">Nota di credito di un fornitore con la ritenuta</p>
+                <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                  <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                    <p class="font-semibold text-slate-900 dark:text-white"><em>Di serie</em></p>
+                    <p class="mt-1">La ritenuta è accesa, come sulla fattura.</p>
+                  </div>
+                  <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                    <p class="font-semibold text-slate-900 dark:text-white"><em>Quando toglierla</em></p>
+                    <p class="mt-1">Solo se la nota non tocca la base della ritenuta, per esempio corregge soltanto l'IVA. Per toglierla scegli il motivo.</p>
+                  </div>
+                  <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                    <p class="font-semibold text-slate-900 dark:text-white"><em>Che cosa succede se la togli</em></p>
+                    <p class="mt-1">Compensando la nota con la fattura il fornitore riceve meno del dovuto (con una fattura di € 1.000,00 al 4 % e una nota di € 200,00, € 8,00 in meno) e una parte della ritenuta resta sui debiti verso l'Erario senza un F24.</p>
+                  </div>
+                </div>
+              </div>
+              <ul class="space-y-2 list-disc pl-5">
                 <li><strong>IVA a zero</strong>: perfettamente ammessa — professionisti in regime forfetario,
-                    commissioni bancarie, bolli. Scrivi 0 nella colonna %.</li>
+                    commissioni bancarie, bolli. Scrivi 0 nella colonna %. Senza un documento, una commissione o un bollo si
+                    registra con la regolazione immediata, dal pulsante sopra l'elenco delle fatture.</li>
                 <li>Ogni capitolo mostra il <strong>residuo di budget</strong> nel menu di scelta: il confronto
                     è sempre sul lordo (imponibile + IVA), la stessa base del preventivo.</li>
                 <li>Le <strong>voci di entrata non compaiono</strong> nel menu e il programma le rifiuta: una
@@ -144,23 +184,25 @@ defineEmits(['update:open']);
             <div class="p-4 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800/50 flex gap-3">
               <Info class="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
               <div class="text-[13px] text-blue-800 dark:text-blue-200/90 leading-relaxed">
-                Il pannello scuro <strong>"Simulazione impatto finanziario"</strong> si aggiorna a ogni tasto:
-                a sinistra l'effetto sul budget di ogni capitolo toccato, a destra la previsione di cassa sul
-                conto scelto. Se qualcosa non torna, lo vedi <em>prima</em> di registrare, non dopo.
-                I totali sono calcolati al centesimo con le stesse regole della registrazione, ritenuta
-                compresa: il <strong>netto da pagare</strong> che leggi qui è quello che troverai nell'elenco
-                fatture dopo il salvataggio.
+                <p>Il pannello scuro <strong>"Simulazione impatto finanziario"</strong> si aggiorna a ogni tasto:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5">
+                  <li>a sinistra l'effetto sul budget di ogni capitolo toccato;</li>
+                  <li>a destra la previsione di cassa sul conto scelto.</li>
+                </ul>
+                <p class="mt-1">Se qualcosa non torna, lo vedi <em>prima</em> di registrare, non dopo.</p>
+                <p class="mt-1">I totali sono calcolati al centesimo con le stesse regole della registrazione, ritenuta compresa: il <strong>netto da pagare</strong> che leggi qui è quello che troverai nell'elenco fatture dopo il salvataggio.</p>
               </div>
             </div>
             <div class="p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800/50 flex gap-3">
               <Copy class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div class="text-[13px] text-amber-800 dark:text-amber-200/90 leading-relaxed">
-                Mentre compili, il sistema controlla da solo se una fattura simile esiste già — stesso
-                fornitore e stesso numero nello stesso esercizio, oppure stesso importo al centesimo entro
-                una settimana. Se trova qualcosa te lo dice con un avviso sotto le date, ma <strong>non ti
-                blocca mai</strong>: decidi tu se è davvero un doppione o una coincidenza (una manutenzione
-                ricorrente allo stesso importo, per esempio). Lo stesso avviso compare anche riaprendo una
-                fattura in Modifica.
+                <p>Mentre compili, il sistema controlla da solo se una fattura simile esiste già:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5">
+                  <li>stesso fornitore e stesso numero nello stesso esercizio;</li>
+                  <li>oppure stesso importo al centesimo entro una settimana.</li>
+                </ul>
+                <p class="mt-1">Se trova qualcosa te lo dice con un avviso sotto le date, ma <strong>non ti blocca mai</strong>: decidi tu se è davvero un doppione o una coincidenza (una manutenzione ricorrente allo stesso importo, per esempio).</p>
+                <p class="mt-1">Lo stesso avviso compare anche riaprendo una fattura in Modifica.</p>
               </div>
             </div>
           </TabsContent>
@@ -178,20 +220,21 @@ defineEmits(['update:open']);
                 <li><strong>Costo maturato dal … al …</strong>: un costo di un periodo, per esempio il riscaldamento da ottobre a marzo. Paga chi era proprietario in quel periodo.</li>
                 <li><strong>Spesa deliberata il …</strong>: una spesa decisa dall'assemblea, per esempio i lavori del portone. Paga chi era proprietario il giorno della delibera; con le assemblee nel programma si sceglie la delibera.</li>
               </ul>
-              <p>Conta quando la fattura va in un piano rate straordinario, anche su una gestione ordinaria. Si sceglie prima: in un piano approvato non si cambia più.</p>
+              <p>Conta quando la fattura va in un piano rate straordinario, anche su una gestione ordinaria, e nel conguaglio del rendiconto: dice chi era titolare quando il costo è maturato. Si sceglie prima: in un piano approvato non si cambia più.</p>
             </section>
             <section>
               <div class="flex items-center gap-2 mb-2">
                 <History class="w-4 h-4 text-slate-500" />
                 <h3 class="font-bold text-slate-900 dark:text-white">Debito di un esercizio precedente (pregresso)</h3>
               </div>
-              <p class="mb-2">
-                La spunta <strong>"Debito esercizio precedente"</strong> (si attiva anche da sola se la data
-                documento è anteriore all'esercizio) cambia natura alla registrazione: la fattura
-                <strong>non tocca il budget dell'anno in corso</strong> e va coperta con le risorse di allora —
-                il debito patrimoniale dei saldi iniziali, la capienza della rata zero, o altri fondi.
-                Il radar anti-duplicati ti avvisa se una fattura simile risulta già registrata.
-              </p>
+              <p class="mb-2">La spunta <strong>"Debito esercizio precedente"</strong> (si attiva anche da sola se la data documento è anteriore all'inizio della gestione scelta; senza gestione scelta no) cambia natura alla registrazione.</p>
+              <p>La fattura <strong>non tocca il budget dell'anno in corso</strong> e va coperta con le risorse di allora:</p>
+              <ul class="my-1 list-disc space-y-1 pl-5">
+                <li>il debito patrimoniale dei saldi iniziali;</li>
+                <li>la capienza della rata zero;</li>
+                <li>o altri fondi.</li>
+              </ul>
+              <p class="mb-2">Il radar anti-duplicati ti avvisa se una fattura simile risulta già registrata.</p>
               <ul class="space-y-1.5 list-disc pl-5 mb-2">
                 <li><strong>«Imponibile (senza IVA)»</strong>: scrivi la cifra senza IVA, il programma aggiunge l'IVA con la
                     percentuale accanto. Sotto, il totale del documento che registrerà.</li>
@@ -202,12 +245,9 @@ defineEmits(['update:open']);
                     giroconto, come per una spesa fuori preventivo dell'anno. La voce nasce a € 0,00 e nessun piano rate la
                     chiede ai condòmini.</li>
               </ul>
-              <p class="mb-2">
-                Se una parte <strong>non è coperta</strong> dai saldi iniziali, il pannello «Competenza» chiede il
-                <strong>periodo in cui il costo è maturato</strong>, obbligatorio e chiuso prima di questo esercizio. Se quella
-                parte va in un piano rate straordinario, decide chi paga dopo una vendita: senza, la pagherebbe chi è entrato.
-                Una pregressa non si modifica dopo: si storna e si registra di nuovo.
-              </p>
+              <p class="mb-2">Se una parte <strong>non è coperta</strong> dai saldi iniziali, il pannello «Competenza» chiede il <strong>periodo in cui il costo è maturato</strong>, obbligatorio e chiuso prima di questo esercizio.</p>
+              <p class="mb-2">Se quella parte va in un piano rate straordinario, decide chi paga dopo una vendita: senza, la pagherebbe chi è entrato.</p>
+              <p class="mb-2">Una pregressa non si modifica dopo: si storna e si registra di nuovo.</p>
             </section>
             <section>
               <div class="flex items-center gap-2 mb-2">
@@ -231,14 +271,9 @@ defineEmits(['update:open']);
                 <Zap class="w-4 h-4 text-amber-500" />
                 <h3 class="font-bold text-slate-900 dark:text-white">Fuori preventivo (spesa imprevista)</h3>
               </div>
-              <p>
-                Il pulsante <strong>"Fuori Preventivo"</strong> sulla riga serve quando la spesa
-                <strong>non ha alcun capitolo</strong> a preventivo — la tubazione che esplode di notte.
-                Il sistema crea al volo la voce fra le sopravvenienze e ti chiede la motivazione d'urgenza
-                (Art. 1135 c.c.): quella motivazione è lo <strong>scudo legale</strong> che resta agli atti
-                per l'assemblea. Non confonderlo con lo sforo: se il capitolo esiste ma è incapiente, lascia
-                la riga sul capitolo e gestisci lo sforamento (scheda successiva).
-              </p>
+              <p class="mb-2">Il pulsante <strong>"Fuori Preventivo"</strong> sulla riga serve quando la spesa <strong>non ha alcun capitolo</strong> a preventivo — la tubazione che esplode di notte.</p>
+              <p class="mb-2">Il sistema crea al volo la voce fra le sopravvenienze e ti chiede la motivazione d'urgenza (Art. 1135 c.c.): quella motivazione è lo <strong>scudo legale</strong> che resta agli atti per l'assemblea.</p>
+              <p>Non confonderlo con lo sforo: se il capitolo esiste ma è incapiente, lascia la riga sul capitolo e gestisci lo sforamento (scheda successiva).</p>
             </section>
           </TabsContent>
 
@@ -260,13 +295,22 @@ defineEmits(['update:open']);
                 <li><strong>Fondo di riserva</strong> — pianifichi la copertura dal fondo. Attenzione alla
                     parola: <em>pianifichi</em>. Il fondo non viene toccato alla registrazione.</li>
               </ol>
-              <p>
-                Con la strategia fondo, la fattura mostra poi un banner viola <strong>"Copertura in attesa di
-                conferma"</strong>: la conferma è un <strong>giroconto</strong> dal fondo alla banca, proposto
-                già precompilato. Solo quel giroconto decurta il fondo; a conferma avvenuta il banner diventa
-                verde con il protocollo GIR e il collegamento al pagamento. I dettagli sono nella guida della
-                pagina Giroconti.
-              </p>
+              <p class="mb-2">Con la strategia fondo, la copertura si conferma così:</p>
+              <ol class="mb-2 space-y-2">
+                <li class="flex gap-3">
+                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">1</span>
+                  <span class="pt-0.5">La fattura mostra un banner viola <strong>"Copertura in attesa di conferma"</strong>.</span>
+                </li>
+                <li class="flex gap-3">
+                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">2</span>
+                  <span class="pt-0.5">La conferma è un <strong>giroconto</strong> dal fondo alla banca, proposto già precompilato. Solo quel giroconto decurta il fondo.</span>
+                </li>
+                <li class="flex gap-3">
+                  <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">3</span>
+                  <span class="pt-0.5">A conferma avvenuta il banner diventa verde con il protocollo GIR e il collegamento al pagamento.</span>
+                </li>
+              </ol>
+              <p>I dettagli sono nella guida della pagina Giroconti.</p>
             </section>
             <div class="p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800/50 flex gap-3">
               <AlertTriangle class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -292,9 +336,10 @@ defineEmits(['update:open']);
                     <strong>storno</strong> (nota di credito automatica) e una nuova registrazione. Se la fattura
                     ha pagamenti, una copertura confermata o sta in un piano rate che non ha ancora incassato, il
                     sistema ti indica cosa fare prima.</li>
-                <li><strong>La data documento conta</strong>: oltre 30 giorni fa scatta il promemoria dell'Art.
-                    1130 (annotazione a registro entro 30 giorni); anteriore all'esercizio, la fattura diventa
-                    pregressa da sola.</li>
+                <li><strong>La data documento conta</strong>: anteriore all'inizio della gestione, la fattura diventa
+                    pregressa da sola, e la pagina lo dice sotto la spunta. Con l'anno a cavallo (gestione dal 01/11)
+                    la fattura di novembre è una spesa della gestione, non un debito di prima.</li>
+                <li><strong>La gestione proposta</strong>: con due gestioni ordinarie nello stesso esercizio il programma propone quella che contiene la data del documento; se la contengono tutte e due, la scegli tu.</li>
                 <li><strong>Fornitore prima di tutto</strong>: scegliendolo, scadenza, IBAN e modalità di
                     pagamento si compilano dalla sua anagrafica — correggili lì se sbagliati, non a ogni fattura.</li>
               </ul>

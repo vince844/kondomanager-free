@@ -162,6 +162,8 @@ final class EmissioneLettere
     public const ALTRO_SOLO_PER_UNA = 'Un altro indirizzo si scrive solo nella lettera di una persona: solo un indirizzo della persona o di chi la rappresenta.';
     public const TIPO_CHE_NON_C_E = 'Scegli il tipo della lettera: promemoria, sollecito, diffida o messa in mora.';
     public const ANCORA_IN_CODA = 'Questa lettera è ancora in coda: parte da sola. Si rimanda una lettera partita o non partita.';
+    /** Con le email che partono mentre la pagina aspetta (coda `sync`), una riga rimasta in coda non ha un lavoro che la mandi. */
+    public const IN_CODA_SENZA_PARTENZA = 'Questa lettera è rimasta in coda: l\'invio si è interrotto a metà e non parte da sola. Se serve, scrivine una nuova.';
     /** Il conto chiesto non è più fra quelli con cui si scrive una lettera: chiuso, o senza l'IBAN. */
     public static function contoNonPiuUsabile(string $nome): string
     {
@@ -477,7 +479,7 @@ final class EmissioneLettere
             if ($solo === []) {
                 throw new LetteraNonEmettibileException('Scegli a chi scrivere.');
             }
-            $delCondominio = Anagrafica::whereIn('id', $solo)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count();
+            $delCondominio = Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $solo)->count();
             abort_unless($delCondominio === count($solo), 404);
         }
 
@@ -1652,7 +1654,7 @@ final class EmissioneLettere
 
     /**
      * «Invia di nuovo» una lettera per email (promemoria e sollecito): rifatta con le cifre di oggi, allo stesso indirizzo, in una riga nuova.
-     * Non per una riga ancora in coda (parte da sola), e non per una riga dopo la quale la persona ha già un'altra lettera dello stesso tipo
+     * Non per una riga ancora in coda (con la coda parte da sola), e non per una riga dopo la quale la persona ha già un'altra lettera dello stesso tipo
      * uscita o in coda: due clic, o due schede, non fanno due lettere.
      */
     public function inviaDiNuovo(Condominio $condominio, RegistroInvio $riga, ?User $utente): array
@@ -1665,7 +1667,7 @@ final class EmissioneLettere
             throw new LetteraNonEmettibileException(self::ERA_PER_EMAIL_ALLA_PEC);
         }
         if ($riga->stato === RegistroInvio::STATO_IN_CODA) {
-            throw new LetteraNonEmettibileException(self::ANCORA_IN_CODA);
+            throw new LetteraNonEmettibileException(EmissioneRicevute::tettoMessaggi() === null ? self::ANCORA_IN_CODA : self::IN_CODA_SENZA_PARTENZA);
         }
         $sue = RegistroInvio::where('condominio_id', $condominio->id)->where('anagrafica_id', $riga->anagrafica_id)->where('tipo', $riga->tipo)->get();
         if (RegistroLettere::superata($riga, $sue)) {

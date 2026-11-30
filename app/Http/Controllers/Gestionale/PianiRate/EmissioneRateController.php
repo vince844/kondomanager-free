@@ -29,6 +29,7 @@ use App\Models\Evento;
 use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\EventiRataCondomino;
 use App\Services\Gestionale\InboxService;
+use App\Services\Gestionale\VerificaDegliIncassi;
 use App\Services\Subentro\FrasiObbligati;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
@@ -298,6 +299,9 @@ class EmissioneRateController extends Controller
                         ->where(fn ($q) => $q->whereIn('meta->context->rata_id', $aGiornale)
                             ->orWhereIn('meta->context->rata_id', array_map('strval', $aGiornale)))
                         ->delete();
+
+                    // 7. La «Verifica incassi» di ogni rata andata a giornale: nasce qui, una sola per rata (non all'approvazione del piano).
+                    VerificaDegliIncassi::perLeRate($rateSelezionate->whereIn('id', $aGiornale), $pianoRate, $condominio, (int) $request->user()->id, riapriLeChiuse: true);
                 }
 
                 // «Emessa» solo la rata che è andata a giornale (decisione 34): una rata che non ha prodotto scritture resta in
@@ -720,6 +724,14 @@ class EmissioneRateController extends Controller
             return back()->with($this->flashError($rifiuto));
         }
 
+        // Coda 283: senza un esercizio aperto l'emissione non si annulla, come non si emette. Si dice per primo, prima degli altri motivi
+        // (che chiederebbero passi inutili). L'esercizio serve anche al promemoria, che rimanda al piano dentro il **suo** (Coda 646).
+        $esercizio = $this->esercizioDelPiano($condominio, $pianoRate);
+
+        if ($esercizio === null) {
+            return back()->with($this->flashError('Il condominio non ha un esercizio aperto: l\'emissione non si annulla. Apri l\'esercizio (o riaprilo da «Esercizi»), poi annulla l\'emissione.'));
+        }
+
         // `≠ 0` e non `> 0`: una quota a credito compensata o rimborsata ha `importo_pagato` negativo (B2, S6).
         $haPagamenti = DB::table('rate_quote')
             ->where('rata_id', $rata->id)
@@ -797,13 +809,6 @@ class EmissioneRateController extends Controller
             ));
         }
 
-        // Coda 646: il promemoria rimanda al piano dentro il **suo** esercizio, come l'emissione che si annulla.
-        $esercizio = $this->esercizioDelPiano($condominio, $pianoRate);
-
-        if (!$esercizio) {
-            return back()->with($this->flashError('Nessun esercizio aperto trovato per generare il link del task.'));
-        }
-
         try {
             // Gesto 2 all'indietro: le scritture tolte per sempre (righe 5–6 del contesto) sono nel lotto, mai una riga per riga di giornale.
             RegistroModifiche::durante(GestiDelRegistro::emissioneAnnullata($pianoRate, $rata), function () use ($rata, $condominio, $pianoRate, $request, $esercizio) { 
@@ -849,6 +854,9 @@ class EmissioneRateController extends Controller
                     ]);
                 }
                 
+                // La «Verifica incassi» aperta della rata se ne va: la rata non è più chiesta ai condòmini.
+                VerificaDegliIncassi::togliQuellaAperta($rataId);
+
                 // 3. Rigenerazione Task Admin tramite Builder
                 $dataPromemoria = $rata->data_scadenza->copy()->subDays(7)->setTime(9, 0);
                 

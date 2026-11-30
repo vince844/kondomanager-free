@@ -182,20 +182,20 @@ const pageGuides = computed(() => [
                 <template #actions>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 border-slate-200 text-slate-700 bg-white hover:bg-slate-50 shadow-sm shrink-0 gap-2">
+                            <Button variant="outline" class="h-8 px-3 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
                                 <Printer class="w-4 h-4" />
                                 <span class="hidden sm:inline">Stampa</span>
-                                <ChevronDown class="w-3.5 h-3.5 text-slate-400" />
+                                <ChevronDown class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" class="w-72">
                             <DropdownMenuItem class="flex-col items-start gap-0.5 py-2" @click="stampa">
                                 <span class="font-medium">Questo conto</span>
-                                <span class="text-[11px] text-slate-500 leading-snug">{{ filtrato ? 'Con i filtri attivi: un estratto parziale, dichiarato sul foglio.' : `Il mastrino di ${conto.nome}, periodo intero.` }}</span>
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{{ filtrato ? 'Con i filtri attivi: un estratto parziale, dichiarato sul foglio.' : `Il mastrino di ${conto.nome}, periodo intero.` }}</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem class="flex-col items-start gap-0.5 py-2" @click="stampaLibroMastro">
                                 <span class="font-medium">Tutti i conti — libro mastro</span>
-                                <span class="text-[11px] text-slate-500 leading-snug">Un foglio solo con il mastrino di ogni conto movimentato, un conto per pagina, senza filtri.</span>
+                                <span class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Un foglio solo con il mastrino di ogni conto movimentato, un conto per pagina, senza filtri.</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -209,43 +209,43 @@ const pageGuides = computed(() => [
                             <Alert :message="flashMessage.message" :type="flashMessage.type" />
                         </div>
 
-                        <div v-if="periodo.stato === 'futuro'" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 flex items-start gap-2">
+                        <div v-if="periodo.stato === 'futuro'" class="mb-4 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-[12px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
                             <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
                             <div>Questo esercizio inizia il <b>{{ formatData(periodo.dal) }}</b> e non è ancora cominciato: il periodo è vuoto e il saldo è tutto riporto.</div>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-slate-50/50 border-slate-200">
-                                <div class="p-2.5 rounded-lg border shrink-0 bg-slate-100 border-slate-200">
-                                    <CornerDownRight class="w-5 h-5 text-slate-600" />
+                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-slate-50/50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800">
+                                <div class="p-2.5 rounded-lg border shrink-0 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-800">
+                                    <CornerDownRight class="w-5 h-5 text-slate-600 dark:text-slate-300" />
                                 </div>
                                 <div class="min-w-0">
-                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">Riporto al {{ formatData(giornoPrima) }}</div>
-                                    <div class="text-lg font-bold tabular-nums" :class="riepilogo.riporto < 0 ? 'text-rose-600' : 'text-slate-700'">{{ euro(riepilogo.riporto) }}</div>
+                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Riporto al {{ formatData(giornoPrima) }}</div>
+                                    <div class="text-lg font-bold tabular-nums" :class="riepilogo.riporto < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'">{{ euro(riepilogo.riporto) }}</div>
                                 </div>
                             </div>
-                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-white border-slate-200">
+                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
                                 <div class="min-w-0">
-                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">Totale dare{{ filtrato ? ' (parziale)' : '' }}</div>
-                                    <div class="text-lg font-bold tabular-nums text-slate-700">{{ euro(riepilogo.totale_dare) }}</div>
+                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Totale dare{{ filtrato ? ' (parziale)' : '' }}</div>
+                                    <div class="text-lg font-bold tabular-nums text-slate-700 dark:text-slate-300">{{ euro(riepilogo.totale_dare) }}</div>
                                 </div>
                             </div>
-                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-white border-slate-200">
+                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
                                 <div class="min-w-0">
-                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">Totale avere{{ filtrato ? ' (parziale)' : '' }}</div>
-                                    <div class="text-lg font-bold tabular-nums text-slate-700">{{ euro(riepilogo.totale_avere) }}</div>
+                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Totale avere{{ filtrato ? ' (parziale)' : '' }}</div>
+                                    <div class="text-lg font-bold tabular-nums text-slate-700 dark:text-slate-300">{{ euro(riepilogo.totale_avere) }}</div>
                                 </div>
                             </div>
-                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-emerald-50/50 border-emerald-200">
-                                <div class="p-2.5 rounded-lg border shrink-0 bg-emerald-100 border-emerald-200">
-                                    <Scale class="w-5 h-5 text-emerald-600" />
+                            <div class="border rounded-xl p-4 shadow-sm flex items-center gap-3 bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-900">
+                                <div class="p-2.5 rounded-lg border shrink-0 bg-emerald-100 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-900">
+                                    <Scale class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                                 </div>
                                 <div class="min-w-0">
-                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 font-bold">{{ etichettaSaldo }}</div>
-                                    <div class="text-lg font-bold tabular-nums" :class="riepilogo.saldo_alla_data < 0 ? 'text-rose-600' : 'text-slate-700'">{{ euro(riepilogo.saldo_alla_data) }}</div>
-                                    <div v-if="!filtrato && conto.entrate" class="text-[12px] text-slate-500">Nella situazione patrimoniale al {{ formatData(periodo.al) }} la stessa cifra sta fra i costi, con il meno.</div>
-                                    <div v-else-if="!filtrato" class="text-[11px] text-slate-500">È il saldo di questo conto nella situazione patrimoniale al {{ formatData(periodo.al) }}.</div>
-                                    <div v-else class="text-[11px] text-slate-500">Saldo vero a quella data, non il netto delle righe mostrate. Senza filtri: {{ euro(riepilogo.saldo_finale) }} al {{ formatData(periodo.al) }}.</div>
+                                    <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">{{ etichettaSaldo }}</div>
+                                    <div class="text-lg font-bold tabular-nums" :class="riepilogo.saldo_alla_data < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'">{{ euro(riepilogo.saldo_alla_data) }}</div>
+                                    <div v-if="!filtrato && conto.entrate" class="text-[12px] text-slate-500 dark:text-slate-400">Nella situazione patrimoniale al {{ formatData(periodo.al) }} la stessa cifra sta fra i costi, con il meno.</div>
+                                    <div v-else-if="!filtrato" class="text-[11px] text-slate-500 dark:text-slate-400">È il saldo di questo conto nella situazione patrimoniale al {{ formatData(periodo.al) }}.</div>
+                                    <div v-else class="text-[11px] text-slate-500 dark:text-slate-400">Saldo vero a quella data, non il netto delle righe mostrate. Senza filtri: {{ euro(riepilogo.saldo_finale) }} al {{ formatData(periodo.al) }}.</div>
                                 </div>
                             </div>
                         </div>
@@ -256,7 +256,7 @@ const pageGuides = computed(() => [
                             <div>{{ RIGA_ENTRATE }}</div>
                         </div>
                         <!-- D21.9: ciò che il mastrino dichiara invece di nascondere. -->
-                        <div v-if="riepilogo.apertura_non_registrata !== 0" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 flex items-start gap-2">
+                        <div v-if="riepilogo.apertura_non_registrata !== 0" class="mb-3 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-[12px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
                             <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
                             <div>
                                 <b>Saldo di apertura non ancora registrato a giornale: {{ euro(riepilogo.apertura_non_registrata) }}.</b>
@@ -264,19 +264,19 @@ const pageGuides = computed(() => [
                                 <Link :href="generatePath('gestionale/:condominio/esercizi/:esercizio/scritture', { condominio: condominio.id, esercizio: esercizio.id })" class="font-semibold underline">Si registra dal Libro Giornale</Link>.
                             </div>
                         </div>
-                        <div v-if="riepilogo.altri_esercizi > 0" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 flex items-start gap-2">
+                        <div v-if="riepilogo.altri_esercizi > 0" class="mb-3 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-[12px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
                             <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
                             <div>
                                 <b>{{ riepilogo.altri_esercizi }} {{ riepilogo.altri_esercizi === 1 ? 'riga appartiene' : 'righe appartengono' }} a un altro esercizio</b> ma con una data dentro questo periodo: {{ riepilogo.altri_esercizi === 1 ? 'è marcata' : 'sono marcate' }} con il nome del suo esercizio. Le elenca il controllo «Registrazioni oltre il confine dell'esercizio», nella scheda
                                 <Link :href="hrefControlli" class="font-semibold underline">«Controlli»</Link> del rendiconto.
                             </div>
                         </div>
-                        <div v-if="riepilogo.riporto_proprie > 0" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 flex items-start gap-2">
+                        <div v-if="riepilogo.riporto_proprie > 0" class="mb-3 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-[12px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
                             <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
                             <div><b>{{ riepilogo.riporto_proprie }} {{ riepilogo.riporto_proprie === 1 ? 'riga di questo esercizio è datata' : 'righe di questo esercizio sono datate' }} prima del {{ formatData(periodo.dal) }}</b> e {{ riepilogo.riporto_proprie === 1 ? 'sta' : 'stanno' }} nel riporto, non fra le righe del periodo: il riporto non contiene solo gli esercizi precedenti.</div>
                         </div>
-                        <div v-if="riepilogo.postdatate > 0" class="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700 flex items-start gap-2">
-                            <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0 text-slate-400" />
+                        <div v-if="riepilogo.postdatate > 0" class="mb-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-3 text-[12px] text-slate-700 dark:text-slate-300 flex items-start gap-2">
+                            <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0 text-slate-400 dark:text-slate-400" />
                             <div>{{ riepilogo.postdatate }} {{ riepilogo.postdatate === 1 ? 'movimento datato' : 'movimenti datati' }} dopo il {{ formatData(periodo.al) }} non {{ riepilogo.postdatate === 1 ? 'compare' : 'compaiono' }}: il mastrino si ferma a oggi, come la fotografia.<template v-if="periodo.stato === 'futuro'"> Fra oggi e l'inizio dell'esercizio non {{ riepilogo.postdatate === 1 ? 'è' : 'sono' }} né riporto né righe.</template></div>
                         </div>
 

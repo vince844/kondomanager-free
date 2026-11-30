@@ -224,6 +224,17 @@ class AnteprimaPassaggio
      */
     private ?array $teste = null;
 
+    /**
+     * Le spese che l'amministratore ha dato nel piano alla persona che esce («chi indico io»), per il riquadro della scelta
+     * (`SpeseAssegnateNelPassaggio::elenco`), e le scelte del modulo risolte in centesimi, per il conguaglio e la scrittura.
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $speseElenco = [];
+
+    /** @var array<int, array<string, mixed>> */
+    private array $speseScelte = [];
+
     public function __construct(
         private readonly ConguaglioPassaggio $conguaglioPassaggio = new ConguaglioPassaggio(),
         private readonly FrasiObbligati $frasiObbligati = new FrasiObbligati(),
@@ -332,6 +343,18 @@ class AnteprimaPassaggio
         $this->bozzeFermeDiChiEsce = $tipo === 'fine_locazione' && $entrante === null && $uscente !== null
             ? $this->bozzeFermeDi((int) $uscente->anagrafica_id, $immobileIds) : [];
 
+        // La spesa che l'amministratore ha dato nel piano alla persona che esce: come va dopo l'atto lo sceglie lui, nel riquadro del modulo (la
+        // vendita, la donazione e l'usufrutto; non la successione né la locazione). Le cifre le legge il conguaglio qui sotto.
+        $this->speseElenco = [];
+        $this->speseScelte = [];
+        $chiRiceveLaSpesa = $this->chiRiceveLaSpesa($tipo, $dati, $uscente, $entrante);
+        if ($uscente !== null && $chiRiceveLaSpesa !== null) {
+            $this->speseElenco = app(SpeseAssegnateNelPassaggio::class)->elenco((int) $uscente->anagrafica_id, $immobileIds, $decorrenza, $tipo, $dati['sottotipo'] ?? null,
+                (int) $chiRiceveLaSpesa->id, (string) $chiRiceveLaSpesa->nome, $nomeUscente);
+            // Nei passaggi registrati insieme ognuno prende le spese date a lui: le righe degli altri non contano.
+            $this->speseScelte = SpeseAssegnateNelPassaggio::risolvi($this->speseElenco, (array) ($dati['spese_assegnate'] ?? []));
+        }
+
         // S5: il conguaglio vero (D9), un solo calcolo per il pannello e per la registrazione.
         $conguaglio = $this->conguaglio($tipo, $dati, $uscente, $entrante, $nudoProprietario, $immobileIds, $decorrenza);
 
@@ -406,6 +429,8 @@ class AnteprimaPassaggio
                 'teste' => $this->teste,
             ],
             'ordinaria' => $ordinaria,
+            // Le spese date nel piano a chi esce: il riquadro della scelta, con le cifre di ogni strada e, per quella scelta, le frasi di «Cosa cambierà».
+            'spese_assegnate' => $this->riquadroDelleSpese($conguaglio),
             'cancello' => $this->cancello($tipo, $condominio, $immobileIds, $uscente, $tutteLeEmesse->filter(fn ($r) => $conta === null || $conta($r['anagrafica_id'], $r['immobile_id']))->values(), $intestatari, $conguaglio['riassegnazione'] ?? [], $nomeEntrante, $conguaglio['quote'] ?? [], $this->riserva($tipo, $dati) ? $decorrenza : null, array_column(array_filter($ordinaria['voci'], fn ($v) => $v['spostata']), 'conto_id'),
                 $ordinaria['scelta'] === Subentro::ORDINARIA_COME_LA_VOCE ? true : array_column(array_filter($ordinaria['voci'], fn ($v) => ! $v['spostata'] && ! $v['bloccata']), 'conto_id'), $conta, $arretrato, $decorrenza),
         ];
@@ -719,7 +744,8 @@ class AnteprimaPassaggio
             piuNudi: $estinzione && $this->nudi->count() > 1, entrantiPerUnita: $entrantiPerUnita, passaggio: $passaggio, righeUscenti: $righeUscenti, nudiOra: $nudiOra,
             // Decisione 65 (3): con l'arretrato agli eredi passano al riferimento tutte le bozze non pagate del defunto; con il legatario e
             // con l'arretrato a nome del defunto valgono le regole della vendita.
-            tutteLeBozze: $successione && $this->arretratoAgliEredi($dati), eredi: $successione ? count($this->eredi) : 0, regolaDelPiano: $regolaDelCambio);
+            tutteLeBozze: $successione && $this->arretratoAgliEredi($dati), eredi: $successione ? count($this->eredi) : 0, regolaDelPiano: $regolaDelCambio,
+            speseAssegnate: $this->speseScelte);
         if ($esito['stato'] === 'nessuna_rata') {
             return $nessuno;
         }
@@ -780,7 +806,7 @@ class AnteprimaPassaggio
                     if ((int) $cents === 0 || (int) $anagraficaId === (int) $uscente->anagrafica_id) {
                         continue;
                     }
-                    $coppie[] = array_replace($c, ['anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[$anagraficaId] ?? '?', 'importo' => (int) $cents, 'importo_formattato' => MoneyHelper::format((int) $cents)]);
+                    $coppie[] = array_replace($c, ['anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[$anagraficaId] ?? '?', 'importo' => (int) $cents, 'importo_formattato' => MoneyHelper::format((int) $cents), 'personale' => self::personaleDellaParte($c, (int) $cents)]);
                 }
                 if ($genealogia !== [] && count(array_filter($parti, fn ($cents) => (int) $cents !== 0)) <= 1) {
                     continue;
@@ -807,6 +833,67 @@ class AnteprimaPassaggio
         }
 
         return $esito;
+    }
+
+    /**
+     * Chi riceve la spesa data a chi esce, se la scelta ha una coppia sensata: chi entra nella vendita, nella donazione e nella costituzione
+     * dell'usufrutto; all'estinzione il nudo proprietario che torna pieno (con l'accrescimento, l'usufruttuario che resta), solo se è uno. Nella
+     * successione e nella locazione nessuno: lì la spesa resta a chi l'aveva.
+     */
+    private function chiRiceveLaSpesa(string $tipo, array $dati, ?TitolaritaImmobile $uscente, ?Anagrafica $entrante): ?Anagrafica
+    {
+        if ($uscente === null || ! in_array($tipo, ['vendita', 'usufrutto'], true)) {
+            return null;
+        }
+        if ($tipo === 'usufrutto' && ($dati['sottotipo'] ?? null) === 'estinzione') {
+            $altri = (! empty($dati['accrescimento']) ? $this->usufruttuari : $this->nudi)->map(fn (TitolaritaImmobile $t) => $t->anagrafica)->filter()
+                ->reject(fn (Anagrafica $a) => (int) $a->id === (int) $uscente->anagrafica_id)->unique('id')->values();
+
+            return $altri->count() === 1 ? $altri->first() : null;
+        }
+
+        return $entrante !== null && (int) $entrante->id !== (int) $uscente->anagrafica_id ? $entrante : null;
+    }
+
+    /**
+     * Il riquadro delle spese date a chi esce: ogni spesa con le cifre delle quattro strade, la scelta di adesso (o «resta», già scelta), la nota, e le
+     * frasi di «Cosa cambierà» con la cifra della coppia che il conguaglio ha calcolato per quella spesa.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function riquadroDelleSpese(array $conguaglio): array
+    {
+        $coppie = $conguaglio['spese_assegnate'] ?? [];
+        $ricalcolabili = [];
+        foreach ($this->speseElenco as $b) {
+            $ricalcolabili[(int) $b['piano_rate_id']] ??= \App\Models\Gestionale\PianoRate::immutabiliFra([(int) $b['piano_rate_id']]) === [];
+        }
+
+        return array_map(function (array $b) use ($coppie, $ricalcolabili) {
+            $s = $this->speseScelte[(int) $b['riga_fattura_id']];
+            $dellaRiga = array_values(array_filter($coppie, fn (array $c) => (int) $c['riga_fattura_id'] === (int) $b['riga_fattura_id']));
+            $coppia = (int) array_sum(array_column($dellaRiga, 'importo'));
+            $nellaBozza = (int) array_sum(array_column($dellaRiga, 'nella_bozza'));
+
+            return $b + [
+                'scelta' => $s['scelta'],
+                'nota' => $s['nota'],
+                'importo_uscente' => (int) $s['uscente'],
+                'importo_entrante' => (int) $s['entrante'],
+                'nella_coppia' => $coppia - $nellaBozza,
+                'nella_coppia_formattato' => MoneyHelper::format($coppia - $nellaBozza),
+                'frasi' => SpeseAssegnateNelPassaggio::frasi($b, $s, $coppia, $nellaBozza, $ricalcolabili[(int) $b['piano_rate_id']] ?? false),
+            ];
+        }, $this->speseElenco);
+    }
+
+    /** La parte personale di un pezzo di coppia, nella stessa proporzione della coppia intera. */
+    private static function personaleDellaParte(array $c, int $parte): int
+    {
+        $tot = (int) ($c['importo'] ?? 0);
+        $p = (int) ($c['personale'] ?? 0);
+
+        return $tot === 0 || $p === 0 ? 0 : (int) round($p * $parte / $tot);
     }
 
     /**
@@ -854,7 +941,7 @@ class AnteprimaPassaggio
         }
         $esito = $this->conguaglioPassaggio->calcola($uscente->anagrafica, $controparte, $immobileIds, $decorrenza, soloOrdinario: true, ordinariaComeLaVoce: $comeLaVoce,
             ruoliCheRestano: $this->ruoliCheRestano($tipo, $dati, $uscente, $immobileIds, $decorrenza), entrantiPerUnita: $entrantiPerUnita,
-            passaggio: GenealogiaDellaQuota::VENDITA, righeUscenti: $righeUscenti);
+            passaggio: GenealogiaDellaQuota::VENDITA, righeUscenti: $righeUscenti, speseAssegnate: $this->speseScelte);
         if ($esito['stato'] === 'nessuna_rata') {
             return $nessuno;
         }
@@ -867,7 +954,7 @@ class AnteprimaPassaggio
             $parti = MoneyHelper::ripartisciPerQuote((int) $c['importo'], $pesi);
             foreach ($parti as $anagraficaId => $cents) {
                 if ((int) $cents !== 0) {
-                    $coppie[] = array_replace($c, ['anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[$anagraficaId] ?? '?', 'importo' => (int) $cents, 'importo_formattato' => MoneyHelper::format((int) $cents)]);
+                    $coppie[] = array_replace($c, ['anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[$anagraficaId] ?? '?', 'importo' => (int) $cents, 'importo_formattato' => MoneyHelper::format((int) $cents), 'personale' => self::personaleDellaParte($c, (int) $cents)]);
                 }
             }
             if (count($pesi) > 1) {
@@ -1417,7 +1504,7 @@ class AnteprimaPassaggio
      * @param list<int> $anagraficaIds
      * @param array<int, \App\Support\InsiemePeriodi> $periodi i giorni delle righe di ciascuno, per il piano con il riparto
      * @param array<int, list<array{periodo: \App\Support\InsiemePeriodi, importo: int}>> $righe le righe di ciascuno, con l'importo
-     * @return array{usciti_come: string, usciti_pagato_da: list<string>, usciti_presi_da: list<string>, usciti_per_modo: array<string, list<string>>, usciti_fini: list<string>, usciti_parte: int, usciti_versi: array{scritto: int, non_scritto: int}, usciti_versi_per_nome: array<string, int>, usciti_regolati_da: list<string>}
+     * @return array{usciti_come: string, usciti_pagato_da: list<string>, usciti_presi_da: list<string>, usciti_per_modo: array<string, list<string>>, usciti_fini: list<string>, usciti_parte: int, usciti_versi: array{scritto: int, non_scritto: int}, usciti_versi_per_nome: array<string, int>, usciti_regolati_da: list<string>, usciti_non_preso: list<string>}
      */
     private function comeSonoUsciti(int $immobileId, array $anagraficaIds, string $giorno, ?int $pianoId = null, array $periodi = [], array $righe = []): array
     {
@@ -1428,6 +1515,8 @@ class AnteprimaPassaggio
         $fini = [];
         $parti = ['scritto' => 0.0, 'non_scritto' => 0.0];
         $versiPerNome = [];
+        // Il passaggio con cui qualcuno è uscito e che non ha preso questo piano, detto con il tipo e il giorno.
+        $nonPreso = [];
         // Coda 413: chi ha con il conguaglio i giorni che le parti hanno regolato all'uscita sua (`ProspettoOneriAccessori::chiHaPagatoDopo`); null se un «regolato» non lo dice.
         $regolatiDa = [];
         $piano = $pianoId !== null ? \App\Models\Gestionale\PianoRate::find($pianoId) : null;
@@ -1435,7 +1524,12 @@ class AnteprimaPassaggio
         foreach (array_values(array_unique($anagraficaIds)) as $id) {
             if ($piano !== null && isset($periodi[$id])) {
                 $esito = $prospetto->chiHaPagatoDopo($piano, $id, $immobileId, $periodi[$id], CarbonImmutable::parse($giorno));
-                $modi[] = $esito['come'];
+                $uscita = $esito['come'] === 'a_mano' ? $this->uscitaCheNonHaPreso($piano, $immobileId, $id, $giorno) : null;
+                if ($uscita !== null) {
+                    $nonPreso[] = sprintf('%s del %s', $uscita->anagrafica_entrante_id !== null ? 'il cambio d\'inquilino' : 'la fine locazione',
+                        $this->data(CarbonImmutable::parse($uscita->decorrenza->toDateString())));
+                }
+                $modi[] = $uscita !== null ? 'non_preso' : $esito['come'];
                 if ($esito['come'] === 'regolato') {
                     $regolatiDa = $regolatiDa === null || ($esito['regolato_con_il_conguaglio'] ?? []) === [] ? null : [...$regolatiDa, ...$esito['regolato_con_il_conguaglio']];
                 }
@@ -1498,7 +1592,20 @@ class AnteprimaPassaggio
             'usciti_per_modo' => array_map(fn (array $n) => array_values(array_unique(array_filter($n))), $perModo), 'usciti_fini' => array_values(array_unique($fini)),
             'usciti_parte' => $parte, 'usciti_versi' => array_map(fn (float $c) => (int) round($c) <=> 0, $parti),
             'usciti_versi_per_nome' => array_filter(array_map(fn (float $c) => (int) round($c), $versiPerNome), fn (int $c) => $c !== 0),
-            'usciti_regolati_da' => array_values(array_unique($regolatiDa ?? []))];
+            'usciti_regolati_da' => array_values(array_unique($regolatiDa ?? [])),
+            'usciti_non_preso' => array_values(array_unique($nonPreso))];
+    }
+
+    /**
+     * Il passaggio con cui la persona è uscita dall'unità e che, pur con un conguaglio, non ha preso il piano (quel giorno si ricalcolava ancora): per le
+     * sue rate non c'era niente da regolare. Null se l'uscita ha preso il piano, o non c'è.
+     */
+    private function uscitaCheNonHaPreso(\App\Models\Gestionale\PianoRate $piano, int $immobileId, int $anagraficaId, string $giorno): ?Subentro
+    {
+        $uscita = Subentro::where('immobile_id', $immobileId)->where('tipo_passaggio', 'fine_locazione')->where('anagrafica_uscente_id', $anagraficaId)
+            ->whereDate('decorrenza', '<=', $giorno)->orderByDesc('decorrenza')->orderByDesc('id')->first();
+
+        return $uscita !== null && $uscita->haUnConguaglio() && ! $piano->presoNelConguaglioDa($uscita) ? $uscita : null;
     }
 
     /**
@@ -1641,6 +1748,8 @@ class AnteprimaPassaggio
                     count($p['usciti_regolati_da']) > 1 ? 'la loro uscita' : 'l\'uscita di ' . $p['usciti_regolati_da'][0])
                 : sprintf('il conguaglio dei giorni dopo %s le parti lo hanno regolato fra loro', $uscita),
             'coinquilino' => sprintf('chi paga i giorni dopo %s lo decidono le parti', $uscita),
+            // Il passaggio d'uscita non ha preso il piano: le sue quote restano a chi le ha, e non c'è un conguaglio di quel piano da ricostruire.
+            'non_preso' => sprintf('%s %s preso questo piano', $this->elenco($p['usciti_non_preso']), count($p['usciti_non_preso']) === 1 ? 'non ha' : 'non hanno'),
             // Coda 245 (1.11.0-beta.55): la fine con il coinquilino che resta ha diviso quella parte con la regola del piano.
             'piano_scritto' => sprintf('la parte dopo %s l\'ha divisa con la regola del piano il conguaglio della fine locazione, fra chi era conduttore nell\'anno, e %s la rimborsa a chi l\'ha pagata%s', $uscita, $chi, $prospetto),
             'piano_non_scritto' => sprintf('alla fine locazione la parte dopo %s si divideva con la regola del piano, e il conguaglio non è stato scritto: chi l\'ha pagata e chi la rimborsa lo regolano le parti', $uscita),
@@ -2279,8 +2388,14 @@ class AnteprimaPassaggio
                 continue;
             }
             $parti = MoneyHelper::ripartisciPerQuote($lordo, $pesi);
+            // La parte della coppia che viene da spese di una sola unità, per erede: quella lorda per quota, meno la parte dentro le rate in bozza, che
+            // vanno al solo erede di riferimento (come il netto). Il consuntivo per persona la toglie dalla coppia di ognuno.
+            $nelleBozze = (int) ($g['personale_nelle_bozze'] ?? 0);
+            $lordoPersonale = (int) ($g['personale'] ?? 0) + $nelleBozze;
+            $partiPersonali = $lordoPersonale === 0 ? [] : MoneyHelper::ripartisciPerQuote($lordoPersonale, $pesi);
             foreach ($parti as $anagraficaId => $cents) {
                 $debito = (int) $cents - ((int) $anagraficaId === $riferimentoId ? $passate : 0);
+                $personale = (int) ($partiPersonali[$anagraficaId] ?? 0) - ((int) $anagraficaId === $riferimentoId ? $nelleBozze : 0);
                 if ($debito === 0) {
                     continue;
                 }
@@ -2288,7 +2403,7 @@ class AnteprimaPassaggio
                     'gestione_id' => $g['gestione_id'], 'gestione' => $g['gestione'], 'immobile_id' => $g['immobile_id'], 'esercizio_id' => $g['esercizio_id'],
                     // P5 della 1.11.0-beta.48: «€ 531,45 a credito», non «€ -531,45» (l'erede di riferimento con le bozze).
                     'importo' => $debito, 'importo_formattato' => $debito < 0 ? MoneyHelper::format(-$debito) . ' a credito' : MoneyHelper::format($debito), 'per_nudo' => null,
-                    'anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[(int) $anagraficaId] ?? '?',
+                    'anagrafica_entrante_id' => (int) $anagraficaId, 'entrante_nome' => $nomi[(int) $anagraficaId] ?? '?', 'personale' => $personale,
                 ];
             }
             if (count($pesi) > 1 && $lordo !== 0) {
@@ -3774,7 +3889,7 @@ class AnteprimaPassaggio
         } else {
             // Testi T5 (cantiere C6): come nella riserva, la straordinaria segue la competenza — la delibera, o quella dichiarata
             // sulla fattura, che la divide per giorni (decisione 26) —, non «per intero» alla data della delibera.
-            $frasi[] = sprintf('Le rate già emesse non si toccano. Il conguaglio fra %s e %s è proposto come due righe di saldo che sommano a zero, sulla gestione di ciascun piano: la quota ordinaria è divisa in proporzione ai giorni; la quota straordinaria va a chi era titolare alla data della delibera o, se la fattura dichiara la competenza, si divide per giorni su quella (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236).', $uscente, $entrante ?? 'chi entra');
+            $frasi[] = sprintf('Le rate già emesse non si toccano. Il conguaglio fra %s e %s è proposto come due righe di saldo che sommano a zero, sulla gestione di ciascun piano: la quota ordinaria è divisa in proporzione ai giorni; la quota straordinaria va a chi era titolare alla data della delibera o, se la fattura dichiara la competenza, si divide per giorni su quella (art. 63 disp. att. c.c.).', $uscente, $entrante ?? 'chi entra');
             array_push($frasi, ...$frasiConguaglio);
             if ($altre->isNotEmpty()) {
                 $frasi[] = $this->fraseAltreQuote($altre);
@@ -4393,7 +4508,7 @@ class AnteprimaPassaggio
                             // con i saldi legati a questo passaggio, resta solo per la riga chiusa a mano.
                             $p['usciti'] !== [] ? sprintf('la parte a carico dell\'inquilino %s resta nelle rate di %s: %s',
                                 $dalAl($p['usciti_fino'], $p['usciti_dal'] ?? null), $this->elenco($p['usciti']), $this->dopoLUscitaDiPrima($p, $entrante ?? 'chi entra', $vecchio === null)
-                                . (($p['usciti_come'] ?? 'a_mano') === 'a_mano' ? ' — se serve, dal Wallet con saldi legati a questo passaggio, sulla stessa gestione' : '')) : null,
+                                . (in_array($p['usciti_come'] ?? 'a_mano', ['a_mano', 'non_preso'], true) ? ' — se serve, dal Wallet con saldi legati a questo passaggio, sulla stessa gestione' : '')) : null,
                             $p['presenti'] !== [] ? sprintf('la parte a carico dell\'inquilino resta nelle rate di %s, che %s', $this->elenco($p['presenti']), count($p['presenti']) === 1 ? 'resta inquilino' : 'restano inquilini') : null,
                             $p['ripiego'] ? ($vecchio !== null
                                 ? ($altre ? 'per gli altri giorni il rimborso si regola fra le parti' : 'il rimborso della parte a carico dell\'inquilino si regola fra le parti')

@@ -64,46 +64,46 @@ const testoAnnotazione = () => {
 </script>
 
 <template>
-  <div class="rounded-md border border-slate-200 bg-white p-4">
+  <div class="rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-4">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
-      <div class="flex flex-col gap-1 sm:border-r sm:border-slate-100 sm:pr-4">
-        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+      <div class="flex flex-col gap-1 sm:border-r sm:border-slate-100 dark:sm:border-slate-800 sm:pr-4">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-400 font-bold">
           Saldo di questa cassa
         </span>
         <span
           class="text-lg font-bold tabular-nums"
-          :class="riga.saldo_cassa_progressivo < 0 ? 'text-rose-600' : 'text-slate-800'"
+          :class="riga.saldo_cassa_progressivo < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-100'"
         >
           {{ euro(riga.saldo_cassa_progressivo) }}
         </span>
-        <span class="text-[11px] text-slate-500 flex items-center gap-1.5">
-          <Landmark class="w-3 h-3 text-slate-400" />{{ riga.cassa }}, dopo questo movimento
+        <span class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <Landmark class="w-3 h-3 text-slate-400 dark:text-slate-400" />{{ riga.cassa }}, dopo questo movimento
         </span>
       </div>
 
-      <div class="flex flex-col gap-1 sm:border-r sm:border-slate-100 sm:pr-4">
-        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+      <div class="flex flex-col gap-1 sm:border-r sm:border-slate-100 dark:sm:border-slate-800 sm:pr-4">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-400 font-bold">
           Annotazione
         </span>
-        <span class="text-sm text-slate-700 tabular-nums flex items-center gap-1.5">
-          <Clock class="w-3.5 h-3.5 text-slate-400" />{{ formatData(riga.data_annotazione) }}
+        <span class="text-sm text-slate-700 dark:text-slate-200 tabular-nums flex items-center gap-1.5">
+          <Clock class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" />{{ formatData(riga.data_annotazione) }}
         </span>
-        <span class="text-[11px]" :class="riga.oltre_trenta_giorni ? 'text-amber-600 font-semibold' : 'text-slate-500'">
+        <span class="text-[11px]" :class="riga.oltre_trenta_giorni ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-500 dark:text-slate-400'">
           {{ testoAnnotazione() }}
         </span>
       </div>
 
       <div class="flex flex-col gap-1">
-        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Stato</span>
+        <span class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-400 font-bold">Stato</span>
         <!-- Lo stato «vero» del pannello segue `stornata`, non `stato`: per giroconti,
              regolazioni e F24 stornati il DB lascia l'originale `registrata`, e il pannello
              direbbe «Registrata» sotto una riga che dice «Stornata». -->
         <span :class="`${badgeBase} w-fit ${riga.stornata ? COLORI_STATO.annullata : (COLORI_STATO[riga.stato] ?? COLORI_STATO.bozza)}`">
           {{ riga.stornata ? STATO_LABELS.annullata : (STATO_LABELS[riga.stato] ?? riga.stato) }}
         </span>
-        <span v-if="riga.nota" class="text-[11px] text-slate-500 flex items-start gap-1.5 mt-1">
-          <FileText class="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />{{ riga.nota }}
+        <span v-if="riga.nota" class="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5 mt-1">
+          <FileText class="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0 mt-0.5" />{{ riga.nota }}
         </span>
         <Link
           :href="linkScrittura()"

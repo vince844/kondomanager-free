@@ -183,6 +183,12 @@ final class CatalogoControlli
                 perche: 'Una tabella parziale è un modo normale di ripartire: solo tu sai se quelle '
                     .'unità dovevano parteciparvi.',
             ),
+            'tabella.colonne_omonime' => new VoceCatalogo(
+                rotta: $tabelle,
+                etichettaAzione: 'Vai alle tabelle',
+                perche: 'Due colonne del file dei millesimi si chiamavano uguale: sono entrate tutte e due, la seconda con «(2)» '
+                    .'dopo il nome. Come chiamarle per distinguerle lo decidi tu.',
+            ),
             'tabella.parti_uguali' => new VoceCatalogo(
                 rotta: $tabelle,
                 etichettaAzione: 'Vai alle tabelle',
@@ -222,6 +228,19 @@ final class CatalogoControlli
                 etichettaAzione: 'Vai alle unità',
                 perche: 'L\'interno l\'abbiamo dedotto dal progressivo: è quasi sempre giusto, e '
                     .'quel «quasi» lo verifichi solo tu guardando la targa.',
+            ),
+            // Coda 822: due righe del file con la stessa palazzina e lo stesso interno, tenute distinte. Quale nome dare a ognuna lo sa l'amministratore.
+            'unita.interno_ripetuto' => new VoceCatalogo(
+                rotta: $immobili,
+                etichettaAzione: 'Vai alle unità',
+                perche: 'Nel file sono unità diverse con lo stesso interno: come chiamarle per distinguerle lo sai tu.',
+            ),
+            // Una riga del file può essere più di una unità (stessa palazzina, stesso interno, descrizione che non decide): l'importazione si ferma.
+            'unita.ambigua' => new VoceCatalogo(
+                rotta: $immobili,
+                etichettaAzione: 'Vai alle unità',
+                perche: 'Due unità hanno la stessa palazzina e lo stesso interno, e il file non dice quale delle due è: sceglierne una al posto tuo '
+                    .'metterebbe millesimi e persone sull\'unità sbagliata.',
             ),
             'unita.tipologia_non_mappata' => new VoceCatalogo(
                 rotta: $immobili,
@@ -319,9 +338,8 @@ final class CatalogoControlli
             'modello.tabelle_omonime' => new VoceCatalogo(
                 rotta: $tabelle,
                 etichettaAzione: 'Vai alle tabelle',
-                perche: 'Due colonne del foglio si chiamavano uguale: ne è entrata una sola, la '
-                    .'prima. Se erano due ripartizioni diverse — due scale, due corpi scala — la '
-                    .'seconda va rifatta, e come si chiama lo decidi tu.',
+                perche: 'Due colonne del foglio si chiamavano uguale: sono entrate tutte e due, la seconda con «(2)» '
+                    .'dopo il nome. Come chiamarle per distinguerle lo decidi tu.',
             ),
             'modello.foglio_non_riconosciuto' => new VoceCatalogo(
                 perche: 'Un foglio del file non l\'ho letto perché non capisco a cosa corrisponda. '

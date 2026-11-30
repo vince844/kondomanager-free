@@ -86,7 +86,7 @@ final class FrasiObbligati
                     return $this->frasiRiserva($chiEntra, $chiEsce, $dalA, $corrente, $precedente, $dati, $registrato, $salvo, $piu);
                 }
                 $frasi = [sprintf(
-                    '%s risponde in solido con %s per i contributi di questa unità relativi all\'esercizio %s e all\'esercizio %s (art. 63 co. 4 disp. att. c.c.). Il programma non intesta nulla %s%s: la nota resta qui e nella situazione debitoria dell\'unità, e chi paga in forza della solidarietà ha regresso verso %s per quanto ha pagato al condominio, salvo diverso accordo fra le parti (Cass. 11199/2021).',
+                    '%s risponde in solido con %s per i contributi di questa unità relativi all\'esercizio %s e all\'esercizio %s (art. 63 co. 4 disp. att. c.c.). Il programma non intesta nulla %s%s: la nota resta qui e nella situazione debitoria dell\'unità, e chi paga in forza della solidarietà ha regresso verso %s per quanto ha pagato al condominio, salvo diverso accordo fra le parti.',
                     $chiEntra, $chiEsce, $corrente, $precedente, FrasiObbligati::a($chiEntra), $salvo, $piu ? 'chi ha venduto' : 'il venditore',
                 )];
                 $copiaIl = $dati['copia_autentica_il'] ?? null;
@@ -237,7 +237,7 @@ final class FrasiObbligati
                 ? sprintf('Dal %s %s, nudo proprietario, risponde in solido verso il condominio con %s, che conservano l\'usufrutto (art. 67 ult. co. disp. att. c.c.); fra di loro le spese ordinarie sono dell\'usufruttuario (art. 1004 c.c.), quelle straordinarie del nudo proprietario (art. 1005 c.c.). Come il programma li addebita è scritto nella guida «Ruoli e usufrutto».', $dalA, $chiEntra, $chiEsce)
                 : sprintf('Dal %s %s, nudo proprietario, e %s, usufruttuario, rispondono in solido verso il condominio (art. 67 ult. co. disp. att. c.c.); fra di loro le spese ordinarie sono dell\'usufruttuario (art. 1004 c.c.), quelle straordinarie del nudo proprietario (art. 1005 c.c.). Come il programma li addebita è scritto nella guida «Ruoli e usufrutto».', $dalA, $chiEntra, $chiEsce),
             // Decisione 28.8 a: con un saldo intestato all'unità la frase dice dove va (issue 58), come nella vendita piena.
-            sprintf('Se %s risponda anche dei contributi non pagati da %s negli esercizi %s e %s (art. 63 co. 4 disp. att. c.c.), come chi compra in una vendita piena, la giurisprudenza non l\'ha chiarito: decide l\'amministratore. Il programma non intesta nulla %s per quel periodo%s.', $chiEntra, $chiEsce, $corrente, $precedente, FrasiObbligati::a($chiEntra), $salvo),
+            sprintf('Se %s risponda anche dei contributi non pagati da %s negli esercizi %s e %s (art. 63 co. 4 disp. att. c.c.), come chi compra in una vendita piena, la legge non lo dice: decide l\'amministratore. Il programma non intesta nulla %s per quel periodo%s.', $chiEntra, $chiEsce, $corrente, $precedente, FrasiObbligati::a($chiEntra), $salvo),
         ];
         $copiaIl = $dati['copia_autentica_il'] ?? null;
         $frasi[] = match (true) {

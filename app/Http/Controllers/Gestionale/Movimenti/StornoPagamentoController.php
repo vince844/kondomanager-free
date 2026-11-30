@@ -66,7 +66,8 @@ class StornoPagamentoController extends Controller
             $fatto = "Storno eseguito con successo. Le fatture collegate sono state riaperte e il saldo del conto è stato ripristinato.";
 
             // La ritenuta del pagamento già versata con una delega F24 (Coda 754 (10), decisione 704): lo storno passa, e il messaggio
-            // avvisa di non versarla di nuovo con il pagamento rifatto. Un avviso, che resta in pagina finché non lo si chiude.
+            // dice che il pagamento rifatto della stessa fattura la riconosce (anche registrata di nuovo con lo stesso numero e la stessa data, dopo
+            // lo storno della fattura). Un avviso, che resta in pagina finché non lo si chiude.
             $avviso = DelegaF24::avvisoRitenutaGiaVersata((int) $pagamento->id);
 
             return back()->with($avviso === null

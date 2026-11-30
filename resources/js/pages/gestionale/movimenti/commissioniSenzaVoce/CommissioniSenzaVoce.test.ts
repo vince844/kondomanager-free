@@ -11,6 +11,8 @@
  * Il lato del server è in `tests/Feature/Gestionale/CommissioniSenzaVoceTest.php`.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -73,6 +75,16 @@ describe('le commissioni senza voce', () => {
         expect(righe[0].text().replace(/ /g, ' ')).toContain('10/04/2026');
         expect(righe[0].text().replace(/ /g, ' ')).toContain('€ 2,50');
         expect(pagina!.find('[data-testo="totale"]').text().replace(/ /g, ' ')).toBe('3 commissioni senza voce, per € 7,50.');
+    });
+
+    test('una voce tolta torna nell\'elenco di sopra e si vede subito, anche se l\'elenco era vuoto', async () => {
+        await apri({ commissioni: [], totale: { numero: 0, importo: 0 } });
+        expect(pagina!.findAll('[data-riga="commissione"]')).toHaveLength(0);
+
+        await pagina!.setProps({ commissioni: [commissione(2, '2026-05-02')], totale: { numero: 1, importo: 250 } } as never);
+        await nextTick();
+
+        expect(pagina!.findAll('[data-riga="commissione"]')).toHaveLength(1);
     });
 
     test('«tutte le N», la voce proposta e l\'anteprima con il numero e l\'importo; la conferma manda gli id scelti', async () => {
@@ -223,5 +235,107 @@ describe('le commissioni senza voce', () => {
 
         expect(riga.text()).toContain('È lo storno di una commissione');
         expect(riga.find('input[type="checkbox"]').exists()).toBe(false);
+    });
+});
+
+const assegnata = (id: number, voce: string, importo: number, extra: Record<string, unknown> = {}) => ({
+    id, righe: [{ riga_id: id, scrittura_id: id + 1000, protocollo: `PAG-2026-0000${id}`, data: '2026-03-12', importo, tipo: 'commissione' }],
+    descrizione: 'Commissione · Mario Rossi Impianti s.r.l', gestione_id: 10, voce_id: 5, voce, assegnata_il: '2026-11-07', assegnata_da: 'Vincenzo', importo,
+    cambiabile: true, motivo: null, solo_ordinarie: false, natura: 'commissione', voce_di_entrata: false, ...extra,
+});
+const VOCI = [
+    { id: 5, label: 'Pulizie', gestione_id: 10, gestione_nome: 'Ordinaria', gestione_tipo: 'ordinaria', esercizi: [41] },
+    { id: 6, label: 'Spese generali', gestione_id: 10, gestione_nome: 'Ordinaria', gestione_tipo: 'ordinaria', esercizi: [41] },
+];
+
+describe('«Assegnate da qui»', () => {
+    test('una riga per registrazione: data, protocollo con il badge «Storno», la voce di oggi, il giorno e chi, l\'importo', async () => {
+        await apri({
+            voci: VOCI,
+            assegnate: [assegnata(1, 'Pulizie', 250),
+                assegnata(3, 'Spese generali', -9600, { natura: 'registrazione', descrizione: 'Storno di una regolazione immediata', solo_ordinarie: true,
+                    righe: [{ riga_id: 3, scrittura_id: 1003, protocollo: 'STO-2026-00003', data: '2026-05-20', importo: -9600, tipo: 'storno' }] })],
+        });
+        const righe = pagina!.findAll('[data-riga="assegnata"]');
+        const testo = (i: number) => righe[i].text().replace(/ /g, ' ');
+
+        expect(righe).toHaveLength(2);
+        expect(testo(0)).toContain('12/03/2026');
+        expect(testo(0)).toContain('PAG-2026-00001');
+        expect(testo(0)).toContain('Commissione · Mario Rossi Impianti s.r.l');
+        expect(testo(0)).toContain('il 07/11/2026 da Vincenzo');
+        expect(testo(0)).toContain('€ 2,50');
+        expect(righe[0].text()).not.toContain('Storno');
+        expect(righe[1].find('span.rounded-md').text()).toBe('Storno');
+        expect(testo(1)).toContain('Spese generali');
+    });
+
+    test('«Cambia la voce»: la conferma in linea dice quanto passa e da quale voce a quale; «Conferma» manda le righe e la voce', async () => {
+        const vm = await apri({ voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250), assegnata(2, 'Pulizie', 250)] });
+        expect(pagina!.find('[data-testo="scelta-assegnate"]').text()).toBe('Nessuna riga scelta');
+        vm.sceltiQui = [1];
+        vm.nuovaVoce = 6;
+        await nextTick();
+        expect(pagina!.find('[data-testo="scelta-assegnate"]').text().replace(/ /g, ' ')).toBe('Scelta 1 riga, € 2,50');
+
+        vm.gesto = 'cambia';
+        await nextTick();
+        expect(pagina!.find('[data-testo="conferma"]').text().replace(/ /g, ' ')).toBe('€ 2,50 passano da «Pulizie» a «Spese generali», e con loro il riparto.');
+        expect(pagina!.find('[data-testo="approvato"]').exists()).toBe(false);
+
+        vm.confermaQui();
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(post.mock.calls[0][0]).toBe('/admin.gestionale.esercizi.commissioni-senza-voce.cambia/28/41');
+        expect(post.mock.calls[0][1]).toEqual({ righe: [1], voce_id: 6 });
+    });
+
+    test('con il rendiconto approvato la conferma ha anche la frase del server; «Togli la voce» manda solo le righe', async () => {
+        const frase = 'Il rendiconto 2026 è approvato il 15/03/2027: il documento approvato non cambia, e da ora i conti del programma non coincidono più con lui. '
+            + 'Se la differenza sposta soldi fra i condòmini, va riportata in assemblea.';
+        const vm = await apri({ voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250)], rendiconto_approvato: frase });
+        vm.sceltiQui = [1];
+        await nextTick();
+        vm.gesto = 'togli';
+        await nextTick();
+
+        expect(pagina!.find('[data-testo="conferma"]').text().replace(/ /g, ' ')).toBe('€ 2,50 escono da «Pulizie»: tornano senza voce, fuori dal riparto.');
+        expect(pagina!.find('[data-testo="approvato"]').text()).toBe(frase);
+        vm.confermaQui();
+        expect(post.mock.calls[0][0]).toBe('/admin.gestionale.esercizi.commissioni-senza-voce.togli/28/41');
+        expect(post.mock.calls[0][1]).toEqual({ righe: [1] });
+    });
+
+    test('righe di due gestioni: la pagina lo dice e non manda niente; senza nuova voce «Cambia» non parte', async () => {
+        const vm = await apri({ voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250), assegnata(2, 'Pulizie', 250, { gestione_id: 20 })] });
+        vm.sceltiQui = [1];
+        await nextTick();
+        expect(vm.puoCambiare).toBe(false);
+        vm.sceltiQui = [1, 2];
+        vm.nuovaVoce = 6;
+        await nextTick();
+        expect(pagina!.find('[data-testo="fermo-assegnate"]').text()).toBe('Le righe scelte sono di gestioni diverse: si cambiano una gestione alla volta.');
+        vm.gesto = 'cambia';
+        vm.confermaQui();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    test('una riga che non si cambia non ha la casella e porta il suo perché; con l\'esercizio chiuso niente caselle né pulsanti', async () => {
+        await apri({ voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250, { cambiabile: false, motivo: 'Il suo storno sta in un altro esercizio.' })] });
+        const riga = pagina!.find('[data-riga="assegnata"]');
+        expect(riga.find('input[type="checkbox"]').exists()).toBe(false);
+        expect(riga.text()).toContain('Il suo storno sta in un altro esercizio.');
+        pagina!.unmount();
+        document.body.innerHTML = '';
+
+        await apri({ esercizio: { id: 41, nome: 'Esercizio 2026', stato: 'chiuso', aperto: false }, commissioni: [], voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250)] });
+        expect(pagina!.findAll('[data-riga="assegnata"]')).toHaveLength(1);
+        expect(pagina!.find('[data-blocco="assegnate"] input[type="checkbox"]').exists()).toBe(false);
+        expect(pagina!.text()).not.toContain('Cambia la voce');
+    });
+
+    test('la pagina ha «Guida», che apre la guida nel cassetto', () => {
+        const s = readFileSync(resolve(process.cwd(), 'resources/js/pages/gestionale/movimenti/commissioniSenzaVoce/CommissioniSenzaVoce.vue'), 'utf8');
+        expect(s).toContain('<PulsanteGuida @click="mostraGuida = true" />');
+        expect(s).toContain('<CommissioniSenzaVoceGuide v-model:open="mostraGuida" />');
     });
 });

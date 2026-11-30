@@ -182,8 +182,9 @@ it('Coda 483 — gli altri lettori del dettaglio (il conguaglio, il prospetto, i
 
     $dettaglio = DettaglioRiparto::perPiano(g112Piano($s, 'Q27'));
 
-    // Dalla regola del motore in sola lettura: Ugo € 600,00 + € 100,00 − € 300,00 = € 400,00. Il dettaglio non dice «non si genera»: non è una stampa.
-    expect(b14gUgoNelDettaglio($s, $dettaglio['righe']))->toBe(['netting' => -30000, 'totale' => 40000])
+    // Dalla regola del motore in sola lettura: il già versato si toglie una volta sola fra i piani della voce, e il «Preventivo 2026» l'ha già tolto tutto
+    // (vale per tutti gli esercizi): Ugo € 600,00 + € 100,00 = € 700,00, niente da togliere. Il dettaglio non dice «non si genera»: non è una stampa.
+    expect(b14gUgoNelDettaglio($s, $dettaglio['righe']))->toBe(['netting' => 0, 'totale' => 70000])
         ->and($dettaglio['fonte']['non_si_genera'] ?? null)->toBeNull();
 });
 
@@ -447,12 +448,12 @@ it('Coda 489 — due piani della 1.10 senza voci nello stesso esercizio, con il 
     $s = g112ScenarioUnEsercizio($this);
     g112GiaVersato($this, $s, '2026')->assertSessionHasNoErrors();
 
-    // Com'erano: tutti e due prendono «Spese generali», € 1.200,00 a metà, e a Ugo tolgono € 300,00: Ugo € 300,00 e Bice € 600,00 in ognuno (€ 2.400,00 per una
-    // voce da € 1.200,00, il difetto della 489).
+    // Com'erano: tutti e due prendono «Spese generali», € 1.200,00 a metà (€ 2.400,00 per una voce da € 1.200,00, il difetto della 489). Il già versato si
+    // toglie una volta sola: il P26 toglie i € 300,00 di Ugo, il Q26 non trova più niente da togliere (Ugo € 300,00 nel P26, € 600,00 nel Q26).
     $p = b14gPianoDella110($this, $s, 'P26');
     $q = b14gPianoDella110($this, $s, 'Q26');
     expect(g112Chiesto($p, $s))->toBe(['ugo' => 30000, 'bice' => 60000])
-        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 30000, 'bice' => 60000]);
+        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 60000, 'bice' => 60000]);
 
     // Un piano nuovo si ferma e dice di ricalcolarli (decisione 685 (3)).
     expect(g112Errore(g112Crea($this, $s, '2026', 'Integrativo 2026', null)))
@@ -471,7 +472,7 @@ it('Coda 489 — due piani della 1.10 senza voci nello stesso esercizio, con il 
             .'esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta '
             .'nessuna voce da chiedere.')
         ->and(b14gRiga($q))->toBe([])
-        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 30000, 'bice' => 60000]);
+        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 60000, 'bice' => 60000]);
 
     // Il Q26 non ha più voci da prendere, e il ricalcolo non gli scriverebbe la riga: non ferma un piano con le voci scelte, che arriva alla guardia del già
     // versato (€ 1.200,00 del P26 + € 300,00 = € 1.500,00 sulla voce da € 1.200,00).
@@ -657,15 +658,16 @@ it('controprova — due piani della 1.10 senza voci nello stesso esercizio, il s
         'numero_rate' => 12, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05', 'metodo_distribuzione' => 'tutte_rate', 'applica_saldi' => false,
     ]);
 
-    // L'anteprima del Q26 è quella del motore: € 600,00 a testa, a Ugo tolti € 300,00, € 900,00 in tutto; non «non si genera così», perché il ricalcolo del Q26
-    // gli scrive la voce e il P26, senza voci, non la prende più.
+    // L'anteprima del Q26 è quella del motore: € 600,00 a testa, € 1.200,00 in tutto; non «non si genera così», perché il ricalcolo del Q26 gli scrive la voce e
+    // il P26, senza voci, non la prende più. Il già versato si toglie una volta sola fra i piani della voce: il P26, finché non si ricalcola, ha già tolto i
+    // € 300,00 di Ugo, e il Q26 non li toglie di nuovo.
     [$testo, $matrice] = b14gStampa($this, $s, '2026', $q);
     expect($matrice['fonte']['non_si_genera'] ?? null)->toBeNull()
-        ->and($matrice['gran_totale'])->toBe(90000)
+        ->and($matrice['gran_totale'])->toBe(120000)
         ->and($testo)->not->toContain('non si genera così');
     expect(g112Errore(g112Ricalcola($this, $s, $q, '2026')))->toBeNull()
         ->and(b14gRiga($q))->toBe([$s['spesa']->id => null])
-        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 30000, 'bice' => 60000]);
+        ->and(g112Chiesto($q, $s))->toBe(['ugo' => 60000, 'bice' => 60000]);
     // Il P26 resta com'era finché non si ricalcola; ricalcolato, vede la voce nel Q26, non ha più niente da chiedere e la frase di AD3 lo dice, come nella
     // prova dei due piani della 1.10: da eliminare.
     expect(g112Errore(g112Ricalcola($this, $s, $p, '2026')))

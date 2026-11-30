@@ -10,11 +10,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-const FRASE = 'Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: scarica i PDF e mandali dal tuo programma di posta.';
+// Dalla posta dell'hosting (Coda 720, decisione 832) la strada su Altervista è quella, non più i PDF a mano.
+const FRASE = 'Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: usa la posta dell\'hosting.';
 const pagina = readFileSync('resources/js/components/guides/MailSetupGuide.vue', 'utf8').replace(/\s+/g, ' ');
 
 describe('Coda 720 — la scheda di Sendmail', () => {
-    test('dice che su un hosting condiviso i server esterni sono bloccati e che si scaricano i PDF', () => {
+    test('dice che su un hosting condiviso i server esterni sono bloccati e che si usa la posta dell\'hosting', () => {
         expect(pagina).toContain(FRASE);
     });
 

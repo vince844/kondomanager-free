@@ -273,13 +273,17 @@ const resetFilters = () => {
          3. `min-w-min`: sotto i ~673 px di contenuto minimo la riga **non si comprime
             più**, e il `flex-wrap` del contenitore esterno fa scendere il gruppo dei
             pulsanti **in blocco** (resta a destra grazie a `ml-auto`). Senza, il
-            contenuto veniva tagliato: a 1024 px si leggeva «Azz». -->
-    <div class="flex flex-nowrap items-center gap-2 flex-1 min-w-min">
+            contenuto veniva tagliato: a 1024 px si leggeva «Azz».
+
+         Coda 655: tutto questo vale da `sm` in su. Al telefono ricerca, stato e date a
+         larghezza fissa (536 px di minimo) facevano scorrere la pagina di lato: sotto
+         `sm` la riga va a capo e ognuno prende tutta la larghezza, come i tre pulsanti. -->
+    <div data-testid="riga-dei-filtri" class="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0 sm:min-w-min">
 
       <!-- Ricerca libera — l'unico elemento elastico della riga: `flex-1` con un
            minimo sotto cui non scende e un massimo oltre cui non cresce. -->
-      <div class="relative flex-1 min-w-[140px] max-w-[250px]">
-        <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+      <div data-testid="ricerca-fatture" class="relative w-full sm:w-auto sm:flex-1 sm:min-w-[140px] sm:max-w-[250px]">
+        <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-slate-400">
           <Search class="h-4 w-4" />
         </div>
         <!-- ⚠️ Serve anche `md:text-xs`: la classe base dell'Input è `text-base md:text-sm`,
@@ -295,7 +299,7 @@ const resetFilters = () => {
 
       <!-- Stato pagamento -->
       <Select v-model="statoPagamento">
-        <SelectTrigger class="h-8 w-[170px] shrink-0 text-xs style-chooser">
+        <SelectTrigger class="h-8 w-full sm:w-[170px] shrink-0 text-xs style-chooser">
           <SelectValue placeholder="Stato pagamento" />
         </SelectTrigger>
         <SelectContent position="popper" :style="{ width: 'var(--reka-select-trigger-width)' }">
@@ -311,7 +315,7 @@ const resetFilters = () => {
         <PopoverTrigger as-child>
           <Button
             variant="outline"
-            class="h-8 justify-start text-left font-normal text-xs w-[210px] shrink-0"
+            class="h-8 justify-start text-left font-normal text-xs w-full sm:w-[210px] shrink-0"
             :class="!(dateRange.start || dateRange.end) && 'text-muted-foreground'"
           >
             <CalendarIcon class="mr-2 h-3.5 w-3.5 shrink-0" />
@@ -347,7 +351,7 @@ const resetFilters = () => {
         v-if="isFiltered"
         variant="ghost"
         @click="resetFilters"
-        class="h-8 px-2 lg:px-3 shrink-0 text-slate-500 hover:text-slate-700"
+        class="h-8 px-2 lg:px-3 shrink-0 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
       >
         <X class="h-4 w-4 mr-1 lg:mr-2" />
         <span class="hidden lg:inline">Azzera filtri</span>
@@ -356,7 +360,7 @@ const resetFilters = () => {
 
     </div>
 
-    <div class="flex items-center gap-2 shrink-0 ml-auto">
+    <div data-testid="pulsanti-fatture" class="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2 sm:shrink-0 ml-auto">
       <!-- La regolazione immediata è il fratello minore della fattura (costo → banca
            senza partita fornitore): vive qui accanto, non più nella barra movimenti. -->
       <Link

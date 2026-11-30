@@ -5,6 +5,8 @@
 
 namespace App\Http\Requests\Fornitore;
 
+use App\Support\DataDelModulo;
+use App\Support\TestoDelModulo;
 use App\Enums\Fiscale\NaturaPercipiente;
 use App\Enums\RuoloRappresentanteFornitore;
 use App\Enums\Fiscale\TipoRitenuta;
@@ -16,7 +18,6 @@ use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Carbon\Carbon;
 use Illuminate\Support\Str;
 
 class CreateFornitoreRequest extends FormRequest
@@ -135,10 +136,14 @@ class CreateFornitoreRequest extends FormRequest
         $this->merge([
             // Un campo vuoto è un capitale che non c'è, non € 0,00 (Coda 750 C1).
             'capitale_sociale'      => blank($this->input('capitale_sociale')) ? null : MoneyHelper::toCents($this->capitale_sociale),
-            'data_iscrizione_cciaa' => $this->data_iscrizione_cciaa ? Carbon::parse($this->input('data_iscrizione_cciaa'))->toDateString() : null,
-            'email'                 => $this->email ? Str::lower($this->input('email')) : null,
-            'pec'                   => $this->pec ? Str::lower($this->input('pec')) : null,
+            'data_iscrizione_cciaa' => DataDelModulo::leggi($this->input('data_iscrizione_cciaa')),
+            'email'                 => TestoDelModulo::riscrivi($this->input('email'), fn ($v) => $v ? Str::lower($v) : null),
+            'pec'                   => TestoDelModulo::riscrivi($this->input('pec'), fn ($v) => $v ? Str::lower($v) : null),
             
+            // `nazione` è NOT NULL con «Italia» di serie: vuota, vale «Italia» (senza, l'inserimento falliva e finiva nel messaggio
+            // d'errore generico). Un campo che non arriva resta com'è.
+            ...($this->has('nazione') && blank($this->input('nazione')) ? ['nazione' => 'Italia'] : []),
+
             // `perc_imponibile_ritenuta` è NOT NULL con default 100.00 — vedi UpdateFornitoreRequest.
             'perc_imponibile_ritenuta' => blank($this->input('perc_imponibile_ritenuta'))
                 ? 100
@@ -152,15 +157,15 @@ class CreateFornitoreRequest extends FormRequest
             'provvigioni_base_ridotta'  => filter_var($this->provvigioni_base_ridotta, FILTER_VALIDATE_BOOLEAN),
             
             // Pulizia IBAN: rimuove gli spazi e mette tutto maiuscolo
-            'iban_principale'       => $this->iban_principale ? Str::upper(str_replace(' ', '', $this->iban_principale)) : null,
+            'iban_principale'       => TestoDelModulo::riscrivi($this->input('iban_principale'), fn ($v) => $v ? Str::upper(str_replace(' ', '', $v)) : null),
             
             // Maiuscolo per i codici fiscali e tributo
-            'codice_tributo'        => $this->codice_tributo ? Str::upper($this->codice_tributo) : null,
-            'partita_iva'           => $this->partita_iva ? Str::upper($this->partita_iva) : null,
-            'codice_fiscale'        => $this->codice_fiscale ? Str::upper($this->codice_fiscale) : null,
+            'codice_tributo'        => TestoDelModulo::riscrivi($this->input('codice_tributo'), fn ($v) => $v ? Str::upper($v) : null),
+            'partita_iva'           => TestoDelModulo::riscrivi($this->input('partita_iva'), fn ($v) => $v ? Str::upper($v) : null),
+            'codice_fiscale'        => TestoDelModulo::riscrivi($this->input('codice_fiscale'), fn ($v) => $v ? Str::upper($v) : null),
             // Il campo ha `class="uppercase"`, che è solo CSS: scrivendo «rm» a schermo si legge RM
             // ma a database finiva «rm», e la scheda di sola lettura lo ristampa grezzo.
-            'provincia'             => $this->provincia ? Str::upper($this->provincia) : null,
+            'provincia'             => TestoDelModulo::riscrivi($this->input('provincia'), fn ($v) => $v ? Str::upper($v) : null),
         ]);
     }
 }

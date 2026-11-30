@@ -46,6 +46,17 @@ class StornoFatturaController extends Controller
                 ->value('id');
         }
 
+        // La ritenuta del documento già versata con un pagamento poi stornato: lo storno della fattura passa, e il messaggio dice la cifra e che
+        // cosa succede registrandola di nuovo (`RitenuteGiaVersateDelleFatture` lega la fattura nuova solo con lo stesso numero e la stessa data).
+        $ritenutaVersata = app(\App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture::class)->leggi((int) $condominio->id, null, [(int) $fattura->id]);
+        $fraseRitenuta = ($ritenutaVersata['versata'][$fattura->id] ?? 0) > 0 ? sprintf(
+            ' La ritenuta di %s di questa fattura è già stata versata con la delega F24 del %s: se registri di nuovo la fattura con lo stesso numero, la stessa '
+            .'data e la ritenuta, il suo pagamento la riconosce e non entra in una delega nuova; con un altro numero, un\'altra data o senza la ritenuta non la '
+            .'riconosce, e la ritenuta versata resta un credito verso l\'Erario.',
+            \App\Helpers\MoneyHelper::format((int) $ritenutaVersata['versata'][$fattura->id]),
+            ($ritenutaVersata['data_versata'][$fattura->id] ?? null) === null ? '—' : \Carbon\Carbon::parse($ritenutaVersata['data_versata'][$fattura->id])->format('d/m/Y'),
+        ) : '';
+
         // Il registro delle modifiche: lo storno è un gesto solo (la nota di credito, le scritture, la fattura congelata nel lotto). Il gesto si prepara
         // prima della transazione (i nomi si leggono qui: dentro, la prima lettura del condominio è il blocco); un rollback lo lascia da solo.
         $gestoDelloStorno = GestiDelRegistro::fatturaStornata($fattura);
@@ -249,7 +260,9 @@ class StornoFatturaController extends Controller
                 ]);
             }
             
-            $notaCredito->update(['numero_protocollo' => $protocolloNC]);
+            // La nota dello storno non occupa il suo numero nell'indice unico (`chiave_storno` = il suo id): un secondo storno dello stesso giorno di
+            // una fattura con lo stesso numero fa un'altra «STORNO-<numero>» con la stessa data, e deve passare.
+            $notaCredito->update(['numero_protocollo' => $protocolloNC, 'chiave_storno' => $notaCredito->id]);
 
             // FIX 3 (revisione avversariale): RIENTRO DEL BUDGET "RATA INTEGRATIVA"
             // Se la fattura originale aveva alzato conto->importo automaticamente
@@ -319,26 +332,25 @@ class StornoFatturaController extends Controller
             $datiExtra['is_stornata'] = true;
             $datiExtra['stornata_da_id'] = $notaCredito->id;
             
+            // E la fattura stornata lascia libero il suo numero: lo stesso documento si registra di nuovo, con lo stesso numero e la stessa data.
             $fattura->update([
                 'dati_extra'      => $datiExtra,
-                'stato_pagamento' => 'stornata'
+                'stato_pagamento' => 'stornata',
+                'chiave_storno'   => $fattura->id,
             ]);
 
             RegistroModifiche::chiudiGesto($protocolloNC);
             DB::commit();
-            return back()->with($this->flashSuccess("Storno eseguito! Nota di Credito n. {$protocolloNC} generata."));
+            $fatto = "Storno eseguito! Nota di Credito n. {$protocolloNC} generata.";
+
+            return back()->with($fraseRitenuta === '' ? $this->flashSuccess($fatto) : $this->flashWarning($fatto.$fraseRitenuta));
 
         } catch (UniqueConstraintViolationException $e) {
             DB::rollBack();
 
-            // ⚠️ **Preesistente, non introdotto dalla beta.13** — questo storno collide con
-            // l'indice unico su `fatture_passive` da quando l'indice esiste (24/02/2026):
-            // stornando lo stesso giorno due fatture dello stesso fornitore con lo stesso
-            // numero, la nota di credito generata (`STORNO-<numero>` più la data odierna)
-            // collide con l'altro storno. Prima di questa riga il messaggio grezzo di
-            // `$e->getMessage()` arrivava a video con host, porta e nome del database MySQL —
-            // trovato dalla revisione avversariale della beta.13. La stringa tecnica resta nel
-            // log, non più in faccia all'amministratore.
+            // Le note dello storno non occupano più il loro numero (`chiave_storno`), quindi due storni dello stesso giorno non collidono fra loro.
+            // Resta un caso: un documento vivo dello stesso fornitore registrato proprio con il numero «STORNO-<numero>» e la data di oggi. Il
+            // messaggio grezzo di `$e->getMessage()` porterebbe a video host, porta e nome del database: resta nel log, non in faccia all'amministratore.
             Log::error("Errore Storno Fattura ID {$fattura->id} (indice unico): " . $e->getMessage());
 
             if (! CollisioneUnicaFattura::rilevata($e)) {
@@ -346,8 +358,8 @@ class StornoFatturaController extends Controller
             }
 
             return back()->with($this->flashError(
-                'Esiste già uno storno di questo fornitore con lo stesso numero e la stessa data. '
-                .'Riprova, o contatta l\'assistenza se il problema persiste.'
+                'Esiste già un documento di questo fornitore con il numero «STORNO-'.($fattura->numero_documento ?? $fattura->id).'» e la data di oggi: '
+                .'la nota dello storno non si può registrare con lo stesso numero. Controlla quel documento nell\'elenco delle fatture.'
             ));
 
         } catch (\Exception $e) {

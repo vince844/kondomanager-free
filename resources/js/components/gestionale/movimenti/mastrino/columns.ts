@@ -71,14 +71,14 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
       accessorKey: 'numero',
       header: () => h('div', { class: 'text-right w-full' }, 'N.'),
       size: 76,
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums text-slate-400' }, row.original.numero),
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums text-slate-400 dark:text-slate-400' }, row.original.numero),
     },
     {
       accessorKey: 'data',
       header: 'Data',
       size: 118,
-      cell: ({ row }) => h('span', { class: 'font-bold text-slate-800 tabular-nums flex items-center gap-1.5' }, [
-        h(Calendar, { class: 'w-3 h-3 text-slate-400' }),
+      cell: ({ row }) => h('span', { class: 'font-bold text-slate-800 dark:text-slate-100 tabular-nums flex items-center gap-1.5' }, [
+        h(Calendar, { class: 'w-3 h-3 text-slate-400 dark:text-slate-400' }),
         formatData(row.original.data),
       ]),
     },
@@ -90,7 +90,7 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
         const r = row.original
         const categoria = CATEGORIA_PER_TIPO[r.tipo_movimento] ?? 'tecnico'
         return h('div', { class: 'flex flex-col gap-1 min-w-0' }, [
-          h('span', { class: 'block truncate text-slate-800', title: r.descrizione }, r.descrizione),
+          h('span', { class: 'block truncate text-slate-800 dark:text-slate-100', title: r.descrizione }, r.descrizione),
           h('div', { class: 'flex items-center gap-1.5 flex-wrap' }, [
             h('span', { class: `${badgeBase} ${COLORI_CATEGORIA[categoria]}` }, r.tipo_movimento_label),
             r.stornata
@@ -100,12 +100,12 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
             // il confine dell'esercizio» del rendiconto, vista dal conto.
             r.altro_esercizio
               ? h('span', {
-                  class: `${badgeBase} bg-amber-50 text-amber-800 border border-amber-200`,
+                  class: `${badgeBase} bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900`,
                   title: 'Questa scrittura appartiene a un altro esercizio, ma la sua data cade in questo periodo.',
                 }, `esercizio ${r.altro_esercizio}`)
               : null,
           ]),
-          h('span', { class: 'text-[10px] text-slate-400 tabular-nums' }, r.protocollo),
+          h('span', { class: 'text-[10px] text-slate-400 dark:text-slate-400 tabular-nums' }, r.protocollo),
         ])
       },
     },
@@ -119,12 +119,12 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
         // debitore. Su due righe si leggono tutti e due; la controparte intera resta nel `title`, nel PDF e nella ricerca.
         if (r.versato_da && r.per_conto_di) {
           return h('div', { class: 'min-w-0 leading-tight', title: r.controparte ?? '' }, [
-            h('div', { class: 'truncate text-slate-700' }, r.versato_da),
-            h('div', { class: 'truncate text-[11px] text-slate-500' }, `per conto di ${r.per_conto_di}`),
+            h('div', { class: 'truncate text-slate-700 dark:text-slate-200' }, r.versato_da),
+            h('div', { class: 'truncate text-[11px] text-slate-500 dark:text-slate-400' }, `per conto di ${r.per_conto_di}`),
           ])
         }
         return r.controparte
-          ? h('div', { class: 'truncate text-slate-700', title: r.controparte }, r.controparte)
+          ? h('div', { class: 'truncate text-slate-700 dark:text-slate-200', title: r.controparte }, r.controparte)
           : h('span', { class: 'text-slate-300 italic' }, '—')
       },
     },
@@ -132,14 +132,14 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
       accessorKey: 'dare',
       header: () => h('div', { class: 'text-right w-full' }, 'Dare'),
       size: 110,
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-slate-700' },
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-slate-700 dark:text-slate-200' },
         row.original.dare !== null ? euro(row.original.dare) : ''),
     },
     {
       accessorKey: 'avere',
       header: () => h('div', { class: 'text-right w-full' }, 'Avere'),
       size: 110,
-      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-slate-700' },
+      cell: ({ row }) => h('div', { class: 'text-right tabular-nums font-bold text-slate-700 dark:text-slate-200' },
         row.original.avere !== null ? euro(row.original.avere) : ''),
     },
     {
@@ -149,7 +149,7 @@ export function createColumns(): ColumnDef<MastrinoRow>[] {
       cell: ({ row }) => h('div', {
         class: [
           'text-right tabular-nums font-bold',
-          row.original.saldo_progressivo < 0 ? 'text-rose-600' : 'text-slate-700',
+          row.original.saldo_progressivo < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200',
         ],
         title: 'Saldo progressivo nel verso naturale del conto, dal riporto in poi. Negativo = contro natura.',
       }, euro(row.original.saldo_progressivo)),

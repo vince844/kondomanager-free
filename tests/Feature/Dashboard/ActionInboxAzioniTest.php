@@ -96,6 +96,8 @@ it('la mappa delle prossime azioni copre ogni tipo: ogni caso di EventoTipo e og
         'delibera_da_eseguire' => 'Apri la delibera', 'delibera_respinta' => 'Apri la delibera',
         // L'avviso di un errore dalla pagina d'errore (la 698 (4) del registro delle decisioni): la scheda «Errori» con il codice cercato, salvata nel compito.
         'errore_avvisato' => 'Apri l\'errore',
+        // Le email in attesa da più di 72 ore: l'elenco salvato nel compito.
+        'email_ferme' => 'Scegli quali mandare',
     ]);
 });
 

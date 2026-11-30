@@ -5,8 +5,8 @@
 /**
  * Coda 466: la finestra «Pagamento Non Consentito» è la stessa nella registrazione (`PagamentoNew.vue`) e nella modifica (`PagamentoEdit.vue`), e dalla
  * Coda 466 si apre anche nella modifica. Tutte e due dicono la cifra che il server manda (`illegal_cash`), propongono solo i metodi che la pagina
- * offre (bonifico e assegno: la carta non c'è), scrivono la soglia come gli importi («€ 5.000,00») e non citano una forchetta di sanzioni. Non
- * dicono che il blocco non si aggira: guarda il metodo e non la cassa, e un'uscita dalla cassa dei contanti con un altro metodo passa (Coda 478).
+ * offre (bonifico e assegno: la carta non c'è), scrivono la soglia come gli importi («€ 5.000,00») e non citano una forchetta di sanzioni. Il limite
+ * guarda il metodo e la cassa dei contanti (un'uscita dalla cassa dei contanti con un altro metodo è in contanti): lo provano le prove del server.
  *
  * Il test legge i due sorgenti: la finestra della modifica si monta in `PagamentoEditContantiRifiutati.test.ts`; quella della registrazione
  * non ha un test che la monti. Non copre: il testo nelle altre lingue (le pagine sono solo in italiano).

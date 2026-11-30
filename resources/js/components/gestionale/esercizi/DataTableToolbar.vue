@@ -26,11 +26,12 @@ const page = usePage<{ condominio: Building }>();
 const { generateRoute } = usePermission();
 
 // Filters
-const nameFilter = ref('')
-
-const { filtra } = useTabellaServer(() =>
+const { filtra, filtroIniziale } = useTabellaServer(() =>
   route(generateRoute('gestionale.esercizi.index'), { condominio: page.props.condominio.id }),
 )
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('nome'))
 
 // Watch filters with debounce
 watchDebounced(
@@ -63,7 +64,7 @@ watchDebounced(
 
 <!--     <Link
       :href="route(generateRoute('gestionale.esercizi.create'), { condominio: page.props.condominio.id })"
-      class="hidden h-8 lg:flex ml-auto items-center gap-2 rounded-md shadow px-3 bg-primary text-white hover:bg-primary/90 transition"
+      class="hidden h-8 lg:flex ml-auto items-center gap-2 rounded-md shadow px-3 bg-primary text-primary-foreground hover:bg-primary/90 transition"
       prefetch
     >
       <Plus class="w-4 h-4" />

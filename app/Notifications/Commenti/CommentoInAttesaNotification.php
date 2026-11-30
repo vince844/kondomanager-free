@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 class CommentoInAttesaNotification extends LocalizedNotification implements ShouldQueue
 {
     use Queueable;
+    use RispettaLaPreferenzaDelCommento;
     use TestoScrittoDaAltri;
 
     public function __construct(public Commento $commento)
@@ -40,7 +41,9 @@ class CommentoInAttesaNotification extends LocalizedNotification implements Shou
         }
 
         $commento = Commento::find($this->commento->id);
-        if (! $commento || $commento->stato !== 'in_attesa') {
+        if (! $commento || $commento->stato !== 'in_attesa'
+            || ! $this->preferenzaAncoraAccesa($notifiable, 'in_attesa', $commento->commentable instanceof Comunicazione)
+        ) {
             return false;
         }
 
@@ -53,7 +56,6 @@ class CommentoInAttesaNotification extends LocalizedNotification implements Shou
     public function toMail(object $notifiable): MailMessage
     {
         $commentable = $this->commento->commentable;
-        $entita = $commentable instanceof Comunicazione ? 'Comunicazione' : 'Segnalazione';
         $titolo = method_exists($commentable, 'titoloInbox')
             ? $commentable->titoloInbox()
             : ($commentable->subject ?? "#{$this->commento->commentable_id}");
@@ -71,9 +73,11 @@ class CommentoInAttesaNotification extends LocalizedNotification implements Shou
             : route("{$prefix}.segnalazioni.show", $commentable) . '#commenti';
 
         return (new MailMessage)
-            ->subject(__($subjectKey, ['entity' => $entita]))
+            // L'oggetto dice quale segnalazione o comunicazione, non il tipo (Coda 588, punto 6).
+            ->subject(__($subjectKey, ['title' => self::testoComeTesto($titolo)]))
             ->line(__($line1Key, [
-                'user'  => self::nomeComeTesto($this->commento->autore->name),
+                // L'autore può essersi eliminato mentre l'email aspettava in coda: il commento resta in attesa.
+                'user'  => self::nomeComeTesto($this->commento->autore?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO),
                 'title' => self::testoComeTesto($titolo),
             ]))
             ->action(__($actionKey), $url)
@@ -97,7 +101,7 @@ class CommentoInAttesaNotification extends LocalizedNotification implements Shou
             'commento_id'      => $this->commento->id,
             'commentable_type' => $this->commento->commentable_type,
             'commentable_id'   => $this->commento->commentable_id,
-            'autore'           => $this->commento->autore->name ?? 'Sconosciuto',
+            'autore'           => $this->commento->autore?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO,
             'anteprima'        => Str::limit($this->commento->corpo, 120),
         ];
     }

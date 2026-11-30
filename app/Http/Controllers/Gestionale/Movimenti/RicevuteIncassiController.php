@@ -82,6 +82,11 @@ class RicevuteIncassiController extends Controller
         ]);
 
         $esercizio = $this->getEsercizioCorrente($condominio);
+        // Le ricevute in coda da più di un'ora, divise: quelle ferme (decide chi lavora, nell'Action inbox) e le altre (il programma le manda).
+        $inCoda = \App\Support\Coda\FermeNelRegistro::dividi(
+            RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', RegistroInvio::TIPO_RICEVUTA)
+                ->where('stato', RegistroInvio::STATO_IN_CODA)->where('emesso_il', '<', now()->subHour())->get(['id', 'documentabile_id']),
+            (int) $condominio->id, fn (RegistroInvio $r) => (int) $r->documentabile_id);
 
         return Inertia::render('gestionale/movimenti/incassi/RicevuteIncassi', [
             // Solo i campi che la pagina legge (l'intestazione e le rotte).
@@ -111,10 +116,12 @@ class RicevuteIncassiController extends Controller
             'scelta_ricordata' => $this->emissione->sceltaRicordata($condominio, $request->user()),
             'tetto'            => EmissioneRicevute::TETTO_PDF,
             'senza_server_posta' => EmissioneRicevute::senzaServerPosta(),
+            // Con la coda `sync` le email partono dentro la richiesta: un invio rimasto in coda non è colpa del pianificatore.
+            'email_subito'     => EmissioneRicevute::tettoMessaggi() !== null,
             // Le ricevute, non le righe: una ricevuta mandata a due indirizzi è una.
             // Solo le ricevute: il registro porta anche le lettere, e un sollecito in coda non è «una ricevuta in coda».
-            'in_coda_da_tempo' => RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', RegistroInvio::TIPO_RICEVUTA)
-                ->where('stato', RegistroInvio::STATO_IN_CODA)->where('emesso_il', '<', now()->subHour())->distinct()->count('documentabile_id'),
+            'in_coda_da_tempo' => $inCoda['in_coda_da_tempo'],
+            'email_ferme'      => $inCoda['ferme'],
             'non_partite'      => $this->emissione->daRiprovare($condominio)->count(),
             'annullate_da_comunicare' => $this->annullateDaComunicare($condominio),
             // Le compensazioni del periodo e della gestione dei filtri: il credito ha coperto le rate di una persona che non riceve la ricevuta
@@ -193,7 +200,7 @@ class RicevuteIncassiController extends Controller
             'senza_server_posta' => EmissioneRicevute::senzaServerPosta(),
             // «Prepara l'email» (decisione 207.1): l'oggetto e il testo del messaggio che il programma manderebbe, per l'email che l'amministratore
             // manda dal suo programma di posta; il saluto per ognuna delle persone a cui la ricevuta può andare.
-            'bozza_email'      => self::bozzaEmail($condominio, $contenuto, $destinatari),
+            'bozza_email'      => self::bozzaEmail($condominio, $contenuto, $destinatari, $originale['giorno'] ?? null),
             'emettibile'       => $motivo === null,
             'motivo'           => $motivo,
             'scelta_ricordata' => $this->emissione->sceltaRicordata($condominio, $request->user()),
@@ -203,11 +210,12 @@ class RicevuteIncassiController extends Controller
     /**
      * @param array<string, mixed> $contenuto
      * @param array<int, array{anagrafica_id: int, nome: string}> $destinatari
+     * @param ?string $copiaDel il giorno dell'originale, se la ricevuta è già uscita: l'email sarà di una copia
      * @return array{oggetto: string, saluto: string, saluti: array<int, string>, righe: array<int, string>, chiusura: string}
      */
-    private static function bozzaEmail(Condominio $condominio, array $contenuto, array $destinatari): array
+    private static function bozzaEmail(Condominio $condominio, array $contenuto, array $destinatari, ?string $copiaDel = null): array
     {
-        $testo = RicevutaIncassoNotification::testo((string) $condominio->nome, [$contenuto], null);
+        $testo = RicevutaIncassoNotification::testo((string) $condominio->nome, [$contenuto], null, [$copiaDel]);
         $saluti = [];
         foreach ($destinatari as $d) {
             $saluti[$d['anagrafica_id']] = RicevutaIncassoNotification::testo((string) $condominio->nome, [$contenuto], $d['nome'])['saluto'];
@@ -248,7 +256,7 @@ class RicevuteIncassiController extends Controller
      * La pagina si riapre con i filtri che chi lavora aveva scelto nell'ultima apertura (`index` li ricorda in sessione, uno per condominio). Se
      * l'ultima apertura è stata di serie, o la pagina non è stata aperta prima, si riapre di serie: le ricevute mai emesse, dal primo del mese scorso
      * a oggi, con il periodo di quel giorno. In quel caso la ricevuta appena stampata non c'è nell'elenco, perché non è più «mai emessa»: si trova
-     * scegliendo «Già stampata» o «Tutte».
+     * scegliendo «Già stampata o scaricata» o «Tutte».
      */
     public function riapriPdf(Request $request, Condominio $condominio, string $pdf): RedirectResponse
     {
@@ -337,19 +345,9 @@ class RicevuteIncassiController extends Controller
     public function invia(Request $request, Condominio $condominio): JsonResponse
     {
         return $this->json(function () use ($request, $condominio) {
-            $ids = $this->selezione($request, $condominio);
-            if ($request->boolean('escludi_gia_inviate')) {
-                $this->emissione->incassi($condominio, $ids);
-                $gia = $this->elenco->righe($condominio, ['ricevuta' => 'inviata'], $ids)->pluck('id')->all();
-                $ids = array_values(array_diff($ids, $gia));
-                if ($ids === [] && $gia !== []) {
-                    throw new RicevutaNonEmettibileException('Le selezionate sono già state inviate tutte: non c\'è niente da mandare.');
-                }
-            }
-
             return $this->emissione->inviaInBlocco(
                 $condominio,
-                $ids,
+                $this->idsDaMandare($request, $condominio),
                 $request->boolean('anche_chi_ha_versato'),
                 (array) $request->input('indirizzi', []),
                 $this->emissione->scelte($request->all()),
@@ -359,12 +357,34 @@ class RicevuteIncassiController extends Controller
         });
     }
 
-    /** «Mandane una a me»: il messaggio della prima persona del blocco all'indirizzo di chi lavora. */
+    /**
+     * Le ricevute di un invio in blocco: la selezione, senza le già inviate o in coda se la casella «Escludi» è spuntata. Le legge l'invio e anche
+     * la prova, che così è il messaggio di chi riceve davvero.
+     *
+     * @return array<int, int>
+     */
+    private function idsDaMandare(Request $request, Condominio $condominio): array
+    {
+        $ids = $this->selezione($request, $condominio);
+        if (! $request->boolean('escludi_gia_inviate')) {
+            return $ids;
+        }
+        $this->emissione->incassi($condominio, $ids);
+        $gia = $this->elenco->righe($condominio, ['ricevuta' => 'inviata'], $ids)->pluck('id')->all();
+        $ids = array_values(array_diff($ids, $gia));
+        if ($ids === [] && $gia !== []) {
+            throw new RicevutaNonEmettibileException('Le selezionate sono già state inviate tutte: non c\'è niente da mandare.');
+        }
+
+        return $ids;
+    }
+
+    /** «Mandane una a me»: il messaggio della prima persona del blocco, di chi lo riceve davvero, all'indirizzo di chi lavora. */
     public function provaAMe(Request $request, Condominio $condominio): JsonResponse
     {
         return $this->json(fn () => $this->emissione->provaAMe(
             $condominio,
-            $this->selezione($request, $condominio),
+            $this->idsDaMandare($request, $condominio),
             $request->boolean('anche_chi_ha_versato'),
             (array) $request->input('indirizzi', []),
             $this->emissione->scelte($request->all()),
@@ -412,16 +432,22 @@ class RicevuteIncassiController extends Controller
     public static function emissioniDi(ScritturaContabile $incasso): array
     {
         $annullato = $incasso->stato === 'annullata';
-
-        return RegistroInvio::with('anagrafica')
+        $emissioni = RegistroInvio::with('anagrafica')
             ->where('documentabile_type', ScritturaContabile::class)
             ->where('documentabile_id', $incasso->id)
             ->where('tipo', RegistroInvio::TIPO_RICEVUTA)
             ->orderByDesc('id')
             ->get()
+            // «Non serve comunicarla» scrive una riga per ogni persona, per la sua scheda: qui la scelta si legge una volta.
+            ->unique(fn (RegistroInvio $e) => $e->stato === RegistroInvio::STATO_NON_DA_COMUNICARE ? $e->stato : $e->id);
+        // Una ricevuta ferma lo dice sulla sua riga, con il collegamento all'Action inbox; non è «in coda da più di un'ora».
+        $ferme = \App\Support\Coda\FermeNelRegistro::perRiga($emissioni->where('stato', RegistroInvio::STATO_IN_CODA)->pluck('id')->all(), (int) $incasso->condominio_id);
+
+        return $emissioni
             ->map(fn (RegistroInvio $e) => ElencoRicevute::emissione($e) + [
                 'tipo_indirizzo' => $e->dati['tipo_indirizzo'] ?? null,
-                'in_coda_da_tempo' => $e->stato === RegistroInvio::STATO_IN_CODA && $e->emesso_il?->lt(now()->subHour()),
+                'in_coda_da_tempo' => $e->stato === RegistroInvio::STATO_IN_CODA && $e->emesso_il?->lt(now()->subHour()) && ! isset($ferme[$e->id]),
+                'ferma' => $ferme[$e->id] ?? null,
                 // Dove va una email se la si rimanda adesso (l'indirizzo di oggi della persona, o quello scritto a mano): la conferma lo dice.
                 'manda_a' => $e->canale === RegistroInvio::CANALE_EMAIL
                     ? EmissioneRicevute::indirizzoDiNuovo((string) ($e->dati['tipo_indirizzo'] ?? 'altro'), $e->destinatario, $e->anagrafica, $annullato)

@@ -45,6 +45,10 @@ use Illuminate\Validation\ValidationException;
  *   incasso su una quota in bozza: l'emissione della rata scrive quel credito in AVERE su 1101 per intero, e lo chiude.
  * Una quota con tutte e due le parti si rimborsa prima dal riporto, poi dalle entrate: due righe in DARE, una per conto.
  *
+ * **Si rimborsa solo ciò che è già nei conti** (`RataQuote::creditoRimborsabile()`): le entrate dell'anno di una quota non ancora a giornale
+ * aspettano l'emissione della rata, e il rimborso si ferma con una frase che dice quanto e quando. Il ramo delle entrate non ancora a giornale
+ * resta per i rimborsi già scritti così: l'emissione li chiude e lo storno li rovescia come prima.
+ *
  * La quota si consuma come fa lo `storno_credito`: pivot `quota_scrittura` con `importo_pagato = −importo`,
  * poi `ricalcolaStato()` — `credito_disponibile` è l'unica verità, lo `stato` della quota non la dice.
  * La riga di cassa porta `cassa_id` e **non** `anagrafica_id`: l'estratto conto della persona filtra le
@@ -84,6 +88,18 @@ final class RimborsaCreditoAction
             if ($disponibile <= 0) {
                 throw ValidationException::withMessages(['rata_quote_id' => 'Questa quota non ha più credito da rimborsare: potrebbe essere stato compensato o rimborsato dopo che hai aperto la pagina. Ricarica e riprova.']);
             }
+            $contoPassate = ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', 'passate_gestioni')->whereNull('deleted_at')->first();
+            // Si rimborsa ciò che è già nei conti (`RataQuote::creditoRimborsabile`): le entrate dell'anno di una quota non ancora a giornale
+            // aspettano l'emissione della rata. Si possono comunque usare in un incasso, con «Usa credito».
+            $rimborsabile = $quota->creditoRimborsabile($contoPassate?->id);
+            $inAttesa = $disponibile - $rimborsabile;
+            $rata = (int) ($quota->rata?->numero_rata ?? 0);
+            if ($rimborsabile <= 0) {
+                throw ValidationException::withMessages(['importo' => sprintf('%s di questo credito sono entrate dell\'anno sulla rata %d, ancora da emettere: si rimborsano quando la rata sarà emessa.', MoneyHelper::format($disponibile), $rata)]);
+            }
+            if ($importoCents > $rimborsabile && $inAttesa > 0) {
+                throw ValidationException::withMessages(['importo' => sprintf('Puoi rimborsare al massimo %s: gli altri %s sono entrate dell\'anno sulla rata %d, ancora da emettere. Si rimborsano quando la rata sarà emessa.', MoneyHelper::format($rimborsabile), MoneyHelper::format($inAttesa), $rata)]);
+            }
             if ($importoCents <= 0 || $importoCents > $disponibile) {
                 throw ValidationException::withMessages(['importo' => sprintf('Puoi rimborsare al massimo %s, il credito disponibile su questa quota.', MoneyHelper::format($disponibile))]);
             }
@@ -97,7 +113,6 @@ final class RimborsaCreditoAction
                 throw ValidationException::withMessages(['cassa_id' => sprintf('La cassa «%s» ha %s: non basta per rimborsare %s.', $cassa->nome, MoneyHelper::format($capienza), MoneyHelper::format($importoCents))]);
             }
 
-            $contoPassate = ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', 'passate_gestioni')->whereNull('deleted_at')->first();
             $contoCrediti = ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', 'crediti_condomini')->whereNull('deleted_at')->first();
             // Prima il riporto ancora fra le «Passate gestioni», poi il resto fra i crediti verso condomini (rilievo K2).
             $suPassate = min($importoCents, $quota->creditoSuPassate($contoPassate?->id));

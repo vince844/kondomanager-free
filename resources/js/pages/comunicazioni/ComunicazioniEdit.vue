@@ -20,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { priorityConstants, publishedConstants } from '@/lib/comunicazioni/constants';
 import { rigaServeApprovazione } from '@/lib/pubblicazione';
 import { Permission } from '@/enums/Permission';
+import RigaDelPortaleSpento, { type StatoDelPortale } from '@/components/portale/RigaDelPortaleSpento.vue';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { usePermission } from "@/composables/permissions";
 import '@vuepic/vue-datepicker/dist/main.css';
@@ -47,6 +48,8 @@ const props = defineProps<{
   // «Commenti in moderazione» la cambia solo chi può approvare i commenti: per gli altri resta com'è, e la casella non c'è.
   puo_scegliere_moderazione?: boolean;
   programmazione?: ProgrammazioneProp | null;
+  // Il portale dei condòmini spento: la comunicazione si salva come bozza, senza programmazione né avvisi, e la riga dice perché (decisione 332).
+  portale?: StatoDelPortale | null;
   // Chi non può togliere la bozza a una comunicazione approvata non ha «Pubblicata» nella tendina; la frase la manda il server.
   pubblicazione?: { puo_pubblicare: boolean; nota: string | null } | null;
 }>();  
@@ -89,8 +92,17 @@ const pageGuides = computed(() => [
 
 const isProgrammataIniziale = Boolean(!props.comunicazione?.is_published && props.comunicazione?.data_programmata);
 
+/**
+ * Col portale dei condòmini spento: una bozza (o una programmata) resta bozza, senza «Pubblicata» né programmazione, e la riga dice perché; una già
+ * pubblicata resta pubblicata, ma senza programmazione e senza «Avvisa i destinatari», perché non parte nessuna email.
+ */
+const portaleSpento = computed(() => props.portale?.acceso === false);
+const bozzaColPortaleSpento = computed(() => portaleSpento.value && !props.comunicazione?.is_published);
+
 const statoSelezionato = ref<boolean | 'scheduled'>(
-    isProgrammataIniziale
+    props.portale?.acceso === false && !props.comunicazione?.is_published
+        ? false
+        : isProgrammataIniziale
         ? 'scheduled'
         : (props.comunicazione?.is_published !== undefined ? Boolean(props.comunicazione.is_published) : true)
 );
@@ -111,12 +123,12 @@ const form = useForm({
     // non deve essere il comportamento predefinito di un salvataggio: chi corregge un refuso
     // non se lo aspetta, e se ne accorge solo quando gli rispondono in venti.
     avvisa_destinatari: false,
-    data_programmata: (isProgrammataIniziale ? props.comunicazione.data_programmata : null) as string | null
+    data_programmata: (isProgrammataIniziale && props.portale?.acceso !== false ? props.comunicazione.data_programmata : null) as string | null
 });
 
 const optionsStato = computed(() => {
     const options = publishedConstants.filter((voce) => puoPubblicare.value || voce.value !== true);
-    if (props.programmazione?.puo_programmare) {
+    if (props.programmazione?.puo_programmare && !portaleSpento.value) {
         options.push({
             value: 'scheduled' as unknown as boolean,
             label: 'comunicazioni.publication.scheduled',
@@ -186,8 +198,9 @@ watch(
       }
       form.is_featured = !!newComunicazione.is_featured;
       const isProg = Boolean(!newComunicazione.is_published && newComunicazione.data_programmata);
-      statoSelezionato.value = isProg ? 'scheduled' : Boolean(newComunicazione.is_published);
-      form.data_programmata = isProg ? (newComunicazione.data_programmata ?? null) : null;
+      const prog = isProg && !portaleSpento.value;
+      statoSelezionato.value = prog ? 'scheduled' : Boolean(newComunicazione.is_published);
+      form.data_programmata = prog ? (newComunicazione.data_programmata ?? null) : null;
     }
   },
   { deep: true }
@@ -354,7 +367,9 @@ const submit = () => {
                                 :placeholder="trans('comunicazioni.placeholder.buildings')"
                                 @update:modelValue="form.clearErrors('condomini_ids')" 
                                 :reduce="(option: any) => option.value"
-                            />
+                            >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
+                            </v-select>
                             <InputError :message="form.errors.condomini_ids" />
                         </div>
 
@@ -371,7 +386,9 @@ const submit = () => {
                                 @update:modelValue="form.clearErrors('anagrafiche')"
                                 :reduce="(anagrafica: Anagrafica) => anagrafica.id"
                                 :disabled="form.condomini_ids.length === 0"
-                            />
+                            >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
+                            </v-select>
                             <InputError :message="form.errors.anagrafiche" />
                         </div>
 
@@ -385,9 +402,10 @@ const submit = () => {
                     <CardDescription>{{ trans('comunicazioni.section.settings_desc') }}</CardDescription>
                 </CardHeader>
                 <CardContent class="space-y-6">
+                    <RigaDelPortaleSpento v-if="bozzaColPortaleSpento && props.portale" :portale="props.portale" />
                     <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
 
-                        <div class="sm:col-span-3">
+                        <div v-if="!bozzaColPortaleSpento" class="sm:col-span-3">
                             <div class="flex items-center gap-2 min-h-[24px]">
                                 <Label for="stato">{{ trans('comunicazioni.label.visibility') }}</Label>
                                 <HoverCard>
@@ -416,6 +434,7 @@ const submit = () => {
                                 @option:selecting="chiudiMenuVisibilita"
                                 :reduce="(opt: any) => opt.value"
                             >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
                                 <template #option="{ label, icon }">
                                     <div class="flex items-center gap-2">
                                         <component :is="icon" class="w-4 h-4 text-muted-foreground" />
@@ -480,6 +499,7 @@ const submit = () => {
                                 @update:modelValue="form.clearErrors('priority')" 
                                 :reduce="(priority: PriorityType) => priority.value"
                             >
+                                <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
                                 <template #option="{ label, icon }">
                                     <div class="flex items-center gap-2">
                                         <component :is="icon" class="w-4 h-4 text-muted-foreground" />
@@ -616,7 +636,10 @@ const submit = () => {
                           comunicazione, spuntata o no: per lui è nuova, e non avvisarlo era il
                           difetto corretto nella beta.64. Qui si decide solo per chi c'era già.
                         -->
-                        <div class="sm:col-span-6">
+                        <div v-if="portaleSpento && !bozzaColPortaleSpento && props.portale" class="sm:col-span-6">
+                            <RigaDelPortaleSpento :portale="props.portale" testo="Il portale dei condòmini è spento: salvando non parte nessuna email ai destinatari." />
+                        </div>
+                        <div v-else-if="!portaleSpento" class="sm:col-span-6">
                             <div class="flex items-center justify-between p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg">
                                 <div class="flex items-center space-x-3">
                                     <Checkbox

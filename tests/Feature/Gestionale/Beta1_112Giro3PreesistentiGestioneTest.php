@@ -182,3 +182,40 @@ test('Coda 464 — controprova: senza saldi la gestione si elimina, e il rifiuto
     expect($messaggio)->not->toContain('Impossibile eliminare')
         ->and(Gestione::find($ctx['gestione']->id))->toBeNull();
 });
+
+/**
+ * Coda 194 — i due rifiuti consigliavano di «togliere la spunta Attiva», che la modifica della gestione non ha: la richiesta di creazione la forza a «vero».
+ * Ora dicono solo la strada che c'è.
+ */
+test('Coda 194 — con le rate emesse il rifiuto non consiglia una spunta che non esiste', function () {
+    $ctx = giro3GestioneInDueEsercizi();
+    $piano = \App\Models\Gestionale\PianoRate::create(['gestione_id' => $ctx['gestione']->id, 'condominio_id' => $ctx['condominio']->id, 'esercizio_id' => $ctx['aperto']->id,
+        'nome' => 'Ordinaria', 'stato' => 'approvato', 'tipo' => 'ordinario', 'numero_rate' => 1, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-02-05',
+        'metodo_distribuzione' => 'prima_rata']);
+    \Illuminate\Support\Facades\DB::table('rate')->insert(['piano_rate_id' => $piano->id, 'numero_rata' => 1, 'data_scadenza' => '2026-02-05', 'importo_totale' => 1000,
+        'created_at' => now(), 'updated_at' => now()]);
+
+    [$risposta, $messaggio] = giro3EliminaLaGestione($this, $ctx);
+
+    $risposta->assertRedirect('/gestioni');
+    expect($messaggio)->toBe('Non si elimina: ci sono rate emesse in questa gestione. Per eliminarla, togli prima le rate dal piano rate.')
+        ->and(Gestione::whereKey($ctx['gestione']->id)->exists())->toBeTrue();
+});
+
+test('Coda 194 — con le scritture il rifiuto le conta e non consiglia una spunta che non esiste', function (int $quante, string $attesa) {
+    $ctx = giro3GestioneInDueEsercizi();
+    foreach (range(1, $quante) as $n) {
+        \Illuminate\Support\Facades\DB::table('scritture_contabili')->insert(['condominio_id' => $ctx['condominio']->id, 'gestione_id' => $ctx['gestione']->id,
+            'esercizio_id' => $ctx['aperto']->id, 'data_registrazione' => '2026-03-01', 'data_competenza' => '2026-03-01', 'numero_protocollo' => 'C194-'.$n,
+            'causale' => 'Prova', 'tipo_movimento' => 'giroconto', 'stato' => 'registrata', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    [$risposta, $messaggio] = giro3EliminaLaGestione($this, $ctx);
+
+    $risposta->assertRedirect('/gestioni');
+    expect($messaggio)->toBe($attesa)->and(Gestione::whereKey($ctx['gestione']->id)->exists())->toBeTrue();
+})->with([
+    [1, 'Non si elimina: la gestione ha 1 scrittura contabile. Elimina prima i movimenti.'],
+    [2, 'Non si elimina: la gestione ha 2 scritture contabili. Elimina prima i movimenti.'],
+]);
+

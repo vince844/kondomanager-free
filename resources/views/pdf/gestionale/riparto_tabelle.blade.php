@@ -112,7 +112,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     ];
 @endphp
 
-{{-- INTESTAZIONE DOCUMENTO --}}
+{{-- INTESTAZIONE DOCUMENTO. Il periodo è quello della gestione del piano, quando le sue date dicono quello dell'esercizio (Coda 193). --}}
+@php $periodoGestione = \App\Support\PeriodoDellaGestioneInStampa::per($pianoRate->gestione, $esercizio); @endphp
 <div style="margin-bottom: 6px; border-bottom: 2px solid {{ $coloreTitoli }}; padding-bottom: 4px;">
     <h2 style="margin: 0; padding: 0; font-size: 11pt; color: {{ $coloreTitoli }}; letter-spacing: 0.5px;">
         RIPARTO BILANCIO PREVENTIVO PER TABELLA E SOGGETTO
@@ -120,13 +121,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     <div style="font-size: 7.5pt; color: #444; margin-top: 2px;">
         Piano rate: <strong>{{ $pianoRate->nome }}</strong> &nbsp;|&nbsp;
         Esercizio: <strong>{{ $esercizio->nome }}</strong>
-        (dal {{ $esercizio->data_inizio?->format('d/m/Y') }} al {{ $esercizio->data_fine?->format('d/m/Y') }})
+        @unless($periodoGestione)(dal {{ $esercizio->data_inizio?->format('d/m/Y') }} al {{ $esercizio->data_fine?->format('d/m/Y') }})@endunless
         @if($dataDelibera)
             &nbsp;|&nbsp; Delibera del: <strong>{{ $dataDelibera }}</strong>
         @endif
         @if($numVerbale)
             &nbsp;|&nbsp; Verbale n.: <strong>{{ $numVerbale }}</strong>
         @endif
+        @if($periodoGestione)<br>Gestione: <strong>{{ $periodoGestione['nome'] }}</strong> (dal {{ $periodoGestione['dal'] }} al {{ $periodoGestione['al'] }})@endif
     </div>
 </div>
 

@@ -27,12 +27,13 @@ const page = usePage<{ condominio: Building; esercizio: Esercizio }>();
 const { generateRoute } = usePermission();
 
 // Filters
-const nameFilter = ref('')
-
 // Richiesta condivisa: riparte da ciò che c'è nell'URL invece di ricostruirlo
-const { filtra } = useTabellaServer(() =>
+const { filtra, filtroIniziale } = useTabellaServer(() =>
   route(generateRoute('gestionale.esercizi.gestioni.index'), { condominio: page.props.condominio.id, esercizio: page.props.esercizio.id }),
 )
+
+// La casella nasce con la ricerca che il server ha già applicato.
+const nameFilter = ref(filtroIniziale('nome'))
 
 // Watch filters with debounce
 watchDebounced(

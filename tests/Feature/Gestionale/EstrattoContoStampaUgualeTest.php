@@ -5,8 +5,9 @@
 
 /**
  * Il calcolo dell'estratto conto di una persona sta in un servizio con l'esercizio come parametro ({@see \App\Services\Gestionale\EstrattoContoDellaPersona}):
- * il fascicolo per il legale lo stampa per gli esercizi dei piani delle rate, la pagina per l'esercizio corrente. Spostarlo non cambia la stampa della pagina:
- * il testo del PDF è quello di prima, parola per parola (scritto qui com'era prima dello spostamento), e il calcolo della pagina è quello del servizio.
+ * il fascicolo per il legale lo stampa per gli esercizi dei piani delle rate, la pagina per gli esercizi del suo menu. Il PDF di un esercizio solo, quello del
+ * fascicolo, è quello di prima, parola per parola (scritto qui com'era prima dello spostamento). La stampa della pagina segue il menu: di serie il solo
+ * esercizio di oggi, con le stesse righe e le stesse cifre, il titolo che dice gli esercizi, il saldo iniziale con da dove viene e la riga «Saldo a oggi».
  */
 
 use App\Http\Controllers\Gestionale\PianiRate\EstrattoContoAnagraficaController;
@@ -32,7 +33,7 @@ it('spostato il calcolo in un servizio, il PDF dell\'estratto conto della pagina
     $testo = str_replace([(string) $rossi->codice_fiscale, (string) $rossi->email], ['[CF]', '[EMAIL]'], fslTesto((string) $r->getContent(), '-layout'));
     fwrite(STDERR, "\n" . $testo . "\n");
 
-    expect($testo)->toBe(ECS_ATTESO);
+    expect($testo)->toBe(ECS_PAGINA);
 
     // Il calcolo della pagina (`buildLedger`, che `show()` e `print()` usano) è quello del servizio, e il PDF del servizio per lo stesso esercizio è quello della pagina.
     $servizio = app(\App\Services\Gestionale\EstrattoContoDellaPersona::class);
@@ -49,6 +50,16 @@ it('spostato il calcolo in un servizio, il PDF dell\'estratto conto della pagina
     expect($altro)->toContain('Esercizio: Esercizio 2025 | (dal 01/01/2025 al 31/12/2025)')
         ->toContain('MOVIMENTI CONTABILI ESERCIZIO 2025');
 });
+
+/**
+ * La stampa della pagina, di serie: le righe e le cifre di prima, divise per esercizio. Il titolo dice gli esercizi; la riga d'apertura dice che il saldo
+ * iniziale è riportato dal 2025 (nascosto); in fondo al blocco «Saldo a oggi».
+ */
+const ECS_PAGINA_SOSTITUZIONI = [
+    'Esercizio: Esercizio 2026 | (dal 01/01/2026 al 31/12/2026) | Stampato' => 'Esercizio: 2026 | Stampato',
+    '01/01/2026 — Saldo iniziale esercizio — — € 0,00' => 'Esercizio 2026 · aperto Saldo iniziale 01/01/2026 — — — € 0,00 Riportato dall\'esercizio 2025',
+    'Interno A (Int. A) SALDO FINALE TOTALE ADDEBITI' => 'Interno A (Int. A) Saldo a oggi € 1.060,00 SALDO FINALE TOTALE ADDEBITI',
+];
 
 /**
  * Il testo del PDF della pagina com'era prima dello spostamento (il codice fiscale e l'email della persona tolti: cambiano da una prova all'altra), con
@@ -81,3 +92,5 @@ const ECS_ATTESO = 'Via Verdi 12 Via Verdi 12, 20121 Milano (MI) C.F. ESTRATTO C
     . 'Documento redatto ai sensi dell\'art. 63 disp. att. c.c. (riscossione dei contributi condominiali). Il mancato pagamento entro la scadenza indicata '
     . 'può comportare gli interessi di mora al tasso del condominio (artt. 1224 e 1282 c.c.). Documento emesso il '
     . '20/05/2026 Pagina 2 di 2 Professione esercitata ai sensi della legge 14 gennaio 2013, n.4';
+
+define('ECS_PAGINA', str_replace(array_keys(ECS_PAGINA_SOSTITUZIONI), array_values(ECS_PAGINA_SOSTITUZIONI), ECS_ATTESO));

@@ -76,7 +76,7 @@ class SegnalazionePolicy
      */
     public function show(User $user, Segnalazione $segnalazione): Response
     {
-        if ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) {
+        if ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) {
             return Response::allow();
         } 
 
@@ -136,7 +136,7 @@ class SegnalazionePolicy
             // permesso senza l'accesso al pannello — un ruolo personalizzato — resta limitato ai
             // soli condomìni della propria anagrafica, e mai sulla segnalazione indirizzata ad altre
             // persone (la privata di un vicino): vedi nelPerimetroFuoriPannello().
-            if ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+            if ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
                 || $this->nelPerimetroFuoriPannello($user, $segnalazione)) {
                 return Response::allow();
             }
@@ -168,7 +168,7 @@ class SegnalazionePolicy
     {
         if ($user->hasPermissionTo(Permission::DELETE_SEGNALAZIONI->value)) {
             // Stessa guardia di update() qui sopra, stessa Coda 185.
-            if ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+            if ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
                 || $this->nelPerimetroFuoriPannello($user, $segnalazione)) {
                 return Response::allow();
             }

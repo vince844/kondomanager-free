@@ -14,6 +14,8 @@ return [
     'success_delete_event'                => "O evento da agenda foi eliminado com sucesso.",
     'success_update_event'                => "O evento da agenda foi atualizado com sucesso.",
     'error_update_event'                  => "Ocorreu um erro durante a atualização do evento da agenda.",
+    'success_approve_event'              => "O evento da agenda foi aprovado com sucesso.",
+    'error_approve_event'                => "Ocorreu um erro durante a aprovação do evento da agenda.",
 
     /* ------------------------------------------------------------------
      | Front-end strings

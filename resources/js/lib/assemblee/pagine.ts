@@ -6,7 +6,7 @@
  * Le forme dei dati che il server manda alle pagine delle assemblee (`App\Http\Controllers\Assemblee\PerLePagine`): l'intestazione, l'ordine del giorno con i
  * badge, i passi della strada, i menu. Le date `YYYY-MM-DD`, le ore `HH:MM` come si leggono, gli importi in centesimi.
  */
-import type { ElencoDelloStatoDiEsecuzione, MateriaPunto, RigaDelDiario } from '@/types/assemblee';
+import type { ElencoDelloStatoDiEsecuzione, GruppoDiProposte, MateriaPunto, RigaDelDiario } from '@/types/assemblee';
 
 export interface Scelta { valore: string; nome: string }
 
@@ -336,6 +336,21 @@ export function rigaDellaTabellaDelGruppo(scelte: ScelteDelleAssemblee, gruppo: 
 export function rischioDelPunto(materia: string | null | undefined): string | null {
     const inizio = materia ? MATERIE_DI_TUTTI[materia] : undefined;
     return inizio ? `${inizio} di tutto il condominio: con i soli condòmini del gruppo la delibera è annullabile da chi non è convocato.` : null;
+}
+
+/**
+ * Coda 792: se fra i punti proposti c'è il rendiconto (o il preventivo) di una gestione del gruppo, la riga del rischio dice dove trovarlo, con il nome
+ * (la stessa frase del server, `OrdineDelGiorno::fraIProposti`). Stringa vuota se non c'è: la gestione non si indovina dal testo scritto a mano.
+ */
+export function fraIProposti(materia: string, proposte: GruppoDiProposte[] | null | undefined, gruppo: number, riscrivendo: boolean): string {
+    if (materia !== 'rendiconto' && materia !== 'preventivo') return '';
+    const nomi = (proposte ?? []).flatMap((g) => g.punti)
+        .filter((p) => p.chiave_fonte.startsWith(`${materia}_gestione:`) && p.gruppo_id === gruppo)
+        .map((p) => /^La gestione «(.+?)» si divide/.exec(p.frase ?? '')?.[1]).filter((n): n is string => !!n).map((n) => `«${n}»`);
+    if (nomi.length === 0) return '';
+    const elenco = nomi.length === 1 ? nomi[0] : `${nomi.slice(0, -1).join(', ')} o ${nomi.at(-1)}`;
+    // «qui sopra» solo aggiungendo: nella finestra di un punto che si riscrive i proposti non ci sono.
+    return ` Se è il ${materia} di ${elenco}, lo trovi fra i punti proposti${riscrivendo ? '.' : ' qui sopra.'}`;
 }
 
 /**

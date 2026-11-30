@@ -648,3 +648,47 @@ test('Coda 423 — il giorno della scadenza la delega non è «Scaduta», né ne
     expect($p['riepilogo']['scadute'])->toBe(1)
         ->and($p['deleghe']['data'])->toHaveCount(1);
 });
+
+test('sotto il «Versato» — la delega del 2026 versata il 18/01/2027 si legge: sta nel «Versato» del 2026; senza versamenti dell\'anno dopo la riga non c\'è', function () {
+    Carbon::setTestNow('2026-12-01 10:00:00');
+    $ctx = b59fCtx();
+    $fattura = b59fFattura($ctx, 6000);
+    b59fPaga($ctx, $fattura, '2026-12-20', $ctx[1]);
+    Carbon::setTestNow('2026-12-21 10:00:00');
+    b59fAggiorna($this, $ctx)->assertRedirect();
+    $delega = DelegaF24::where('condominio_id', $ctx[0]->id)->sole();
+    expect(b59fIndice($this, $ctx)->viewData('page')['props']['riepilogo']['nota_versato'])->toBeNull();
+
+    // Il 18/01/2027 si versa la delega del 2026; poi si apre il 2027.
+    Carbon::setTestNow('2027-01-18 10:00:00');
+    b59fVersa($this, $ctx, $delega, '2027-01-18');
+    expect(b59fIndice($this, $ctx)->viewData('page')['props']['riepilogo']['nota_versato'])
+        ->toBe('Le deleghe del 2026 versate nel 2027 sono nel «Versato» del 2026.');
+
+    b59fPassaAlNuovo($ctx, 'Esercizio 2027', '2027-01-01', '2027-12-31');
+    b59fIndice($this, $ctx)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('riepilogo.versato_cents', 0)
+        ->where('riepilogo.nota_versato', 'Le deleghe del 2026 versate nel 2027 sono nel «Versato» del 2026.'));
+});
+
+test('lo storico va dalla scadenza più recente; le aperte restano in cima, dalla più vicina', function () {
+    Carbon::setTestNow('2026-03-01 10:00:00');
+    $ctx = b59fCtx();
+    $date = [];
+    // Tre deleghe di tre finestre diverse: marzo (16/06), agosto (16/09) e dicembre (18/01/2027). Le prime due versate, l'ultima aperta.
+    foreach ([['2026-03-10', '2026-03-20'], ['2026-08-10', '2026-08-25']] as [$pagamento, $versamento]) {
+        Carbon::setTestNow($pagamento.' 10:00:00');
+        b59fPaga($ctx, b59fFattura($ctx, 20000), $pagamento, $ctx[1]);
+        b59fAggiorna($this, $ctx)->assertRedirect();
+        $delega = DelegaF24::where('condominio_id', $ctx[0]->id)->aperte()->sole();
+        b59fVersa($this, $ctx, $delega, $versamento);
+        $date[] = $delega->fresh()->data_scadenza->toDateString();
+    }
+    Carbon::setTestNow('2026-12-10 10:00:00');
+    b59fPaga($ctx, b59fFattura($ctx, 20000), '2026-12-10', $ctx[1]);
+    b59fAggiorna($this, $ctx)->assertRedirect();
+    $aperta = DelegaF24::where('condominio_id', $ctx[0]->id)->aperte()->sole()->data_scadenza->toDateString();
+
+    expect(collect(b59fIndice($this, $ctx)->viewData('page')['props']['deleghe']['data'])->map(fn ($d) => substr($d['data_scadenza'], 0, 10))->all())
+        ->toBe([$aperta, $date[1], $date[0]]);
+});

@@ -213,6 +213,9 @@ class RicostruzionePregressoRataZeroTest extends TestCase
             'invia_notifiche' => false,
         ]);
         $request->setLaravelSession(app('session.store'));
+        // La rotta chiede l'accesso: chi emette firma anche il compito «Verifica incassi» della rata.
+        $utente = \App\Models\User::factory()->create();
+        $request->setUserResolver(fn () => $utente);
 
         app(EmissioneRateController::class)->store($request, $s->condominio, $s->pianoRate);
     }

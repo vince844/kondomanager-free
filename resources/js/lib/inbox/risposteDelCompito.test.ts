@@ -6,7 +6,7 @@
  * segnalazione e il bonifico segnalato, che una scadenza non hanno, il giorno da cui aspettano.
  */
 import { describe, expect, test } from 'vitest';
-import { fraseDelPromemoriaAParte } from './risposteDelCompito';
+import { fraseDelPromemoriaAParte, vociDelMenu } from './risposteDelCompito';
 
 describe('la frase del promemoria a parte', () => {
     test('la segnalazione e il bonifico segnalato non parlano di una scadenza', () => {
@@ -17,5 +17,12 @@ describe('la frase del promemoria a parte', () => {
 
     test('un compito con la scadenza la nomina', () => {
         expect(fraseDelPromemoriaAParte('pagamento_fornitore')).toContain('(la scadenza)');
+    });
+});
+
+describe('il compito delle email ferme', () => {
+    test('nel menu ha solo «Ricordamelo»: si chiude quando le email sono decise', () => {
+        expect(vociDelMenu({ type: 'email_ferme', context: {} } as never).map((v) => v.tipo)).toEqual(['ricordamelo']);
+        expect(fraseDelPromemoriaAParte('email_ferme')).not.toContain('scadenza');
     });
 });

@@ -162,7 +162,7 @@ describe('la finestra', () => {
     test('il tetto si conta sulle persone rimaste, e il pulsante dice quante email partono con questo clic', async () => {
         await conAnteprima(anteprima({ tetto_messaggi: 2 }));
         expect(el('invia')!.textContent).toContain('Invia 1 email');
-        expect(el('tetto')!.textContent).toContain('Con questo clic partono 1 email a 1 persona: senza il servizio della coda partono al massimo 2 email per volta');
+        expect(el('tetto')!.textContent).toContain('Con questo clic partono 1 email a 1 persona: questa installazione manda le email mentre la pagina aspetta, al massimo 2 per volta');
         // Tolta Bianchi, parte Neri da sola, intera: nessun tetto da dire.
         (document.body.querySelector('[aria-label="Togli Bianchi"]') as HTMLElement).click();
         await flushPromises();
@@ -324,7 +324,14 @@ describe('lo stato accanto alle persone', () => {
         pagina.props = paginaDellaScheda({ in_coda_da_tempo: 3 });
         monta();
         expect(el('in-coda-da-tempo')!.textContent).toContain('3 fogli per email sono in coda da più di un\'ora');
-        expect(el('in-coda-da-tempo')!.textContent).toContain('SCHEDULE_QUEUE_WORKER');
+        expect(el('in-coda-da-tempo')!.textContent).toContain('il pianificatore non gira: la dashboard lo dice');
+        expect(el('in-coda-da-tempo')!.textContent).not.toContain('SCHEDULE_QUEUE_WORKER');
+        expect(el('fogli-fermi')).toBeNull();
+        w?.unmount();
+        pagina.props = paginaDellaScheda({ in_coda_da_tempo: 3, email_subito: true });
+        monta();
+        expect(el('in-coda-da-tempo')!.textContent).toContain('Questa installazione manda le email mentre la pagina aspetta');
+        expect(el('in-coda-da-tempo')!.textContent).not.toContain('pianificatore');
         expect(axiosGet).not.toHaveBeenCalled();
         w?.unmount();
         const { in_coda_da_tempo: _, ...senza } = paginaDellaScheda().invio_fogli;
@@ -336,8 +343,64 @@ describe('lo stato accanto alle persone', () => {
         expect(el('in-coda-da-tempo')!.textContent).toContain('1 foglio per email è in coda da più di un\'ora');
     });
 
+    test('i fogli fermi da più di 3 giorni: da quando, e il collegamento all\'Action inbox dove si decide', () => {
+        pagina.props = paginaDellaScheda({ in_coda_da_tempo: 0, ferme: { quante: 1, dal: '2026-11-30', url: '/admin/inbox?condominio_id=3&email_ferme=3' } });
+        monta();
+        expect(el('in-coda-da-tempo')).toBeNull();
+        expect(el('fogli-fermi')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 foglio per email è fermo dal 30/11: decidi nell\'Action inbox');
+        expect(el('fogli-fermi')!.querySelector('a')!.getAttribute('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
+    });
+
     test('senza un invio accanto alla persona non c\'è niente', () => {
         w2 = mount(UltimoInvioDelFoglio, { attachTo: document.body, props: { condominioId: 3, esercizioId: 9, persona: 5 } });
         expect(el('ultimo-invio')).toBeNull();
+    });
+});
+
+describe('l\'inquilino senza rate non ancora scelto (decisione 874)', () => {
+    const NORA = { chiave: '1|5|7', inquilino: 'Nora', unita: 'Interno 3', cifra: '€ 190,55', frase: 'li rimborsa a Bianchi' };
+    const conNora = (siSalvano = true) => anteprima({ proposte: [NORA], si_salvano: siSalvano });
+    const spunta = async () => {
+        el('conferma-proposte')!.click();
+        await flushPromises();
+    };
+
+    test('la finestra elenca la riga, «Invia» resta spento finché non confermi, e la conferma parte con l\'invio', async () => {
+        await conAnteprima(conNora());
+        const riquadro = el('proposte-non-scelte')!.textContent!.replace(/\s+/g, ' ');
+        expect(riquadro).toContain('Per l\'inquilino senza rate non hai ancora scelto');
+        expect(riquadro).toContain('Nora, Interno 3: € 190,55');
+        expect(riquadro).toContain('li rimborsa a Bianchi');
+        expect(riquadro).toContain('Confermo queste scelte: si salvano e i fogli partono così.');
+        expect((el('invia') as HTMLButtonElement).disabled).toBe(true);
+
+        await spunta();
+        expect((el('invia') as HTMLButtonElement).disabled).toBe(false);
+        axiosPost.mockResolvedValueOnce({ data: riepilogo });
+        el('invia')!.click();
+        await flushPromises();
+        expect(ultimaChiamata()[1].conferma_scelte).toEqual(['1|5|7']);
+    });
+
+    test('esercizio chiuso: la scelta non si salva, e la frase non lo promette', async () => {
+        await conAnteprima(conNora(false));
+        const riquadro = el('proposte-non-scelte')!.textContent!.replace(/\s+/g, ' ');
+        expect(riquadro).toContain('Confermo queste proposte: i fogli partono così.');
+        expect(riquadro).not.toContain('si salvano');
+    });
+
+    test('un\'anteprima nuova richiede di nuovo la conferma; senza righe non c\'è niente da confermare', async () => {
+        await conAnteprima(conNora());
+        await spunta();
+        axiosPost.mockResolvedValueOnce({ data: conNora() });
+        el('anteprima')!.click();
+        await flushPromises();
+        expect((el('invia') as HTMLButtonElement).disabled).toBe(true);
+
+        axiosPost.mockResolvedValueOnce({ data: anteprima() });
+        el('anteprima')!.click();
+        await flushPromises();
+        expect(el('proposte-non-scelte')).toBeNull();
+        expect((el('invia') as HTMLButtonElement).disabled).toBe(false);
     });
 });

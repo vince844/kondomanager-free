@@ -17,7 +17,7 @@ class MailSettings extends ImpostazioniDelRegistro
     public ?string $mail_encryption = 'tls';
     public ?string $mail_from_address = null;
     public string $mail_from_name = 'KondoManager';
-    public string $mail_driver = 'smtp';       // 'smtp' | 'sendmail'
+    public string $mail_driver = 'smtp';       // 'smtp' | 'sendmail' | 'phpmail' (la posta dell'hosting)
     // Quando il modo di mandare, il server, la porta, la cifratura, l'utente o la password sono cambiati l'ultima volta, e l'ultima prova con l'impronta
     // della casella provata (decisione 572): la riga «Adesso» della pagina. Non entrano nel registro delle modifiche.
     public ?string $mail_impostata_il = null;

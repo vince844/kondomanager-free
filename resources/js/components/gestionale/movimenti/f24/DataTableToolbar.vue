@@ -86,7 +86,7 @@ const azzera = () => {
 <template>
     <div class="flex flex-1 flex-wrap items-center gap-2">
         <div class="relative">
-            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 dark:text-slate-400">
                 <Search class="h-4 w-4" />
             </div>
             <Input
@@ -97,7 +97,7 @@ const azzera = () => {
         </div>
 
         <Select v-model="stato">
-            <SelectTrigger class="h-8 w-40 bg-white lg:w-48">
+            <SelectTrigger class="h-8 w-40 bg-white dark:bg-slate-950 lg:w-48">
                 <SelectValue placeholder="Stato" />
             </SelectTrigger>
             <SelectContent>
@@ -111,7 +111,7 @@ const azzera = () => {
         </Select>
 
         <Select v-model="plafond">
-            <SelectTrigger class="h-8 w-40 bg-white lg:w-48">
+            <SelectTrigger class="h-8 w-40 bg-white dark:bg-slate-950 lg:w-48">
                 <SelectValue placeholder="Tipo" />
             </SelectTrigger>
             <SelectContent>
@@ -124,7 +124,7 @@ const azzera = () => {
             </SelectContent>
         </Select>
 
-        <Button v-if="filtriAttivi" variant="ghost" class="h-8 px-2 text-slate-500 hover:text-slate-700 lg:px-3" @click="azzera">
+        <Button v-if="filtriAttivi" variant="ghost" class="h-8 px-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 lg:px-3" @click="azzera">
             Azzera <X class="ml-2 h-4 w-4" />
         </Button>
 

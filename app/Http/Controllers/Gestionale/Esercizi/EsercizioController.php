@@ -85,6 +85,8 @@ class EsercizioController extends Controller
             'esercizi'   => EsercizioResource::collection($esercizi)->resolve(),
             // Lo stato del rendiconto di ogni esercizio della pagina: in bozza, fermato per l'assemblea, approvato.
             'stati_rendiconto' => \App\Services\Gestionale\VersioniDelRendiconto::statiInTesta(collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
+            // Coda 525: gli esercizi con le date sovrapposte (da versioni di prima, o dall'importazione): la riga lo dice, e si correggono le date.
+            'sovrapposizioni' => (object) \App\Support\EserciziSovrapposti::delCondominio((int) $condominio->id),
             'meta'       => [
                 'current_page' => $esercizi->currentPage(),
                 'last_page'    => $esercizi->lastPage(),

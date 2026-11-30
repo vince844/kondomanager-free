@@ -313,6 +313,9 @@ class ContributoVersatoController extends Controller
                     'quota_lorda'    => $quotaPersona !== null ? (int) round($lordoUnita * $quotaPersona / 100) : $lordoUnita,
                     'quota_lorda_unita' => $lordoUnita,
                     'gia_versato'    => (int) ($cv->importo_cents ?? 0),
+                    'data_versamento' => $cv?->data_versamento?->toDateString(),
+                    'a_chi'          => $cv?->a_chi,
+                    'nota'           => $cv?->nota,
                     'contributo_id'  => $cv?->id,
                 ];
             };
@@ -390,6 +393,9 @@ class ContributoVersatoController extends Controller
             ],
             'righe'              => $righe,
             'titolari'           => $titolariPerImmobile,
+            // Chi era titolare di diritto reale, tratto per tratto, dal primo giorno degli esercizi della voce a oggi: la frase sotto la riga senza
+            // persona con il giorno dice a chi va il versamento.
+            'titolari_nel_tempo' => (object) $this->titolariNelTempo(array_keys($immobili), $esercizi, $oggi, (int) $conto->id),
             // Per unità e per esercizio, la parte della spesa dei giorni in cui il motore non trova nessun titolare: non si chiede a nessuno.
             'senza_titolare'     => (object) $senzaTitolare,
             'natura'             => $naturaCorrente,
@@ -409,8 +415,65 @@ class ContributoVersatoController extends Controller
         ]);
     }
 
+    /**
+     * Per unità, i tratti in cui i titolari di diritto reale restano gli stessi, `{dal, al, persone: [{id, nome, quota}]}` (`al` nullo: fino a oggi),
+     * letti con la stessa regola del motore (`ContributoVersato::chiNelGiorno`) in ogni giorno in cui una riga dell'unità comincia o finisce.
+     *
+     * @return array<int, list<array{dal: string, al: ?string, persone: list<array{id: int, nome: ?string, quota: float, ruolo: string}>}>>
+     */
+    private function titolariNelTempo(array $immobiliIds, \Illuminate\Support\Collection $esercizi, \Carbon\CarbonImmutable $oggi, int $voceId): array
+    {
+        $inizio = $esercizi->min(fn ($e) => $e->data_inizio ? \Carbon\CarbonImmutable::parse($e->data_inizio)->toDateString() : null) ?? $oggi->startOfYear()->toDateString();
+        $fine = $oggi->toDateString();
+        $righe = TitolaritaImmobile::whereIn('immobile_id', $immobiliIds)->whereIn('tipologia', self::RUOLI_DEL_VERSATO)->get(['immobile_id', 'data_inizio', 'data_fine'])->groupBy('immobile_id');
+        // Dal primo titolare: ogni giorno che il server accetta ha la sua frase, anche prima del primo esercizio della voce.
+        $primo = $righe->flatten(1)->min(fn ($r) => $r->data_inizio?->toDateString());
+        if ($primo !== null && $primo < $inizio) {
+            $inizio = $primo;
+        }
+        if ($inizio > $fine) {
+            return [];
+        }
+        $nomi = \App\Models\Anagrafica::whereIn('id', TitolaritaImmobile::whereIn('immobile_id', $immobiliIds)->pluck('anagrafica_id'))->pluck('nome', 'id');
+        $out = [];
+        foreach ($immobiliIds as $immobileId) {
+            $giorni = [$inizio];
+            foreach ($righe->get($immobileId, []) as $r) {
+                foreach ([$r->data_inizio?->toDateString(), $r->data_fine?->addDay()->toDateString()] as $g) {
+                    if ($g !== null && $g > $inizio && $g <= $fine) {
+                        $giorni[] = $g;
+                    }
+                }
+            }
+            $giorni = array_values(array_unique($giorni));
+            sort($giorni);
+            $tratti = [];
+            foreach ($giorni as $j => $dal) {
+                $persone = [];
+                $delGiorno = ContributoVersato::titolariNelGiorno((int) $immobileId, $dal);
+                foreach ($delGiorno as $r) {
+                    $persone[] = ['id' => $r->anagrafica_id, 'nome' => $nomi[$r->anagrafica_id] ?? null, 'quota' => $r->quota, 'ruolo' => $r->tipologia];
+                }
+                // Con ruoli diversi, chi paga la voce quel giorno: la pagina lo dice accanto alla scelta.
+                $pagaLaVoce = ContributoVersato::ruoliDiversi($delGiorno)
+                    ? array_values(array_map(fn ($id) => $nomi[$id] ?? '', array_keys(ContributoVersato::aChiVa(10000, null, $dal, (int) $immobileId, $voceId))))
+                    : null;
+                $al = isset($giorni[$j + 1]) ? \Carbon\CarbonImmutable::parse($giorni[$j + 1])->subDay()->toDateString() : null;
+                $ultimo = array_key_last($tratti);
+                if ($ultimo !== null && $tratti[$ultimo]['persone'] == $persone && $tratti[$ultimo]['paga_la_voce'] == $pagaLaVoce) {
+                    $tratti[$ultimo]['al'] = $al;
+                } else {
+                    $tratti[] = ['dal' => $dal, 'al' => $al, 'persone' => $persone, 'paga_la_voce' => $pagaLaVoce];
+                }
+            }
+            $out[(int) $immobileId] = $tratti;
+        }
+
+        return $out;
+    }
+
     /** I ruoli di diritto reale: chi può essere indicato in «Versato da». L'inquilino no. */
-    private const RUOLI_DEL_VERSATO = ['proprietario', 'nuda_proprietario', 'usufruttuario'];
+    private const RUOLI_DEL_VERSATO = ContributoVersato::RUOLI_DI_CHI_VERSA;
 
     /**
      * Le scelte di «Versato da», unità per unità: prima chi è titolare di diritto reale oggi, poi chi lo è stato e oggi non lo è più, dal più
@@ -656,6 +719,11 @@ class ContributoVersatoController extends Controller
             // B2, decisione 17: chi ha versato. Nullo = «l'unità» (la riga storica, D8); con la persona il motore
             // sconta solo il suo lordo. La persona deve essere, o essere stata, titolare di diritto reale dell'unità.
             'righe.*.anagrafica_id'  => ['nullable', 'integer', Rule::exists('anagrafiche', 'id')],
+            // Il giorno del versamento, facoltativo: senza persona il versamento va a chi era titolare quel giorno. Mai dopo oggi.
+            'righe.*.data_versamento' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:' . DateHelper::oggiUtenteImmutable()->toDateString()],
+            // Senza persona, con il giorno e titolari di ruoli diversi quel giorno: nullo a chi paga la voce, «quote» metà per uno. Con il perché.
+            'righe.*.a_chi'          => ['nullable', Rule::in([ContributoVersato::A_CHI_QUOTE])],
+            'righe.*.nota'           => ['nullable', 'string', 'max:255'],
             'descrizione'            => ['nullable', 'string', 'max:255'],
             // "Dove sono questi soldi?" (beta.27, D8-bis). Nessun required_if
             // qui apposta: cassa_id/nota_acconto servono SOLO alla prima
@@ -675,6 +743,8 @@ class ContributoVersatoController extends Controller
             'nota_acconto'           => ['nullable', 'string', 'max:1000'],
         ], [
             'vale_per.required' => 'Scegli per quale esercizio vale il già versato.',
+            'righe.*.data_versamento.before_or_equal' => 'Il giorno del versamento non può essere dopo oggi.',
+            'righe.*.data_versamento.date_format' => 'Il giorno del versamento non è una data.',
         ]);
 
         // L'esercizio delle righe che si scrivono. Senza la scelta nella richiesta (una chiamata che non viene dalla pagina) non cambia niente: quello che
@@ -699,6 +769,15 @@ class ContributoVersatoController extends Controller
                 throw \Illuminate\Validation\ValidationException::withMessages(["righe.{$i}.anagrafica_id" => 'La stessa persona compare due volte sulla stessa unità.']);
             }
             $viste[$chiave] = true;
+            // Il giorno non prima del primo titolare dell'unità: prima l'unità non era di nessuno.
+            if (! empty($riga['data_versamento'])) {
+                $righeTitolari = TitolaritaImmobile::where('immobile_id', $riga['immobile_id'])->whereIn('tipologia', self::RUOLI_DEL_VERSATO)->get(['data_inizio']);
+                $primo = $righeTitolari->contains(fn ($t) => $t->data_inizio === null) ? null : $righeTitolari->min(fn ($t) => $t->data_inizio?->toDateString());
+                if ($primo !== null && $riga['data_versamento'] < $primo) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(["righe.{$i}.data_versamento" => 'Il giorno del versamento è prima del primo titolare dell\'unità ('
+                        . \Carbon\CarbonImmutable::parse($primo)->format('d/m/Y') . ').']);
+                }
+            }
             // Una riga a zero non si scrive: non c'è niente da controllare (verifica S6, R15).
             if (! empty($riga['anagrafica_id']) && (int) $riga['gia_versato'] > 0) {
                 // Anche chi ha venduto: un versamento senza data l'amministratore lo può dare a lui. Il motore lo legge a suo nome
@@ -791,7 +870,8 @@ class ContributoVersatoController extends Controller
         // P4 del registro delle modifiche: il «già versato» della voce si salva tutto insieme; la riga dice, unità per unità, com'era e com'è.
         $giaVersatoPrima = GestiDelRegistro::giaVersato($conto);
         $gesto = Gesto::sulModello($conto)->soloSeCambia()->allaFine(fn (Gesto $g) => $g
-            ->campi(GestiDelRegistro::campiDelGiaVersato($giaVersatoPrima, GestiDelRegistro::giaVersato($conto)))
+            ->campi(GestiDelRegistro::campiDelGiaVersato($giaVersatoPrima, $dopo = GestiDelRegistro::giaVersato($conto)))
+            ->perche(GestiDelRegistro::percheDelGiaVersato($giaVersatoPrima, $dopo))
             ->riepilogo('Già versato della voce «' . $conto->nome . '» salvato'));
         RegistroModifiche::durante($gesto, function () use ($dati, $condominio, $conto, $liquiditaGiaDichiarata, $esercizioId, $delibera, $utente) {
             // I legami delle righe di prima con la delibera: si tolgono con le righe (dentro il gesto, nessuna riga in più).
@@ -826,6 +906,10 @@ class ContributoVersatoController extends Controller
                     'anagrafica_id'   => $riga['anagrafica_id'] ?? null,
                     'esercizio_id'    => $esercizioId,
                     'importo_cents'   => (int) $riga['gia_versato'],
+                    'data_versamento' => $riga['data_versamento'] ?? null,
+                    // La scelta conta solo senza persona e con il giorno; il perché resta comunque sulla riga.
+                    'a_chi'           => empty($riga['anagrafica_id']) && ! empty($riga['data_versamento']) ? ($riga['a_chi'] ?? null) : null,
+                    'nota'            => filled($riga['nota'] ?? null) ? trim((string) $riga['nota']) : null,
                     'natura'          => $dati['natura'],
                     'origine'         => 'migrazione',
                     'descrizione'     => $dati['descrizione'] ?? null,

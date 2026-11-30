@@ -239,6 +239,8 @@ export interface AnteprimaPassaggioDati {
   cancello: { richiesto: boolean; motivi: string[]; informazioni?: string[]; avvisi?: string[] };
   /** Decisioni 31.5 e 31.6 (beta.41): chi paga l'ordinaria dal giorno dell'atto, alla costituzione e alla riserva d'usufrutto. */
   ordinaria: OrdinariaDopoAtto;
+  /** La spesa che l'amministratore ha dato nel piano a chi esce («chi indico io»): il riquadro della scelta. Vuoto se non ce n'è. */
+  spese_assegnate?: SpesaAssegnata[];
 }
 
 /**
@@ -328,6 +330,8 @@ export interface AnteprimaGruppoDati {
   invarianti: AnteprimaPassaggioDati['invarianti'];
   /** Come oggi, quella del primo passaggio. */
   ordinaria: OrdinariaDopoAtto;
+  /** Le spese date nel piano a ciascuna persona che esce, una dopo l'altra. */
+  spese_assegnate?: SpesaAssegnata[];
   cancello: {
     richiesto: boolean;
     gruppi: { nome: string; motivi: string[] }[];
@@ -338,6 +342,40 @@ export interface AnteprimaGruppoDati {
 
 /** La risposta dell'anteprima: una persona che esce, o un insieme. */
 export type AnteprimaRisposta = AnteprimaPassaggioDati | AnteprimaGruppoDati;
+
+/** Come va, dopo l'atto, la spesa data a una persona nel piano: resta tutta a chi esce, per giorni, passa tutta a chi entra, due importi a mano. */
+export type SceltaSpesaAssegnata = 'resta' | 'giorni' | 'passa' | 'a_mano';
+
+/** Le due cifre di una strada, in centesimi e scritte. */
+export interface CifreDellaSpesa { uscente: number; entrante: number; uscente_formattato: string; entrante_formattato: string; giorni_uscente?: number; giorni_entrante?: number }
+
+/**
+ * Una spesa del riquadro (`SpeseAssegnateNelPassaggio::elenco` con la scelta di adesso): la parte di chi esce, le cifre delle strade calcolate dal server, la
+ * cifra che va nella coppia e le frasi di «Cosa cambierà».
+ */
+export interface SpesaAssegnata {
+  riga_fattura_id: number;
+  descrizione: string;
+  importo: number;
+  importo_formattato: string;
+  parte: number;
+  parte_formattata: string;
+  fattura_del: string;
+  piano: string;
+  uscente: string;
+  entrante: string;
+  riserva: boolean;
+  consigliata: SceltaSpesaAssegnata;
+  scelte: Record<'resta' | 'giorni' | 'passa', CifreDellaSpesa>;
+  scelta: SceltaSpesaAssegnata;
+  nota: string | null;
+  nella_coppia: number;
+  nella_coppia_formattato: string;
+  frasi: string[];
+}
+
+/** Ciò che il modulo manda per una spesa: la scelta, i due importi in euro come li scrive l'amministratore (solo a mano) e la nota. */
+export interface SceltaSpesaDelModulo { scelta: SceltaSpesaAssegnata; importo_uscente: string; importo_entrante: string; nota: string }
 
 export function eAnteprimaGruppo(d: AnteprimaRisposta | null | undefined): d is AnteprimaGruppoDati {
   return !!d && (d as AnteprimaGruppoDati).insieme === true;
@@ -489,6 +527,8 @@ export interface PassaggioRegistrato {
    */
   ordinaria: { scelta: 'usufruttuario' | 'voce'; testo: string; voci: string[] } | null;
   nota: string | null;
+  /** «Perché lo registri così», la nota del cancello del passaggio. */
+  nota_cancello?: string | null;
   /** 1.11.0-beta.37: un passaggio annullato resta nello storico, annullato. */
   annullato: boolean;
   annullato_il: string | null;

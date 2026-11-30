@@ -127,7 +127,7 @@ const submit = () => {
                     </div>
 
                     <div class="sm:col-span-3 sm:col-start-1">
-                        <Label for="codice_fiscale">{{ trans('condomini.label.tax_code') }}</Label>
+                        <Label for="codice_fiscale">{{ trans('condomini.label.tax_code') }} *</Label>
                         <!-- ⚠️ L'errore «esiste già un condominio con questo codice fiscale» arriva dal
                              server e restava acceso mentre l'utente stava già battendo il codice nuovo:
                              il modulo diceva sbagliato un valore che nel frattempo era cambiato. Si
@@ -180,7 +180,7 @@ const submit = () => {
             <CardContent class="space-y-6">
                 <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
                     <div class="sm:col-span-6">
-                        <Label for="indirizzo">{{ trans('condomini.label.address') }}</Label>
+                        <Label for="indirizzo">{{ trans('condomini.label.address') }} *</Label>
                         <Input 
                           id="indirizzo"
                           v-model="form.indirizzo" 

@@ -236,3 +236,24 @@ it('Q5 della quarta prova: la domanda sulla rata di Ettore nomina Elena e Luca, 
     expect(array_sum(array_column(sacEreditato($elenco, $luca), 'residuo')))->toBe(10000)
         ->and(array_sum(array_column(sacEreditato($elenco, $elena), 'residuo')))->toBe(10000);
 });
+
+it('la coppia del versamento di Luca nel Wallet dice tutta la catena, come la nota dell\'incasso: «da Marco, che l\'aveva ereditato da Ettore Fabbri»; anche lo storno', function () {
+    $s = ideCaso($this);
+    ideRegistra($this, $s, ideSuccessione($s));
+    $seconda = sacSeconda($this, $s);
+    $this->travelTo('2026-12-10 10:00:00');
+    $this->actingAs($this->user)->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
+        'pagante_id' => $s['persone']['Luca']->id, 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-12-10', 'importo_totale' => '100.00', 'descrizione' => 'Bonifico',
+        'eccedenza' => '0.00', 'gestione_id' => $s['g']->id, 'dettaglio_pagamenti' => [], 'debito_ereditato' => [['subentro_id' => $seconda->id, 'importo' => '100.00']],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $sc = \App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'incasso_rata')->latest('id')->firstOrFail();
+
+    expect(DB::table('saldi')->where('passaggio_id', $seconda->id)->pluck('descrizione')->unique()->values()->all())
+        ->toBe(['Versamento di Luca sul debito ereditato da Marco, che l\'aveva ereditato da Ettore Fabbri (10/12/2026)']);
+
+    // Lo storno dopo che un piano ha preso la coppia: la coppia rovescia dice la stessa catena.
+    DB::table('saldi')->where('passaggio_id', $seconda->id)->update(['is_applicato' => true]);
+    app(\App\Services\Gestionale\Accessori\VersamentoDegliEredi::class)->storna($sc, '2026-12-15');
+    expect(DB::table('saldi')->where('passaggio_id', $seconda->id)->where('is_applicato', false)->pluck('descrizione')->unique()->values()->all())
+        ->toBe(['Storno del versamento di Luca sul debito ereditato da Marco, che l\'aveva ereditato da Ettore Fabbri (15/12/2026)']);
+});

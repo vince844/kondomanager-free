@@ -5,14 +5,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * «Configurazione email»: l'elenco delle caselle dello studio (decisione 572, bozza approvata `design/impostazioni_posta_pec_bozza.html`). In alto le tre
- * card (la posta, la PEC, gli invii del mese con «Apri lo storico»); sotto una riga per casella, «La posta dello studio» e «La casella PEC dello studio»,
- * ognuna con il suo stato, «Serve per», la riga «Adesso», il suo «Salva» e il suo «Prova l'invio». Una sola «Guida», con il cassetto, e «Storia».
+ * «Configurazione email»: le caselle dello studio (decisione 572) in due schede, «La posta dello studio» e «La casella PEC». In alto le tre card (la posta, la
+ * PEC, gli invii del mese con «Apri lo storico»): lo stato di ogni casella si dice lì, e le prime due card aprono la loro scheda. Nella scheda il modulo è già in
+ * vista, con la barra «Prova l'invio» e «Salva» in fondo. Le due schede restano montate: ciò che si è scritto in una non si perde passando all'altra.
  *
- * Le caselle in più si aggiungeranno nello stesso elenco (proposta 3); oggi non c'è un pulsante «Aggiungi». La vede e la cambia solo l'amministratore.
+ * Le caselle in più si aggiungeranno come schede (proposta 3); oggi non c'è un pulsante «Aggiungi». La vede e la cambia solo l'amministratore.
  * Sotto le caselle, «I promemoria per email»: «Promemoria per email delle convocazioni da spedire», che si cambia da solo, al clic.
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { Mail, MailCheck, Send } from 'lucide-vue-next';
@@ -31,9 +31,11 @@ const props = defineProps<{
     settings: ImpostazioniDellaPosta;
     mail_host_env?: string | null;
     password_set?: boolean;
+    /** La password salvata c'è ma non si decifra più (Coda 760). */
+    password_illeggibile?: boolean;
     caselle: { posta: Posta; pec: Pec };
     invii: InviiDelMese;
-    /** «Prima imposta la casella PEC dello studio» porta qui con la PEC aperta. */
+    /** «Prima imposta la casella PEC dello studio» porta qui sulla scheda della PEC. */
     apri?: 'posta' | 'pec' | null;
     /** «Promemoria per email delle convocazioni da spedire», sotto le caselle. */
     promemoria?: Promemoria | null;
@@ -44,20 +46,23 @@ const flashMessage = computed(() => (page.props as { flash?: { message?: { messa
 const emailDiChiEntra = computed(() => (page.props as { auth?: { user?: { email?: string } } }).auth?.user?.email ?? '');
 
 const guidaAperta = ref(false);
-const postaAperta = ref(props.apri === 'posta');
-const pecAperta = ref(props.apri === 'pec');
+type Scheda = 'posta' | 'pec';
+const scheda = ref<Scheda>(props.apri === 'pec' ? 'pec' : 'posta');
+watch(() => props.apri, (apri) => { if (apri) scheda.value = apri; });
+/** La card in alto apre la sua scheda; al telefono le schede stanno sotto, e si portano in vista. */
+async function apriScheda(quale: Scheda) {
+    scheda.value = quale;
+    await nextTick();
+    document.getElementById('le-schede')?.scrollIntoView?.({ block: 'nearest' });
+}
+const linguetta = (attiva: boolean) => ['min-h-9 flex-1 rounded-md px-1.5 py-1 text-[13px] leading-tight font-medium sm:flex-none sm:px-3 sm:text-sm', attiva
+    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400'];
+const cardCliccabile = 'rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700 dark:hover:bg-slate-900';
 
 const breadcrumbs = computed(() => [
     { title: trans('impostazioni.label.settings'), href: '/impostazioni' },
     { title: trans('impostazioni.header.mail_settings_title'), href: '/impostazioni/mail' },
 ]);
-
-onMounted(async () => {
-    if (props.apri === 'pec') {
-        await nextTick();
-        document.getElementById('casella-pec')?.scrollIntoView?.({ block: 'start' });
-    }
-});
 </script>
 
 <template>
@@ -83,18 +88,18 @@ onMounted(async () => {
                 <Alert :message="flashMessage.message" :type="flashMessage.type" />
             </div>
 
-            <!-- Le tre card: la posta, la PEC, gli invii del mese (proposta 12). -->
+            <!-- Le tre card: la posta, la PEC, gli invii del mese (proposta 12). Lo stato delle caselle si dice qui, e le due card aprono la loro scheda. -->
             <div class="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950" data-testid="card-posta">
-                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Mail class="h-3.5 w-3.5" /> La posta dello studio</p>
-                    <p class="mt-1 text-lg font-bold md:text-xl" :class="classiValore(caselle.posta.stato)">{{ caselle.posta.card.valore }}</p>
-                    <p class="mt-0.5 text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{{ caselle.posta.card.sotto }}</p>
-                </div>
-                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950" data-testid="card-pec">
-                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><MailCheck class="h-3.5 w-3.5" /> La casella PEC</p>
-                    <p class="mt-1 text-lg font-bold md:text-xl" :class="classiValore(caselle.pec.stato)">{{ caselle.pec.card.valore }}</p>
-                    <p class="mt-0.5 text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{{ caselle.pec.card.sotto }}</p>
-                </div>
+                <button type="button" :class="cardCliccabile" data-testid="card-posta" @click="apriScheda('posta')">
+                    <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Mail class="h-3.5 w-3.5" /> La posta dello studio</span>
+                    <span class="mt-1 block text-lg font-bold md:text-xl" :class="classiValore(caselle.posta.stato)">{{ caselle.posta.card.valore }}</span>
+                    <span class="mt-0.5 block text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{{ caselle.posta.card.sotto }}</span>
+                </button>
+                <button type="button" :class="cardCliccabile" data-testid="card-pec" @click="apriScheda('pec')">
+                    <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><MailCheck class="h-3.5 w-3.5" /> La casella PEC</span>
+                    <span class="mt-1 block text-lg font-bold md:text-xl" :class="classiValore(caselle.pec.stato)">{{ caselle.pec.card.valore }}</span>
+                    <span class="mt-0.5 block text-xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{{ caselle.pec.card.sotto }}</span>
+                </button>
                 <div class="rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-950" data-testid="card-invii">
                     <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Send class="h-3.5 w-3.5" /> {{ invii.titolo }}</p>
                     <p class="mt-1 text-lg font-bold tabular-nums text-slate-900 md:text-xl dark:text-slate-100">{{ invii.valore }}</p>
@@ -105,17 +110,22 @@ onMounted(async () => {
                 </div>
             </div>
 
-            <!-- L'elenco delle caselle (proposte 1, 2 e 3). -->
-            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950" data-testid="elenco-caselle">
-                <div class="border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
-                    <h3 class="text-[15px] font-semibold text-slate-900 dark:text-slate-100">Le caselle dello studio</h3>
-                    <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Il programma usa da solo quella giusta per ogni invio. Si impostano una volta; le password
-                        restano cifrate e non si rileggono.</p>
+            <!-- Le caselle dello studio, una scheda per volta. Niente `overflow-hidden`: la barra in fondo alla scheda deve potersi fermare in fondo allo schermo. -->
+            <div class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950" data-testid="elenco-caselle">
+                <div id="le-schede" class="border-b border-slate-100 px-4 py-3 sm:px-5 dark:border-slate-800">
+                    <div class="flex gap-1 rounded-lg bg-slate-100 p-1 sm:w-fit dark:bg-slate-900" role="tablist" aria-label="Le caselle dello studio">
+                        <button id="scheda-posta" type="button" role="tab" :aria-selected="scheda === 'posta'" aria-controls="pannello-posta" :class="linguetta(scheda === 'posta')"
+                            data-testid="scheda-posta" @click="scheda = 'posta'">La posta dello studio</button>
+                        <button id="scheda-pec" type="button" role="tab" :aria-selected="scheda === 'pec'" aria-controls="pannello-pec" :class="linguetta(scheda === 'pec')"
+                            data-testid="scheda-pec" @click="scheda = 'pec'">La casella PEC</button>
+                    </div>
                 </div>
-                <CasellaDellaPosta v-model:aperta="postaAperta" :settings="settings" :password-set="password_set" :casella="caselle.posta"
-                    :destinatario-di-serie="emailDiChiEntra" />
-                <div class="border-t border-slate-100 dark:border-slate-800">
-                    <CasellaPecDelloStudio v-model:aperta="pecAperta" :casella="caselle.pec" />
+                <div v-show="scheda === 'posta'" id="pannello-posta" role="tabpanel" aria-labelledby="scheda-posta">
+                    <CasellaDellaPosta :settings="settings" :password-set="password_set" :casella="caselle.posta"
+                        :password-illeggibile="password_illeggibile" :destinatario-di-serie="emailDiChiEntra" />
+                </div>
+                <div v-show="scheda === 'pec'" id="pannello-pec" role="tabpanel" aria-labelledby="scheda-pec">
+                    <CasellaPecDelloStudio :casella="caselle.pec" />
                 </div>
             </div>
 

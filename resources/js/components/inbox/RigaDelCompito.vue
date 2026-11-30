@@ -17,19 +17,19 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import {
-    ArrowDownToLine, ArrowRight, ArrowUpFromLine, Banknote, Bug, Building2, CalendarDays, Check, ChartPie, Landmark, MessageSquare, Paperclip, Receipt, TrendingDown,
+    ArrowDownToLine, ArrowRight, ArrowUpFromLine, Banknote, Bug, Building2, CalendarDays, Check, ChartPie, Landmark, Mail, MessageSquare, Paperclip, Receipt, TrendingDown,
     Users, Wrench,
 } from 'lucide-vue-next';
 import MenuDelCompito from '@/components/inbox/MenuDelCompito.vue';
-import { FRASE_NON_ATTIVO, aspettoDelTipo, eDelSito, testoAssegnata, testoDellaData, testoQuando, type RigaCompito } from '@/lib/inbox/actionInbox';
+import { FRASE_NON_ATTIVO, aspettoDelTipo, eDelSito, siApreNellaFinestra, testoAssegnata, testoDellaData, testoQuando, type RigaCompito } from '@/lib/inbox/actionInbox';
 import type { VoceDelCompito } from '@/lib/inbox/risposteDelCompito';
 
 const props = defineProps<{ riga: RigaCompito; puoChiudere: boolean }>();
-const emit = defineEmits<{ (e: 'rispondi', voce: VoceDelCompito): void }>();
+const emit = defineEmits<{ (e: 'rispondi', voce: VoceDelCompito): void; (e: 'apri-finestra'): void }>();
 
 const ICONE = {
     emissione: ArrowUpFromLine, incassi: ArrowDownToLine, bonifico: Banknote, fattura: Receipt, f24: Landmark, quote: ChartPie, deficit: TrendingDown,
-    assemblea: Users, segnalazione: Wrench, commento: MessageSquare, allegato: Paperclip, scadenza: CalendarDays, errore: Bug,
+    assemblea: Users, segnalazione: Wrench, commento: MessageSquare, allegato: Paperclip, scadenza: CalendarDays, errore: Bug, email: Mail,
 } as const;
 
 const aspetto = computed(() => aspettoDelTipo(props.riga.type));
@@ -84,7 +84,13 @@ const PULSANTE = 'inline-flex h-8 min-w-0 flex-1 items-center justify-center gap
         <!-- La prossima azione e il menu: al telefono in fila sotto il titolo, da xl nelle loro colonne. -->
         <div class="col-start-2 flex items-center gap-2 xl:contents">
             <!-- La prossima azione è il collegamento più usato: con Inertia e il prefetch; un indirizzo di un'altra origine resta un collegamento normale. -->
-            <component :is="eDelSito(riga.azione.url) ? Link : 'a'" v-if="riga.azione.url" :href="riga.azione.url" v-bind="eDelSito(riga.azione.url) ? { prefetch: true } : {}"
+            <button v-if="siApreNellaFinestra(riga)" type="button" data-testid="prossima-azione" :class="PULSANTE"
+                class="border-slate-200 text-slate-800 group-hover:border-indigo-300 group-hover:text-indigo-700 dark:border-slate-700 dark:text-slate-100 dark:group-hover:text-indigo-300"
+                @click="emit('apri-finestra')">
+                <span class="truncate">{{ riga.azione.testo }}</span>
+                <ArrowRight class="h-3.5 w-3.5 shrink-0" />
+            </button>
+            <component :is="eDelSito(riga.azione.url) ? Link : 'a'" v-else-if="riga.azione.url" :href="riga.azione.url" v-bind="eDelSito(riga.azione.url) ? { prefetch: true } : {}"
                 data-testid="prossima-azione" :class="PULSANTE"
                 class="border-slate-200 text-slate-800 group-hover:border-indigo-300 group-hover:text-indigo-700 dark:border-slate-700 dark:text-slate-100 dark:group-hover:text-indigo-300">
                 <span class="truncate">{{ riga.azione.testo }}</span>

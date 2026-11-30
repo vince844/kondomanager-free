@@ -6,6 +6,7 @@
 namespace App\Notifications\Gestionale;
 
 use App\Models\Gestionale\RegistroInvio;
+use App\Notifications\Concerns\FirmaDelloStudio;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
 use App\Services\Gestionale\Ricevute\AvvisiCompensazione;
@@ -25,6 +26,7 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 class AvvisoCompensazioneNotification extends LocalizedNotification implements ShouldQueue
 {
+    use FirmaDelloStudio;
     use Queueable;
     use TestoScrittoDaAltri;
 
@@ -75,11 +77,11 @@ class AvvisoCompensazioneNotification extends LocalizedNotification implements S
         $condominio = self::testoComeTesto((string) $riga->condominio->nome);
         $nome = $dati['persona']['nome'] ?? null;
 
-        return (new MailMessage)
+        return self::rispondiAlloStudio(new MailMessage)
             ->subject($condominio . ' — ' . AvvisiCompensazione::TITOLO)
             ->greeting(filled($nome) ? 'Gentile ' . self::nomeComeTesto($nome) . ',' : 'Buongiorno,')
             ->line(self::testo((string) $riga->condominio->nome))
-            ->salutation('Cordiali saluti')
+            ->salutation(self::chiusuraDelloStudio((string) $riga->condominio->nome))
             ->attachData($pdf, PdfService::nomeFile('avviso-di-compensazione', (string) $riga->condominio->nome, (string) ($dati['emesso_il'] ?? ''),
                 \Illuminate\Support\Str::slug((string) $nome)), ['mime' => 'application/pdf']);
     }

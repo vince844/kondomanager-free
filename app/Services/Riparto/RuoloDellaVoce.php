@@ -6,6 +6,7 @@
 namespace App\Services\Riparto;
 
 use App\Enums\RuoloAnagraficaImmobile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -59,8 +60,70 @@ final class RuoloDellaVoce
         if ($tabelle->isEmpty()) {
             return null;
         }
-        $ripartizioni = DB::table('conto_tabella_ripartizioni')->whereIn('conto_tabella_millesimale_id', $tabelle->all())
+        $somme = self::somme($tabelle, self::ripartizioni($tabelle->all()));
+        if ($somme['inquilino'] > 0.0) {
+            return null;
+        }
+
+        return match (true) {
+            $somme['proprietario'] > 0.0 && $somme['usufruttuario'] <= 0.0 => RuoloAnagraficaImmobile::PROPRIETARIO,
+            $somme['usufruttuario'] > 0.0 && $somme['proprietario'] <= 0.0 => RuoloAnagraficaImmobile::USUFRUTTUARIO,
+            default => null,
+        };
+    }
+
+    /**
+     * Le percentuali della voce per ruolo («proprietario», «usufruttuario», «inquilino»), sommate sulle sue tabelle come le legge `di`; solo quelle
+     * sopra zero. Vuoto se la voce non ha tabelle.
+     *
+     * @return array<string, float>
+     */
+    public static function percentuali(int $contoId): array
+    {
+        $tabelle = DB::table('conto_tabella_millesimale')->where('conto_id', $contoId)->pluck('id');
+        if ($tabelle->isEmpty()) {
+            return [];
+        }
+
+        return array_filter(self::somme($tabelle, self::ripartizioni($tabelle->all())), fn (float $p) => $p > 0.0);
+    }
+
+    /**
+     * Le voci, fra quelle date, che dividono fra «Proprietario» e «Usufruttuario» o chiedono l'«Inquilino»: per loro l'addebito a una sola unità non dice a
+     * chi va, e dopo un passaggio decide la regola dell'unità. Una voce senza tabelle non è divisa. Due letture per tutte, per l'elenco delle voci a video.
+     *
+     * @param list<int> $contoIds
+     * @return array<int, true>
+     */
+    public static function divise(array $contoIds): array
+    {
+        $perConto = DB::table('conto_tabella_millesimale')->whereIn('conto_id', $contoIds)->get(['id', 'conto_id'])->groupBy('conto_id');
+        $ripartizioni = self::ripartizioni($perConto->flatten(1)->pluck('id')->all());
+        $esito = [];
+        foreach ($perConto as $contoId => $tabelle) {
+            $somme = self::somme($tabelle->pluck('id'), $ripartizioni);
+            if ($somme['inquilino'] > 0.0 || ($somme['proprietario'] > 0.0 && $somme['usufruttuario'] > 0.0)) {
+                $esito[(int) $contoId] = true;
+            }
+        }
+
+        return $esito;
+    }
+
+    /** @param list<int> $tabelle */
+    private static function ripartizioni(array $tabelle): Collection
+    {
+        return DB::table('conto_tabella_ripartizioni')->whereIn('conto_tabella_millesimale_id', $tabelle)
             ->get(['conto_tabella_millesimale_id', 'soggetto', 'percentuale'])->groupBy('conto_tabella_millesimale_id');
+    }
+
+    /**
+     * La somma delle percentuali per ruolo sulle tabelle della voce; una tabella senza percentuali scritte vale «Proprietario 100 %».
+     *
+     * @return array<string, float>
+     */
+    private static function somme(Collection $tabelle, Collection $ripartizioni): array
+    {
         $somme = ['proprietario' => 0.0, 'usufruttuario' => 0.0, 'inquilino' => 0.0];
         foreach ($tabelle as $id) {
             $righe = $ripartizioni[$id] ?? collect();
@@ -73,14 +136,7 @@ final class RuoloDellaVoce
                 $somme[(string) $r->soggetto] = ($somme[(string) $r->soggetto] ?? 0.0) + max(0.0, (float) $r->percentuale);
             }
         }
-        if ($somme['inquilino'] > 0.0) {
-            return null;
-        }
 
-        return match (true) {
-            $somme['proprietario'] > 0.0 && $somme['usufruttuario'] <= 0.0 => RuoloAnagraficaImmobile::PROPRIETARIO,
-            $somme['usufruttuario'] > 0.0 && $somme['proprietario'] <= 0.0 => RuoloAnagraficaImmobile::USUFRUTTUARIO,
-            default => null,
-        };
+        return $somme;
     }
 }

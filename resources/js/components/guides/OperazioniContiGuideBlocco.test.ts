@@ -34,18 +34,29 @@ function testoDellaGuida(): string {
 }
 
 describe('OperazioniContiGuide — il blocco dei piani approvati', () => {
+    // I tre casi del blocco, a elenco (tappa 8 della beta.16): gli stessi nei due riquadri.
+    const casi = [
+        'la voce, o un capitolo sopra di lei, è in un piano rate approvato;',
+        'un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei;',
+        'un piano straordinario approvato finanzia la copertura di una spesa pregressa sulla voce.',
+    ];
+
     test('nel riquadro del preventivo: con la voce, o un capitolo sopra di lei, in un piano approvato, o con una spesa fuori preventivo sulla voce in un piano straordinario approvato, importo, capitolo padre, tipo, tabella e percentuali non si cambiano', () => {
-        expect(testoDellaGuida()).toContain('Se la voce, o un capitolo sopra di lei, è in un piano rate approvato, o se un piano straordinario approvato finanzia una spesa fuori '
-            + 'preventivo registrata sulla voce o su un capitolo sopra di lei, o la copertura di una spesa pregressa sulla voce, l\'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina; '
-            + 'lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.');
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('L\'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:');
+        for (const caso of casi) {
+            expect(testo, caso).toContain(caso);
+        }
+        expect(testo).toContain('Lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.');
     });
 
     test('nel riquadro delle tabelle: la strada è riportare il piano in bozza dalla sua pagina, non annullare il piano', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('Se la voce, o un capitolo sopra di lei, è in un piano rate approvato, o se un piano straordinario approvato finanzia una spesa fuori preventivo registrata '
-            + 'sulla voce o su un capitolo sopra di lei, o la copertura di una spesa pregressa sulla voce, le tabelle e le percentuali non si possono più modificare: cambiarle renderebbe i riparti del piano diversi da quelli approvati. Per intervenire '
-            + 'occorre prima riportare il piano in bozza dalla sua pagina; con delle rate emesse, prima vanno annullate le emissioni.');
+        expect(testo).toContain('Le tabelle e le percentuali non si possono più modificare in questi casi:');
+        expect(testo).toContain('Cambiarle renderebbe i riparti del piano diversi da quelli approvati.');
+        expect(testo).toContain('Per intervenire occorre prima riportare il piano in bozza dalla sua pagina; con delle rate emesse, prima vanno annullate le emissioni.');
         expect(testo).not.toContain('annullare il piano rate associato');
     });
 

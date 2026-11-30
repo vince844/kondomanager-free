@@ -252,10 +252,8 @@ class SegnalazioneController extends Controller
             'commenti.autore.anagrafica',
         ])->findOrFail($segnalazione->id);
 
-        // Per i moderatori, carica anche i commenti in attesa e nascosti
-        if ($canModerate) {
-            $segnalazioneCaricata->load(['commentiInAttesa.autore.anagrafica', 'commentiNascosti.autore.anagrafica']);
-        }
+        // Chi modera carica anche gli in attesa e i nascosti; gli altri i propri in attesa.
+        $segnalazioneCaricata->load(RegoleCommenti::inAttesaInScheda($user, $segnalazioneCaricata, 'admin'));
 
         return Inertia::render('segnalazioni/SegnalazioniView', [
             'segnalazione' => new SegnalazioneResource($segnalazioneCaricata),

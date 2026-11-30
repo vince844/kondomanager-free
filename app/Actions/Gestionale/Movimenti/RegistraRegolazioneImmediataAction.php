@@ -16,6 +16,7 @@ use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Gestionale\DoubleEntryValidator;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,8 +31,14 @@ use Illuminate\Support\Facades\DB;
  *   AVERE  conto contabile della cassa/banca       importo
  *
  * Non sostituisce il flusso fattura → debito fornitore → pagamento: lo affianca.
- * Il fornitore, se indicato, è solo un TAG ANALITICO per la reportistica — non
- * movimenta il mastro Debiti v/Fornitori, non genera scadenziario né esposizione.
+ * Il fornitore, se indicato, si scrive sulla registrazione (`fornitore_id`): il registro di
+ * contabilità lo nomina. Non movimenta il mastro Debiti v/Fornitori, non genera scadenziario
+ * né esposizione.
+ *
+ * Lo stesso invio due volte con la stessa chiave del modulo (`idempotency_key`) fa una
+ * registrazione sola: la seconda volta si rende quella scritta (`wasRecentlyCreated` è falso),
+ * cercata dentro il condominio e il tipo di movimento, come il giroconto. La chiave di un altro
+ * movimento si rifiuta.
  *
  * Architettura: non è una nuova entità. È la ScritturaContabile che esiste già,
  * senza alcuna FatturaPassiva a monte e quindi senza righe nel pivot
@@ -45,7 +52,42 @@ class RegistraRegolazioneImmediataAction
         return "«{$nome}» è una voce di entrata: la regolazione immediata registra un'uscita di cassa e non si usa per un'entrata. Scegli una voce di spesa.";
     }
 
+    public const CHIAVE_DI_UN_ALTRO_MOVIMENTO = 'La chiave è già usata da un altro movimento: ricarica il modulo.';
+
     public function execute(array $validated, Condominio $condominio, Esercizio $esercizio): ScritturaContabile
+    {
+        $chiave = ! empty($validated['idempotency_key']) ? (string) $validated['idempotency_key'] : null;
+        if ($chiave !== null && ($gia = $this->giaRegistrata($chiave, $condominio)) !== null) {
+            return $gia;
+        }
+
+        try {
+            return $this->registra($validated, $condominio, $esercizio, $chiave);
+        } catch (QueryException $e) {
+            // Due invii insieme con la stessa chiave: il controllo qui sopra non basta, l'indice unico ferma il secondo, che rende il primo.
+            if ($chiave !== null && ($gia = $this->giaRegistrata($chiave, $condominio)) !== null) {
+                return $gia;
+            }
+            throw $e;
+        }
+    }
+
+    /** La regolazione già scritta con questa chiave in questo condominio; la chiave di un altro movimento si rifiuta. */
+    private function giaRegistrata(string $chiave, Condominio $condominio): ?ScritturaContabile
+    {
+        $esistente = ScritturaContabile::withTrashed()->where('idempotency_key', $chiave)->first();
+        if ($esistente === null) {
+            return null;
+        }
+        if ((int) $esistente->condominio_id !== (int) $condominio->id || $esistente->tipo_movimento !== TipoMovimentoContabile::REGOLAZIONE_IMMEDIATA
+            || $esistente->trashed()) {
+            throw new RegolazioneImmediataNonAmmessaException(self::CHIAVE_DI_UN_ALTRO_MOVIMENTO);
+        }
+
+        return $esistente;
+    }
+
+    private function registra(array $validated, Condominio $condominio, Esercizio $esercizio, ?string $chiave): ScritturaContabile
     {
         $importoCents = MoneyHelper::toCents($validated['importo']);
 
@@ -80,7 +122,7 @@ class RegistraRegolazioneImmediataAction
             );
         }
 
-        return DB::transaction(function () use ($validated, $condominio, $esercizio, $importoCents, $fornitore) {
+        return DB::transaction(function () use ($validated, $condominio, $esercizio, $importoCents, $fornitore, $chiave) {
 
             // ── Capitolo di spesa (DARE) ──────────────────────────────────────
             $capitolo = Conto::findOrFail($validated['conto_id']);
@@ -131,19 +173,16 @@ class RegistraRegolazioneImmediataAction
                 'tipo_movimento' => TipoMovimentoContabile::REGOLAZIONE_IMMEDIATA,
                 'stato' => 'registrata',
                 'created_by' => auth()->id(),
+                'idempotency_key' => $chiave,
+                // Il fornitore sulla registrazione, non una sua persona sulla riga: senza rappresentanti, o con la rubrica cambiata dopo, resta lui.
+                'fornitore_id' => $fornitore?->id,
             ]);
-
-            // Il fornitore resta un tag analitico: lo agganciamo all'anagrafica
-            // referente (stesso pattern di FatturaPassivaService), mai al mastro
-            // Debiti v/Fornitori.
-            $anagraficaTag = $fornitore?->referenti()->first()?->id;
 
             $scrittura->righe()->create([
                 'conto_contabile_id' => $capitolo->conto_contabile_id,
                 'voce_spesa_id' => $capitolo->id,
                 'tipo_riga' => 'dare',
                 'importo' => $importoCents,
-                'anagrafica_id' => $anagraficaTag,
                 'note' => $validated['causale'],
             ]);
 

@@ -98,7 +98,7 @@ defineEmits(['update:open']);
               </div>
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                 <h4 class="font-bold text-slate-900 dark:text-white mb-1">Zero — «questa unità non partecipa»</h4>
-                <p class="leading-relaxed text-[13px]">
+                <div class="space-y-2 leading-relaxed text-[13px]">
                   <!--
                     ⚠️ **L'esempio è cambiato nella beta.63, e la ragione va scritta.** Prima diceva
                     «l'ascensore che i piani terra non pagano, le scale che non riguardano il negozio
@@ -114,15 +114,23 @@ defineEmits(['update:open']);
                     entrava nello stesso territorio dalla porta di servizio. L'esempio nuovo descrive
                     cosa fa il campo senza qualificare nessun caso.
                   -->
-                  È una scelta dichiarata, ed è legittima: è la forma delle tabelle parziali, quelle
-                  di un impianto o di una scala che servono solo una parte del fabbricato, dove chi
-                  resta fuori non concorre alla spesa. L'unità resta fuori dal riparto e
-                  <strong>non compare nessun avviso</strong>, perché non c'è niente da segnalare.
-                  <br><br>
-                  <em>Quali unità restino fuori lo decide il titolo — il regolamento, la delibera,
-                  la tabella redatta dal tecnico —, non il programma: qui si scrive il risultato di
-                  quella decisione.</em>
-                </p>
+                  <ul class="list-disc space-y-1 pl-4">
+                    <li>
+                      È una scelta dichiarata, ed è legittima: è la forma delle tabelle parziali, quelle
+                      di un impianto o di una scala che servono solo una parte del fabbricato, dove chi
+                      resta fuori non concorre alla spesa.
+                    </li>
+                    <li>
+                      L'unità resta fuori dal riparto e
+                      <strong>non compare nessun avviso</strong>, perché non c'è niente da segnalare.
+                    </li>
+                  </ul>
+                  <p>
+                    <em>Quali unità restino fuori lo decide il titolo — il regolamento, la delibera,
+                    la tabella redatta dal tecnico —, non il programma: qui si scrive il risultato di
+                    quella decisione.</em>
+                  </p>
+                </div>
               </div>
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                 <h4 class="font-bold text-slate-900 dark:text-white mb-1">Riga assente — «non partecipa», detto togliendo la riga</h4>

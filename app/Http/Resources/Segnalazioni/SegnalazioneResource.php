@@ -12,6 +12,7 @@ use App\Http\Resources\Condominio\CondominioResource;
 use App\Http\Resources\User\AutoreResource;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
 use Illuminate\Http\Request;
+use App\Http\Resources\Documenti\DocumentoResource;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
@@ -55,7 +56,12 @@ class SegnalazioneResource extends JsonResource
             'commenti_moderati' => (bool) $this->commenti_moderati,
             'created_at'    => $this->created_at->diffForHumans(),
             'creata_il'     => $this->created_at?->timezone((string) config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y H:i'),
-            'created_by' => $this->whenLoaded('createdBy', function () {
+            // `when` e non `whenLoaded`: con l'autore eliminato la relazione è caricata e vuota, e le pagine leggono `created_by.user`.
+            'created_by' => $this->when($this->resource->relationLoaded('createdBy'), function () {
+                if ($this->createdBy === null) {
+                    return ['user' => ['id' => null, 'name' => DocumentoResource::AUTORE_ELIMINATO], 'anagrafica' => null];
+                }
+
                 return [
                     'user'       => new AutoreResource($this->createdBy),
                     // Della persona in rubrica dell'autore, id e nome (Coda 408): il resto sta nella sua scheda.

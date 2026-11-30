@@ -16,6 +16,7 @@ import { shallowReactive, toRaw } from 'vue';
 import axios from 'axios';
 import { quando } from '@/lib/gestionale/lettere/lettere';
 import { frasePerErrore } from '@/lib/gestionale/incassi/ricevute';
+import { inCodaDaUnOra, type FermeNelRegistro } from '@/lib/coda/emailFerme';
 
 export type Scelta = 'tutte' | 'a_debito' | 'con_email';
 
@@ -37,7 +38,13 @@ export interface PersonaDellAnteprima {
 }
 
 /** Lo stato degli invii di una scheda, come lo dà il server. */
-export interface StatoDegliInvii { ultimi: Record<number, UltimoInvio> | UltimoInvio[]; da_rimandare: number; in_coda_da_tempo?: number }
+export interface StatoDegliInvii {
+    ultimi: Record<number, UltimoInvio> | UltimoInvio[]; da_rimandare: number; in_coda_da_tempo?: number;
+    /** I fogli fermi da più di 3 giorni: decide chi lavora, nell'Action inbox. */
+    ferme?: FermeNelRegistro | null;
+    /** Le email partono mentre la pagina aspetta (coda `sync`). */
+    email_subito?: boolean;
+}
 
 /** Il testo dell'email del programma, e la frase dei campi: gli stessi del server. */
 export const FRASE_CAMPI = 'Nell\'oggetto e nel testo puoi usare [nome], [condominio] ed [esercizio]: si riempiono per ogni persona.';
@@ -117,7 +124,7 @@ export const persone = (n: number): string => (n === 1 ? '1 persona' : `${n} per
 
 /**
  * Le persone che partono con questo clic, a persone intere, la stessa regola del server (`InviiPerPersona::dentroIDueTetti`): prima i messaggi
- * per volta senza il servizio della coda, poi i fogli per volta. Si contano sulle persone rimaste nell'invio, nell'ordine dell'anteprima.
+ * per volta con la coda `sync`, poi i fogli per volta. Si contano sulle persone rimaste nell'invio, nell'ordine dell'anteprima.
  */
 export function partonoOra(gruppi: Array<{ messaggi: number }>, tettoMessaggi: number | null, tettoFogli: number): { persone: number; messaggi: number } {
     let persone = 0;
@@ -134,8 +141,8 @@ export function partonoOra(gruppi: Array<{ messaggi: number }>, tettoMessaggi: n
 }
 
 /**
- * Il tetto, prima di partire: quanti messaggi partono con questo clic, e che cosa fare per gli altri. Senza il servizio della coda le email partono
- * mentre la pagina aspetta, al massimo N per volta; con qualunque coda al massimo N fogli per volta (ogni foglio è un PDF fatto subito).
+ * Il tetto, prima di partire: quanti messaggi partono con questo clic, e che cosa fare per gli altri. Con la coda `sync` le email partono mentre la
+ * pagina aspetta, al massimo N per volta; con qualunque coda al massimo N fogli per volta (ogni foglio è un PDF fatto subito).
  */
 export function testoTetto(a: { messaggi: number; partono: { persone: number; messaggi: number }; tetto_messaggi: number | null; tetto_fogli: number }): string | null {
     if (a.partono.messaggi >= a.messaggi) {
@@ -143,7 +150,7 @@ export function testoTetto(a: { messaggi: number; partono: { persone: number; me
     }
     // Il tetto dei fogli si raggiunge solo con le persone piene; altrimenti, con il tetto delle email, è quello.
     const perche = a.tetto_messaggi !== null && a.partono.persone < a.tetto_fogli
-        ? `senza il servizio della coda partono al massimo ${a.tetto_messaggi} email per volta`
+        ? `questa installazione manda le email mentre la pagina aspetta, al massimo ${a.tetto_messaggi} per volta`
         : `partono al massimo ${a.tetto_fogli} fogli per volta`;
 
     return `Con questo clic partono ${email(a.partono.messaggi)} a ${persone(a.partono.persone)}: ${perche}, a persone intere. Per le altre premi «Invia le altre».`;
@@ -186,15 +193,14 @@ export function testoDelRinvio(r: {
     return [fogli, ...(r.fogli > 0 ? testoEsito({ ...r, senza_indirizzo: [], restanti: null }) : []), ...(r.senza_indirizzo ?? []), resto].filter((p): p is string => !!p);
 }
 
-/** I fogli in coda da più di un'ora: la frase delle lettere, con che cosa fare. */
-export function testoInCodaDaTempo(n: number): string | null {
+/** I fogli in coda da più di un'ora (non fermi): la frase delle lettere, con che cosa fare; `subito` come in {@link inCodaDaUnOra}. */
+export function testoInCodaDaTempo(n: number, subito = false): string | null {
     if (n <= 0) {
         return null;
     }
 
     return `${n === 1 ? '1 foglio per email è in coda da più di un\'ora: non è ancora partito.' : `${n} fogli per email sono in coda da più di un'ora: non sono ancora partiti.`} `
-        + 'Di solito vuol dire che sul server non gira il servizio che manda le email in coda: chi gestisce l\'installazione controlla che sia attivo '
-        + '(SCHEDULE_QUEUE_WORKER nel file .env, o un processo queue:work).';
+        + inCodaDaUnOra(subito);
 }
 
 /** La chiave dello stato riletto: il condominio e l'esercizio della scheda. */

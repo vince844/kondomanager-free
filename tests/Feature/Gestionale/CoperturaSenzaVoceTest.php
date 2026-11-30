@@ -94,7 +94,7 @@ it('(c) sul dato vecchio la generazione del piano si ferma, nomina la fattura e 
         ->and($messaggio)->toContain('EV-2025')->toContain('senza voce');
 });
 
-it('(d) il messaggio dice ciò che si può fare: la pregressa non si modifica, e stornata non si registra di nuovo con lo stesso numero e la stessa data', function () {
+it('(d) il messaggio dice ciò che si può fare: la pregressa non si modifica, si storna e si registra di nuovo con la voce, e il piano la prende', function () {
     $r = covsvScenario($this);
     $f = csvDatoVecchio($r);
     session()->forget(['message', 'errors']);
@@ -104,17 +104,28 @@ it('(d) il messaggio dice ciò che si può fare: la pregressa non si modifica, e
         'fatture_config' => [['id' => $f->id, 'importo' => '500,00']], 'genera_subito' => 1,
     ])->assertRedirect();
     expect((string) (session('message')['message'] ?? ''))
-        ->toContain('Una pregressa non si modifica, e stornata non si registra di nuovo con lo stesso numero e la stessa data dello stesso fornitore: oggi questa fattura non entra in un piano. Crea il piano senza di lei.')
+        ->toContain('Una pregressa non si modifica: stornala e registrala di nuovo con la voce della copertura, oppure crea il piano senza di lei.')
+        ->not->toContain('non si registra di nuovo')
         ->not->toContain('Apri la fattura, dai una voce di spesa');
 
     // La modifica è chiusa.
     expect((new FatturaPassivaService())->motivoBloccoModifica($f->fresh()))->toContain('Le fatture pregresse non sono modificabili direttamente');
-    // Lo storno passa, ma lo stesso documento con la voce non si registra di nuovo: l'indice unico del condominio lo rifiuta.
+    // La strada del messaggio, da un capo all'altro: lo storno passa, lo stesso documento si registra di nuovo con la voce, e il piano lo prende.
     session()->forget(['message', 'errors']);
     $this->actingAs($r['s']->admin)->from('/fatture/' . $f->id)->post(route('admin.gestionale.fatture.storno', [$r['s']->c, $f]))->assertSessionHasNoErrors()->assertRedirect();
     expect(session('message')['type'] ?? null, (string) (session('message')['message'] ?? ''))->toBe('success');
     $this->actingAs($r['s']->admin)->from('/fatture/nuova')->post(route('admin.gestionale.fatture.store', [$r['s']->c]),
         csvDati($r, $r['pulizie']->id) + ['competenza_dal' => '2025-01-01', 'competenza_al' => '2025-12-31'])->assertRedirect()
-        ->assertSessionHasErrors('numero_documento');
-    expect(FatturaPassiva::query()->where('numero_documento', 'EV-2025')->count())->toBe(1);
+        ->assertSessionHasNoErrors();
+    expect(FatturaPassiva::query()->where('numero_documento', 'EV-2025')->count())->toBe(2);
+    $nuova = FatturaPassiva::query()->where('numero_documento', 'EV-2025')->whereKeyNot($f->id)->firstOrFail();
+
+    session()->forget(['message', 'errors']);
+    $this->actingAs($r['s']->admin)->from('/piani-rate/nuovo')->post(route('admin.gestionale.esercizi.piani-rate.store', [$r['s']->c, $r['s']->e]), [
+        'tipo' => 'straordinario', 'gestione_id' => $r['g']->id, 'nome' => 'Lavori 2025', 'metodo_distribuzione' => 'prima_rata', 'numero_rate' => 2,
+        'giorno_scadenza' => 30, 'data_prima_scadenza' => '2026-11-30', 'tipo_autorizzazione' => 'delibera', 'motivazione_autorizzazione' => 'Verbale del 15/11/2026, punto 4',
+        'fatture_config' => [['id' => $nuova->id, 'importo' => '1.000,00']], 'genera_subito' => 1,
+    ])->assertRedirect();
+    expect(session('message')['type'] ?? null, (string) (session('message')['message'] ?? ''))->not->toBe('error');
+    expect(PianoRate::query()->where('nome', 'Lavori 2025')->exists())->toBeTrue();
 });

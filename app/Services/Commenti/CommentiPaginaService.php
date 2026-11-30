@@ -218,7 +218,7 @@ class CommentiPaginaService
             'url_commenti'   => $urlElemento . '#commenti',
             'condominio'     => $condominio,
             'discussione_con' => $discussioneCon,
-            'autore'         => (string) ($commento->autore?->anagrafica?->nome ?? $commento->autore?->name ?? __('commenti.autore_sconosciuto')),
+            'autore'         => (string) ($commento->autore?->anagrafica?->nome ?? $commento->autore?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO),
             // Il giorno e l'ora di Roma, scritti dal server (`Y-m-d H:i`): il browser li mette all'italiana senza ricalcolarli nel suo fuso.
             'creato_il'      => $commento->created_at?->copy()->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d H:i'),
             'modificato'     => $commento->modificato_at !== null,

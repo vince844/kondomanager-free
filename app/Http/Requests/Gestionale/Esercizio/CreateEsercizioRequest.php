@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Esercizio;
 
+use App\Support\EserciziSovrapposti;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -53,6 +54,9 @@ class CreateEsercizioRequest extends FormRequest
      */
     public function withValidator($validator): void
     {
+        // Coda 525: un giorno sta in un esercizio solo.
+        $validator->after(fn ($validator) => EserciziSovrapposti::controlla($validator, (int) $this->route('condominio')?->id, $this->input('data_inizio'), $this->input('data_fine')));
+
         $validator->after(function ($validator) {
             if ($this->input('stato') !== 'aperto') {
                 return;

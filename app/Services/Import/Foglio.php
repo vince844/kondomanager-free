@@ -21,10 +21,12 @@ final readonly class Foglio
 {
     /**
      * @param  list<list<mixed>>  $righe  0-based, sia per riga sia per colonna
+     * @param  ?string  $separatoreCsv  il separatore delle colonne, se il file è un CSV
      */
     public function __construct(
         public string $nome,
         public array $righe,
+        public ?string $separatoreCsv = null,
     ) {}
 
     public function numeroRighe(): int

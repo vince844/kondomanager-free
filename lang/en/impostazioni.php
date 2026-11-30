@@ -32,7 +32,9 @@ return [
     'backup_error_generic' => 'An error occurred during the backup. Please try again.',
     'backup_error_encryption_unsupported' => 'This server does not support zip archive encryption: backups can only be created without a password.',
     'backup_error_no_saved_password' => 'No protection password set: set one in the backup settings before creating an encrypted backup.',
+    'backup_error_description_max' => 'The description can have at most 200 characters.',
     'success_remove_backup_password' => 'Backup protection password removed',
+    'success_save_backup_description' => 'Description saved',
     'backup_success_completed' => 'Backup completed successfully. Download it and store it in a safe place.',
 
     'restore_error_generic' => 'An error occurred during the restore. Please try again.',
@@ -51,6 +53,10 @@ return [
         'reconfigure_backup_password' => 'The backup\'s encryption key was adopted: set the backup protection password again in the settings.',
         'title_failed' => 'Restore failed',
         'failed_guidance' => 'The application stays in restore mode for safety. From the waiting screen you can resume the restore or unlock the application; alternatively restore the safety backup if you created one.',
+        'title_aborted' => 'Restore cancelled',
+        'aborted_guidance' => 'The application is unlocked, but the database is half restored. The copy made before the restore is the latest file in storage/app/backups: put it back by hand (database in db/database.sql, documents in the files folder).',
+        'aborted_guidance_untouched' => 'The application is unlocked. The database was not touched: the program is as it was.',
+        'aborted_guidance_no_copy' => 'The application is unlocked, but the database is half restored and there is no copy made before. Put the archive you were restoring back by hand (database in db/database.sql, documents in the files folder).',
         'title_none' => 'No recent restore',
         'subtitle_none' => 'There is no restore in progress or just finished.',
         'go_to_login' => 'Go to login',
@@ -78,6 +84,7 @@ return [
         'resume' => 'Resume the restore',
         'unlock' => 'Unlock the application',
         'unlock_note' => 'The database may stay incomplete.',
+        'no_response' => 'No answer from the server: try again shortly.',
         'database_untouched' => 'The restore did not touch the database: unlocking brings the application back with the data it had.',
         'working' => 'Please wait…',
         'resume_progress' => 'Restore in progress…',
@@ -113,7 +120,8 @@ return [
         'driver_unsupported' => 'The backup uses an unsupported database type (:driver).',
         'driver_mismatch' => 'The backup was created with :driver, but this installation uses :current: restoring between different databases is not supported.',
         'restore_running' => 'A restore is already in progress.',
-        'backup_running' => 'A backup is running: wait for it to finish before restoring.',
+        'backup_running' => 'A backup is running: wait for it to finish, or cancel it from its row.',
+        'sqlite_manual' => 'A backup of a SQLite installation is put back by hand: copy the db/database.sqlite file from the archive over the database.',
         'restore_busy' => 'Another request is starting a restore: try again in a few seconds.',
         'archive_missing' => 'After the restore started, the backup archive can no longer be found on the server: check that it has not been moved or deleted.',
         'extract_write_failed' => 'The archive files cannot be written to the restore\'s temporary folder: check the free space and the write permissions on the server.',
@@ -169,7 +177,7 @@ return [
         'general_settings_title' => 'General settings',
         'general_settings_description' => 'On this page you can manage the general settings of the application.',
         'cron_settings_title' => 'Cloud automation (External Cron)',
-        'cron_settings_description' => 'Use this feature if your hosting does not support cron jobs every minute. Supported services: cron-job.org',
+        'cron_settings_description' => 'Here you can see whether the program\'s automatic jobs (scheduled announcements, meeting notice reminders, emails) are running. If your hosting cannot schedule them, the free site cron-job.org can start them.',
         'mail_settings_title' => 'Email configuration',
         'mail_settings_description' => 'Configure the sending method for invoices, reminders and communications to residents.',
         'backups_settings_description' => 'Create, download and manage full application backups: database, documents and configuration.',
@@ -212,6 +220,17 @@ return [
         'print_admin_signature_tooltip' => '<strong>Recommended size:</strong> about 400 × 150 pixels, rectangular.<br>Crop the image tight around the stroke: white margins make the signature look small. A transparent background stays transparent, even on a coloured letterhead.',
         'backup_preflight_title' => 'System requirements',
         'backup_estimated_size' => 'Estimated size',
+        'backup_estimated_about' => 'about :size',
+        'backup_description' => 'Description',
+        'backup_description_optional' => 'Description (optional)',
+        'backup_description_empty' => 'Empty: the list shows the date.',
+        'backup_list_title' => 'Existing backups',
+        'backup_list_help' => 'Newest first. The description stays, also after a restore.',
+        'backup_column' => 'Backup',
+        'restore_group_backup' => 'The backup',
+        'restore_group_confirm' => 'Confirmation',
+        'restore_with_safety' => 'With a safety backup first',
+        'restore_without_safety' => 'Without a safety backup',
         'backup_free_space' => 'Free space',
         'backup_preflight_aes_supported' => 'AES-256 encryption available',
         'backup_preflight_aes_unsupported' => 'AES-256 encryption unavailable',
@@ -241,10 +260,12 @@ return [
         'backup_password_warning' => 'If you forget the password the backup is unrecoverable: there is no way to reset it. Note: Windows File Explorer cannot open AES-encrypted zips — use 7-Zip (Windows) or Keka (Mac).',
         'backup_encrypted_badge' => 'Password protected',
 
-        'restore_warning' => 'The restore replaces ALL current data and documents with those from the backup: this cannot be undone (except via the safety backup below). When it finishes, all users will have to sign in again.',
+        'restore_warning' => 'The restore replaces all data and documents with those from the backup: there is no going back, except with the safety backup below. At the end everyone will have to sign in again.',
+        'restore_warning_db_only' => 'The restore replaces all data with those from the backup; documents stay as they are now. There is no going back, except with the safety backup below. At the end everyone will have to sign in again.',
         'restore_archive_password' => 'Archive password (encrypted)',
         'restore_safety_backup' => 'Create a safety backup before proceeding',
-        'restore_safety_backup_hint' => 'A database-only backup of the current state, so you can roll back if something goes wrong.',
+        'restore_safety_backup_hint' => 'A copy of the database as it is now, so you can go back.',
+        'restore_safety_backup_hint_full' => 'A full copy of how things are now (database and documents), so you can go back. It takes as much space as a full backup.',
         'restore_account_password' => 'Confirm with your account password',
         'restore_in_progress' => 'Restore in progress',
         'restore_do_not_close' => 'Do not close this window. The application will come back when it finishes.',
@@ -293,7 +314,7 @@ return [
         'default_role_title' => 'Default role for new users',
         'default_role_description' => 'The role automatically given to users who register from the website. People who accept an invitation receive it only if it is «utente» or «fornitore»; otherwise they receive «utente».',
         'default_per_page_title' => 'Rows per page in lists',
-        'default_per_page_description' => 'How many rows tables show to those who have not chosen yet. Each person keeps their own choice, list by list: whoever changes it finds it again on their return.',
+        'default_per_page_description' => 'How many rows tables show to those who have not chosen yet. Each person keeps their own choice, list by list: whoever changes it finds it again on their return. The general journal, the accounting register and the ledgers start at 20.',
         'commenti_segnalazioni_moderati_di_serie_title' => 'Ticket comments moderated by default',
         'commenti_segnalazioni_moderati_di_serie_description' => 'Applies to new tickets: comments await approval, except those of people who can approve or publish them from the panel. Each ticket can be changed from its page.',
         'commenti_comunicazioni_moderati_di_serie_title' => 'Communication comments moderated by default',
@@ -334,12 +355,8 @@ return [
         'test_error_message' => 'Unable to send the email. Check the parameters and try again.',
         'test_unsaved_warning' => 'You have unsaved changes. The test uses the values you see in the form but does not save them: to keep them, save the configuration.',
 
-        'cron_guide_1_title' => 'The Invisible Engine',
-        'cron_guide_1_desc' => 'The daemon runs system maintenance in the background, with no manual intervention: it removes events that ended more than a year ago and expired cache, publishes scheduled communications, emails the reminder of assembly notices still to be sent, checks whether a new version is available and, where the shared-hosting option is turned on, also processes the job queue.',
-        'cron_guide_2_title' => 'Webhook (External)',
-        'cron_guide_2_desc' => 'Identified by the orange dot. It allows you to trigger the scheduler via an encrypted URL called by external services (e.g., cron-job.org).',
-        'cron_guide_3_title' => 'System Cron (Native)',
-        'cron_guide_3_desc' => 'Identified by the gray dot. It indicates that the scheduler runs ultra-fast directly on the operating system (e.g., Crontab or Plesk).',
+        'cron_guide_1_title' => 'What the scheduler does',
+        'cron_guide_1_desc' => 'removes events that ended more than a year ago and expired temporary data; publishes scheduled communications; emails the reminder of assembly notices still to be sent; checks whether a new version is available; on some shared hosting it also runs the queued jobs',
         'cron_settings_title' => 'Cloud automation',
         'cron_settings_description' => 'Configure cron-job.org for shared hosting.',
         'cron_status_never_run' => 'Never run',
@@ -391,6 +408,7 @@ return [
         'mail_password_enter' => 'Enter SMTP password',
 
         'restore_account_password' => 'Your sign-in password',
+        'backup_description' => 'E.g. before closing 2025',
         'mail_from_address' => 'e.g. admin@your-domain.com',
         'test_recipient' => 'Enter email for test',
         'select_role' => 'Select a role',
@@ -418,6 +436,11 @@ return [
 
         'restore_backup' => 'Restore',
         'confirm_restore' => 'Restore now',
+        'edit_description' => 'Change the description',
+        'download' => 'Download',
+        'more' => 'More',
+        'delete' => 'Delete',
+        'save' => 'Save',
         'restore_view_result' => 'View result',
         'set_backup_password' => 'Set password',
         'change_backup_password' => 'Change password',
@@ -434,6 +457,8 @@ return [
 
         'restore_backup_title' => 'Restore this backup',
         'restore_backup_description' => 'You are about to return the installation to the state of this backup. Confirm to proceed.',
+        'edit_description_title' => 'Change the description',
+        'edit_description_help' => 'Backup of :data. The archive file does not change.',
     ],
     'sidebar' => [
         'users' => 'Users',
@@ -441,6 +466,9 @@ return [
         'permissions' => 'Permissions',
         'invites' => 'Invites',
     ],
+
+    // La prova della posta quando la password salvata non si legge più, perché la chiave dell'installazione è cambiata (Coda 760).
+    'error_test_mail_password_unreadable' => 'The saved password can no longer be read: the key of this installation has changed. Type it again and save.',
 
     /* ------------------------------------------------------------------
      | Guides
@@ -463,7 +491,7 @@ return [
         'backup_security_title' => 'Keep it safe',
         'backup_security_desc' => 'The archive contains all application data and keys. Download it and store it in a safe place: anyone who owns it can read the data.',
         'backup_restore_title' => 'How to restore',
-        'backup_restore_desc' => 'The database can be re-imported with phpMyAdmin (db/database.sql) and the files copied from the files folder of the archive. The step-by-step procedure is in the official documentation.',
+        'backup_restore_desc' => 'From the «Ripristina» button on the row: guided, with a safety backup first. By hand: the database from db/database.sql, documents from the files folder.',
     ],
     'installazione' => [
         'condomini' => 'Buildings',
@@ -479,6 +507,9 @@ return [
         'funzione_backup' => 'Built-in backups',
         'funzione_archiviazione_esterna' => 'External storage',
         'funzione_posta_dell_installazione' => 'Email is set up by whoever runs the installation',
+        'funzione_pianificatore_dell_installazione' => 'The scheduler is run by whoever manages the installation',
+        'funzione_controllo_versione_nuova' => 'Daily check for a new version',
+        'controllo_versione_nuova_nota' => 'Once a day it asks kondomanager.com whether a new version is out. It sends no data about the office or the buildings; turn it off with CONTROLLO_VERSIONE_NUOVA=false.',
         'si' => 'yes',
         'no' => 'no',
         'documenti' => 'Where documents live',
@@ -487,10 +518,32 @@ return [
         'documenti_effimeri' => 'on the local disk',
         'versione' => 'Version',
         'gestione_piano' => 'Manage your plan',
+        'ultimo_avvio' => 'Last start',
+        'ultimo_avvio_riuscito' => 'Succeeded on :data at :ora, in :secondi seconds.',
+        'ultimo_avvio_fallito' => 'Failed at the step «:passo», on :data at :ora.',
+        'ultimo_avvio_interrotto' => 'Not finished: stopped at the step «:passo» since :data at :ora.',
+        'ultimo_avvio_dettaglio' => 'The details are in the container log.',
     ],
 
     // Coda 258, decisione 134.1: la nota accanto al ruolo predefinito dei nuovi utenti, per chi non è amministratore.
     'ruolo_registrazione' => [
         'solo_amministratore' => 'Only an administrator can change the default role for new users.',
+    ],
+
+    // Le schermate dell'aggiornamento e del ripristino: la scheda «Aggiornamenti» nel contenitore e i passi saltati nell'esito del ripristino.
+    'aggiornamenti' => [
+        'come_aggiornare' => 'How to update',
+    ],
+    'restore_result_saltati' => [
+        'heading' => 'Steps that did not succeed',
+        'item' => '":nome": the program works, but :conseguenza.',
+        'hint' => 'After signing in, open yourdomain/system/upgrade/whats-new and press "Retry the skipped steps". Or from a terminal: php artisan kondomanager:aggiorna.',
+    ],
+
+    // Le descrizioni che il programma scrive da sé nei backup che fa lui (Coda 836): restano come testo salvato.
+    'backup_description' => [
+        'before_upgrade' => 'Before updating to :version',
+        'before_restore' => 'Before restoring the backup of :data',
+        'date_time' => ':giorno at :ora',
     ],
 ];

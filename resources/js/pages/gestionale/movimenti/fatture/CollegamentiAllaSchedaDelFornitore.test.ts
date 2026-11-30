@@ -62,10 +62,11 @@ const stubs = {
 };
 
 const CONTO = { id: 55, nome: 'Pulizie', codice: 'A.1', conto_contabile_id: 141 };
-/** Un fornitore soggetto a ritenuta, con il regime e senza la natura del percipiente: il codice tributo non si decide. */
+/** Un fornitore soggetto alla ritenuta dell'appalto, senza la natura del percipiente: il codice tributo (1019 o 1020) non si decide. Il solo regime in cui
+ * il codice dipende dalla natura: per il lavoro autonomo è 1040 comunque, e la casella non c'è. */
 const SENZA_NATURA = {
     id: 10, ragione_sociale: "Studio D'Àngelo & C.", partita_iva: '01234567897', soggetto_ritenuta: true, regime_forfetario: false,
-    tipo_ritenuta: 'professionisti_20', natura_percipiente: null, codice_tributo: null, perc_ritenuta: 20, perc_imponibile_ritenuta: 100,
+    tipo_ritenuta: 'appalto_4', natura_percipiente: null, codice_tributo: null, perc_ritenuta: 4, perc_imponibile_ritenuta: 100,
 };
 
 const propsComuni = {
@@ -212,7 +213,7 @@ describe('«Apri l\'anagrafica del fornitore» quando il file e il modulo non co
 });
 
 describe('«Apri l\'anagrafica del fornitore» quando il file e il regime del fornitore danno importi diversi — chiede «Modifica anagrafiche»', () => {
-    const SOGGETTO = { ...SENZA_NATURA, id: 30, natura_percipiente: 'persona_fisica_irpef' };
+    const SOGGETTO = { ...SENZA_NATURA, id: 30, tipo_ritenuta: 'lavoro_autonomo_20', perc_ritenuta: 20, natura_percipiente: 'persona_fisica_irpef' };
     const trovato = { ...ESITO, fornitore: { esito: 'trovato', candidati: [{ id: 30, ragione_sociale: SOGGETTO.ragione_sociale }], letto_da_xml: { denominazione: 'STUDIO D ANGELO', partita_iva: '01234567897', codice_fiscale: null } } };
 
     test('con «Modifica anagrafiche» il collegamento c\'è, e senza resta il confronto', async () => {
@@ -291,5 +292,26 @@ describe('l\'F24: i fornitori da classificare portano alla loro scheda con «Mod
         expect(pagina.find('a[href="/admin.fornitori.edit"]').exists()).toBe(false);
         expect(pagina.text()).toContain("Studio D'Àngelo & C.");
         expect(pagina.text()).toContain('Fornitore cancellato');
+    });
+});
+
+describe('«o crealo dal file» nel confronto della ritenuta — chiede «Crea anagrafiche» (Coda 761)', () => {
+    const nonTrovato = { ...ESITO, fornitore: { esito: 'non_trovato', candidati: [], letto_da_xml: { denominazione: 'TERMOTECNICA OMEGA SRL', partita_iva: '01234567897', codice_fiscale: null } } };
+
+    test('con «Crea anagrafiche» la frase offre di crearlo dal file', async () => {
+        chiGuarda.permessi = CREA;
+        const pagina = nuova([NON_SOGGETTO]);
+        await leggiIlFile(pagina, nonTrovato);
+
+        expect(pagina.text()).toContain('Il fornitore non è ancora agganciato: sceglilo qui sopra, o crealo dal file, e poi controlla che la ritenuta risulti.');
+    });
+
+    test('senza «Crea anagrafiche» la frase chiede di sceglierlo, e non promette di crearlo', async () => {
+        chiGuarda.permessi = MODIFICA;
+        const pagina = nuova([NON_SOGGETTO]);
+        await leggiIlFile(pagina, nonTrovato);
+
+        expect(pagina.text()).toContain('Il fornitore non è ancora agganciato: sceglilo qui sopra, e poi controlla che la ritenuta risulti.');
+        expect(pagina.text()).not.toContain('crealo dal file');
     });
 });

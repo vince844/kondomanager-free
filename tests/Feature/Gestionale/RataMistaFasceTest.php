@@ -79,3 +79,52 @@ it('la stampa dei crediti per anzianità dice che la riga è la parte di prima d
     expect(collect($c['righe'])->map(fn ($r) => [$r['importo'], $r['di_prima_nella_rata']])->all())->toBe([[30000, true], [12000, false]])
         ->and(substr_count($html, PosizioniDeiCondomini::NOTA_DI_PRIMA_NELLA_RATA))->toBe(1);
 });
+
+// ─── La rata mista con una successione: ogni erede ha la sua parte di prima ────────────────────────────────────────────────────────────────────────
+
+/** Ugo muore il 01/03/2026 con la rata 1 non pagata; l'arretrato va a Elena e Marco al 50 %. La successione registrata il 02/03/2026. */
+function t5b_successioneDiUgo($test, array $s): \App\Models\Gestionale\Subentro
+{
+    $eredi = [];
+    foreach (['Elena', 'Marco'] as $nome) {
+        $eredi[$nome] = tap(\App\Models\Anagrafica::forceCreate(['nome' => $nome, 'email' => strtolower($nome) . '-rmf-' . $s['c']->id . '@test.it', 'indirizzo' => 'Via Roma 1',
+            'codice_fiscale' => 'RMF' . strtoupper(substr($nome, 0, 3)) . str_pad((string) $s['c']->id, 10, '0', STR_PAD_LEFT)]), fn ($a) => $a->condomini()->syncWithoutDetaching([$s['c']->id]));
+    }
+    $riga = (int) DB::table('anagrafica_immobile')->where('immobile_id', $s['immobili']['A']->id)->where('anagrafica_id', $s['persone']['ugo']->id)->value('id');
+    $test->travelTo('2026-03-02 10:00:00');
+    $test->actingAs($test->user)->post(route('admin.gestionale.immobili.passaggi.store', [$s['c'], $s['immobili']['A']]), [
+        'tipo' => 'successione', 'riga_uscente_id' => $riga, 'decorrenza' => '2026-03-01', 'quota' => 100, 'tipologia' => 'proprietario',
+        'eredi' => [['anagrafica_id' => $eredi['Elena']->id, 'quota' => 50], ['anagrafica_id' => $eredi['Marco']->id, 'quota' => 50]],
+        'arretrato' => \App\Models\Gestionale\Subentro::ARRETRATO_AGLI_EREDI, 'erede_di_riferimento' => $eredi['Elena']->id, 'copia_autentica' => false,
+        'estremi_titolo' => 'dichiarazione di successione n. 1', 'pertinenze' => [], 'ho_letto' => true, 'nota_cancello' => 'Dichiarazione di successione letta',
+    ])->assertSessionHasNoErrors();
+
+    return \App\Models\Gestionale\Subentro::where('immobile_id', $s['immobili']['A']->id)->latest('id')->firstOrFail();
+}
+
+it('con una successione ogni erede ha la sua parte di prima della rata mista, e il suo versamento paga prima quella; la parte di prima sommata è quella del § 10', function () {
+    // La rata 1 di Ugo: € 420,00 (€ 300,00 del 2025 + € 120,00 del 2026), scaduta il 05/01/2026. Ugo muore il 01/03/2026: il conguaglio dei suoi 59 giorni
+    // (€ 120,00 × 306/365 = € 100,60 a credito) fa con l'arretrato un conto solo, € 50,30 a ciascun erede. Elena e Marco al 50 %: ognuno € 150,00 di prima e
+    // € 60,00 − € 50,30 = € 9,70 della rata. Elena versa € 100,00 sul debito ereditato: paga prima la sua parte di prima. Al 10/03/2026 la rata è in ritardo
+    // di 64 giorni (31–90): Elena € 50,00 oltre i 90 e € 9,70 fra 31 e 90; Marco € 150,00 oltre i 90 e € 9,70 fra 31 e 90. Oltre i 90, € 200,00: come il § 10,
+    // che legge la rata ancora di Ugo (€ 320,00, di cui € 200,00 di prima; il conguaglio non c'è). Prima le due righe erano tutte nella fascia della rata.
+    $s = rmfScenario($this);
+    $p = t5b_successioneDiUgo($this, $s);
+    $this->travelTo('2026-03-05 11:00:00');
+    $eredi = \App\Models\Anagrafica::whereIn('nome', ['Elena', 'Marco'])->whereHas('condomini', fn ($q) => $q->where('condomini.id', $s['c']->id))->pluck('id', 'nome');
+    $this->actingAs($this->user)->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
+        'pagante_id' => $eredi['Elena'], 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-03-05', 'importo_totale' => '100.00', 'descrizione' => 'Bonifico',
+        'eccedenza' => '0.00', 'gestione_id' => $s['g']->id, 'dettaglio_pagamenti' => [], 'debito_ereditato' => [['subentro_id' => $p->id, 'importo' => '100.00']],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $this->travelTo('2026-03-10 10:00:00');
+    $props = $this->actingAs($this->user)->get(route('admin.gestionale.rate-scadute.index', ['condominio' => $s['c']->id, 'alla' => '2026-03-10']))->assertOk()->viewData('page')['props'];
+    $righe = collect($props['righe']['data'])->keyBy('nome');
+    $dieci = app(PosizioniDeiCondomini::class)->crediti($s['c'], $s['e'], 'scaduto');
+
+    expect($righe['Elena']['fasce'])->toBe(['1_30' => 0, '31_90' => 970, 'oltre_90' => 5000])
+        ->and($righe['Marco']['fasce'])->toBe(['1_30' => 0, '31_90' => 970, 'oltre_90' => 15000])
+        ->and($dieci['totali']['fasce'])->toBe(['1_30' => 0, '31_90' => 12000, 'oltre_90' => 20000])
+        ->and($righe['Elena']['rate'][0]['di_prima'])->toBe(['importo' => 5000, 'etichetta' => 'pregresso dell\'esercizio 2025'])
+        ->and($righe['Elena']['fasce']['oltre_90'] + $righe['Marco']['fasce']['oltre_90'] + ($righe['Ugo']['fasce']['oltre_90'] ?? 0))->toBe($dieci['totali']['fasce']['oltre_90']);
+});

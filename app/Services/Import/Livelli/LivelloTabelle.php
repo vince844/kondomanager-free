@@ -158,6 +158,27 @@ final class LivelloTabelle implements LivelloImport
                 $quoteRisolte[$chiaveImmobile] = $valore;
             }
 
+            // Due righe finite sulla stessa unità: la tabella ne tiene una sola. Si dice, invece di lasciare l'errore al database (Coda 822).
+            $perUnita = [];
+
+            foreach (array_keys($quoteRisolte) as $chiaveImmobile) {
+                $perUnita[$unita[$chiaveImmobile]->getKey()][] = $chiaveImmobile;
+            }
+
+            if (($doppie = array_filter($perUnita, fn (array $chiavi) => count($chiavi) > 1)) !== []) {
+                $rilievi[] = Rilievo::errore(
+                    'tabella.unita_doppia',
+                    sprintf(
+                        'Nella tabella «%s» più righe del file finiscono sulla stessa unità: %s.',
+                        $nome,
+                        implode('; ', array_map(fn (array $chiavi) => '«'.implode('» e «', $chiavi).'»', $doppie)),
+                    ),
+                    'Sono le sigle «palazzina-gruppo-progressivo». Controlla che nel file non ci siano due righe per la stessa unità.',
+                );
+
+                continue;
+            }
+
             if ($orfane > 0) {
                 $rilievi[] = Rilievo::errore(
                     'tabella.unita_irrisolte',

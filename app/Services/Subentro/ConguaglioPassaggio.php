@@ -134,13 +134,16 @@ final class ConguaglioPassaggio
      *   pregressi: int, non_risolte: list<array{piano:string, motivo:string}>, frasi: list<string>
      * }
      */
-    public function calcola(Anagrafica $uscente, ?Anagrafica $entrante, array $immobileIds, CarbonImmutable $decorrenza, bool $soloOrdinario = false, bool $riassegnaBozze = false, bool $nudaProprieta = false, bool $soloStraordinario = false, bool $ordinariaComeLaVoce = false, array $ruoliCheRestano = [], bool $piuNudi = false, array $entrantiPerUnita = [], ?string $passaggio = null, array $righeUscenti = [], array $nudiOra = [], bool $tutteLeBozze = false, int $eredi = 0, ?\Closure $chiRiceve = null, ?\Closure $regolaDelPiano = null): array
+    public function calcola(Anagrafica $uscente, ?Anagrafica $entrante, array $immobileIds, CarbonImmutable $decorrenza, bool $soloOrdinario = false, bool $riassegnaBozze = false, bool $nudaProprieta = false, bool $soloStraordinario = false, bool $ordinariaComeLaVoce = false, array $ruoliCheRestano = [], bool $piuNudi = false, array $entrantiPerUnita = [], ?string $passaggio = null, array $righeUscenti = [], array $nudiOra = [], bool $tutteLeBozze = false, int $eredi = 0, ?\Closure $chiRiceve = null, ?\Closure $regolaDelPiano = null, array $speseAssegnate = []): array
     {
         $this->eredi = $eredi;
+        // La spesa di una sola unità data a una persona nel piano («chi indico io») va come l'amministratore sceglie nel passaggio
+        // (`SpeseAssegnateNelPassaggio`): le sue righe non si dividono per giorni qui, e la coppia di ogni spesa scelta si aggiunge alla fine.
+        $this->speseAssegnate = $speseAssegnate;
         $predecessori = $this->predecessori((int) $uscente->id, $immobileIds);
         $righe = $this->quoteConguagliabili((int) $uscente->id, $immobileIds, $predecessori);
         if ($righe->isEmpty()) {
-            return $this->vuoto();
+            return $this->soloSpeseAssegnate($uscente, $entrante);
         }
         $piani = PianoRate::with('gestione')->findMany($righe->pluck('piano_rate_id')->unique())->keyBy('id');
         $esiti = [];
@@ -921,6 +924,10 @@ final class ConguaglioPassaggio
             ]);
         }
 
+        // Le frasi del calcolo si leggono sui gruppi di prima; la coppia di ogni spesa data a una persona nel piano si aggiunge al gruppo della sua
+        // gestione (o ne fa uno), con la parte che viene dalle spese di una sola unità (`personale`, per il consuntivo per persona).
+        $perGestionePrima = $perGestione;
+        [$perGestione, $speseAssegnate] = $this->conLeSpeseAssegnate($perGestione, $uscente, $quote, $perCapitolo, $chiaveDelGruppo);
         $coppie = $perGestione->filter(fn ($g) => $g['importo'] !== 0)->map(fn ($g) => [
             'gestione_id'  => $g['gestione_id'],
             'gestione'     => $g['gestione'],
@@ -928,6 +935,7 @@ final class ConguaglioPassaggio
             'esercizio_id' => $g['esercizio_id'],
             'importo'      => $g['importo'],
             'per_nudo'     => $g['per_nudo'],
+            'personale'    => (int) ($g['personale'] ?? 0),
         ] + ($g['per_persona'] !== null ? ['per_persona' => $g['per_persona'], 'giorni_dopo' => $g['giorni_dopo']] + (! empty($g['scoperti']) ? ['scoperti' => $g['scoperti']] : []) : [])
             + ($g['regola'] === 'piano' ? ['regola' => 'piano'] : []))->values()->all();
 
@@ -940,6 +948,7 @@ final class ConguaglioPassaggio
             ->groupBy(fn ($q) => $q['piano'] . '|' . ($q['intestato_a'] ?? $q['ereditata_da'] ?? $uscente->nome) . '|' . $q['motivo_bozza'])
             ->map(fn (Collection $g) => ['piano' => $g->first()['piano'], 'intestatario' => $g->first()['intestato_a'] ?? $g->first()['ereditata_da'] ?? $uscente->nome, 'n' => $g->count(), 'motivo' => $g->first()['motivo_bozza']]
                 + (($g->first()['giorno_della_fattura'] ?? null) !== null ? ['giorno_della_fattura' => $g->first()['giorno_della_fattura']] : [])
+                + (($g->first()['data_dall_amministratore'] ?? null) !== null ? ['data_dall_amministratore' => $g->first()['data_dall_amministratore']] : [])
                 // Decisione 56: la parte che non passa è una che chi esce ha già ceduto, non una che tiene (le frasi lo dicono).
                 + ($g->every(fn ($q) => ($q['motivi_quota'] ?? []) !== [] && array_filter($q['motivi_quota'], fn ($m) => ! str_starts_with((string) $m, 'ceduta:')) === []) ? ['ceduta' => true] : [])
                 // Rilievo GT2: una parte già ceduta da chi esce accanto ad altre ragioni; la frase non dice «mai passata».
@@ -993,7 +1002,8 @@ final class ConguaglioPassaggio
             'pregressi'      => (int) collect($quote)->sum('pregresso'),
             'non_risolte'    => $nonRisolte,
             'esercizi_dedotti' => $dedotti,
-            'frasi'          => $this->perGliEredi($this->frasi($perGestione, $nonRisolte, $uscente->nome, $entrante?->nome, $decorrenza, $soloOrdinario, $soloStraordinario, collect($quote)->where('passa', false)->groupBy(fn ($q) => $q['ereditata_da'] ?? $uscente->nome)->map(fn ($g) => (int) $g->sum('pregresso'))->filter()->all(), $dedotti, $inBozza, $riassegnazione, $entrantiPerUnita)),
+            'spese_assegnate' => $speseAssegnate,
+            'frasi'          => $this->perGliEredi($this->frasi($perGestionePrima, $nonRisolte, $uscente->nome, $entrante?->nome, $decorrenza, $soloOrdinario, $soloStraordinario, collect($quote)->where('passa', false)->groupBy(fn ($q) => $q['ereditata_da'] ?? $uscente->nome)->map(fn ($g) => (int) $g->sum('pregresso'))->filter()->all(), $dedotti, $inBozza, $riassegnazione, $entrantiPerUnita)),
         ];
     }
 
@@ -1052,6 +1062,11 @@ final class ConguaglioPassaggio
             // sulla fattura segue la regola della straordinaria — passa solo se la spesa è tutta di chi entra. Altrimenti
             // la bozza andrebbe a chi entra e tornerebbe indietro nella coppia (decisione 25, punto 2).
             $perFattura = ! $straordinaria && $gruppo->contains(fn ($x) => collect($x['per_capitolo'] ?? [])->contains(fn ($c) => ($c['gradino'] ?? null) === 'dichiarata'));
+            // Le spese date a una persona nel piano seguono la scelta del passaggio: la bozza passa solo se ognuna passa tutta a chi entra.
+            $assegnate = $gruppo->flatMap(fn ($x) => collect($x['per_capitolo'] ?? [])->filter(fn ($c) => ($c['assegnata'] ?? null) !== null)->pluck('scelta_nel_passaggio'))->unique();
+            $assegnataRestaFuori = $assegnate->contains(fn ($s) => ! in_array($s, ['passa', 'giorni', 'a_mano'], true));
+            $assegnataDivisa = $assegnate->contains(fn ($s) => in_array($s, ['giorni', 'a_mano'], true));
+            $assegnataPassa = $assegnate->contains('passa');
             // R12: l'ordine conta — una quota di soli pregressi o esclusa per legge ha la sua ragione prima di tutte le altre.
             $motivo = match (true) {
                 (int) $q['quota_pura'] === 0 => 'solo_pregresso',
@@ -1080,7 +1095,9 @@ final class ConguaglioPassaggio
                 $gruppo->contains(fn ($x) => $x['non_risolta']) => 'non_risolta',
                 $straordinaria && (int) $gruppo->sum('entrante') === 0 => 'straordinaria_di_chi_esce',
                 $straordinaria && $gruppo->contains($divisa) => 'straordinaria_divisa',
-                $perFattura && (int) $gruppo->sum('entrante') === 0 => 'fattura_di_chi_esce',
+                $perFattura && $assegnataRestaFuori => 'fattura_di_chi_esce',
+                $perFattura && $assegnataDivisa => 'fattura_divisa',
+                $perFattura && (int) $gruppo->sum('entrante') === 0 && ! $assegnataPassa => 'fattura_di_chi_esce',
                 $perFattura && $gruppo->contains($divisa) => 'fattura_divisa',
                 $q['stato_rata'] !== 'bozza' => 'passaggio',
                 $q['scadenza'] < $giorno => 'scade_prima',
@@ -1103,6 +1120,10 @@ final class ConguaglioPassaggio
             $quote[$i]['giorno_della_fattura'] = in_array($motivo, ['fattura_di_chi_esce', 'fattura_divisa'], true)
                 && $gruppo->every(fn ($x) => collect($x['per_capitolo'] ?? [])->where('gradino', 'dichiarata')->every(fn ($c) => ! empty($c['giorno_della_fattura'])))
                 ? self::giornoDellaFatturaDelGruppo($gruppo) : null;
+            // La voce che decide è una spesa che l'amministratore ha dato a una persona nel piano («A chi va»): la frase dice lui, non la fattura.
+            $quote[$i]['data_dall_amministratore'] = in_array($motivo, ['fattura_di_chi_esce', 'fattura_divisa'], true)
+                && $gruppo->every(fn ($x) => collect($x['per_capitolo'] ?? [])->where('gradino', 'dichiarata')->every(fn ($c) => ! empty($c['data_dall_amministratore'])))
+                ? collect($gruppo->first()['per_capitolo'] ?? [])->pluck('data_dall_amministratore')->filter()->first() : null;
         }
 
         return $quote;
@@ -1368,6 +1389,9 @@ final class ConguaglioPassaggio
     /** 1.11.0-beta.44: nella successione, quanti eredi (zero negli altri passaggi). Lo leggono le frasi (rilievi L2 e L3 della Fase 1-bis). */
     private int $eredi = 0;
 
+    /** @var array<int, array{scelta: string, uscente: int, entrante: int}> le scelte del passaggio sulle spese date a una persona nel piano, per riga di fattura */
+    private array $speseAssegnate = [];
+
     /**
      * Rilievo L3 della Fase 1-bis della .44: nella successione le frasi della vendita senza sentenze e senza l'art. 63 (decisione 65: la
      * regola della straordinaria è quella della vendita, letta dalla legge), e chi riceve la nuda proprietà sono gli eredi.
@@ -1382,8 +1406,8 @@ final class ConguaglioPassaggio
         }
 
         return array_map(fn (string $f) => strtr($f, [
-            ' (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236)' => '',
-            ' (art. 63 disp. att. c.c.; Cass. 24654/2010)' => '',
+            // La straordinaria chiude le frasi con «(art. 63 disp. att. c.c.)»: nella successione si toglie (Cass. 24654/2010 e 24236/2025 restano nei commenti).
+            ' (art. 63 disp. att. c.c.)' => '',
             '; art. 63 disp. att. c.c.)' => ')',
             'a chi compra la nuda proprietà' => 'agli eredi',
         ]), $frasi);
@@ -1899,6 +1923,38 @@ final class ConguaglioPassaggio
 
 
     /**
+     * Il già versato senza persona con il giorno, dalla decorrenza in poi, che alla generazione il motore ha dato a chi esce: le righe della voce e
+     * dell'unità che valgono nell'esercizio del piano, con il giorno dentro il tratto congelato di chi esce, per la parte che quel giorno va a lui
+     * (`ContributoVersato::aChiVa`).
+     */
+    private function versatoDatatoDalGiorno(int $pianoRateId, int $contoId, int $immobileId, int $anagraficaId, CarbonImmutable $decorrenza, Collection $righe): int
+    {
+        $versati = \App\Models\Gestionale\ContributoVersato::query()->where('target_type', \App\Models\Gestionale\Conto::class)->where('target_id', $contoId)
+            ->where('immobile_id', $immobileId)->whereNull('anagrafica_id')->whereNotNull('data_versamento')
+            ->whereDate('data_versamento', '>=', $decorrenza->toDateString())->get(['importo_cents', 'data_versamento', 'esercizio_id', 'a_chi']);
+        if ($versati->isEmpty()) {
+            return 0;
+        }
+        $piano = PianoRate::find($pianoRateId);
+        $esercizioId = $piano === null ? null : app(CompetenzaDelPiano::class)->esercizioDelPiano($piano)?->id;
+        $tratti = $righe->where('tipo', RigaRiparto::TIPO_RIPARTO)->where('conto_id', $contoId);
+        $totale = 0;
+        foreach ($versati as $cv) {
+            if ($cv->esercizio_id !== null && (int) $cv->esercizio_id !== (int) $esercizioId) {
+                continue;
+            }
+            $giorno = $cv->data_versamento->toDateString();
+            $nelTratto = $tratti->isEmpty() || $tratti->contains(fn ($r) => ($r->titolarita_dal === null || substr((string) $r->titolarita_dal, 0, 10) <= $giorno)
+                && ($r->titolarita_al === null || substr((string) $r->titolarita_al, 0, 10) >= $giorno));
+            if ($nelTratto) {
+                $totale += (int) (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $cv->importo_cents, null, $giorno, $immobileId, $contoId, $cv->a_chi)[$anagraficaId] ?? 0);
+            }
+        }
+
+        return $totale;
+    }
+
+    /**
      * La quota di un intestatario (chi esce, o un suo predecessore) su un'unità, **riga per riga** dalle
      * `righe_riparto` del piano, ognuna divisa sulla sua competenza ∩ il suo tratto di titolarità. Null se il piano
      * non ha righe per quel soggetto (piano generato prima della beta.29: si torna alla base, come prima di S6).
@@ -2029,8 +2085,14 @@ final class ConguaglioPassaggio
             $pesiLordi = array_map(fn ($k) => (float) abs((int) $gruppi[$k]->sum('importo')), $gruppiDelConto);
             $distribuito = MoneyHelper::ripartisciPerQuote($tot, array_combine($gruppiDelConto, $pesiLordi));
             $distribuitoPersona = MoneyHelper::ripartisciPerQuote($persona, array_combine($gruppiDelConto, $pesiLordi));
+            // Della parte della persona, quella che viene da un versamento senza persona con il giorno dalla decorrenza in poi: alla generazione era di
+            // chi esce (la vendita non c'era ancora), ma quel giorno l'unità è di chi entra, e lo sconto è suo.
+            $datato = $straordinaria || $decorrenzaAcquisto !== null ? 0
+                : min($persona, $this->versatoDatatoDalGiorno($pianoRateId, (int) $contoId, $immobileId, $anagraficaId, $decorrenza, $righe));
+            $distribuitoDatato = MoneyHelper::ripartisciPerQuote($datato, array_combine($gruppiDelConto, $pesiLordi));
             foreach ($gruppiDelConto as $k) {
-                $nettingPerConto[$k] = ['netting' => (int) ($distribuito[$k] ?? 0), 'persona' => (int) ($distribuitoPersona[$k] ?? 0), 'conto' => $g->first()];
+                $nettingPerConto[$k] = ['netting' => (int) ($distribuito[$k] ?? 0), 'persona' => (int) ($distribuitoPersona[$k] ?? 0),
+                    'datato' => (int) ($distribuitoDatato[$k] ?? 0), 'conto' => $g->first()];
             }
         }
 
@@ -2058,6 +2120,7 @@ final class ConguaglioPassaggio
             }
             $contoId = (int) ($primo->conto_id ?? 0);
             $delGiornoDellaFattura = false;
+            $dataDallAmministratore = null;
             $lordo = (int) $gruppo->sum('importo');
             $netting = (int) ($nettingPerConto[$k]['netting'] ?? 0);
             $np = (int) ($nettingPerConto[$k]['persona'] ?? 0);
@@ -2074,6 +2137,9 @@ final class ConguaglioPassaggio
                 // La spesa di una sola unità su una fattura senza periodo: il motore le dà il giorno della fattura, con lo stesso gradino
                 // (`CalcoloQuoteService::giornoDellaSpesaPersonale`). Le cifre sono quelle; le frasi dicono la ragione vera.
                 $delGiornoDellaFattura = $this->delGiornoDellaFattura($primo);
+                // «Chi indico io» nel carrello del piano (`SceltaSpesaSenzaPeriodo`): il periodo è il tratto della persona scelta, non una competenza
+                // scritta sulla fattura. Le cifre sono quelle; la frase dice che la spesa l'ha data l'amministratore.
+                $dataDallAmministratore = $this->dataDallAmministratore($primo);
             } else {
                 $tratto = $tratti[$contoId] ?? $tratti[(int) ($primo->conto_radice_id ?? 0)] ?? null;
                 $competenza = $tratto ?? $base;
@@ -2105,8 +2171,13 @@ final class ConguaglioPassaggio
             $motivoQuota = ! empty($primo->non_arrivata) ? 'mai_arrivata:' . (is_string($primo->non_arrivata) ? $primo->non_arrivata : 'altri_nudi')
                 : (isset($primo->legame) ? ($primo->legame['esito'] ?? null) : ($fuoriQuota !== null && $primo !== null ? $fuoriQuota($primo) : null));
             $fuori = $motivoQuota !== null;
+            // La spesa che l'amministratore ha dato a una persona nel piano non si divide per giorni: la sua parte la dice la scelta del passaggio
+            // (`SpeseAssegnateNelPassaggio`), e la sua coppia si aggiunge alla fine (`coppieDelleSpeseAssegnate`). Qui resta a chi la ha.
+            $assegnata = $dataDallAmministratore !== null;
 
             if ($fuori) {
+                $parti = ['uscente' => $decorrenzaAcquisto === null ? $lordo - $nu : 0, 'entrante' => 0, 'giorni_uscente' => null, 'giorni_entrante' => null, 'giorni_periodo' => null, 'giorni_predecessore' => null];
+            } elseif ($assegnata) {
                 $parti = ['uscente' => $decorrenzaAcquisto === null ? $lordo - $nu : 0, 'entrante' => 0, 'giorni_uscente' => null, 'giorni_entrante' => null, 'giorni_periodo' => null, 'giorni_predecessore' => null];
             } elseif ($nonPassa) {
                 $arrivata = $decorrenzaAcquisto === null || $vociArrivate === null || self::passaPerVoce($primo, $vociArrivate);
@@ -2139,6 +2210,10 @@ final class ConguaglioPassaggio
                 ];
             } else {
                 $parti = ProRataTemporis::dividi($lordo - $nu, $competenzaRiga, $decorrenza) + ['giorni_predecessore' => null];
+                // Il versamento datato dalla decorrenza in poi sconta la parte di chi entra, non quella di chi esce (fino alla sua parte).
+                $datato = min((int) ($nettingPerConto[$k]['datato'] ?? 0), max(0, (int) $parti['entrante']));
+                $parti['entrante'] -= $datato;
+                $np -= $datato;
             }
             $conti[] = [
                 'conto_id'        => $contoId,
@@ -2152,6 +2227,12 @@ final class ConguaglioPassaggio
                 'versato_uscente' => $np,
                 'gradino'         => $gradino,
                 'giorno_della_fattura' => $delGiornoDellaFattura ?? false,
+                'data_dall_amministratore' => $dataDallAmministratore,
+                // La spesa data a una persona nel piano: la riga della fattura e la scelta di questo passaggio («resta» se non c'è).
+                'assegnata'       => $assegnata ? (int) $primo->riga_fattura_id : null,
+                'scelta_nel_passaggio' => $assegnata ? (string) ($this->speseAssegnate[(int) $primo->riga_fattura_id]['scelta'] ?? 'resta') : null,
+                // Una spesa di una sola unità: il consuntivo per persona la tiene fuori dalle quote, e la sua parte della coppia con lei.
+                'personale'       => ($primo->tipo ?? null) === RigaRiparto::TIPO_AD_PERSONAM,
                 'periodo'         => $competenzaRiga?->toArray(),
                 'tratto'          => $trattoRiga?->toArray(),
                 'non_risolta'     => $competenzaRiga === null && ! $nonPassa && ! $fuori,
@@ -2390,9 +2471,9 @@ final class ConguaglioPassaggio
                     $eraDi = ! empty($p['ereditata_da']) && $delibera !== null && ! empty($p['decorrenza_acquisto']) && $delibera < $p['decorrenza_acquisto'] ? $p['ereditata_da'] : $uscente;
                     $frasi[] = $p['entrante'] === 0
                         ? (! empty($p['ereditata_da'])
-                            ? sprintf('Sulla %s (straordinaria): le quote emesse %s (%s) non passano a chi entra: l\'assemblea ha deliberato il %s, quando l\'unità era di %s (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236).', $gestione, FrasiObbligati::a(self::emessaA($p)), self::quotaPura((int) $p['quota_pura']), $this->data($delibera), $eraDi)
-                            : sprintf('Sulla %s (straordinaria): %s restano interamente %s, perché l\'assemblea ha deliberato il %s, quando l\'unità era sua (art. 63 disp. att. c.c.; Cass. civ. 30 agosto 2025 n. 24236).', $gestione, self::quotaPura((int) $p['quota_pura']), FrasiObbligati::a($uscente), $this->data($delibera)))
-                        : sprintf('Sulla %s (straordinaria): %s — la delibera del %s è del giorno del passaggio o successiva, la spesa è di chi entra (art. 63 disp. att. c.c.; Cass. 24654/2010).', $gestione, $this->creditoDebito((int) $p['entrante'], (int) $p['passate'], $uscente, $entrante), $this->data($delibera));
+                            ? sprintf('Sulla %s (straordinaria): le quote emesse %s (%s) non passano a chi entra: l\'assemblea ha deliberato il %s, quando l\'unità era di %s (art. 63 disp. att. c.c.).', $gestione, FrasiObbligati::a(self::emessaA($p)), self::quotaPura((int) $p['quota_pura']), $this->data($delibera), $eraDi)
+                            : sprintf('Sulla %s (straordinaria): %s restano interamente %s, perché l\'assemblea ha deliberato il %s, quando l\'unità era sua (art. 63 disp. att. c.c.).', $gestione, self::quotaPura((int) $p['quota_pura']), FrasiObbligati::a($uscente), $this->data($delibera)))
+                        : sprintf('Sulla %s (straordinaria): %s — la delibera del %s è del giorno del passaggio o successiva, la spesa è di chi entra (art. 63 disp. att. c.c.).', $gestione, $this->creditoDebito((int) $p['entrante'], (int) $p['passate'], $uscente, $entrante), $this->data($delibera));
                 }
                 continue;
             }
@@ -2401,9 +2482,14 @@ final class ConguaglioPassaggio
                 // Decisione 26: la competenza dichiarata sulla fattura cade tutta prima del passaggio (la pregressa dell'anno
                 // prima): la voce è di chi esce, e le righe voce per voce dicono quale fattura e quale periodo.
                 $capitoliDichiarati = collect($g['per_periodo'][0]['per_capitolo'] ?? [])->where('gradino', 'dichiarata');
-                $frasi[] = $capitoliDichiarati->every(fn ($c) => ! empty($c['giorno_della_fattura']))
+                $sceltaQui = $capitoliDichiarati->contains(fn ($c) => ($c['assegnata'] ?? null) !== null && ($c['scelta_nel_passaggio'] ?? 'resta') !== 'resta');
+                $frasi[] = $capitoliDichiarati->every(fn ($c) => ! empty($c['data_dall_amministratore']))
+                    ? ($sceltaQui
+                        ? sprintf('Sulla %s: %s chiesti %s nel piano — l\'amministratore ha dato la spesa a %s nel piano, con «A chi va», e la sua parte segue la scelta fatta in questo passaggio (sotto).', $gestione, self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($uscente), (string) $capitoliDichiarati->first()['data_dall_amministratore'])
+                        : sprintf('Sulla %s: nessun conguaglio — %s restano %s: l\'amministratore ha dato la spesa a %s nel piano, con «A chi va».', $gestione, self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($uscente), (string) $capitoliDichiarati->first()['data_dall_amministratore']))
+                    : ($capitoliDichiarati->every(fn ($c) => ! empty($c['giorno_della_fattura']))
                     ? sprintf('Sulla %s: nessun conguaglio — %s restano %s: la fattura non dichiara un periodo, e il suo giorno cade prima del passaggio.', $gestione, self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($uscente))
-                    : sprintf('Sulla %s: nessun conguaglio — %s restano %s: la competenza dichiarata sulla fattura cade prima del passaggio.', $gestione, self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($uscente));
+                    : sprintf('Sulla %s: nessun conguaglio — %s restano %s: la competenza dichiarata sulla fattura cade prima del passaggio.', $gestione, self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($uscente)));
                 array_push($frasi, ...$this->frasiPerCapitolo($g['per_periodo'][0]['per_capitolo'], $uscente, $entrante, $decorrenza, false));
                 continue;
             }
@@ -2728,7 +2814,8 @@ final class ConguaglioPassaggio
             }
             $tratti = implode(' + ', array_map(fn ($t) => $t['dal'] === $t['al'] ? $this->data($t['dal']) : $this->data($t['dal']) . '–' . $this->data($t['al']), $c['periodo']));
             $etichetta = match ($c['gradino'] ?? null) {
-                'dichiarata' => ! empty($c['giorno_della_fattura']) ? 'fattura del ' . $tratti . ', senza un periodo' : 'competenza dichiarata ' . $tratti,
+                'dichiarata' => ! empty($c['data_dall_amministratore']) ? 'data a ' . $c['data_dall_amministratore'] . ' dall\'amministratore nel piano, per i giorni ' . $tratti
+                    : (! empty($c['giorno_della_fattura']) ? 'fattura del ' . $tratti . ', senza un periodo' : 'competenza dichiarata ' . $tratti),
                 'delibera'   => 'delibera del ' . $tratti,
                 default      => 'competenza ' . $tratti,
             };
@@ -2747,6 +2834,17 @@ final class ConguaglioPassaggio
                 };
                 continue;
             }
+            if (($c['assegnata'] ?? null) !== null) {
+                // La spesa data a una persona nel piano: non si divide per giorni, la sua parte la dice la scelta del passaggio.
+                // «Come hai scelto» solo se la spesa è nel riquadro del passaggio: nella successione, o dove il riquadro non c'è (periodo finito, esercizio
+                // chiuso), la scelta non c'è stata.
+                $frasi[] = ($c['scelta_nel_passaggio'] ?? 'resta') === 'resta'
+                    ? (isset($this->speseAssegnate[(int) $c['assegnata']])
+                        ? sprintf('  · %s: %s, %s — resta %s, come hai scelto in questo passaggio.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA ?? $uscente))
+                        : sprintf('  · %s: %s, %s — resta %s: in questo passaggio la spesa data nel piano resta a chi l\'aveva.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA ?? $uscente)))
+                    : sprintf('  · %s: %s, %s — la sua parte segue la scelta fatta in questo passaggio (sotto).', $this->nomeVoce($c), $importo, $etichetta);
+                continue;
+            }
             if ($predecessore !== null && ! $straordinaria) {
                 // Quota del predecessore: i giorni prima dell'acquisto di chi esce restano a chi ha emesso la quota.
                 $parti = array_filter([
@@ -2757,7 +2855,7 @@ final class ConguaglioPassaggio
                 $frasi[] = $parteEntrante === 0
                     ? (! empty($c['resta_per_voce'])
                         ? sprintf('  · %s: %s, %s — emessa %s, resta per la scelta «come dice ogni voce»: nessun conguaglio su questa voce.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA))
-                        : sprintf('  · %s: %s, %s — emessa %s, %s prima del %s: nessun conguaglio su questa voce.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA), ! empty($c['giorno_della_fattura']) ? 'la fattura è di' : 'la competenza finisce', $this->data($decorrenza->toDateString())))
+                        : sprintf('  · %s: %s, %s — emessa %s, %s prima del %s: nessun conguaglio su questa voce.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA), ! empty($c['giorno_della_fattura']) ? 'la fattura è di' : (! empty($c['data_dall_amministratore']) ? 'i suoi giorni finiscono' : 'la competenza finisce'), $this->data($decorrenza->toDateString())))
                     : sprintf('  · %s: %s, %s — emessa %s: %s → %s.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($emessaA), implode(', ', $parti), self::aChiEntra((int) $parteEntrante));
             } elseif ($parteEntrante === 0) {
                 // Straordinario a gradino: era di chi esce se il gradino cade fra il suo acquisto e il passaggio, altrimenti del predecessore.
@@ -2766,7 +2864,7 @@ final class ConguaglioPassaggio
                     ? sprintf('  · %s: %s, %s — %s, quando l\'unità era di %s: la spesa resta sua.', $c['conto'], $importo, $etichetta, ($c['gradino'] ?? null) === 'delibera' ? 'deliberata' : 'maturata', $eraDi)
                     : (! empty($c['resta_per_voce'])
                         ? sprintf('  · %s: %s, %s — resta %s per la scelta «come dice ogni voce».', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($uscente))
-                        : sprintf('  · %s: %s, %s — resta %s, %s prima del %s.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($uscente), ! empty($c['giorno_della_fattura']) ? 'la fattura è di' : 'la competenza finisce', $this->data($decorrenza->toDateString())));
+                        : sprintf('  · %s: %s, %s — resta %s, %s prima del %s.', $this->nomeVoce($c), $importo, $etichetta, FrasiObbligati::a($uscente), ! empty($c['giorno_della_fattura']) ? 'la fattura è di' : (! empty($c['data_dall_amministratore']) ? 'i suoi giorni finiscono' : 'la competenza finisce'), $this->data($decorrenza->toDateString())));
             } elseif (isset($coperti[$j]) && $coperti[$j][0] === 0) {
                 // R2: nei giorni della voce dopo l'uscita nessuno sta al posto dell'inquilino; la frase dei giorni scoperti dice la parte.
                 $frasi[] = sprintf('  · %s: %s, %s — nei suoi giorni dopo l\'uscita nessuno sta al posto dell\'inquilino: resta nelle rate di %s.', $this->nomeVoce($c), $importo, $etichetta, $uscente);
@@ -2865,6 +2963,28 @@ final class ConguaglioPassaggio
         return $this->senzaPeriodoPerRiga[$id];
     }
 
+    /** @var array<int, ?string> la persona a cui l'amministratore ha dato la spesa («A chi va»), per riga della fattura */
+    private array $dataDallAmministratorePerRiga = [];
+
+    /**
+     * La riga del riparto con il gradino «dichiarata» è una spesa di una sola unità che l'amministratore ha dato a una persona nel carrello del piano
+     * (`SceltaSpesaSenzaPeriodo::PERSONA`): il motore le ha dato il tratto di quella persona come periodo. Il nome della persona, o null.
+     */
+    private function dataDallAmministratore(object $r): ?string
+    {
+        if (($r->tipo ?? null) !== RigaRiparto::TIPO_AD_PERSONAM || empty($r->riga_fattura_id)) {
+            return null;
+        }
+        $id = (int) $r->riga_fattura_id;
+        if (! array_key_exists($id, $this->dataDallAmministratorePerRiga)) {
+            $scelta = DB::table('scelte_spese_senza_periodo')->where('riga_fattura_id', $id)->where('scelta', \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA)
+                ->whereNotNull('anagrafica_id')->value('anagrafica_id');
+            $this->dataDallAmministratorePerRiga[$id] = $scelta === null ? null : ((string) DB::table('anagrafiche')->where('id', $scelta)->value('nome') ?: null);
+        }
+
+        return $this->dataDallAmministratorePerRiga[$id];
+    }
+
     /** Il giorno della fattura delle voci di un gruppo di quote, per la frase: il primo periodo di una voce «del giorno della fattura». */
     private static function giornoDellaFatturaDelGruppo(Collection $gruppo): ?string
     {
@@ -2902,12 +3022,16 @@ final class ConguaglioPassaggio
             'straordinaria_di_chi_esce' => sprintf('%s del piano «%s» non ancora %s %s %s: la spesa straordinaria è sua.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario'])),
             'straordinaria_divisa' => sprintf('%s: la spesa straordinaria si divide fra chi esce e chi entra per competenza, quindi %s %s e %s qui.', $comprese, $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano),
             // Decisione 26: sull'ordinaria, la voce con la competenza dichiarata sulla fattura.
-            'fattura_di_chi_esce' => ! empty($b['giorno_della_fattura'])
+            'fattura_di_chi_esce' => ! empty($b['data_dall_amministratore'])
+                ? sprintf('%s del piano «%s» non ancora %s %s %s: l\'amministratore l\'ha data a %s nel piano, con «A chi va»: la spesa è sua.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario']), $b['data_dall_amministratore'])
+                : (! empty($b['giorno_della_fattura'])
                 ? sprintf('%s del piano «%s» non ancora %s %s %s: la fattura non dichiara un periodo, ed è del %s, prima del passaggio: la spesa è sua.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario']), $this->data($b['giorno_della_fattura']))
-                : sprintf('%s del piano «%s» non ancora %s %s %s: la competenza dichiarata sulla fattura cade prima del passaggio, la spesa è sua.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario'])),
-            'fattura_divisa' => ! empty($b['giorno_della_fattura'])
+                : sprintf('%s del piano «%s» non ancora %s %s %s: la competenza dichiarata sulla fattura cade prima del passaggio, la spesa è sua.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario']))),
+            'fattura_divisa' => ! empty($b['data_dall_amministratore'])
+                ? sprintf('%s: una voce del piano è una spesa che l\'amministratore ha dato a %s nel piano, con «A chi va», e in questo passaggio si divide fra chi esce e chi entra, quindi %s %s e %s qui.', $comprese, $b['data_dall_amministratore'], $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano)
+                : (! empty($b['giorno_della_fattura'])
                 ? sprintf('%s: una voce del piano è di una fattura senza un periodo, che va a chi era titolare il giorno della fattura, e la spesa si divide voce per voce fra chi esce e chi entra, quindi %s %s e %s qui.', $comprese, $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano)
-                : sprintf('%s: una voce del piano ha la competenza dichiarata sulla fattura e la spesa si divide voce per voce fra chi esce e chi entra, quindi %s %s e %s qui.', $comprese, $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano),
+                : sprintf('%s: una voce del piano ha la competenza dichiarata sulla fattura e la spesa si divide voce per voce fra chi esce e chi entra, quindi %s %s e %s qui.', $comprese, $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano)),
             // R12: le quote che il conguaglio non tocca non «si conguagliano qui».
             'straordinaria_del_nudo' => sprintf('%s del piano «%s» non ancora %s %s %s: le spese straordinarie sono del nudo proprietario (art. 1005 c.c.), il passaggio non le tocca.', $Quote, $b['piano'], $uno ? 'emessa' : 'emesse', $resteranno, FrasiObbligati::a($b['intestatario'])),
             // Decisione 28.4: non «non ne risponde» — verso il condominio ne risponde in solido (art. 67 ult. co.).
@@ -2950,6 +3074,121 @@ final class ConguaglioPassaggio
             // Testo T2 del giro di verifica: la ragione vera la dice l'apertura del blocco rate e il cancello (`fraseDelFermo()`).
             default => sprintf('%s: il piano non si ricalcola più, quindi %s %s e %s qui.', $comprese, $resteranno, FrasiObbligati::a($b['intestatario']), $siConguagliano),
         };
+    }
+
+    /**
+     * La coppia di ogni spesa data a una persona nel piano, come l'ha scelta l'amministratore nel passaggio (`SpeseAssegnateNelPassaggio::coppie`),
+     * aggiunta al gruppo della sua gestione, unità ed esercizio; dove chi esce non ha quote di quella gestione, un gruppo nuovo. E per ogni gruppo la
+     * parte della coppia che viene da spese di una sola unità (`personale`): il consuntivo per persona la tiene fuori dalle quote, e senza toglierla
+     * dalla coppia il rendiconto la restituirebbe a chi entra.
+     *
+     * La parte personale di un gruppo è la parte di chi entra delle voci di una sola unità (riportata alle quote emesse), meno quella dentro le rate in
+     * bozza che passano a chi entra (`personale_nelle_bozze`, per la successione), più la coppia lorda delle spese scelte. Non si taglia alla coppia netta.
+     *
+     * @param  array<string, array<string, mixed>>  $perCapitolo
+     * @return array{0: Collection<int, array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    private function conLeSpeseAssegnate(Collection $perGestione, Anagrafica $uscente, array $quote, array $perCapitolo, \Closure $chiaveDelGruppo): array
+    {
+        $passate = collect($quote)->where('passa', true)->where('intestatario_id', (int) $uscente->id)->pluck('rata_quote_id')->all();
+        $assegnate = $this->speseAssegnate === [] ? [] : app(SpeseAssegnateNelPassaggio::class)->coppie((int) $uscente->id, $this->speseAssegnate, $passate);
+
+        $personale = [];
+        $personaleNelleBozze = [];
+        $contati = [];
+        foreach ($quote as $q) {
+            $chiave = $q['gruppo'] ?? null;
+            $dettaglio = $chiave === null ? null : ($perCapitolo[$chiave] ?? null);
+            if ($dettaglio === null || ! empty($q['esclusa'])) {
+                continue;
+            }
+            $g = $chiaveDelGruppo($q);
+            $conti = collect($dettaglio['conti']);
+            if (! isset($contati[$chiave])) {
+                $contati[$chiave] = true;
+                $personale[$g] = ($personale[$g] ?? 0) + (int) $conti->filter(fn ($c) => ! empty($c['personale']) && ($c['assegnata'] ?? null) === null)->sum('entrante_emesso');
+            }
+            if (! empty($q['passa'])) {
+                $totale = (int) $conti->sum('importo_emesso');
+                $suoi = (int) $conti->filter(fn ($c) => ! empty($c['personale']))->sum('importo_emesso');
+                if ($totale !== 0 && $suoi !== 0) {
+                    $nellaBozza = (int) round((int) $q['quota_pura'] * $suoi / $totale);
+                    $personale[$g] = ($personale[$g] ?? 0) - $nellaBozza;
+                    $personaleNelleBozze[$g] = ($personaleNelleBozze[$g] ?? 0) + $nellaBozza;
+                }
+            }
+        }
+        foreach ($assegnate as $a) {
+            $g = $chiaveDelGruppo($a);
+            $personale[$g] = ($personale[$g] ?? 0) + (int) $a['importo'];
+        }
+
+        $gruppi = $perGestione->keyBy(fn (array $g) => $chiaveDelGruppo($g))->all();
+        foreach ($assegnate as $a) {
+            $g = $chiaveDelGruppo($a);
+            if (! isset($gruppi[$g])) {
+                $gruppi[$g] = self::gruppoDelleSpeseAssegnate($a);
+            }
+            $gruppi[$g]['importo'] = (int) $gruppi[$g]['importo'] + (int) $a['importo'];
+            $gruppi[$g]['importo_formattato'] = MoneyHelper::format((int) $gruppi[$g]['importo']);
+            $gruppi[$g]['spese_assegnate'] = (int) ($gruppi[$g]['spese_assegnate'] ?? 0) + (int) $a['importo'];
+        }
+        foreach ($gruppi as $g => $gruppo) {
+            // La parte personale è la cifra esatta della parte di chi entra che non sta nelle quote: la coppia netta non è un limite, perché nel gruppo c'è
+            // anche la parte ordinaria, che può avere il verso opposto (le rate in bozza che passano a chi entra) o essere più piccola. Solo il centesimo
+            // di un arrotondamento si allinea alla coppia, quando la coppia è tutta personale.
+            $p = (int) ($personale[$g] ?? 0);
+            $importo = (int) $gruppo['importo'];
+            $gruppi[$g]['personale'] = $p !== 0 && abs($p - $importo) <= 1 ? $importo : $p;
+            // La parte personale dentro le rate in bozza che passano a chi entra: nella successione con più eredi va al solo erede di riferimento.
+            $gruppi[$g]['personale_nelle_bozze'] = (int) ($personaleNelleBozze[$g] ?? 0);
+        }
+
+        return [collect(array_values($gruppi)), $assegnate];
+    }
+
+    /** Un gruppo della coppia per una spesa scelta su una gestione dove chi esce non ha quote che il conguaglio legge. */
+    private static function gruppoDelleSpeseAssegnate(array $a): array
+    {
+        $gestione = \App\Models\Gestione::find((int) $a['gestione_id']);
+
+        return [
+            'gestione_id' => (int) $a['gestione_id'], 'gestione' => $gestione?->nome, 'immobile_id' => (int) $a['immobile_id'],
+            'immobile_nome' => \App\Models\Immobile::whereKey((int) $a['immobile_id'])->value('nome'), 'natura' => NaturaGestione::daStringa($gestione?->tipo)->value,
+            'gradino' => [], 'per_voce' => false, 'quota_che_passa' => 0, 'fuori_quota' => false, 'tutta_fuori' => false, 'motivi_quota' => [], 'voce_per_voce' => false,
+            'periodo' => null, 'quote' => 0, 'quota_pura' => 0, 'pregressi' => 0, 'giorni_uscente' => null, 'giorni_entrante' => null, 'giorni_periodo' => null,
+            'per_periodo' => [], 'importo' => 0, 'importo_formattato' => MoneyHelper::format(0), 'importo_lordo' => 0, 'importo_lordo_formattato' => MoneyHelper::format(0),
+            'scoperta' => 0, 'scoperti' => null, 'giorni_coperti' => null, 'bozze_passate' => 0, 'bozze_passate_importo' => 0, 'bozze_passate_formattato' => MoneyHelper::format(0),
+            'non_risolte' => 0, 'non_separabili' => 0, 'mai_passate' => 0, 'escluse' => 0, 'escluse_di' => [], 'riservata_da' => [],
+            'esercizio_id' => $a['esercizio_id'], 'per_nudo' => null, 'per_persona' => null, 'giorni_dopo' => null, 'entrante_nome' => null, 'regola' => null, 'piano' => null,
+        ];
+    }
+
+    /**
+     * Chi esce non ha quote che il conguaglio legge, ma ha una parte di una spesa data a una persona nel piano che gli è arrivata con la coppia di un
+     * passaggio di prima: la coppia di questo passaggio è quella della scelta. Senza, nessun conguaglio.
+     */
+    private function soloSpeseAssegnate(Anagrafica $uscente, ?Anagrafica $entrante): array
+    {
+        if ($this->speseAssegnate === []) {
+            return $this->vuoto();
+        }
+        $chiave = fn (array $x) => $x['gestione_id'] . '|' . $x['immobile_id'] . '|' . ($x['esercizio_id'] ?? '');
+        [$perGestione, $assegnate] = $this->conLeSpeseAssegnate(collect(), $uscente, [], [], $chiave);
+        $coppie = $perGestione->filter(fn ($g) => $g['importo'] !== 0)->map(fn ($g) => ['gestione_id' => $g['gestione_id'], 'gestione' => $g['gestione'],
+            'immobile_id' => $g['immobile_id'], 'esercizio_id' => $g['esercizio_id'], 'importo' => $g['importo'], 'per_nudo' => null, 'personale' => (int) $g['personale']])->values()->all();
+        if ($coppie === []) {
+            return $this->vuoto();
+        }
+        $totale = (int) array_sum(array_column($coppie, 'importo'));
+
+        return [
+            'stato' => 'calcolato', 'anagrafica_uscente_id' => (int) $uscente->id, 'anagrafica_entrante_id' => $entrante?->id, 'quote' => [], 'quote_in_bozza' => [],
+            'bozze_riassegnate' => [], 'riassegnazione' => [], 'per_gestione' => $perGestione->all(), 'senza_nessuno' => [], 'coppie' => $coppie,
+            'totale_entrante' => $totale, 'totale_entrante_formattato' => MoneyHelper::format($totale), 'totale_entrante_assoluto_formattato' => MoneyHelper::format(abs($totale)),
+            'pregressi' => 0, 'non_risolte' => [], 'esercizi_dedotti' => [], 'spese_assegnate' => $assegnate,
+            'frasi' => ['Le rate già emesse non si toccano. Il conguaglio è proposto come due righe di saldo che sommano a zero, per gestione:'],
+        ];
     }
 
     private function vuoto(): array

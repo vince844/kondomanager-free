@@ -70,7 +70,9 @@ use Illuminate\Support\ServiceProvider;
  *   un'impostazione di sicurezza sul server di qualcun altro senza dirglielo non si fa.
  * - Non si cancella mai niente che non sia nostro: si sostituisce un blocco nostro, si aggiunge in
  *   coda, e si tolgono le tre righe del database che il ponte aveva scritto sotto il suo blocco
- *   (vedi `RIGHE_DB_DEL_PONTE`), lasciando al loro posto una nota che dice cosa è successo.
+ *   (vedi `RIGHE_DB_DEL_PONTE`) o che il file di installazione aveva scritto sotto i due commenti del
+ *   `.env` di esempio (vedi `COMMENTI_DELL_INSTALLATORE`, Coda 462), lasciando al loro posto una nota
+ *   che dice cosa è successo.
  *
  * ## Quando gira
  *
@@ -131,6 +133,13 @@ class UpgradePatchServiceProvider extends ServiceProvider
      */
     private const RIGHE_DB_DEL_PONTE = "DB_CHARSET=utf8\nDB_COLLATION=utf8_unicode_ci\nDB_ENGINE=\"InnoDB ROW_FORMAT=DYNAMIC\"";
 
+    /**
+     * I due commenti di `.env.example` sopra le tre righe commentate del database: il file di installazione a file singolo, su un hosting condiviso o dietro
+     * un proxy, sostituiva sul posto le tre righe commentate con quelle di `RIGHE_DB_DEL_PONTE` (Coda 462). La firma sono queste cinque righe intere e
+     * consecutive: chi segue il suggerimento di `.env.example` a mano scrive `DB_ENGINE=InnoDB`, non il motore fra virgolette, e resta com'è.
+     */
+    private const COMMENTI_DELL_INSTALLATORE = "# Database advanced configuration, only change if necessary\n# Esempio: MySQL 5.5 o precedenti senza supporto utf8mb4/InnoDB";
+
     /** La nota che prende il posto delle tre righe: solo righe di commento, che l'analizzatore del `.env` salta. */
     private const NOTA_RIGHE_DB_TOLTE = "# Qui c'erano le righe DB_CHARSET, DB_COLLATION e DB_ENGINE, scritte automaticamente da una\n"
         ."# versione precedente dell'aggiornamento e tolte da questa: portavano la connessione al database\n"
@@ -188,7 +197,7 @@ class UpgradePatchServiceProvider extends ServiceProvider
      *
      * @return 'assente'|'aggiunto'|'migrato'|'ripulito'|'gia-configurato' cosa è stato fatto (`migrato`
      *         se si è migrato un blocco, anche quando si sono tolte pure le righe del database; `ripulito`
-     *         se si sono tolte solo quelle)
+     *         se si sono tolte solo righe del database, del ponte o del file di installazione)
      */
     public function sistemaIlFileEnv(string $percorso): string
     {
@@ -200,8 +209,9 @@ class UpgradePatchServiceProvider extends ServiceProvider
 
         // 1. Le tre righe del database che il ponte aveva scritto sotto il suo blocco (Coda 447): si tolgono
         //    per prime, anche sotto un blocco ancora da migrare, così un blocco del ponte con le righe
-        //    sotto si sistema in un giro solo.
-        $senzaRighe = $this->senzaLeRigheDelDatabaseDelPonte($contenuto);
+        //    sotto si sistema in un giro solo. Insieme, quelle del file di installazione (Coda 462). Se qui
+        //    non c'è ancora un blocco dei proxy, lo aggiunge il giro dopo.
+        $senzaRighe = $this->senzaLeRigheDelDatabaseDellInstallatore($this->senzaLeRigheDelDatabaseDelPonte($contenuto));
 
         // 2. I blocchi che avevamo scritto noi, ancora intatti: si migrano a PRIVATE_SUBNETS, tutti
         //    nello stesso passaggio. Quello del ponte vale solo come righe intere (`^…$` con `m`):
@@ -257,6 +267,26 @@ class UpgradePatchServiceProvider extends ServiceProvider
         return preg_replace_callback(
             $schema,
             fn (array $trovato) => $trovato[1]."\n".self::NOTA_RIGHE_DB_TOLTE,
+            $contenuto
+        ) ?? $contenuto;
+    }
+
+    /**
+     * Toglie le tre righe del database che il file di installazione a file singolo aveva scritto sotto i due commenti di `.env.example` (Coda 462) e lascia
+     * la stessa nota al loro posto; i commenti restano. Solo con la firma intera: cinque righe consecutive, uguali byte per byte. Se l'espressione non si
+     * può valutare, il contenuto resta com'è.
+     */
+    private function senzaLeRigheDelDatabaseDellInstallatore(string $contenuto): string
+    {
+        // Riga per riga, con il fine riga di Linux o di Windows (un `.env` salvato dal pannello dell'hosting o da un editor).
+        $righe = fn (string $blocco) => implode('\r?\n', array_map(fn (string $r) => preg_quote($r, '/'), explode("\n", $blocco)));
+        $commenti = $righe(self::COMMENTI_DELL_INSTALLATORE);
+        $righeDb = $righe(self::RIGHE_DB_DEL_PONTE);
+        $fineRiga = str_contains($contenuto, "\r\n") ? "\r\n" : "\n";
+
+        return preg_replace_callback(
+            "/^({$commenti})\r?\n{$righeDb}(?=\r?$)/m",
+            fn (array $trovato) => $trovato[1].$fineRiga.str_replace("\n", $fineRiga, self::NOTA_RIGHE_DB_TOLTE),
             $contenuto
         ) ?? $contenuto;
     }

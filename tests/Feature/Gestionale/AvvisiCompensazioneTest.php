@@ -143,6 +143,13 @@ test('la stampa dell\'avviso: un PDF, una riga «stampata» del registro con l\'
         ->and($html)->toContain('Non dovuta')
         ->and($html)->toContain($incasso->numero_protocollo);
 
+    // Coda 578, R9: che cosa è successo, in parole, e che il credito può non aver pagato tutta la rata.
+    $testo = trim(preg_replace('/\s+/u', ' ', strip_tags(preg_replace('#<style.*?</style>#si', '', $html))));
+    expect($testo)->toContain('Il 01/03/2026 il suo credito è stato usato per pagare la rata qui sotto, per € 20,00 in tutto. Lei non ha fatto un nuovo versamento.')
+        ->toContain('Pagato con il credito')
+        ->toContain('Il credito può non aver pagato tutta la rata: quello che ancora manca resta da versare.')
+        ->not->toContain('Coperto dal credito');
+
     $c = acoSezione($this, $s, $utente);
     expect($c['righe'][0]['ultimo'])->toMatchArray(['canale' => 'stampa', 'stato' => 'stampata'])
         ->and($c['senza_avviso'])->toBe(0);

@@ -55,7 +55,7 @@ const RIGHE = [riga('1:7', 1, 7, 12345), riga('1:0', 1, null, 678), riga('2:8', 
 
 let pagina: VueWrapper | null = null;
 
-function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: string[]; esercizi?: typeof ESERCIZI; righe?: typeof RIGHE; titolari?: Record<number, unknown[]>; esercizio_di_calcolo?: number | null; importo?: number; senza_titolare?: Record<number, Record<number, number>> } = {}) {
+function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: string[]; esercizi?: typeof ESERCIZI; righe?: typeof RIGHE; titolari?: Record<number, unknown[]>; esercizio_di_calcolo?: number | null; importo?: number; senza_titolare?: Record<number, Record<number, number>>; titolari_nel_tempo?: Record<number, unknown[]> } = {}) {
     pagina = mount(ContributiEdit, {
         attachTo: document.body,
         props: {
@@ -70,6 +70,7 @@ function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: strin
             vale_per_diversi: o.vale_per_diversi ?? [],
             esercizio_di_calcolo: o.esercizio_di_calcolo ?? null,
             senza_titolare: o.senza_titolare ?? {},
+            titolari_nel_tempo: (o.titolari_nel_tempo ?? {}) as never,
         },
         global: { stubs },
     });
@@ -113,9 +114,9 @@ describe('Coda 438 — «Vale per» nella pagina del già versato', () => {
             vale_per: 27,
             descrizione: 'Delibera del 12/05/2025',
             righe: [
-                { immobile_id: 1, anagrafica_id: 7, gia_versato: 12345 },
-                { immobile_id: 1, anagrafica_id: null, gia_versato: 678 },
-                { immobile_id: 2, anagrafica_id: 8, gia_versato: 1 },
+                { immobile_id: 1, anagrafica_id: 7, gia_versato: 12345, data_versamento: null, a_chi: null, nota: null },
+                { immobile_id: 1, anagrafica_id: null, gia_versato: 678, data_versamento: null, a_chi: null, nota: null },
+                { immobile_id: 2, anagrafica_id: 8, gia_versato: 1, data_versamento: null, a_chi: null, nota: null },
             ],
             liquidita_stato: 'registrata_in_cassa',
             cassa_id: 9,
@@ -204,8 +205,8 @@ describe('«Versato da» offre anche chi ha venduto', () => {
         await salva();
 
         expect(router.put.mock.calls[0][1].righe).toEqual([
-            { immobile_id: 1, anagrafica_id: 7, gia_versato: 12000 },
-            { immobile_id: 1, anagrafica_id: 9, gia_versato: 0 },
+            { immobile_id: 1, anagrafica_id: 7, gia_versato: 12000, data_versamento: null, a_chi: null, nota: null },
+            { immobile_id: 1, anagrafica_id: 9, gia_versato: 0, data_versamento: null, a_chi: null, nota: null },
         ]);
     });
 
@@ -215,7 +216,7 @@ describe('«Versato da» offre anche chi ha venduto', () => {
         await scegli(menuDiRiga(), 9);
         await salva();
 
-        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: 9, gia_versato: 50000 }]);
+        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: 9, gia_versato: 50000, data_versamento: null, a_chi: null, nota: null }]);
     });
 
     test('«L\'unità (senza persona)», con la maiuscola, si sceglie e va senza persona', async () => {
@@ -227,7 +228,7 @@ describe('«Versato da» offre anche chi ha venduto', () => {
         expect(menuDiRiga().element.parentElement!.classList.contains('w-64')).toBe(true);
         await salva();
 
-        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: null, gia_versato: 500 }]);
+        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: null, gia_versato: 500, data_versamento: null, a_chi: null, nota: null }]);
     });
 
     test('una persona che ha già la sua riga sull\'unità si rifiuta, e il menu resta sulla scelta di prima', async () => {
@@ -272,9 +273,9 @@ describe('L\'anteprima conta i giorni e la spesa dell\'unità una volta sola, co
         monta({ ...opzioni, righe: [r700('1:9', 9, 50000, 70000)] });
 
         const [ugo, resto] = celle();
-        expect(ugo[3]).toContain('350,00');
-        expect(ugo[5]).toContain('0,00');
-        expect(ugo[5]).toContain('150,00 in eccesso');
+        expect(ugo[4]).toContain('350,00');
+        expect(ugo[6]).toContain('0,00');
+        expect(ugo[6]).toContain('150,00 in eccesso');
         expect(resto[1]).toBe('Gli altri titolari dell\'unità, per la loro parte');
         expect(resto[2]).toContain('350,00');
         expect(resto[4]).toContain('350,00');
@@ -297,9 +298,9 @@ describe('L\'anteprima conta i giorni e la spesa dell\'unità una volta sola, co
         monta({ ...opzioni, righe: [r700('1:0', null, 20000), r700('1:9', 9, 30000)] });
 
         const [unita, ugo] = celle();
-        expect(ugo[3]).toContain('350,00');
-        expect(ugo[5]).toContain('50,00 in eccesso');
-        expect(unita[5]).toContain('250,00');
+        expect(ugo[4]).toContain('350,00');
+        expect(ugo[6]).toContain('50,00 in eccesso');
+        expect(unita[6]).toContain('250,00');
         expect(piede()[2]).toContain('700,00');
         expect(piede()[4]).toContain('250,00');
     });
@@ -314,7 +315,7 @@ describe('L\'anteprima conta i giorni e la spesa dell\'unità una volta sola, co
         expect(senza.exists()).toBe(true);
         expect(senza.text()).toContain('Giorni senza titolare');
         expect(senza.text()).toContain('26,78');
-        expect(celle()[0][3]).toContain('673,22');
+        expect(celle()[0][4]).toContain('673,22');
         expect(piede()[2]).toContain('700,00');
         expect(piede()[4]).toContain('573,22');
     });
@@ -328,9 +329,70 @@ describe('L\'anteprima conta i giorni e la spesa dell\'unità una volta sola, co
         await salva();
 
         expect(router.put.mock.calls[0][1].righe).toEqual([
-            { immobile_id: 1, anagrafica_id: 7, gia_versato: 25000 },
-            { immobile_id: 1, anagrafica_id: 9, gia_versato: 25000 },
-            { immobile_id: 2, anagrafica_id: 8, gia_versato: 50000 },
+            { immobile_id: 1, anagrafica_id: 7, gia_versato: 25000, data_versamento: null, a_chi: null, nota: null },
+            { immobile_id: 1, anagrafica_id: 9, gia_versato: 25000, data_versamento: null, a_chi: null, nota: null },
+            { immobile_id: 2, anagrafica_id: 8, gia_versato: 50000, data_versamento: null, a_chi: null, nota: null },
         ]);
+    });
+});
+
+describe('Il giorno del versamento', () => {
+    const NEL_TEMPO = { 1: [
+        { dal: '2026-01-01', al: '2026-06-30', persone: [{ id: 7, nome: 'Ugo', quota: 100 }] },
+        { dal: '2026-07-01', al: '2026-07-14', persone: [] },
+        { dal: '2026-07-15', al: null, persone: [{ id: 9, nome: 'Elsa Quote', quota: 100 }] },
+    ] };
+    const conGiorno = (giorno: string | null) => [{ ...riga('1:0', 1, null, 30000), data_versamento: giorno }];
+
+    test('la colonna «Data del versamento» viene dopo «Versato da», e il giorno parte con il salvataggio', async () => {
+        monta({ righe: conGiorno('2026-09-10') as never, titolari_nel_tempo: NEL_TEMPO });
+        const intestazioni = pagina!.findAll('th').map(t => t.text());
+        expect(intestazioni.indexOf('Data del versamento')).toBe(intestazioni.indexOf('Versato da') + 1);
+        expect(pagina!.get('[data-testid="data-versamento-1:0"]').text()).toContain('10/09/2026');
+
+        await salva();
+        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: null, gia_versato: 30000, data_versamento: '2026-09-10', a_chi: null, nota: null }]);
+    });
+
+    test('sotto la riga senza persona dice a chi va il versamento quel giorno', () => {
+        monta({ righe: conGiorno('2026-09-10') as never, titolari_nel_tempo: NEL_TEMPO });
+        const frase = pagina!.get('[data-testid="frase-del-giorno"]');
+        expect(frase.text()).toBe('Va a Elsa Quote, titolare il 10/09/2026.');
+        expect(frase.find('td.text-amber-700').exists()).toBe(false);
+    });
+
+    test('con più titolari dello stesso ruolo: va a loro per quote, e la frase c\'è anche prima del primo esercizio', () => {
+        const due = { 1: [{ dal: '2019-01-01', al: null, persone: [{ id: 7, nome: 'Ugo', quota: 50, ruolo: 'proprietario' }, { id: 8, nome: 'Bea', quota: 50, ruolo: 'proprietario' }] }] };
+        monta({ righe: conGiorno('2020-05-04') as never, titolari_nel_tempo: due });
+        expect(pagina!.get('[data-testid="frase-del-giorno"]').text()).toBe('Va a Ugo e Bea, per quote: titolari il 04/05/2020.');
+        expect(pagina!.find('[data-testid="a-chi-va"]').exists()).toBe(false);
+    });
+
+    test('usufrutto e nuda proprietà quel giorno: chiede a chi va, di serie a chi paga la voce, e manda la scelta e il perché', async () => {
+        const usufrutto = { 1: [{ dal: '2019-01-01', al: null, persone: [{ id: 7, nome: 'Ugo', quota: 100, ruolo: 'usufruttuario' }, { id: 9, nome: 'Elsa', quota: 100, ruolo: 'nuda_proprietario' }] }] };
+        monta({ righe: conGiorno('2026-09-10') as never, titolari_nel_tempo: usufrutto });
+        const scelta = pagina!.get('[data-testid="a-chi-va"]');
+        expect(scelta.text()).toContain('Quel giorno: Ugo (usufrutto) ed Elsa (nuda proprietà). A chi va?');
+        expect(scelta.get('input[value="voce"]').element.checked).toBe(true);
+
+        await scelta.get('input[value="quote"]').trigger('change');
+        await pagina!.get('[data-testid="perche-a-chi"]').setValue('Versato dai due insieme');
+        await salva();
+        expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: null, gia_versato: 30000, data_versamento: '2026-09-10', a_chi: 'quote', nota: 'Versato dai due insieme' }]);
+    });
+
+    test('il giorno senza titolare: la frase è ambra e dice che si divide per giorni', () => {
+        monta({ righe: conGiorno('2026-07-05') as never, titolari_nel_tempo: NEL_TEMPO });
+        const frase = pagina!.get('[data-testid="frase-del-giorno"]');
+        expect(frase.text()).toBe('Il 05/07/2026 l\'unità non aveva un titolare: si divide per giorni.');
+        expect(frase.find('td.text-amber-700').exists()).toBe(true);
+    });
+
+    test('senza il giorno, o con la persona, nessuna frase', () => {
+        monta({ righe: conGiorno(null) as never, titolari_nel_tempo: NEL_TEMPO });
+        expect(pagina!.find('[data-testid="frase-del-giorno"]').exists()).toBe(false);
+        pagina!.unmount();
+        monta({ righe: [{ ...riga('1:7', 1, 7, 30000), data_versamento: '2026-03-10' }] as never, titolari_nel_tempo: NEL_TEMPO });
+        expect(pagina!.find('[data-testid="frase-del-giorno"]').exists()).toBe(false);
     });
 });

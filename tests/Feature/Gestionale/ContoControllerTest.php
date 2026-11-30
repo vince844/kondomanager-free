@@ -344,7 +344,7 @@ test('Update: modificare una voce di terzo livello non accusa di una scelta mai 
     $messaggio = session('errors')->getBag('default')->get('parent_id')[0];
 
     // Dice dov'è la voce, non cosa avrebbe scelto...
-    expect($messaggio)->toContain('terzo livello')
+    expect($messaggio)->toContain('sotto un sottoconto')
         // ...e dice cosa fare: il capitolo padre di primo livello. L'eliminazione non è proposta, perché una voce con delle righe di fattura non si elimina.
         ->and($messaggio)->toContain('primo livello')
         ->and($messaggio)->not->toContain('elimina')

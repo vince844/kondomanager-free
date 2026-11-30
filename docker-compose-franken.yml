@@ -13,7 +13,6 @@ services:
       - ./:/var/www
     environment:
       - SERVER_NAME=:80
-      - APP_RUNTIME=Laravel\Octane\FrankenPHP\Runtime
     depends_on:
       - db
 

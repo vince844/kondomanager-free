@@ -8,10 +8,6 @@
  * le riporta in centesimi una volta.
  */
 
-/** Che cosa dice la finestra sotto il titolo. */
-export const FRASE_ADDEBITO = 'Una somma chiesta a una persona sola, fuori dal riparto: è una sua scadenza, come una rata, nell\'estratto conto e '
-    + 'nell\'incasso. Il programma propone la persona; la scelta è tua.';
-
 /** Perché l'addebito non va all'inquilino: sotto l'elenco delle persone. */
 export const FRASE_CHI = 'Si propone chi è o è stato proprietario, nudo proprietario o usufruttuario dell\'unità: mai l\'inquilino.';
 
@@ -65,11 +61,16 @@ export function riepilogoAddebiti(addebiti: ReadonlyArray<{ importo: number }>):
     return { totale: addebiti.reduce((somma, a) => somma + a.importo, 0), numero: addebiti.length };
 }
 
-/** La riga sotto la cifra della card: quanti sono e dove si contano, o che non ce ne sono. */
-export function testoRiepilogoAddebiti(numero: number): string {
+/**
+ * La riga sotto la cifra della card: quanti sono e dove si contano, o che non ce ne sono. Di un esercizio chiuso (`finoAl`, il suo anno) gli addebiti
+ * sono quelli fino a lui, anche degli esercizi prima: la riga dice fino a quando.
+ */
+export function testoRiepilogoAddebiti(numero: number, finoAl: string | null = null): string {
+    const fino = finoAl ? ` fino al ${finoAl}` : '';
     if (numero === 0) {
-        return 'Nessun addebito personale';
+        return `Nessun addebito personale${fino}`;
     }
+    const quanti = numero === 1 ? '1 addebito' : `${numero} addebiti`;
 
-    return `${numero === 1 ? '1 addebito' : `${numero} addebiti`} · nel totale addebiti`;
+    return finoAl ? `${quanti}${fino}` : `${quanti} · nel saldo`;
 }

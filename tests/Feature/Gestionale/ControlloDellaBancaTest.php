@@ -491,3 +491,24 @@ it('«Ignora» chiede la nota, resta nel registro con chi e quando, non si ripro
     $this->actingAs(User::factory()->create())->post(route('admin.gestionale.esercizi.rendiconto.controlli.banca.ignora', [$s['c'], $s['e']]),
         ['cassa_id' => $s['cassa']->id, 'chiave' => $chiave, 'nota' => 'Prova'])->assertForbidden();
 });
+
+it('due regolazioni immediate uguali, con la stessa causale, «registrate due volte» solo se hanno lo stesso fornitore sulla registrazione', function () {
+    $s = cdbViaVerdi($this);
+    cdbGiorno($this, '2027-03-01');
+    $altro = DB::table('fornitori')->insertGetId(['ragione_sociale' => 'Altra Ditta Srl', 'soggetto_ritenuta' => false, 'perc_imponibile_ritenuta' => 100,
+        'giorni_scadenza' => 30, 'modalita_pagamento_default' => 'bonifico', 'created_at' => now(), 'updated_at' => now()]);
+    $a = cdbMovimento($s, $s['cassa']->id, $s['cassa']->conto_contabile_id, $s['giornale']['costi'], 'regolazione_immediata', '2026-08-01', -10000);
+    $b = cdbMovimento($s, $s['cassa']->id, $s['cassa']->conto_contabile_id, $s['giornale']['costi'], 'regolazione_immediata', '2026-08-02', -10000);
+    DB::table('scritture_contabili')->whereIn('id', [$a, $b])->update(['causale' => 'Piccola riparazione']);
+    DB::table('scritture_contabili')->where('id', $a)->update(['fornitore_id' => $s['giornale']['fornitore']]);
+    DB::table('scritture_contabili')->where('id', $b)->update(['fornitore_id' => $altro]);
+
+    // La banca ha € 100,00 in più della contabilità: due fornitori diversi non sono un doppio.
+    $r = cdbConEstratto($this, $s, 465000 - 20000 + 10000);
+    expect($r['conto']['differenza'])->toBe(10000)->and($r['piste'])->not->toHaveKey('doppio');
+
+    // Lo stesso fornitore: la seconda forse è doppia.
+    DB::table('scritture_contabili')->where('id', $b)->update(['fornitore_id' => $s['giornale']['fornitore']]);
+    $r = cdbConEstratto($this, $s, 465000 - 20000 + 10000);
+    expect($r['piste'])->toHaveKey('doppio')->and($r['piste']['doppio']['chiave'])->toBe('doppio:'.$a.'-'.$b);
+});

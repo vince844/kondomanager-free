@@ -36,6 +36,7 @@ const props = defineProps<{
         numero_protocollo: string | null;
         causale: string | null;
         descrizione: string | null;
+        persona?: string | null;
         tipo_movimento: string | null;
         tipo_movimento_label: string | null;
         stato: string | null;
@@ -263,7 +264,7 @@ const confermaStorno = () => {
             <!-- ─── HEADER ──────────────────────────────────────────────── -->
             <PageHeaderGuide
                 page-title="Dettaglio scrittura contabile"
-                :page-subtitle="scrittura.causale || 'Scrittura del Libro Giornale'"
+                :page-subtitle="[scrittura.causale || 'Scrittura del Libro Giornale', scrittura.persona].filter(Boolean).join(' · ')"
                 :guides="[]"
                 :breadcrumbs="(breadcrumbs as any)"
                 :condominio="(props.condominio as any)"
@@ -482,6 +483,7 @@ const confermaStorno = () => {
                                     <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Causale</p>
                                     <p class="text-sm text-slate-700 leading-relaxed bg-slate-50 rounded-lg p-3 border border-slate-100">
                                         {{ scrittura.causale }}
+                                        <span v-if="scrittura.persona" data-testid="chi-della-scrittura" class="block text-xs text-muted-foreground">{{ scrittura.persona }}</span>
                                     </p>
                                 </div>
 

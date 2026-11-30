@@ -17,6 +17,8 @@ import DocumentiList from '@/components/documenti/DocumentiList.vue';
 import EventiList from '@/components/eventi/EventiList.vue';
 import BuildingsDropdown from '@/components/BuildingsDropdown.vue';
 import Alert from '@/components/Alert.vue';
+import AvvisoPianificatore from '@/components/dashboard/AvvisoPianificatore.vue';
+import type { AvvisoPianificatore as DatiAvvisoPianificatore } from '@/lib/pianificatore/avvisoDelPianificatore';
 import type { Flash } from '@/types/flash';
 import { usePermission } from "@/composables/permissions";
 import { Permission } from '@/enums/Permission';
@@ -62,6 +64,8 @@ const props = defineProps<{
         total: number;
         data: Evento[];
     };
+    // Il pianificatore fermo o i lavori in attesa che non partono (`AvvisoDelPianificatore`): null quando tutto gira.
+    pianificatore?: DatiAvvisoPianificatore | null;
 }>()
 
 // ─── LOGICA NEWSLETTER AVANZATA ───
@@ -208,6 +212,9 @@ const navigateToDocumenti = () => {
                     </Link>
                 </div>
             </div>
+            <!-- Il pianificatore fermo: in cima, prima di ogni altro riquadro, finché non riparte. -->
+            <AvvisoPianificatore v-if="pianificatore" :avviso="pianificatore" />
+
             <!-- ── BANNERS CONTAINER ── -->
             <div class="flex flex-col gap-3">
                 <!-- ── NEWSLETTER BANNER ── -->

@@ -120,7 +120,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <tr style="border-bottom: 0.3px solid #edf2f7; {{ $loop->even ? 'background: #fafbfc;' : '' }}">
             <td style="padding: 4px 5px; color: #444; white-space: nowrap; vertical-align: top;">{{ $riga['data'] }}</td>
             <td style="padding: 4px 5px; font-family: monospace; font-size: 6.5pt; color: #999; vertical-align: top;">{{ $riga['protocollo'] ?? '—' }}</td>
-            <td style="padding: 4px 5px; vertical-align: top;">{{ $riga['causale'] }}</td>
+            <td style="padding: 4px 5px; vertical-align: top;">
+                {{ $riga['causale'] }}
+                {{-- Chi ha pagato, o a chi va il movimento, quando è di una persona (Coda 859). --}}
+                @if($riga['persona'] ?? null)
+                    <div style="font-size: 6.5pt; color: #666; margin-top: 1px;">{{ $riga['persona'] }}</div>
+                @endif
+            </td>
             <td style="padding: 4px 5px; vertical-align: top;">
                 <div style="font-weight: 600; color: #1e3a5f;">
                     {{ $riga['conto_nome'] }}

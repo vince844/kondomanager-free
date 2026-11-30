@@ -13,6 +13,7 @@ use App\Enums\Permission;
 use App\Models\Condominio;
 use App\Models\Documento;
 use App\Models\User;
+use App\Support\DiarioDellAvvio;
 use App\Support\PersistenzaStorage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission as SpatiePermission;
@@ -92,4 +93,33 @@ it('la mappa delle funzioni è condivisa a ogni pagina Inertia', function () {
             ->has('funzioni.pianificatore_esterno')
             ->has('funzioni.backup')
             ->has('funzioni.archiviazione_esterna'));
+});
+
+it('l\'ultimo avvio compare solo nel contenitore, con la data dello studio e senza righe d\'errore', function () {
+    $file = sys_get_temp_dir().'/km-pagina-avvio-'.uniqid().'.json';
+    file_put_contents($file, json_encode(['avvii' => [['versione' => '1.12.0', 'inizio' => '2026-11-30T02:12:00+00:00', 'fine' => '2026-11-30T02:12:48+00:00', 'esito' => 'riuscito', 'passi' => [
+        ['nome' => 'Processi', 'inizio' => '2026-11-30T02:12:48+00:00', 'fine' => null, 'esito' => null],
+    ]]]]));
+    $this->app->instance(DiarioDellAvvio::class, new DiarioDellAvvio($file));
+    $utente = amministratoreImpostazioni();
+
+    config(['kondomanager.container' => false]);
+    $this->actingAs($utente)->get(route('impostazioni.installazione'))
+        ->assertInertia(fn (Assert $p) => $p->where('ultimo_avvio', null));
+
+    config(['kondomanager.container' => true, 'app.user_timezone' => 'Europe/Rome']);
+    $this->actingAs($utente)->get(route('impostazioni.installazione'))
+        ->assertInertia(fn (Assert $p) => $p->where('ultimo_avvio', [
+            'esito' => 'riuscito', 'passo' => 'Processi', 'data' => '30/11', 'ora' => '03:12', 'secondi' => 48,
+        ]));
+    @unlink($file);
+});
+
+it('nel contenitore senza diario non c\'è la riga dell\'ultimo avvio', function () {
+    $this->app->instance(DiarioDellAvvio::class, new DiarioDellAvvio(sys_get_temp_dir().'/km-non-c-e-'.uniqid()));
+    config(['kondomanager.container' => true]);
+
+    $this->actingAs(amministratoreImpostazioni())->get(route('impostazioni.installazione'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('ultimo_avvio', null));
 });

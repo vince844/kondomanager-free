@@ -66,7 +66,7 @@ class ComunicazionePolicy
     public function show(User $user, Comunicazione $comunicazione): Response
     {
         // Grant access for admin panel access
-        if ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) {
+        if ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)) {
             return Response::allow();
         }
 
@@ -132,7 +132,7 @@ class ComunicazionePolicy
         // Fuori dal pannello il permesso largo vale solo nel perimetro dell'utente (giro di sicurezza
         // della 1.11.0-beta.39, Coda 185 allargata): vedi PerimetroFuoriPannello.
         if ($user->hasPermissionTo(Permission::EDIT_COMUNICAZIONI->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroDellUtente($user, $comunicazione))) {
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroDellUtente($user, $comunicazione))) {
             return Response::allow();
         }
 
@@ -161,7 +161,7 @@ class ComunicazionePolicy
     public function delete(User $user, Comunicazione $comunicazione): Response
     {
         if ($user->hasPermissionTo(Permission::DELETE_COMUNICAZIONI->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroDellUtente($user, $comunicazione))) {
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroDellUtente($user, $comunicazione))) {
             return Response::allow();
         }
         

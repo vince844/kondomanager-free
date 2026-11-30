@@ -52,6 +52,15 @@ describe('avvisoFatturaNelCarrello — la spesa vecchia senza periodo sull\'ordi
     test('controprova: sulla straordinaria la fattura di prima dell\'esercizio non dice i giorni di quest\'anno (decide la delibera)', () => {
         expect(avvisoFatturaNelCarrello({ ha_competenza: false, spesa_vecchia: true, selezionata: true }, DELIBERA)).toBeNull();
     });
+
+    test('con il menu «A chi va» sotto la fattura la frase «scrivi il periodo sulla fattura» non c\'è più', () => {
+        expect(avvisoFatturaNelCarrello({ ha_competenza: false, spesa_vecchia: true, selezionata: true, a_chi_va: [{ riga_fattura_id: 1 }] }, ORDINARIA)).toBeNull();
+    });
+
+    test('la pregressa senza periodo sulle parti comuni (nessun menu) dice ancora come farla pagare a chi era titolare allora', () => {
+        expect(avvisoFatturaNelCarrello({ ha_competenza: false, senza_periodo: true, selezionata: true, a_chi_va: [] }, ORDINARIA)?.testo)
+            .toContain('Per farla pagare a chi era titolare allora, scrivi il periodo sulla fattura');
+    });
 });
 
 describe('avvisoFatturaNelCarrello — il resto non cambia', () => {

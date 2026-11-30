@@ -41,7 +41,7 @@ use App\Services\Gestionale\Invii\ArchivioAPezzi;
  * - **L'invio** manda un messaggio per indirizzo spuntato con un PDF che porta tutte le ricevute di quella persona. La persona della posizione
  *   è proposta (primaria e secondaria; la PEC non è proposta, ma si può spuntare); chi ha versato per lei, se è un'altra persona, no: la ricevuta porta le rate e il residuo
  *   della posizione, e mandargliela è una scelta. Il server rifiuta un destinatario che non ha proposto. Un incasso annullato non si invia; un
- *   incasso senza denaro non ha ricevuta. Senza server di posta non si accoda niente; senza il servizio della coda partono al massimo
+ *   incasso senza denaro non ha ricevuta. Senza server di posta non si accoda niente; con la coda `sync` partono al massimo
  *   {@see TETTO_MESSAGGI_SENZA_CODA} messaggi per volta, a persone intere (una persona sola parte intera anche se ne ha di più).
  * - **Il registro**: una riga per ricevuta e per indirizzo (email) o per ricevuta (stampa) a ogni emissione (`RegistroInvio`), con le scelte,
  *   il contenuto e l'impronta del PDF. «Non serve comunicarla» ({@see nonServeComunicarla()}) vi scrive una riga che non è un'emissione.
@@ -66,10 +66,10 @@ class EmissioneRicevute
     public const RICEVUTE_PER_MESSAGGIO = 50;
 
     /**
-     * Senza il servizio della coda (coda `sync`) le email partono dentro la richiesta, mentre la pagina aspetta: oltre questo numero di
+     * Con la coda `sync` le email partono dentro la richiesta, mentre la pagina aspetta: oltre questo numero di
      * messaggi per volta il server può interrompere la richiesta a metà. Al massimo questi, a persone intere (la prima parte sempre intera, anche
      * se da sola ha più messaggi del tetto), e la risposta dice chi resta (decisione 202).
-     * Con il servizio della coda nessun tetto.
+     * Con un'altra coda nessun tetto.
      */
     public const TETTO_MESSAGGI_SENZA_CODA = 50;
 
@@ -254,7 +254,9 @@ class EmissioneRicevute
 
                     continue;
                 }
-                $dati = $this->dati($c['sopra_soglia'], $scelte) + $this->dellOriginale($originali[$c['incasso_id']] ?? null, $c);
+                // `formato`: il PDF di «Prepara l'email» non è una stampa, e il registro lo dice.
+                $dati = $this->dati($c['sopra_soglia'], $scelte) + $this->dellOriginale($originali[$c['incasso_id']] ?? null, $c)
+                    + ['formato' => $perEmail ? 'per_email' : null];
                 $ids[] = RegistroInvio::create([
                     'condominio_id'      => $condominio->id,
                     'anagrafica_id'      => $c['posizione']['id'] ?? null,
@@ -342,7 +344,8 @@ class EmissioneRicevute
             $voci = [];
             $ids = [];
             foreach ($gruppo->values() as $c) {
-                $dati = $this->dati($c['sopra_soglia'], $scelte) + $this->dellOriginale($originali[$c['incasso_id']] ?? null, $c);
+                // `formato`: la ricevuta dello .zip si legge «Scaricata», non «Stampata».
+                $dati = $this->dati($c['sopra_soglia'], $scelte) + $this->dellOriginale($originali[$c['incasso_id']] ?? null, $c) + ['formato' => 'zip'];
                 $ids[] = RegistroInvio::create([
                     'condominio_id'      => $condominio->id,
                     'anagrafica_id'      => $c['posizione']['id'] ?? null,
@@ -481,7 +484,8 @@ class EmissioneRicevute
      * `$etichetta` (la prova) il PDF dice in testa che non è una ricevuta.
      *
      * @param array<int, array{incasso: ScritturaContabile, dati: array<string, mixed>, emesso_il: CarbonInterface}> $invii
-     * @return array{pdf: string, nome: string, contenuti: array<int, array<string, mixed>>}
+     * @return array{pdf: string, nome: string, contenuti: array<int, array<string, mixed>>, copie: array<int, ?string>} `copie`: per ogni contenuto, il
+     *         giorno dell'originale (Y-m-d) se è una copia
      */
     public function pdfDelMessaggio(Condominio $condominio, array $invii, ?string $persona, ?string $etichetta = null): array
     {
@@ -500,6 +504,7 @@ class EmissioneRicevute
             'pdf'       => $this->rendi($condominio, $voci, $invii[0]['emesso_il'] ?? now()),
             'nome'      => count($contenuti) === 1 ? self::nomeFile($condominio, $contenuti) : PdfService::nomeFile('ricevute', $condominio->nome, null, Str::slug((string) $persona)),
             'contenuti' => $contenuti,
+            'copie'     => array_map(fn ($i) => $i['dati']['copia_del'] ?? null, $invii),
         ];
     }
 
@@ -901,9 +906,10 @@ class EmissioneRicevute
 
     /**
      * «Non serve comunicarla» (decisione 205): di una ricevuta già uscita (stampata o partita) il cui incasso è stato annullato, l'amministratore
-     * dice che alla persona non serve dirlo. Scrive una riga nel registro, di canale `nessuno`, con chi e quando; la ricevuta esce dall'avviso
-     * delle annullate da comunicare e la riga resta fra le emissioni dell'incasso. Una seconda volta non scrive un'altra riga. Lo stesso per un
-     * incasso di cui era uscito solo l'avviso di compensazione: la riga è del tipo dell'avviso, e lo decide l'amministratore caso per caso.
+     * dice che alla persona non serve dirlo. Scrive nel registro una riga per ogni persona a cui il documento era uscito (la sua scheda
+     * «Corrispondenza» la mostra), di canale `nessuno`, con chi e quando; la ricevuta esce dall'avviso delle annullate da comunicare e le righe
+     * restano fra le emissioni dell'incasso. Una seconda volta non ne scrive altre. Lo stesso per un incasso di cui era uscito solo l'avviso di
+     * compensazione: le righe sono del tipo dell'avviso, e lo decide l'amministratore caso per caso.
      *
      * @return array{segnata: bool}
      */
@@ -915,25 +921,33 @@ class EmissioneRicevute
         $sue = fn () => RegistroInvio::where('documentabile_type', ScritturaContabile::class)
             ->where('documentabile_id', $incasso->id)
             ->whereIn('tipo', [RegistroInvio::TIPO_RICEVUTA, RegistroInvio::TIPO_AVVISO_COMPENSAZIONE]);
-        // La ricevuta uscita; senza, l'avviso di compensazione uscito: anche quello diceva un fatto che con l'annullamento non è più vero.
-        $uscita = $sue()->where('tipo', RegistroInvio::TIPO_RICEVUTA)->whereIn('stato', RegistroInvio::STATI_USCITI)->orderBy('id')->first()
-            ?? $sue()->where('tipo', RegistroInvio::TIPO_AVVISO_COMPENSAZIONE)->whereIn('stato', RegistroInvio::STATI_USCITI)->orderBy('id')->first();
-        if ($uscita === null) {
+        // Le ricevute uscite; senza, gli avvisi di compensazione usciti: anche quelli dicevano un fatto che con l'annullamento non è più vero.
+        $uscite = $sue()->where('tipo', RegistroInvio::TIPO_RICEVUTA)->whereIn('stato', RegistroInvio::STATI_USCITI)->orderBy('id')->get();
+        if ($uscite->isEmpty()) {
+            $uscite = $sue()->where('tipo', RegistroInvio::TIPO_AVVISO_COMPENSAZIONE)->whereIn('stato', RegistroInvio::STATI_USCITI)->orderBy('id')->get();
+        }
+        if ($uscite->isEmpty()) {
             throw new RicevutaNonEmettibileException('Per questo incasso non è uscita né una ricevuta né un avviso di compensazione: non c\'è niente da comunicare.');
         }
         if (! $sue()->where('stato', RegistroInvio::STATO_NON_DA_COMUNICARE)->exists()) {
-            RegistroInvio::create([
-                'condominio_id'      => $incasso->condominio_id,
-                'anagrafica_id'      => $uscita->anagrafica_id,
-                'tipo'               => $uscita->tipo,
-                'canale'             => RegistroInvio::CANALE_NESSUNO,
-                'documentabile_type' => ScritturaContabile::class,
-                'documentabile_id'   => $incasso->id,
-                'numero'             => $incasso->numero_protocollo,
-                'stato'              => RegistroInvio::STATO_NON_DA_COMUNICARE,
-                'emesso_da'          => $utente?->id,
-                'emesso_il'          => now(),
-            ]);
+            $persone = $uscite->pluck('anagrafica_id')->filter()->unique()->values()->all() ?: [null];
+            $adesso = now();
+            DB::transaction(function () use ($persone, $uscite, $incasso, $utente, $adesso) {
+                foreach ($persone as $persona) {
+                    RegistroInvio::create([
+                        'condominio_id'      => $incasso->condominio_id,
+                        'anagrafica_id'      => $persona,
+                        'tipo'               => $uscite->first()->tipo,
+                        'canale'             => RegistroInvio::CANALE_NESSUNO,
+                        'documentabile_type' => ScritturaContabile::class,
+                        'documentabile_id'   => $incasso->id,
+                        'numero'             => $incasso->numero_protocollo,
+                        'stato'              => RegistroInvio::STATO_NON_DA_COMUNICARE,
+                        'emesso_da'          => $utente?->id,
+                        'emesso_il'          => $adesso,
+                    ]);
+                }
+            });
         }
 
         return ['segnata' => true];

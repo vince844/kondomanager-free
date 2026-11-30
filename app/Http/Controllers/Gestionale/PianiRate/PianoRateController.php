@@ -94,8 +94,11 @@ class PianoRateController extends Controller
             // I piani di questo esercizio. La gestione ordinaria si aggancia a ogni esercizio: filtrare per la gestione portava qui i piani degli altri
             // anni. Un piano senza l'esercizio salvato sta nell'esercizio della sua competenza, e solo lì.
             ->where(fn ($q) => $q->where('esercizio_id', $esercizio->id)->orWhereIn('id', $this->pianiSenzaEsercizioIn($condominio, $esercizio)))
+            ->when($validated['nome'] ?? false, fn ($q, $nome) => $q->where('nome', 'like', "%{$nome}%"))
             ->tap(fn ($q) => $this->ordina($q, $validated, PianoRateIndexRequest::colonneOrdinabili(), predefinita: 'nome'))
             ->paginate($validated['per_page']);
+        // I piani, letti prima che `PianoRateResource::collection()` li sostituisca nel paginatore con le loro risorse.
+        $righeDelPaginatore = $pianiRate->getCollection();
         $pianiAddebiti = PianoRate::with('gestione:id,nome')->withCount('rate')->withSum('rate', 'importo_totale')
             ->where('condominio_id', $condominio->id)->degliAddebiti()->where('esercizio_id', $esercizio->id)
             ->orderBy('gestione_id')->get()
@@ -113,7 +116,7 @@ class PianoRateController extends Controller
             'esercizi' => $esercizi,
             'condomini' => CondominioResource::collection($this->getCondomini()),
             // R1 (scena 3 della bozza di «Scegli la delibera»): nella riga di un piano legato a una delibera di un altro giorno, la differenza.
-            'pianiRate' => $this->conLaDifferenzaDellaDelibera(PianoRateResource::collection($pianiRate)->resolve(), $pianiRate->getCollection()),
+            'pianiRate' => $this->conLaDifferenzaDellaDelibera(PianoRateResource::collection($pianiRate)->resolve(), $righeDelPaginatore),
             'pianiAddebiti' => $pianiAddebiti,
             'meta' => [
                 'current_page' => $pianiRate->currentPage(),
@@ -464,18 +467,25 @@ class PianoRateController extends Controller
                 }
                 
                 RegistroModifiche::legame($pianoRate, 'fattureStraordinarie', 'Fatture', fn () => $pianoRate->fattureStraordinarie()->sync($syncFatture), 'numero_documento');
+                // «A chi va» la spesa di un'unità con la data fuori dal periodo del piano: la scelta del carrello, o quella già proposta, prima della generazione.
+                app(\App\Services\Gestionale\AChiVaLaSpesaVecchia::class)->salva($pianoRate, $esercizio, (array) $request->input('scelte_spese', []), Auth::id());
 
                 // --- MAGIA DASHBOARD: Spegniamo il semaforo sulle righe di queste fatture ---
                 if (!empty($fattureIds)) {
-                    DB::table('righe_fattura')
+                    // Spegniamo solo le righe che legittimavano lo sforo o l'ad personam (dalla Coda 742 anche quelle su una voce a € 0). Prima si leggono,
+                    // poi si scrivono per id: la regola delle voci a € 0 legge le altre righe della stessa fattura, e MySQL non aggiorna una tabella che la
+                    // stessa istruzione legge in una sottoquery.
+                    $daSpegnere = DB::table('righe_fattura')
                         ->whereIn('fattura_passiva_id', $fattureIds)
-                        // Spegniamo solo le righe che legittimavano lo sforo o l'ad personam (dalla Coda 742 anche quelle su una voce a € 0)
                         ->where(function ($query) {
                             $query->where('is_sopravvenienza', true)
                                   ->orWhereNotNull('immobile_id')
                                   ->orWhere(fn ($z) => \App\Services\Gestionale\VoceFuoriDalPreventivo::righe($z));
                         })
-                        ->update(['is_rateizzata' => true]);
+                        ->pluck('id')->all();
+                    if ($daSpegnere !== []) {
+                        DB::table('righe_fattura')->whereIn('id', $daSpegnere)->update(['is_rateizzata' => true]);
+                    }
                 }
                 // ----------------------------------------------------------------------------
 
@@ -577,6 +587,14 @@ class PianoRateController extends Controller
                                     : $calcolaVeroTotale($c);
                                 $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Inclusione automatica orfani'];
                             }
+                        }
+
+                        // Le sottovoci libere sotto un capitolo che un altro piano chiede in parte, con la discesa del motore
+                        // (`CalcoloQuoteService::vociDellaRigaVuota`): il capitolo non resta fuori intero. La voce che un altro piano chiede solo in
+                        // parte resta fuori, com'era: la pagina del piano la mostra fra le voci scoperte.
+                        foreach ($this->sottovociLibere($pianoRate, $gestione, $capitoliOrfani) as $sub) {
+                            $syncData[$sub->id] = ['importo' => $capitoliFinanziabili->has($sub->id)
+                                ? $capitoliFinanziabili->get($sub->id)['importo_suggerito'] : ($sub->importo ?? 0), 'note' => 'Inclusione automatica orfani'];
                         }
 
                     }
@@ -696,6 +714,10 @@ class PianoRateController extends Controller
         } catch (SpesaNegativaNelPianoException $e) {
             DB::rollBack();
             return back()->withInput()->with($this->flashError($e->getMessage()));
+        } catch (\Illuminate\Validation\ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            // «A chi va»: la scelta che non vale torna al campo; la riga di un altro condominio è un 404.
+            DB::rollBack();
+            throw $e;
         } catch (\Throwable $e) {
             DB::rollBack();
             // Il rifiuto di una regola (il tetto sulle voci) arriva alla pagina con la sua frase, senza una riga nel registro degli errori.
@@ -764,7 +786,19 @@ class PianoRateController extends Controller
             return;
         }
         $euro = fn (int $c) => \App\Services\Gestionale\TettoSulleVoci::euro($c);
+        // Il capitolo chiesto da solo con una cifra più alta di quanto vale: nessun altro piano, la frase dice il valore e la cifra.
+        if (($sforo['intero'] ?? false) && $sforo['piani'] === []) {
+            throw new \DomainException(\App\Services\Gestionale\TettoSulleVoci::giaChiesta($sforo) . ', e questo piano ne chiede ' . $euro($sforo['chiede'])
+                . ' fra il capitolo e le sue sottovoci. Chiedine al massimo ' . $euro($sforo['tetto']) . ', o togli il capitolo da questo piano.');
+        }
         $inizio = \App\Services\Gestionale\TettoSulleVoci::giaChiesta($sforo) . ': restano ' . $euro($sforo['residuo']) . ' da chiedere';
+        // Il capitolo intero: la sua parte e le sue sottovoci, chieste con la cifra del capitolo o una per una.
+        if ($sforo['intero'] ?? false) {
+            throw new \DomainException($inizio . ($sforo['residuo'] > 0
+                ? ', e questo piano ne chiede ' . $euro($sforo['chiede']) . ' fra il capitolo e le sue sottovoci. Chiedine al massimo ' . $euro($sforo['residuo'])
+                    . ', o togli il capitolo da questo piano.'
+                : '. Togli il capitolo e le sue sottovoci da questo piano: chiesti di nuovo, i condòmini li pagherebbero due volte. Se la spesa è più alta del preventivo, registra prima la fattura: lo speso alza il tetto.'));
+        }
         if ($sforo['capitolo'] !== null) {
             throw new \DomainException($inizio . ', e il capitolo «' . $sforo['capitolo'] . '» di questo piano gliene passa ' . $euro($sforo['chiede'])
                 . '. Scegli le sottovoci del capitolo una per una, ognuna con al massimo quello che resta, o scrivi per il capitolo una cifra più bassa.');
@@ -838,6 +872,12 @@ class PianoRateController extends Controller
         $piani = $this->pianiDelloStessoEsercizio($gestione, $esercizio);
         if (! $pianoConto->conti()->visibili()->whereNull('parent_id')->exists()
             || $this->capitoliOrfani($gestione, $piani->pluck('id')->all())->isNotEmpty()) {
+            return null;
+        }
+        // Una sottovoce libera sotto un capitolo che un altro piano chiede in parte: il piano la prende, e non si rifiuta.
+        $inProva = new PianoRate(['gestione_id' => $gestione->id, 'condominio_id' => $gestione->condominio_id, 'esercizio_id' => $esercizio->id, 'tipo' => 'ordinario']);
+        $inProva->id = 0;
+        if ($this->sottovociLibere($inProva, $gestione, new \Illuminate\Database\Eloquent\Collection())->isNotEmpty()) {
             return null;
         }
         $conLeVoci = DB::table('piano_rate_capitoli')->whereIn('piano_rate_id', $piani->pluck('id')->all())
@@ -914,6 +954,23 @@ class PianoRateController extends Controller
             ->when($tranne !== null, fn ($q) => $q->where('id', '!=', $tranne))->orderBy('id')->get()
             ->filter(fn (PianoRate $p) => $competenzaDelPiano->esercizioDelPiano($p)?->id === (int) $esercizio->id)
             ->values();
+    }
+
+    /**
+     * Le sottovoci libere che il piano creato senza voci prende sotto un capitolo che un altro piano dell'esercizio chiede in parte: le voci che il motore
+     * prende senza righe (`CalcoloQuoteService::vociDellaRigaVuota`), senza le radici libere per intero (`capitoliOrfani`, che la creazione scrive già)
+     * e le loro sottovoci. Vuota se la riga non si può scrivere uguale (un capitolo con un importo suo e una sottovoce presa): allora resta fuori, com'era.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, \App\Models\Gestionale\Conto>  $orfani
+     * @return \Illuminate\Support\Collection<int, \App\Models\Gestionale\Conto>
+     */
+    private function sottovociLibere(PianoRate $pianoRate, Gestione $gestione, \Illuminate\Database\Eloquent\Collection $orfani): \Illuminate\Support\Collection
+    {
+        $ids = app(\App\Services\CalcoloQuoteService::class)->vociDellaRigaVuota($pianoRate, $gestione) ?? [];
+        $giaScritte = $orfani->flatMap(fn ($c) => [(int) $c->id, ...$c->sottoconti->pluck('id')->map(fn ($id) => (int) $id)->all()])->all();
+        $restano = array_values(array_diff(array_map('intval', $ids), $giaScritte));
+
+        return $restano === [] ? collect() : \App\Models\Gestionale\Conto::whereIn('id', $restano)->whereNotNull('parent_id')->orderBy('id')->get();
     }
 
     /**
@@ -1116,6 +1173,18 @@ class PianoRateController extends Controller
             'avviso_spesa_negativa' => app(AvvisoSpeseNegative::class)->perLaPagina($pianoRate),
             // Un capitolo che ha la sua riga insieme a quelle dei suoi sottoconti: il motore le salta, e il piano chiede più di quanto ripartisce. Dice come uscirne.
             'avviso_righe_sovrapposte' => $avvisoRigheSovrapposte,
+            // Il già versato di una voce tolto da più piani più di una volta (piani generati prima che il motore togliesse solo quello che resta): chi ha la
+            // parte che nessun piano chiede, e i piani con quanto ne hanno tolto e quanto ne toglierebbe questo piano ricalcolato. «Ricalcola» solo in bozza.
+            'gia_versato_tolto_piu_volte' => ($voci = \App\Services\Riparto\QuotaDellaChiamata::toltoPiuVolte($pianoRate)) === [] ? null : [
+                'voci' => $voci,
+                'stato' => \App\Services\Gestionale\PianiCheCambiano::statoDi($pianoRate),
+            ],
+            // Un capitolo che i piani attivi dell'esercizio, questo compreso, chiedono più di quanto vale (la sua parte e le sue sottovoci): i piani creati
+            // prima che il tetto guardasse il capitolo intero. In sola lettura: il programma non cambia niente.
+            'capitoli_oltre_il_valore' => app(\App\Services\Gestionale\TettoSulleVoci::class)->capitoliOltreIlValore($pianoRate, $delPiano ?? $esercizio) ?: null,
+            // Il piano deve seguire un passaggio di proprietà registrato o annullato dopo il suo calcolo: la frase che lo dice prima di un movimento, e le
+            // unità, per lo storico.
+            'passaggio_da_seguire' => $this->passaggioDaSeguire($pianoRate),
             'needsMigration' => false, 
             'copertura' => $coperturaData,
             'sources' => $sources,
@@ -1150,11 +1219,33 @@ class PianoRateController extends Controller
     }
 
     /**
+     * Il riquadro in testa alla pagina del piano che deve seguire un passaggio di proprietà (registrato, o annullato, dopo il calcolo delle sue quote):
+     * la frase che i rifiuti dell'incasso e del rimborso già dicono (`PianoRate::fraseRicalcolaPrima`), e le unità dei passaggi, per aprirne lo storico.
+     * Null se il piano non ne ha da seguire (o ha rate emesse: lì la strada è un'altra).
+     *
+     * @return array{frase: string, unita: list<array{id: int, nome: string}>}|null
+     */
+    private function passaggioDaSeguire(PianoRate $pianoRate): ?array
+    {
+        if ($pianoRate->eDegliAddebiti()) {
+            return null;
+        }
+        $frase = $pianoRate->fraseRicalcolaPrima(['un movimento', 'il movimento']);
+        if ($frase === null) {
+            return null;
+        }
+        $unita = collect($pianoRate->passaggiDaSeguire())->map(fn ($p) => $p->immobile)->filter()->unique('id')
+            ->map(fn ($i) => ['id' => (int) $i->id, 'nome' => (string) ($i->nome ?? '')])->values()->all();
+
+        return ['frase' => $frase, 'unita' => $unita];
+    }
+
+    /**
      * Le righe dell'elenco con `differenza_delibera` («La delibera è del 22/10/2026, il piano dice 20/10/2026») per i piani legati a una delibera di un altro
      * giorno: una lettura sola dei collegamenti della pagina. Senza «Vede le assemblee» la riga resta com'è.
      *
      * @param array<int, array<string, mixed>> $righe
-     * @param \Illuminate\Support\Collection<int, PianoRate> $piani
+     * @param \Illuminate\Support\Collection<int, PianoRate> $piani i piani del paginatore, letti prima che la risorsa ne prenda il posto
      * @return array<int, array<string, mixed>>
      */
     private function conLaDifferenzaDellaDelibera(array $righe, \Illuminate\Support\Collection $piani): array
@@ -1165,7 +1256,7 @@ class PianoRateController extends Controller
         $giorni = DB::table('delibere_collegamenti')->join('delibere', 'delibere.id', '=', 'delibere_collegamenti.delibera_id')
             ->where('delibere_collegamenti.oggetto_tipo', 'piano_rate')->where('delibere_collegamenti.ruolo', \App\Enums\Assemblee\RuoloCollegamento::DELIBERA->value)
             ->whereIn('delibere_collegamenti.oggetto_id', $piani->pluck('id'))->pluck('delibere.deliberata_il', 'delibere_collegamenti.oggetto_id');
-        $perId = $piani->keyBy('id');
+        $perId = $piani->keyBy(fn (PianoRate $p) => (int) $p->id);
 
         return array_map(function (array $riga) use ($giorni, $perId) {
             $piano = $perId[$riga['id'] ?? 0] ?? null;
@@ -1258,19 +1349,21 @@ class PianoRateController extends Controller
             ['esercizio_id.required' => 'Scegli l\'esercizio del piano.', 'esercizio_id.in' => 'Scegli un esercizio aperto della gestione del piano, diverso da quello di oggi.']);
         $nuovo = Esercizio::findOrFail((int) $request->input('esercizio_id'));
         $prima = (string) ($cambio['attuale']['nome'] ?? '');
+        $esercizioDiPrima = isset($cambio['attuale']['id']) ? Esercizio::find($cambio['attuale']['id']) : null;
 
         $gesto = \App\Services\RegistroModifiche\Gesto::sulModello($pianoRate)
             ->riepilogo('Piano rate «' . $pianoRate->nome . '» spostato dall\'esercizio «' . $prima . '» all\'esercizio «' . $nuovo->nome . '»');
         // Il tetto sulle voci nell'esercizio di arrivo, dopo lo spostamento e nella sua transazione: se un'altra voce lo sfora, niente resta scritto.
         try {
-            DB::transaction(function () use ($gesto, $pianoRate, $nuovo) {
+            DB::transaction(function () use ($gesto, $pianoRate, $nuovo, $esercizioDiPrima) {
                 RegistroModifiche::durante($gesto, function () use ($pianoRate, $nuovo) {
                     $pianoRate->esercizio_id = $nuovo->id;
                     $pianoRate->save();
                 });
-                if (($perche = $this->sforoNellEsercizio($pianoRate, $nuovo)) !== null) {
+                if (($perche = $this->sforoNellEsercizio($pianoRate, $nuovo, $esercizioDiPrima, $solo)) !== null) {
                     throw new \DomainException('Il piano «' . $pianoRate->nome . '» non passa all\'esercizio «' . $nuovo->nome . '»: ' . $perche
-                        . ' Lascialo nel suo esercizio, o togli la voce da uno dei due piani prima di spostarlo.');
+                        . ($solo ? ' Lascialo nel suo esercizio: lì la spesa registrata copre quello che chiede.'
+                            : ' Lascialo nel suo esercizio, o togli la voce da uno dei due piani prima di spostarlo.'));
                 }
             });
         } catch (\DomainException $e) {
@@ -1290,13 +1383,21 @@ class PianoRateController extends Controller
     /**
      * Perché il piano, nell'esercizio dato, chiederebbe una voce oltre il suo tetto (`TettoSulleVoci::primoSforo`), o null: «la voce «Spese generali» vale
      * € 1.200,00 ed è già chiesta dal piano «Preventivo 2027» (€ 1.200,00), restano € 0,00 da chiedere e questo piano ne chiede € 1.200,00.». Lo legge lo
-     * spostamento, dopo aver scritto l'esercizio, e il menu di «Cambia» per ogni esercizio, con il piano in quell'esercizio senza scriverlo.
+     * spostamento, dopo aver scritto l'esercizio, e il menu di «Cambia» per ogni esercizio, con il piano in quell'esercizio senza scriverlo. `$prima` è
+     * l'esercizio da cui il piano viene; `$solo` dice se a fermarlo è il capitolo che chiede da solo oltre il suo valore («il capitolo «Manutenzione» vale
+     * € 1.300,00 e questo piano ne chiede € 5.000,00.»), che nel suo esercizio la spesa registrata copriva.
      */
-    private function sforoNellEsercizio(PianoRate $pianoRate, Esercizio $esercizio): ?string
+    private function sforoNellEsercizio(PianoRate $pianoRate, Esercizio $esercizio, ?Esercizio $prima = null, ?bool &$solo = null): ?string
     {
-        $sforo = app(\App\Services\Gestionale\TettoSulleVoci::class)->primoSforo($pianoRate, $esercizio);
+        $solo = false;
+        $sforo = app(\App\Services\Gestionale\TettoSulleVoci::class)->primoSforo($pianoRate, $esercizio, null, $prima);
         if ($sforo === null) {
             return null;
+        }
+        if (($sforo['intero'] ?? false) && $sforo['piani'] === []) {
+            $solo = true;
+
+            return \App\Services\Gestionale\TettoSulleVoci::giaChiesta($sforo, false) . ' e questo piano ne chiede ' . \App\Services\Gestionale\TettoSulleVoci::euro($sforo['chiede']) . '.';
         }
 
         return \App\Services\Gestionale\TettoSulleVoci::giaChiesta($sforo, false) . ', restano ' . \App\Services\Gestionale\TettoSulleVoci::euro($sforo['residuo'])
@@ -1329,14 +1430,14 @@ class PianoRateController extends Controller
 
         // Per ogni esercizio, se il piano lì chiederebbe una voce oltre il tetto, il perché (`perche`): il menu lo dice e non lo fa scegliere. Il piano si
         // guarda in quell'esercizio senza scriverlo, su una copia in memoria.
-        $perche = function (Esercizio $e) use ($pianoRate, $fermo): ?string {
+        $perche = function (Esercizio $e) use ($pianoRate, $fermo, $attuale): ?string {
             if ($fermo !== null) {
                 return null;
             }
             $la = clone $pianoRate;
             $la->esercizio_id = $e->id;
 
-            return $this->sforoNellEsercizio($la, $e);
+            return $this->sforoNellEsercizio($la, $e, $attuale);
         };
 
         return [

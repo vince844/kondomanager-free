@@ -5,6 +5,11 @@
 
 namespace App\Services\Gestionale;
 
+use App\Services\RegistroModifiche\GestiDelRegistro;
+use App\Services\RegistroModifiche\RegistroModifiche;
+use App\Helpers\MoneyHelper;
+use App\Models\Immobile;
+use App\Models\Gestionale\SceltaInquilinoSenzaRate;
 use App\Exceptions\Gestionale\FogliNonInviatiException;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
@@ -73,6 +78,12 @@ final class InvioDeiFogli
     /** Il testo di partenza: chi scrive, che cosa c'è nel PDF, che cosa fare. Si cambia nella finestra, o con un modello dello studio. */
     public const TESTO_DI_SERIE = "Le mando in PDF il riepilogo delle spese del condominio [condominio] ([esercizio]), con la sua parte e la proposta di conguaglio.\n"
         . 'Se ha dubbi, risponda a questa email.';
+
+    /** Il rifiuto di un invio con una riga dell'inquilino senza rate non scelta e non confermata. */
+    public const CONFERMA_LE_SCELTE = 'Per un inquilino senza rate non hai ancora scelto: rifai l\'anteprima e conferma le scelte, oppure salvale nel conguaglio.';
+
+    /** Lo stesso al rinvio, dove la conferma non c'è. */
+    public const SCEGLI_NEL_CONGUAGLIO = 'Per un inquilino senza rate non hai ancora scelto: salva la scelta nel conguaglio, poi rimanda.';
 
     /**
      * La frase che ogni messaggio dice, fuori dal testo che si cambia: il conguaglio è una proposta, che non si paga finché l'assemblea non la
@@ -164,6 +175,9 @@ final class InvioDeiFogli
 
         return [
             'persone'            => $righe,
+            // Le righe dell'inquilino senza rate non ancora scelte che entrano nei fogli: si confermano prima di mandare (decisione 874).
+            'proposte'           => $this->proposteNonScelte($letto, $persone),
+            'si_salvano'         => $esercizio->stato !== 'chiuso',
             'messaggi'           => array_sum(array_map(fn ($g) => count($g['destinazioni']), $gruppi)),
             'senza_indirizzo'    => $senza,
             'non_disponibili'    => count(array_filter($righe, fn ($r) => $r['non_disponibile'])),
@@ -199,12 +213,12 @@ final class InvioDeiFogli
 
         $letto = $this->conguaglio->leggi($esercizio, [], true);
         if ($viste !== null) {
-            // Fra le viste una persona che non è nella lettura dell'esercizio né legata al condominio: 404 per tutta la richiesta, prima di scrivere.
-            // Chi è nella lettura passa anche staccato dal condominio: ha venduto nell'anno, e il suo foglio è suo.
+            // Fra le viste una persona che non è nella lettura dell'esercizio né del condominio con la regola del pagante: 404 per tutta la richiesta,
+            // prima di scrivere. Chi è nella lettura passa anche staccato dal condominio: ha venduto nell'anno, e il suo foglio è suo.
             $nellaLettura = FogliDelConguaglio::persone($letto);
             $estranee = array_values(array_filter($viste, fn (int $id) => ! array_key_exists($id, $nellaLettura)));
             $delCondominio = $estranee === [] ? 0
-                : Anagrafica::whereIn('id', $estranee)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->count();
+                : Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $estranee)->count();
             abort_unless($delCondominio === count($estranee), 404);
         }
         $persone = $this->persone($condominio, $esercizio, $letto, $scelte['chi'], $scelte['pagina']);
@@ -221,6 +235,7 @@ final class InvioDeiFogli
             throw new FogliNonInviatiException(self::NESSUNA_PERSONA);
         }
         [$dentro, $fuori] = self::dentroIlTetto($gruppi);
+        $this->confermaLeProposte($condominio, $esercizio, $letto, array_column(array_column($dentro, 'persona'), null, 'id'), $input['conferma_scelte'] ?? [], $utente);
 
         $data = ConguaglioDelRendiconto::data($esercizio, $letto);
         $contesto = $this->fogli->contesto($esercizio, $letto, array_map(fn ($g) => (int) $g['persona']->id, $dentro));
@@ -257,9 +272,9 @@ final class InvioDeiFogli
     public function riprova(Condominio $condominio, Esercizio $esercizio, ?int $personaId, ?User $utente): array
     {
         $stato = $this->statoDegliInvii($condominio, $esercizio, $personaId === null ? null : [$personaId]);
-        // Una persona senza fogli di questo esercizio e non legata al condominio: 404. Chi ha un foglio qui passa anche staccato dal condominio.
+        // Una persona senza fogli di questo esercizio e non del condominio con la regola del pagante: 404. Chi ha un foglio qui passa anche staccato.
         abort_if($personaId !== null && $stato === []
-            && ! Anagrafica::whereKey($personaId)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->exists(), 404);
+            && ! Anagrafica::delCondominio((int) $condominio->id)->whereKey($personaId)->exists(), 404);
         self::conServerPosta();
         $daRifare = [];
         foreach ($stato as $aid => $s) {
@@ -295,6 +310,9 @@ final class InvioDeiFogli
         $fatte = [];
         if ($dentro !== []) {
             $letto = $this->conguaglio->leggi($esercizio, [], true);
+            if ($esercizio->stato !== 'chiuso' && $this->proposteNonScelte($letto, array_column(array_column($dentro, 'persona'), null, 'id')) !== []) {
+                throw new FogliNonInviatiException(self::SCEGLI_NEL_CONGUAGLIO);
+            }
             $data = ConguaglioDelRendiconto::data($esercizio, $letto);
             $contesto = $this->fogli->contesto($esercizio, $letto, array_map(fn ($g) => (int) $g['persona']->id, $dentro));
             $adesso = now();
@@ -330,16 +348,22 @@ final class InvioDeiFogli
      * lettere, `RateScaduteController`).
      *
      * @param  list<int>  $aids
-     * @return array{ultimi: array<int, array<string, mixed>>, da_rimandare: int, in_coda_da_tempo: int}
+     * I fogli fermi da più di 3 giorni si contano a parte, in `ferme` ({@see \App\Support\Coda\FermeNelRegistro}): decide chi lavora, nell'Action inbox.
+     * `email_subito`: con la coda `sync` le email partono dentro la richiesta, e l'avviso dei fogli rimasti in coda lo dice.
+     *
+     * @return array{ultimi: array<int, array<string, mixed>>, da_rimandare: int, in_coda_da_tempo: int, ferme: ?array{quante: int, dal: ?string, url: string}, email_subito: bool}
      */
     public function perLaScheda(Condominio $condominio, Esercizio $esercizio, array $aids): array
     {
         $stato = $this->statoDegliInvii($condominio, $esercizio, null);
+        $inCoda = $this->inCodaDaTempoDivisi($condominio, $esercizio);
 
         return [
             'ultimi'           => self::ultimiDa(array_intersect_key($stato, array_flip($aids))),
             'da_rimandare'     => count(array_filter($stato, fn ($s) => $s['da_rimandare'])),
-            'in_coda_da_tempo' => $this->inCodaDaTempo($condominio, $esercizio),
+            'in_coda_da_tempo' => $inCoda['in_coda_da_tempo'],
+            'ferme'            => $inCoda['ferme'],
+            'email_subito'     => EmissioneRicevute::tettoMessaggi() !== null,
         ];
     }
 
@@ -362,13 +386,19 @@ final class InvioDeiFogli
         return count(array_filter($this->statoDegliInvii($condominio, $esercizio, null), fn ($s) => $s['da_rimandare']));
     }
 
-    /** I fogli di questo esercizio in coda da più di un'ora: il servizio della coda, sul server, non li manda. */
+    /** I fogli di questo esercizio in coda da più di un'ora, senza quelli fermi: il programma non li ha ancora mandati. */
     public function inCodaDaTempo(Condominio $condominio, Esercizio $esercizio): int
     {
-        return RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', self::TIPO)
+        return $this->inCodaDaTempoDivisi($condominio, $esercizio)['in_coda_da_tempo'];
+    }
+
+    /** @return array{in_coda_da_tempo: int, ferme: ?array{quante: int, dal: ?string, url: string}} */
+    private function inCodaDaTempoDivisi(Condominio $condominio, Esercizio $esercizio): array
+    {
+        return \App\Support\Coda\FermeNelRegistro::dividi(RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', self::TIPO)
             ->where('documentabile_type', Esercizio::class)->where('documentabile_id', $esercizio->id)
             ->where('stato', RegistroInvio::STATO_IN_CODA)->where('emesso_il', '<', now()->subHour())
-            ->get(['id', 'dati->foglio as foglio'])->map(fn ($r) => $r->foglio ?? 'riga-' . $r->id)->unique()->count();
+            ->get(['id', 'dati->foglio as foglio']), (int) $condominio->id, fn ($r) => $r->foglio ?? 'riga-' . $r->id);
     }
 
     /**
@@ -447,6 +477,87 @@ final class InvioDeiFogli
     }
 
     // ── Interni ──────────────────────────────────────────────────────────
+
+    /**
+     * Le righe dell'inquilino senza rate non ancora scelte che toccano i fogli di queste persone (l'inquilino o chi ha le rate della sua unità):
+     * fino alla scelta valgono la proposta, e il foglio la scriverebbe come cosa fatta (decisione 874).
+     *
+     * @param  array<int, mixed>  $persone  chiavi: gli id delle persone
+     * @return list<array<string, mixed>>
+     */
+    private function proposteNonScelte(array $letto, array $persone): array
+    {
+        $trovate = [];
+        foreach ($letto['gestioni'] as $gestioneId => $g) {
+            foreach ($g['conduttori_senza_rate'] ?? [] as $immobileId => $perInquilino) {
+                foreach ($perInquilino as $inquilinoId => $x) {
+                    $coinvolte = [(int) $inquilinoId, ...array_map('intval', $x['chi_ha_le_rate'])];
+                    if (! $x['salvata'] && array_intersect($coinvolte, array_keys($persone)) !== []) {
+                        $trovate[] = [(int) $gestioneId, (int) $immobileId, (int) $inquilinoId, $x];
+                    }
+                }
+            }
+        }
+        if ($trovate === []) {
+            return [];
+        }
+        $nomi = Anagrafica::whereIn('id', array_merge(...array_map(fn ($r) => [$r[2], ...array_map('intval', $r[3]['chi_ha_le_rate'])], $trovate)))->pluck('nome', 'id');
+        $unita = Immobile::whereIn('id', array_column($trovate, 1))->get()->keyBy('id');
+
+        return array_map(function (array $r) use ($nomi, $unita) {
+            [$gestioneId, $immobileId, $inquilinoId, $x] = $r;
+            $parte = (int) $x['parte'];
+            $inquilino = (string) ($nomi[$inquilinoId] ?? '');
+            $aChi = implode(', ', array_map(fn ($chi) => (string) ($nomi[(int) $chi] ?? ''), $x['chi_ha_le_rate']));
+
+            return [
+                'chiave'      => $gestioneId . '|' . $immobileId . '|' . $inquilinoId,
+                'gestione_id' => $gestioneId,
+                'immobile_id' => $immobileId,
+                'anagrafica_id' => $inquilinoId,
+                'parte'       => $parte,
+                'scelta'      => (string) $x['scelta'],
+                'inquilino'   => $inquilino,
+                'unita'       => (string) ($unita->get($immobileId)?->etichetta ?? ''),
+                'cifra'       => $parte < 0 ? 'un credito di ' . MoneyHelper::format(-$parte) : MoneyHelper::format($parte),
+                'frase'       => match (true) {
+                    $x['scelta'] === SceltaInquilinoSenzaRate::AL_CONDOMINIO => 'al condominio',
+                    $parte < 0 => 'spetta a ' . $inquilino,
+                    $x['scelta'] === SceltaInquilinoSenzaRate::FRA_LORO => 'non li rimborsa, fra loro',
+                    default => 'li rimborsa a ' . $aChi,
+                },
+            ];
+        }, $trovate);
+    }
+
+    /**
+     * Senza la conferma di ogni riga non scelta non si manda niente. Confermata, la riga si salva come scelta, con chi l'ha confermata e la riga nel
+     * registro delle modifiche: ciò che è scritto nei fogli mandati resta ciò che il programma conta. In un esercizio chiuso la scelta non si
+     * cambia: la conferma vale per l'invio e non si salva.
+     *
+     * @param  array<int, mixed>  $persone  chiavi: gli id delle persone
+     */
+    private function confermaLeProposte(Condominio $condominio, Esercizio $esercizio, array $letto, array $persone, mixed $conferme, ?User $utente): void
+    {
+        $proposte = $this->proposteNonScelte($letto, $persone);
+        if ($proposte === []) {
+            return;
+        }
+        $confermate = array_filter(is_array($conferme) ? $conferme : [], 'is_string');
+        if (array_diff(array_column($proposte, 'chiave'), $confermate) !== []) {
+            throw new FogliNonInviatiException(self::CONFERMA_LE_SCELTE);
+        }
+        if ($esercizio->stato === 'chiuso') {
+            return;
+        }
+        foreach ($proposte as $p) {
+            $scelta = SceltaInquilinoSenzaRate::firstOrNew(['esercizio_id' => $esercizio->id, 'gestione_id' => $p['gestione_id'],
+                'immobile_id' => $p['immobile_id'], 'anagrafica_id' => $p['anagrafica_id']]);
+            $scelta->fill(['condominio_id' => $condominio->id, 'scelta' => $p['scelta'], 'importo_inquilino' => null, 'nota' => null]);
+            $scelta->user_id = $utente?->id;
+            RegistroModifiche::durante(GestiDelRegistro::inquilinoSenzaRate($condominio, $esercizio, $scelta, $p['parte'], null), fn () => $scelta->save());
+        }
+    }
 
     /**
      * Le scelte della finestra: le persone (`chi`, `pagina`), i tipi di indirizzo, l'oggetto e il testo (non vuoti, nella loro lunghezza, senza

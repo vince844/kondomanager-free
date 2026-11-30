@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Impostazioni;
 
 use App\Http\Controllers\Controller;
 use App\Models\MailLog;
+use App\Notifications\Impostazioni\ProvaDellaPostaNotification;
 use App\Services\Posta\CaselleDelloStudio;
 use App\Services\Posta\ErroreDellaPec;
 use App\Services\Posta\ImprontaDellaCasella;
@@ -14,10 +15,11 @@ use App\Services\Posta\MotivoDellaProva;
 use App\Services\Posta\ProveDelleCaselle;
 use App\Settings\MailSettings;
 use App\Support\FunzioniInstallazione;
+use App\Support\SegretoCifrato;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -31,12 +33,14 @@ use Inertia\Inertia;
  * amministrativo. Le impostazioni vengono salvate nel database tramite
  * Spatie Laravel Settings e applicate a runtime dal MailConfigServiceProvider.
  *
- * Driver supportati: smtp, sendmail.
+ * Driver supportati: smtp, sendmail, phpmail (la posta dell'hosting: la funzione mail() di PHP).
  *
  * La password SMTP salvata vale solo verso il server per cui è stata salvata: stesso host, porta e
  * cifratura. Con il campo della password vuoto, la prova e il salvataggio verso un'altra destinazione
  * chiedono di riscriverla: la password salvata non parte mai verso un server diverso da quello per cui
- * è stata scritta, e non resta accanto a un server nuovo (Coda 311).
+ * è stata scritta, e non resta accanto a un server nuovo (Coda 311). La password salvata che non si
+ * legge più (la chiave dell'applicazione è cambiata) non parte: la pagina lo dice e la prova chiede di
+ * riscriverla (Coda 760).
  *
  * Dalla 1.12.0-beta.13 la pagina è l'elenco delle caselle dello studio (decisione 572): la posta, qui, e
  * la casella PEC ({@see CasellaPecController}). Il programma ricorda l'ultima prova di ogni casella con
@@ -52,7 +56,7 @@ class MailSettingsController extends Controller
      * Passa al frontend le impostazioni correnti, l'host SMTP dal .env
      * (per mostrare lo stato del fallback) e un flag che indica se
      * la password è già salvata (per gestire il placeholder dinamico).
-     * La password non esce, nemmeno cifrata: la pagina sa solo se c'è (Coda 311).
+     * La password non esce, nemmeno cifrata: la pagina sa solo se c'è e se si legge (Code 311 e 760).
      */
     public function edit(Request $request, MailSettings $settings, CaselleDelloStudio $caselle)
     {
@@ -60,7 +64,9 @@ class MailSettingsController extends Controller
             // L'ultima prova (con l'impronta) e il giorno dell'impostazione sono del programma: la pagina li legge già scritti in `caselle`.
             'settings'      => Arr::except($settings->toArray(), ['mail_password', 'mail_impostata_il', 'mail_ultima_prova', 'promemoria_convocazioni']),
             'mail_host_env' => config('mail.mailers.smtp.host'),
-            'password_set'  => !empty($settings->mail_password),
+            'password_set'  => SegretoCifrato::decifra($settings->mail_password) !== null,
+            // C'è ma non si decifra più (Coda 760): va riscritta.
+            'password_illeggibile' => SegretoCifrato::illeggibile($settings->mail_password),
             'caselle'       => ['posta' => $caselle->posta(), 'pec' => $caselle->pec()],
             'invii'         => $caselle->invii(),
             // «Prima imposta la casella PEC dello studio» porta qui con la PEC aperta (proposta 11).
@@ -119,7 +125,7 @@ class MailSettingsController extends Controller
 
         $rules = [
             'mail_enabled'      => 'boolean',
-            'mail_driver'       => 'required|in:smtp,sendmail',
+            'mail_driver'       => 'required|in:smtp,sendmail,phpmail',
             'mail_from_address' => 'required|email',
             'mail_from_name'    => 'nullable|string',
         ];
@@ -162,7 +168,7 @@ class MailSettingsController extends Controller
                     $settings->mail_password = Crypt::encryptString($request->mail_password);
                 }
             } else {
-                // Sendmail non usa credenziali SMTP — puliamo i campi per consistenza
+                // Sendmail e la posta dell'hosting non usano credenziali SMTP — puliamo i campi per consistenza
                 $settings->mail_host       = null;
                 $settings->mail_port       = 587; // valore di default
                 $settings->mail_username   = null;
@@ -211,6 +217,15 @@ class MailSettingsController extends Controller
 
         $passwordSalvata = $driver === 'smtp' && $this->usaPasswordSalvata($request, $settings);
 
+        // La password salvata che non si legge più non si prova: non ha niente da mandare al server (Coda 760).
+        if ($passwordSalvata && SegretoCifrato::illeggibile($settings->mail_password)) {
+            return response()->json([
+                'success' => false,
+                'campo' => 'password',
+                'message' => __('impostazioni.error_test_mail_password_unreadable'),
+            ], 422);
+        }
+
         if ($passwordSalvata && ! $this->stessaDestinazione($request, $settings)) {
             return response()->json([
                 'success' => false,
@@ -219,10 +234,12 @@ class MailSettingsController extends Controller
         }
 
         // La casella provata, per ricordare la prova (decisione 572): vale per la casella salvata solo se è la stessa.
-        $password = $passwordSalvata ? $this->decryptOrRaw($settings->mail_password) : $request->mail_password;
-        $impronta = $driver === 'smtp'
-            ? ImprontaDellaCasella::di('smtp', $request->mail_host, $request->mail_port, $request->mail_encryption, $request->mail_username, $password)
-            : ImprontaDellaCasella::sendmail();
+        $password = $passwordSalvata ? SegretoCifrato::decifra($settings->mail_password) : $request->mail_password;
+        $impronta = match ($driver) {
+            'smtp' => ImprontaDellaCasella::di('smtp', $request->mail_host, $request->mail_port, $request->mail_encryption, $request->mail_username, $password),
+            'phpmail' => ImprontaDellaCasella::postaDellHosting(),
+            default => ImprontaDellaCasella::sendmail(),
+        };
 
         try {
             if ($driver === 'smtp') {
@@ -237,6 +254,10 @@ class MailSettingsController extends Controller
                 // Vedi MailConfigServiceProvider::applySmtpConfig(): 'scheme' è la chiave
                 // che Laravel usa davvero per decidere TLS/SSL, non 'encryption'.
                 Config::set('mail.mailers.smtp.scheme', $request->mail_encryption === 'ssl' ? 'smtps' : null);
+            } elseif ($driver === 'phpmail') {
+                // La posta dell'hosting: la funzione mail() di PHP, senza credenziali
+                Config::set('mail.mailers.phpmail', ['transport' => 'phpmail']);
+                Config::set('mail.default', 'phpmail');
             } else {
                 // Sendmail: nessuna credenziale necessaria
                 Config::set('mail.default', 'sendmail');
@@ -250,9 +271,9 @@ class MailSettingsController extends Controller
                 app('mail.manager')->forgetMailers();
             }
 
-            Mail::raw('Test invio email riuscito!', function ($m) use ($request) {
-                $m->to($request->test_email)->subject('Test Connessione');
-            });
+            // Composta come le email vere, in testo e HTML: sulla posta dell'hosting una di solo testo prende una scritta in fondo che le altre non hanno,
+            // e una riga sola finiva nello spam mentre le ricevute arrivavano (Coda 875).
+            Notification::route('mail', $request->test_email)->notifyNow(new ProvaDellaPostaNotification((string) $request->mail_from_address));
 
             ProveDelleCaselle::ricordaPosta(true, null, (string) $request->test_email, $impronta);
 
@@ -272,7 +293,7 @@ class MailSettingsController extends Controller
             // Salva il fallimento nel log email per diagnostica
             MailLog::create([
                 'recipient'     => $request->test_email,
-                'subject'       => 'Test Connessione (Fallito)',
+                'subject'       => ProvaDellaPostaNotification::oggetto(),
                 'mailer'        => $driver,
                 'status'        => 'failed',
                 'error_message' => $e->getMessage(),
@@ -294,7 +315,7 @@ class MailSettingsController extends Controller
                 $risposta['motivo'] = [
                     'chiave' => MotivoDellaProva::ALTRO,
                     'titolo' => 'Questo hosting non permette di lanciare il programma sendmail.',
-                    'fai' => 'Scegli un server di posta (SMTP), oppure scarica i PDF e mandali dal tuo programma di posta.',
+                    'fai' => 'Scegli «La posta dell\'hosting» o un server di posta (SMTP).',
                     'breve' => 'questo hosting non permette di lanciare il programma sendmail',
                     'azione' => null,
                 ];
@@ -369,20 +390,5 @@ class MailSettingsController extends Controller
         $cifratura = is_scalar($cifratura) ? strtolower(trim((string) $cifratura)) : '';
 
         return in_array($cifratura, ['', 'null', 'none'], true) ? '' : $cifratura;
-    }
-
-    /**
-     * Decripta una stringa cifrata con Crypt::encryptString().
-     * Se la decriptazione fallisce (es. dati non cifrati o chiave cambiata),
-     * restituisce la stringa grezza come fallback.
-     */
-    private function decryptOrRaw(?string $value): ?string
-    {
-        if (!$value) return null;
-        try {
-            return Crypt::decryptString($value);
-        } catch (\Exception $e) {
-            return $value;
-        }
     }
 }

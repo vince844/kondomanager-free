@@ -183,7 +183,7 @@ test('l\'email «nuovo commento» arriva al partecipante di un altro palazzo, no
     expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->collaboratrice, $this->lucia));
 });
 
-test('lo studio che l\'email avvisa è quello dei palazzi della discussione: di Borea per un commento da Aurora, mai di un palazzo che non è fra i destinatari', function () {
+test('lo studio che l\'email avvisa è chi apre la scheda con la voce accesa, di qualunque palazzo o senza anagrafica', function () {
     $c = ccmComunicazione([$this->aurora, $this->borea], $this->admin);
     $cirro = Condominio::factory()->create(['nome' => 'Condominio Cirro']);
     $studioBorea = ccmUtente([$this->borea->id], 'Studio Borea', \App\Enums\Role::AMMINISTRATORE->value);
@@ -191,14 +191,14 @@ test('lo studio che l\'email avvisa è quello dei palazzi della discussione: di 
     $studioSenza = ccmStudioSenzaAnagrafica('Studio Senza Anagrafica');
 
     ccmScrivi($this, $this->mario, $c, ccmChiaveUnica(), 'Da Aurora')->assertSessionHasNoErrors();
-    expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->admin, $this->collaboratrice, $studioBorea));
+    expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->admin, $this->collaboratrice, $studioBorea, $studioCirro, $studioSenza));
 
-    // Lo studio senza un'anagrafica fra i destinatari risponde: il commento non ha un condominio, e l'avviso va allo studio dei
-    // palazzi della discussione e a chi partecipa, non a tutto il pannello.
+    // Lo studio senza un'anagrafica fra i destinatari risponde: il commento non ha un condominio, e l'avviso va agli altri dello
+    // studio e a chi partecipa; mai a chi ha scritto.
     Notification::fake();
     ccmScrivi($this, $studioSenza, $c, ccmChiaveUnica(), 'Risponde lo studio', 'admin')->assertSessionHasNoErrors();
-    expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->admin, $this->collaboratrice, $studioBorea, $this->mario))
-        ->and(ccmDestinatari(NuovoCommentoNotification::class))->not->toContain($studioCirro->id);
+    expect(ccmDestinatari(NuovoCommentoNotification::class))->toBe(ccmIds($this->admin, $this->collaboratrice, $studioBorea, $studioCirro, $this->mario))
+        ->and(ccmDestinatari(NuovoCommentoNotification::class))->not->toContain($studioSenza->id);
 });
 
 test('il commento dello studio senza anagrafica fra i destinatari ha il condominio vuoto, e si vede, si conta, si modera', function () {

@@ -32,6 +32,12 @@ const riepilogo = {
 const casse = [{ id: 7, nome: 'Conto corrente condominiale', tipo: 'banca' }, { id: 8, nome: 'Cassa contanti', tipo: 'contanti' }];
 const frase = 'Per tutto l\'esercizio, la scheda Cassa del rendiconto chiude «Conto corrente condominiale» allo stesso saldo, € 2.962,03.';
 
+// La testata di prova mostra il ritorno che la pagina le passa e i suoi pulsanti.
+const testata = {
+    props: ['backUrl', 'backText', 'hasTextGuide'],
+    template: '<header data-test="testata"><a data-test="indietro" :href="backUrl">{{ backText }}</a><button v-if="hasTextGuide !== undefined" data-test="guida" @click="$emit(\'open-text-guide\')">Guida</button><slot name="actions" /></header>',
+};
+
 let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; });
 
@@ -42,7 +48,7 @@ function monta(filters: Record<string, unknown>, confronto: unknown = null) {
             righe: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 20 } }, riepilogo, filters, casse, confronto_scheda: confronto } as any,
         global: { stubs: { GestionaleLayout: slot, MovimentiLayout: slot, DataTable: true, Alert: true, Dialog: slot, DialogContent: slot, DialogHeader: slot,
             DialogTitle: slot, DialogDescription: slot, DropdownMenu: slot, DropdownMenuTrigger: slot, DropdownMenuContent: slot, DropdownMenuItem: slot,
-            PageHeaderGuide: { template: '<header data-test="testata"><slot name="actions" /></header>' } } },
+            PageHeaderGuide: testata } },
     });
     return w;
 }
@@ -50,12 +56,12 @@ function monta(filters: Record<string, unknown>, confronto: unknown = null) {
 describe('il registro filtrato per cassa', () => {
     test('arrivando dalla scheda Cassa: un ritorno solo, il pulsante della testata che riporta alla scheda; la cassa delle card; la riga del confronto con la scheda', () => {
         const p = monta({ cassa: 7, da: 'cassa' }, { cassa: 'Conto corrente condominiale', differenza: 0, frase });
-        const ritorno = p.get('[data-test="testata"] [data-test="torna-al-rendiconto"]');
-        expect(ritorno.text()).toBe('Torna alla scheda Cassa');
+        const ritorno = p.get('[data-test="testata"] [data-test="indietro"]');
+        expect(ritorno.text()).toBe('Cassa');
         expect(ritorno.attributes('href')).toBe('/gestionale/86/esercizi/100/rendiconto/cassa');
         // Un ritorno solo: niente secondo collegamento sotto la testata.
         expect(p.find('[data-test="torna-alla-scheda-cassa"]').exists()).toBe(false);
-        expect(p.findAll('a').filter((a) => a.text().startsWith('Torna'))).toHaveLength(1);
+        expect(p.findAll('a').filter((a) => a.attributes('href') === '/gestionale/86/esercizi/100/rendiconto/cassa' && a.text() === 'Cassa')).toHaveLength(1);
         expect(p.get('[data-test="cassa-filtrata"]').text()).toBe('Solo «Conto corrente condominiale»: il riporto, le entrate, le uscite e il saldo sono di questa cassa.');
         expect(p.get('[data-test="confronto-scheda"]').text()).toContain(frase);
         // Con la sola cassa, entrate e uscite non sono «parziali».
@@ -65,7 +71,8 @@ describe('il registro filtrato per cassa', () => {
     test('il filtro della cassa senza arrivare dalla scheda: niente ritorno; senza filtro niente riga della cassa né confronto', () => {
         const p = monta({ cassa: 8 });
         expect(p.find('[data-test="torna-alla-scheda-cassa"]').exists()).toBe(false);
-        expect(p.get('[data-test="torna-al-rendiconto"]').text()).toBe('Torna al rendiconto');
+        expect(p.get('[data-test="indietro"]').text()).toBe('Rendiconto');
+        expect(p.get('[data-test="indietro"]').attributes('href')).toBe('/gestionale/86/esercizi/100/rendiconto');
         expect(p.get('[data-test="cassa-filtrata"]').text()).toContain('«Cassa contanti»');
         w?.unmount();
         const q = monta({});
@@ -77,6 +84,15 @@ describe('il registro filtrato per cassa', () => {
     test('con un periodo, entrate e uscite restano «parziali» anche per una cassa', () => {
         const p = monta({ cassa: 7, data_da: '2026-06-01' });
         expect(p.text()).toContain('Totale entrate (parziale)');
+    });
+});
+
+describe('la guida del registro', () => {
+    test('il pulsante «Guida» della testata apre il cassetto', async () => {
+        const p = monta({});
+        expect(p.findComponent({ name: 'RegistroContabilitaGuide' }).props('open')).toBe(false);
+        await p.get('[data-test="guida"]').trigger('click');
+        expect(p.findComponent({ name: 'RegistroContabilitaGuide' }).props('open')).toBe(true);
     });
 });
 
@@ -93,7 +109,7 @@ describe('«Come è composta», il saldo della cassa filtrata', () => {
                 righe: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 20 } }, riepilogo: r, filters: { cassa: 7, da: 'cassa' }, casse, confronto_scheda: null } as any,
             global: { stubs: { GestionaleLayout: slot, MovimentiLayout: slot, DataTable: true, Alert: true, Dialog: slot, DialogContent: slot, DialogHeader: slot,
                 DialogTitle: slot, DialogDescription: slot, DropdownMenu: slot, DropdownMenuTrigger: slot, DropdownMenuContent: slot, DropdownMenuItem: slot,
-                PageHeaderGuide: { template: '<header data-test="testata"><slot name="actions" /></header>' } } },
+                PageHeaderGuide: testata } },
         });
         return w;
     }

@@ -16,8 +16,11 @@ import money from 'v-money3';
 import { i18nVue, loadLanguageAsync } from 'laravel-vue-i18n';
 import FinestraConfermaPassword from './components/FinestraConfermaPassword.vue';
 import { conConferma } from './lib/clientHttpConConferma';
+import { montaDopoLaLingua } from './lib/montaDopoLaLingua';
 // Beta.12: i menu `v-select` si chiudono dopo la scelta, anche dentro una finestra (prima di ogni pagina).
 import './lib/vSelectChiusoDopoLaScelta';
+// Con un menu aperto Esc chiude il menu e non la finestra; una ricerca senza risultati lo dice nella lingua della pagina.
+import './lib/vSelectDelProgramma';
 
 createInertiaApp({
     // Una richiesta che riceve 423 «serve la password» apre la finestra della conferma e si rifà da sola, con gli stessi
@@ -42,26 +45,32 @@ createInertiaApp({
             const app = createApp({ render: () => [h(App, props), h(FinestraConfermaPassword)] })
                 .use(plugin)
                 .use(ZiggyVue)
-                .use(money)
-                .use(i18nVue, {
-                    lang: props.initialPage.props.locale as string,
-                    resolve: async (lang: string) => {
-                        const langs = import.meta.glob('../../lang/*.json');
-                        return await langs[`../../lang/${lang}.json`]();
-                    },
-                });
+                .use(money);
 
-            app.mount(el);
+            // La pagina si monta quando il file della lingua è arrivato: prima si leggevano le chiavi al posto del testo (Code 188 e 885). Se non arriva,
+            // dopo tre secondi si monta lo stesso.
+            const quandoArrivaLaLingua = montaDopoLaLingua(() => {
+                app.mount(el);
 
-            // Usiamo un watcher dopo il mount per intercettare i cambiamenti di Inertia
-            watch(
-                () => usePage().props.locale,
-                (newLocale) => {
-                    if (newLocale) {
-                        loadLanguageAsync(newLocale as string);
+                // Usiamo un watcher dopo il mount per intercettare i cambiamenti di Inertia
+                watch(
+                    () => usePage().props.locale,
+                    (newLocale) => {
+                        if (newLocale) {
+                            loadLanguageAsync(newLocale as string);
+                        }
                     }
-                }
-            );
+                );
+            });
+
+            app.use(i18nVue, {
+                lang: props.initialPage.props.locale as string,
+                resolve: async (lang: string) => {
+                    const langs = import.meta.glob('../../lang/*.json');
+                    return await langs[`../../lang/${lang}.json`]();
+                },
+                onLoad: quandoArrivaLaLingua,
+            });
         },
     progress: {
         color: '#4B5563',

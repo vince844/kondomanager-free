@@ -100,6 +100,36 @@ describe('Coda 438 — la stima dello sforo e il già versato di un altro eserci
         expect(vm.vociInSforo[0].sforoLordoCents).toBe(490_000);
     });
 
+    test('lo stesso caso con il «Preventivo 2026» già generato (€ 1.200,00 chiesti, i € 300,00 già tolti): la stima è € 4.900,00, quanto chiede l\'integrativo', async () => {
+        const conto = { ...CONTO, piani_per_esercizio: { '41': { tolto: 30_000, lordo: 120_000 } } };
+        const w = render(conto as any);
+        const vm = w.vm as any;
+        vm.form.esercizio_id = 41;
+        vm.form.fornitore_id = 10;
+        await w.vm.$nextTick();
+        vm.form.righe[0].conto_id = CONTO.id;
+        vm.form.righe[0].importo_imponibile = 6100;
+        vm.form.righe[0].aliquota_iva = 0;
+        await w.vm.$nextTick();
+
+        expect(vm.budgetImpacts.find((i: any) => i.id === CONTO.id).residuoNettoStimatoCents).toBe(490_000);
+    });
+
+    test('il piano già generato è di un altro esercizio (2027) e il già versato vale solo nel 2026: la stima resta € 4.659,02', async () => {
+        const conto = { ...CONTO, piani_per_esercizio: { '42': { tolto: 30_000, lordo: 120_000 } } };
+        const w = render(conto as any);
+        const vm = w.vm as any;
+        vm.form.esercizio_id = 41;
+        vm.form.fornitore_id = 10;
+        await w.vm.$nextTick();
+        vm.form.righe[0].conto_id = CONTO.id;
+        vm.form.righe[0].importo_imponibile = 6100;
+        vm.form.righe[0].aliquota_iva = 0;
+        await w.vm.$nextTick();
+
+        expect(vm.budgetImpacts.find((i: any) => i.id === CONTO.id).residuoNettoStimatoCents).toBe(465_902);
+    });
+
     // Il già versato senza esercizio (€ 100,00) vale in tutti i piani della voce, quindi in quello di ogni esercizio, e si somma a quello dell'esercizio.
     const CONTO_CON_TUTTI = { ...CONTO, gia_versato_cents: 40_000, gia_versato_per_esercizio: { tutti: 10_000, '41': 30_000 } };
 

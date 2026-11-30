@@ -141,8 +141,9 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
             expect(percorso(intero).classes()).toContain('shrink-0');
             expect(percorso(intero).classes()).not.toContain('truncate');
         }
-        // Perché la fila ci stia in 80rem con il nome del percorso a 9rem: il riquadro del percorso più stretto e il nome nel pulsante a 11rem.
-        expect(w.get('nav').classes()).toEqual(expect.arrayContaining(['px-3', 'gap-1.5']));
+        // Perché la fila ci stia in 80rem con il nome del percorso a 9rem: il riquadro del percorso più stretto e il nome nel pulsante a 11rem. Con il percorso
+        // a 11 px (Coda 647) il riquadro si stringe ancora: con `px-3 gap-1.5` il percorso sporgeva di 18 px, misurato a 1280 e a 1536 px.
+        expect(w.get('nav').classes()).toEqual(expect.arrayContaining(['px-2', 'gap-1']));
         const nelPulsante = w.get('[data-testid="nome-condominio"]');
         expect(nelPulsante.classes()).toEqual(expect.arrayContaining(['max-w-[11rem]', 'truncate']));
         expect(nelPulsante.classes()).not.toContain('xl:max-w-[16rem]');
@@ -225,7 +226,8 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         expect(indietro().attributes('title')).toBeUndefined();
         expect(indietro().get('span').classes().filter((c) => c.includes('sr-only'))).toEqual([]);
         expect(w.get('nav').classes()).toEqual(expect.arrayContaining(['px-4', 'gap-2']));
-        expect([...fila().element.parentElement!.classList]).not.toContain('md:max-w-full');
+        // Coda 339: senza `una-fila` la colonna dei pulsanti non è più larga della riga (dentro vanno a capo); con `una-fila` resta com'era.
+        expect(fila().element.parentElement!.classList.contains('md:max-w-full')).toBe(!(suoi as { unaFila?: boolean }).unaFila);
         expect(osservatori).toEqual([]);
     });
 

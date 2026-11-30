@@ -14,7 +14,6 @@ return [
 
     // Il portale di un account senza anagrafica (CheckHasAnagrafica): la pagina dei propri dati dice perché ci si arriva.
     'account_without_anagrafica' => 'Il tuo account non è ancora collegato a un\'anagrafica: per usare il portale compila qui i tuoi dati.',
-    'panel_without_anagrafica' => 'Il portale dei condòmini si apre solo con un\'anagrafica collegata all\'account, e il tuo non ne ha una: usa il pannello.',
 
     // Le pagine e le azioni delle anagrafiche del pannello, a chi non ha il permesso (AnagraficaPolicy).
     'permessi' => [

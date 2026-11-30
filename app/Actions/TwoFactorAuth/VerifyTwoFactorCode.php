@@ -23,6 +23,9 @@ use PragmaRX\Google2FA\Google2FA;
  *    usato si ricorda per utente (`verifyKeyNewer`). Nella cache e non nel database, per non toccare lo
  *    schema: un codice vale al massimo un minuto e mezzo, quindi perdere il ricordo con uno svuotamento
  *    della cache riapre al più quella finestra.
+ *
+ * Se il segreto non si decifra più (la chiave dell'applicazione è cambiata, Coda 760) esce la `DecryptException`: il codice non è «non valido», e chi
+ * chiama lo dice.
  */
 class VerifyTwoFactorCode
 {
@@ -47,10 +50,13 @@ class VerifyTwoFactorCode
 
         $chiave = self::chiaveUltimoCodice($user);
 
+        // Fuori dal `try`: la chiave cambiata non è un codice sbagliato (Coda 760).
+        $segreto = decrypt($user->two_factor_secret);
+
         try {
             // Con un ultimo periodo noto (0 se non c'è) la libreria restituisce il periodo del codice
             // trovato, o `false`; e accetta solo periodi successivi a quello.
-            $periodo = $google2fa->verifyKeyNewer(decrypt($user->two_factor_secret), $code, (int) Cache::get($chiave, 0), self::FINESTRA);
+            $periodo = $google2fa->verifyKeyNewer($segreto, $code, (int) Cache::get($chiave, 0), self::FINESTRA);
         } catch (\Exception $e) {
             return false;
         }

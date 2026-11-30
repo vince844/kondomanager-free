@@ -1,7 +1,7 @@
 # 💾 Synology NAS Installation (Container Manager)
 
 <!-- verifica-documentazione -->
-> **Status:** Matches the code — **rewritten on 04/11/2026 against 1.12.0-beta.1, and not yet tried on a Synology NAS.** It describes the `ghcr.io/vince844/kondomanager-core` image of 1.11.0, the same one as the site's [Docker (production) guide](https://kondomanager.com/docs/installation-docker-produzione.html) (written in Italian), which was tried on Docker Desktop (macOS, under emulation) and not on a NAS. The DSM interface steps are written from how Synology documents Container Manager (DSM 7.2) and have not been verified on a real device. The previous version of this guide had you build the code from source with the development stack (debug on, test passwords, ports open on the network): it has been replaced.
+> **Status:** Matches the code — **rewritten on 04/11/2026 against 1.12.0-beta.1, updated on 30/11/2026 with 1.12.0-beta.16, and not yet tried on a Synology NAS.** The parts about a start that stops and about the new version apply from 1.12.0. It describes the `ghcr.io/vince844/kondomanager-core` image of 1.11.0, the same one as the site's [Docker (production) guide](https://kondomanager.com/docs/installation-docker-produzione.html) (written in Italian), which was tried on Docker Desktop (macOS, under emulation) and not on a NAS. The DSM interface steps are written from how Synology documents Container Manager (DSM 7.2) and have not been verified on a real device. The previous version of this guide had you build the code from source with the development stack (debug on, test passwords, ports open on the network): it has been replaced.
 <!-- /verifica-documentazione -->
 
 > ⚠️ **This guide has not yet been tried on a Synology NAS.** The files and commands come from the production image, which was tried elsewhere; the DSM interface steps were not. The first time, do it in a new folder, without touching the shared folders you already have: the «Removing the trial» section, at the end, says how to take everything away.
@@ -144,7 +144,10 @@ If you prefer the terminal and have SSH access, `sudo docker compose -f /volume1
 
 ## If something goes wrong
 
-**The container keeps restarting, and the log says «APP_KEY manca».**
+**The container is running but «unhealthy», and the log says «AVVIO FERMO al passo …» (start stopped at the step …).**
+From 1.12.0 a start that fails does not make the container exit: the log says which step stopped and why, and every address answers 503 with `{"status":"avvio non riuscito"}`. Fix what the lines above «AVVIO FERMO» say, then restart the container, or recreate the project if you changed the `.env`. The container does not retry on its own: even after a passing fault (for instance the database coming back late) it must be restarted. The last ten starts are also in `storage/logs/avvio.json`, in the `storage` volume. With earlier versions the container keeps restarting, and the reason is in the log anyway. If you prefer a failed start to make the container exit (so Docker restarts it), write `KM_DOPO_UN_AVVIO_FERMO: "esci"` in the `environment:` of `app`.
+
+**The log says «APP_KEY manca» (APP_KEY is missing).**
 The key did not reach the container: write it as in Step 2 in the `.env` file, in the same folder as the `docker-compose.yml`.
 
 **«invalid reference format» appears and the project does not start.**
@@ -156,8 +159,14 @@ The `.env` was not read. Docker Compose writes these warnings in the log of the 
 **«Mancano i dati dell'amministratore: nessuna scrittura» (the administrator's details are missing).**
 The database is empty and the administrator's details are missing or not valid: you need a valid email in `INSTALL_ADMIN_EMAIL`, a password of at least 10 characters in `INSTALL_ADMIN_PASSWORD` and, if you write it, a name of at least 2. The lines before say which. The container has written nothing: fix the `.env` and recreate the project.
 
-**«Il database non risponde: nessuna scrittura» (the database does not answer).**
-The database did not answer within 120 seconds. Check the log of the `db` container.
+**The log says «rifiuta l'accesso (utente o password sbagliati)» (access refused: wrong user or password).**
+The database answers, but the user or password are not the ones it was created with. MySQL reads `MYSQL_PASSWORD` only when it creates the `database` volume the first time: changing `DB_PASSWORD` later does not change the database password. Put the previous one back in the `.env` and recreate the project.
+
+**The log says «il database non esiste o l'utente non lo vede» (the database does not exist or the user cannot see it).**
+The names of the `db` service (`MYSQL_DATABASE`, `MYSQL_USER`) and of `app` (`DB_DATABASE`, `DB_USERNAME`) do not match: put them back as in Step 1.
+
+**The log says «Il database non risponde dopo 600 secondi» (the database does not answer after 600 seconds).**
+The container waited ten minutes: check the log of the `db` container. If on your NAS the first start of MySQL takes longer, write `KM_ATTESA_DATABASE: "1200"` in the `environment:` of `app` and recreate the project. With versions before 1.12.0 the wait is 120 seconds.
 
 **`/up` answers 503 and the log says «storage/app NON è su un volume separato».**
 The `storage` volume is missing in the `docker-compose.yml`: put it back as in Step 1. Without it, documents and backups would disappear the first time the container is recreated.
@@ -195,6 +204,23 @@ Inside the container the update from the panel is turned off: updating means usi
    `pull app` downloads only KondoManager's image: the database stays as it is (a `pull` with no name would also download a new MySQL). Which Container Manager button does the same thing is not verified.
 
 At start the container applies the migrations and brings permissions, municipalities, ATECO and the version up to date, before serving a single page.
+
+If the start of the new version fails, the container stays up and says where it stopped (see «If something goes wrong»). Once the problem is fixed, restart it with `sudo docker compose -f /volume1/docker/kondomanager/docker-compose.yml restart app`; if you changed the `.env`, run `up -d` again.
+
+## The new version notice
+
+*From 1.12.0.*
+
+- **What it does:** once a day it requests only the file `https://kondomanager.com/packages/latest.json`. If a new version is out, the updates page (Settings → System updates) says to update the image. It downloads nothing and updates nothing.
+- **What leaves your server:** the request carries no data from the program, not even the version in use or an identifier. As with any visit, the kondomanager.com server sees the IP address it comes from; these requests are used to count how many installations are in use.
+- **How to turn it off:** it is on by default (`CONTROLLO_VERSIONE_NUOVA=true` in the image). To turn it off (`CONTROLLO_VERSIONE_NUOVA=false`), in the `environment:` of the `app` service:
+
+```yaml
+    environment:
+      CONTROLLO_VERSIONE_NUOVA: "false"
+```
+
+- **Where it never runs:** where updates are done by whoever manages the installation (`KM_UPDATE_CHANNEL=managed`).
 
 ## The backup and the volumes
 

@@ -6,7 +6,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <x-mail::layout>
 {{-- Header --}}
 <x-slot:header>
-<x-mail::header :url="config('app.url')">
+<x-mail::header>
 {{ \App\Support\Email\NomeNelleEmail::nome() }}
 </x-mail::header>
 </x-slot:header>

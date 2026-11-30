@@ -14,9 +14,9 @@
  * - lo storno di un pagamento la cui ritenuta è in una delega **confermata** si ferma e lo dice («riportala in bozza, poi storna il
  *   pagamento»): decide l'amministratore, il programma non la riporta in bozza da sé. Lo stesso per la modifica che ne cambia la data
  *   o la ritenuta;
- * - con una delega **già versata** lo storno e la modifica passano come prima, e il programma avvisa (decisione 704): lo storno dice che la
- *   ritenuta è già stata versata e di non versarla di nuovo, e la delega nuova del pagamento rifatto lo dice nella scheda e nello
- *   scadenzario. Prima non lo diceva nessuno: il pagamento rifatto faceva nascere una bozza di € 800,00 con l'Erario già a € 0,00;
+ * - con una delega **già versata** lo storno e la modifica passano come prima (decisione 704): lo storno dice che la ritenuta è già stata
+ *   versata, e il pagamento rifatto della stessa fattura la riconosce e non la porta in una delega nuova (la ritenuta di una fattura si versa
+ *   una volta). Prima il pagamento rifatto faceva nascere una bozza di € 800,00 con l'Erario già a € 0,00;
  * - il versamento rifiuta una delega che porta la ritenuta di un pagamento stornato, e «Conferma la delega» pure;
  * - «Aggiorna scadenze» senza niente di nuovo distingue le ritenute «già nella delega confermata» da quelle «già versate».
  */
@@ -306,14 +306,15 @@ test('T6_754_10 — il pagamento con la ritenuta già versata si storna e si mod
     b14csStorno($this, $ctx, $pagamento)->assertSessionHas('message', [
         'type' => 'warning',
         'message' => 'Storno eseguito con successo. Le fatture collegate sono state riaperte e il saldo del conto è stato ripristinato. '
-            ."La ritenuta di questo pagamento (€ 800,00) è già stata versata con la delega F24 del {$versata}: quando rifai il pagamento, non versarla di nuovo.",
+            ."La ritenuta di questo pagamento (€ 800,00) è già stata versata con la delega F24 del {$versata}: il pagamento rifatto della stessa fattura la riconosce, e non entra in una delega nuova. "
+            .'Vale anche se storni la fattura e la registri di nuovo con lo stesso numero e la stessa data; con un altro numero o un\'altra data il pagamento nuovo non la riconosce.',
     ]);
     expect($pagamento->fresh()->stato)->toBe(StatoPagamentoFornitore::STORNATO)
         ->and($delega->fresh()->stato)->toBe(StatoDelegaF24::VERSATA)
         ->and(b14csErario($ctx[0]->id))->toBe(0);
 });
 
-test('T6_754_10 — la delega nuova del pagamento rifatto dice, nella scheda e nello scadenzario, che quella ritenuta è già stata versata', function () {
+test('T6_754_10 — il pagamento rifatto riconosce la ritenuta già versata: nessuna delega nuova, e lo scadenzario non ha avvisi', function () {
     [$ctx, $delega, $pagamento] = b14csDelega($this);
     $scheda = fn (DelegaF24 $d) => $this->actingAs($this->admin)->get(route('admin.gestionale.f24.show', [$ctx[0]->id, $d->id]))
         ->assertOk()->viewData('page')['props'];
@@ -325,25 +326,17 @@ test('T6_754_10 — la delega nuova del pagamento rifatto dice, nella scheda e n
         ->and($scadenzario()['avvisi_ritenute_gia_versate'])->toBe([]);
 
     b14csVersa($this, $ctx, $delega)->assertSessionHasNoErrors();
-    $versata = $delega->fresh()->data_versamento->format('d/m/Y');
     b14csStorno($this, $ctx, $pagamento)->assertSessionHasNoErrors();
-    $fattura = FatturaPassiva::firstOrFail();
-    (new PagamentoFornitoreService)->registraPagamento(datiPagamento($ctx, $fattura->fresh(), [
+    (new PagamentoFornitoreService)->registraPagamento(datiPagamento($ctx, FatturaPassiva::firstOrFail()->fresh(), [
         'data_pagamento' => now()->toDateString(),
         'esercizio_id' => $ctx[1]->id,
     ]));
     $this->actingAs($this->admin)->post(route('admin.gestionale.f24.genera', $ctx[0]->id))->assertSessionHasNoErrors();
-    $nuova = DelegaF24::where('condominio_id', $ctx[0]->id)->aperte()->sole();
 
-    $avviso = "La ritenuta della fattura n. {$fattura->numero_documento} di {$ctx[3]->ragione_sociale} è già stata versata con la delega del {$versata} "
-        .'(il pagamento è stato poi stornato): non versarla di nuovo.';
-    expect($scheda($nuova)['avvisi_ritenute_gia_versate'])->toBe([$avviso])
-        ->and($scadenzario()['avvisi_ritenute_gia_versate'])->toBe([['delega_id' => $nuova->id, 'messaggio' => $avviso]])
-        // La versata stessa non avvisa di sé.
+    // La ritenuta di una fattura si versa una volta: la delega nuova non nasce, e l'Erario resta a € 0,00. Le deleghe nate prima con la
+    // ritenuta intera del pagamento rifatto avvisano ancora (`Beta16RitenutaGiaVersataPagamentoRifattoTest`).
+    expect(b14csAperte($ctx[0]->id))->toBe([])
+        ->and(b14csErario($ctx[0]->id))->toBe(0)
+        ->and($scadenzario()['avvisi_ritenute_gia_versate'])->toBe([])
         ->and($scheda($delega)['avvisi_ritenute_gia_versate'])->toBe([]);
-
-    // Confermata, lo dice ancora.
-    b14csConferma($this, $ctx, $nuova);
-    expect($scheda($nuova)['avvisi_ritenute_gia_versate'])->toBe([$avviso])
-        ->and($scadenzario()['avvisi_ritenute_gia_versate'])->toBe([['delega_id' => $nuova->id, 'messaggio' => $avviso]]);
 });

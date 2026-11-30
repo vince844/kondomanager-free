@@ -14,6 +14,7 @@ export interface BackupItem {
   status: 'pending' | 'dumping_database' | 'archiving_files' | 'finalizing' | 'completed' | 'failed';
   type: 'full' | 'db_only';
   encrypted: boolean;
+  description: string | null;
   progress: BackupProgress | null;
   size: number | null;
   checksum: string | null;

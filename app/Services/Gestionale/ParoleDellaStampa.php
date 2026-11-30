@@ -30,6 +30,10 @@ final class ParoleDellaStampa
             .'riparto fosse conservato: è nel verbale dell\'assemblea che li ha approvati.',
         RiepilogoPerCompetenza::FRASE_DELIBERATO_DIVISO => '* Divisa fra le voci con gli importi di oggi: il piano delle rate ha fissato il capitolo, o nessuna voce, e non quanto '
             .'chiedeva ogni voce.',
+        RiepilogoPerCompetenza::CODA_PIANO_SENZA_RATE => ' è approvato ma le rate non sono ancora state preparate: il deliberato con le rate ci sarà quando lo saranno.',
+        RiepilogoPerCompetenza::CODA_PIANI_SENZA_RATE => ' sono approvati ma le rate non sono ancora state preparate: il deliberato con le rate ci sarà quando lo saranno.',
+        RiepilogoPerCompetenza::CODA_PIANO_SENZA_RATE_SOLA => ' è approvato ma le rate non sono ancora state preparate.',
+        RiepilogoPerCompetenza::CODA_PIANI_SENZA_RATE_SOLA => ' sono approvati ma le rate non sono ancora state preparate.',
         ControlliDelConguaglio::NOTA_NON_LETTO => ControlliDelConguaglio::NOTA_NON_LETTO_STAMPA,
         ControlliDelConguaglio::RIMEDIO_PASSAGGIO => 'I giorni in mezzo non hanno un titolare: se chi è entrato lo è dalla vendita, la sua data di inizio va corretta.',
         ControlliDelConguaglio::RIMEDIO_PASSAGGIO_ANCHE => 'Dove un titolare è entrato senza un passaggio, i giorni prima non hanno un titolare: se è entrato dalla vendita, la sua data di inizio va corretta.',

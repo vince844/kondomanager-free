@@ -38,6 +38,17 @@ afterEach(() => { w?.unmount(); w = null; axiosPost.mockReset(); });
 const pulito = (t: string) => t.replace(/\s+/g, ' ').trim();
 
 describe('il registro', () => {
+    test('una lettera per email ferma da più di 3 giorni dice da quando, con il collegamento all\'Action inbox dove si decide', () => {
+        monta([lettera({ tipo: 'sollecito', stato: 'in_coda', righe: [
+            { id: 12, canale: 'email', formato: null, destinatario: 'ugo@x.it', stato: 'in_coda', quando: '2026-03-20 10:00', errore: null, spedizione: null, spedibile: false,
+                rimandabile: false, ferma: { dal: '2026-03-20', url: '/admin/inbox?condominio_id=3&email_ferme=3' } },
+        ] })]);
+        const ferma = w!.get('[data-testid="ferma-12"]');
+        expect(pulito(ferma.text())).toBe('Ferma dal 20/03: decidi nell\'Action inbox');
+        expect(ferma.get('a').attributes('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
+        expect(pulito(w!.text())).toContain('In coda dal 20/03/2026 alle 10:00, per ugo@x.it');
+    });
+
     test('la lettera: il tipo, il giorno, chi, il totale di allora e il residuo di oggi, il PDF conservato verificato, le prove e gli eventi', () => {
         const t = pulito(monta([lettera()]).text());
         expect(t).toContain('Diffida del 20/03/2026 alle 10:00, da Anna Studio');

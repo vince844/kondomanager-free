@@ -4,13 +4,10 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 /**
- * ⚠️ **Preesistente, non introdotto dalla 1.11.0-beta.13** — trovato dalla revisione
- * avversariale della beta.13, ma il difetto esiste da quando l'indice unico su
- * `fatture_passive` esiste (24/02/2026). Stornando lo stesso giorno due fatture dello
- * stesso fornitore con lo stesso numero, `StornoFatturaController` genera due note di
- * credito entrambe chiamate `STORNO-<numero>` con `data_documento = oggi`: la seconda
- * collide sull'indice unico, e prima di questa correzione il messaggio SQL grezzo
- * arrivava a video con host, porta e nome del database MySQL.
+ * Due fatture dello stesso fornitore con lo stesso numero e date diverse, stornate lo stesso giorno: le due note «STORNO-<numero>» hanno la stessa
+ * data, e la seconda si rifiutava sull'indice unico (riprovando collideva sempre, fino al giorno dopo). Dal 28/11/2026 la nota dello storno non
+ * occupa il suo numero (`chiave_storno` = il suo id), quindi il secondo storno passa. Il test fissava prima il solo messaggio di dominio al posto
+ * dell'errore SQL grezzo; il messaggio resta per l'unico caso che collide ancora, un documento vivo registrato con il numero «STORNO-<numero>».
  */
 
 use App\Models\User;
@@ -35,7 +32,7 @@ beforeEach(function () {
     $this->user->assignRole($ruoloAdmin);
 });
 
-test('stornare due fatture gemelle lo stesso giorno mostra un messaggio di dominio, non l\'errore SQL grezzo', function () {
+test('stornare due fatture gemelle lo stesso giorno: il secondo storno passa, con la sua nota', function () {
     $ctx = setupContabile();
     [$condominio, $esercizio, $gestione, $fornitore, $capitolo] = $ctx;
 
@@ -58,30 +55,46 @@ test('stornare due fatture gemelle lo stesso giorno mostra un messaggio di domin
         ]],
     ]);
 
-    // Primo storno: genera "STORNO-FT-STORNO-DUP" datato oggi. Va a buon fine.
     $this->actingAs($this->user)
         ->post(route('admin.gestionale.fatture.storno', [$condominio, $fatturaA]))
+        ->assertRedirect()
         ->assertSessionHasNoErrors();
+    expect(session('message')['type'] ?? null)->toBe('success');
 
-    // Secondo storno: stesso fornitore, stesso numero originale, stesso giorno -> la NC
-    // generata collide con quella del primo storno sull'indice unico.
-    $risposta = $this->actingAs($this->user)
-        ->post(route('admin.gestionale.fatture.storno', [$condominio, $fatturaB]));
+    // Secondo storno: stesso fornitore, stesso numero originale, stesso giorno.
+    $this->actingAs($this->user)
+        ->post(route('admin.gestionale.fatture.storno', [$condominio, $fatturaB]))
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+    expect(session('message')['type'] ?? null)->toBe('success');
+
+    expect($fatturaB->fresh()->dati_extra['is_stornata'] ?? false)->toBeTrue();
+    expect(DB::table('fatture_passive')
+        ->where('numero_documento', 'STORNO-FT-STORNO-DUP')
+        ->count())->toBe(2);
+});
+
+test('un documento vivo con il numero della nota dello storno e la data di oggi ferma lo storno con un messaggio di dominio, non con l\'errore SQL grezzo', function () {
+    $ctx = setupContabile();
+    [$condominio, $esercizio, $gestione, $fornitore, $capitolo] = $ctx;
+    $riga = [['descrizione' => 'Servizio Test', 'importo_imponibile' => 1000, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id, 'is_sopravvenienza' => false]];
+
+    $fattura = registraFatturaServiceTest($ctx, ['numero_documento' => 'FT-77', 'data_documento' => '2026-03-01', 'righe' => $riga]);
+    registraFatturaServiceTest($ctx, ['numero_documento' => 'STORNO-FT-77', 'data_documento' => \App\Helpers\DateHelper::oggiUtente(), 'righe' => $riga]);
+
+    $this->actingAs($this->user)->post(route('admin.gestionale.fatture.storno', [$condominio, $fattura]))->assertRedirect();
 
     $messaggio = session('message');
     expect($messaggio['type'])->toBe('error');
     expect($messaggio['message'])
+        ->toContain('«STORNO-FT-77»')
+        ->not->toContain('Riprova')
         ->not->toContain('SQLSTATE')
         ->not->toContain('Duplicate entry')
         ->not->toContain('UNIQUE constraint')
-        ->not->toContain('Connection:')
         ->not->toContain('mysql');
 
-    // Il rollback ha funzionato: la fattura B non risulta stornata.
-    expect($fatturaB->fresh()->dati_extra['is_stornata'] ?? false)->toBeFalse();
-
-    // E non è rimasta una NC orfana o parziale dal tentativo fallito.
-    expect(DB::table('fatture_passive')
-        ->where('numero_documento', 'STORNO-FT-STORNO-DUP')
-        ->count())->toBe(1);
+    // Il rollback ha funzionato: la fattura non risulta stornata e nessuna nota è rimasta a metà.
+    expect($fattura->fresh()->dati_extra['is_stornata'] ?? false)->toBeFalse();
+    expect(DB::table('fatture_passive')->where('numero_documento', 'STORNO-FT-77')->count())->toBe(1);
 });

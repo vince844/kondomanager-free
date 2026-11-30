@@ -7,6 +7,21 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.12.0-beta.16] - L'installazione, i conti, le comunicazioni e la rifinitura
+
+**Tocca il database.** L'aggiornamento esegue da solo le migrazioni nuove. Nascono sei tabelle (le email ferme, i riquadri chiusi, le scelte «A chi va» di una spesa, le scelte fatte nei passaggi per le spese assegnate a mano, le eccedenze del già versato e le scelte sull'inquilino senza rate), nove colonne nuove e cambiano cinque legami; nessuna cifra registrata cambia. Due impostazioni nuove: «Portale dei condòmini», acceso, e «Pianificatore interno», spento. L'installazione e l'aggiornamento chiedono le stesse estensioni di PHP: servono anche curl, pdo_mysql, dom, simplexml, iconv, xmlreader e xmlwriter.
+
+**Che cosa fa la beta.**
+- **Installazione e aggiornamento**: un database vuoto non risulta più pieno su un server dove l'utente ne vede altri; senza cron c'è il pianificatore interno e il programma dice quando i lavori non partono; le email rimaste in coda da giorni non partono più da sole; schermate di aggiornamento rifatte; i backup hanno una descrizione.
+- **Importazione**: le unità con lo stesso numero restano distinte, i millesimi non si sovrascrivono in silenzio, i saldi si importano anche dopo un passaggio.
+- **Fatture, ritenute e pagamenti**: dopo lo storno la stessa fattura si registra di nuovo, la stessa ritenuta non si versa due volte, la ritenuta versata fuori dal programma si segna, i pagamenti in più compaiono fra quelli da recuperare.
+- **Piano rate, conti e passaggi**: il già versato si toglie una volta sola, il piano dice quando va ricalcolato, scegli «A chi va» una spesa di una sola unità, l'estratto conto si legge per esercizi, l'inquilino senza rate non paga più due volte, il debito di prima si divide fra gli eredi.
+- **Comunicazioni, ricevute e portale**: la posta dell'hosting, le ricevute con le copie, le segnalazioni di pagamento, il portale che si può spegnere.
+- **La posta dello studio** in due schede, Posta e PEC, e i fogli del conguaglio che partono dopo la tua conferma sulle scelte per l'inquilino senza rate.
+- **Rifinitura**: nel libro giornale si legge chi ha pagato, la nota sintetica comincia dalla gestione, le guide a schema, il tema scuro e il telefono, la ricerca che filtra davvero.
+
+---
+
 ## [1.12.0-beta.15] - Gli accessi, il piano rate e i passaggi di proprietà
 
 **Tocca il database.** L'aggiornamento esegue da solo le migrazioni nuove. Nascono due tabelle, vuote: i dispositivi da cui ognuno entra nel programma, per l'avviso di un accesso da un dispositivo nuovo, e le letture di fine anno dei sottocontatori. Una impostazione nuova, spenta di serie: la verifica in due passaggi obbligatoria per chi entra nel pannello. Una colonna nuova sulle righe delle fatture ricorda la voce di un addebito a una sola unità, per le fatture registrate o modificate da adesso. Nessuna migrazione cambia i dati che ci sono. Nessun permesso nuovo. I requisiti del server non cambiano.
@@ -3443,7 +3458,7 @@ sull'esercizio e non cambia quando si filtra.
 
 **Filtrando un periodo, il saldo resta quello vero.** Se guardi solo giugno, la colonna «Saldo»
 continua a dire quanto c'era davvero sul conto in quei giorni — non il netto del mese. È la ragione
-per cui la legge vuole questo registro: dare «un continuo e diretto controllo, in tempo reale, della
+di questo registro, come scrive la dottrina: dare «un continuo e diretto controllo, in tempo reale, della
 situazione contabile e delle somme a disposizione del condominio». I totali in testa, invece, sono
 dichiarati come parziali, perché quelli sì che si riferiscono ai soli movimenti mostrati. La stessa
 distinzione vale dentro il dettaglio per cassa: entrate e uscite di ogni cassa sono parziali quanto

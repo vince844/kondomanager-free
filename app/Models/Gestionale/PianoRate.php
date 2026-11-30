@@ -6,8 +6,10 @@
 namespace App\Models\Gestionale;
 
 use App\Traits\RisolveIFigliDelleRotte;
+use App\Enums\EventoTipo;
 use App\Enums\StatoPianoRate;
 use App\Models\Condominio;
+use App\Models\Evento;
 use App\Models\Gestione;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -1251,6 +1253,17 @@ class PianoRate extends Model
         return $this->belongsToMany(FatturaPassiva::class, 'piano_rate_fatture')
                     ->withPivot('importo_collegato')
                     ->withTimestamps();
+    }
+
+    /**
+     * Coda 858: il compito dell'eccedenza del già versato resta quando il piano torna in bozza; se il piano si elimina non ha più niente da dire, e va
+     * via con lui (prima lo toglieva la bozza, passaggio obbligato per eliminare un piano approvato).
+     */
+    protected static function booted(): void
+    {
+        static::deleted(function (self $piano) {
+            Evento::where('meta->type', EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA->value)->where('meta->context->piano_rate_id', $piano->id)->delete();
+        });
     }
 
     /*

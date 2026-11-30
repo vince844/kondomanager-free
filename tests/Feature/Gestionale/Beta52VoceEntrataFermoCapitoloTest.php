@@ -313,7 +313,8 @@ it('un capitolo con la copia negativa e una foglia negativa sotto un sottocapito
     // il capitolo ha la copia negativa e non ha un importo suo negativo; il sottoconto «Foglia» sì, e si nomina lui come la voce da correggere
     expect(be52Flash()['type'] ?? null)->toBe('error')
         ->and(be52Flash()['message'])->toContain('la voce di spesa «Capitolo» ha nel piano una copia negativa (meno € 300,00) e il piano la addebiterebbe in positivo, per € 300,00')
-        ->and(be52Flash()['message'])->toContain('Correggi l\'importo del sottoconto «Foglia» nel piano dei conti')
+        // Coda 335: la foglia è sotto un sottoconto, e la modifica la salva solo con un capitolo padre di primo livello: la frase lo dice prima.
+        ->and(be52Flash()['message'])->toContain('Il sottoconto «Foglia» è sotto un altro sottoconto: nel piano dei conti, che non lo prevede, scegli prima come suo capitolo padre una voce di primo livello, poi correggi l\'importo')
         ->and(be52Flash()['message'])->not->toContain('è già corretta')
         ->and(array_map(fn ($v) => [$v['nome'], $v['voce_negativa'], $v['discendenti_negativi']], $voci))->toBe([['Capitolo', false, true], ['Foglia', true, false]]);
 });

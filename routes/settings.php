@@ -200,6 +200,10 @@ Route::middleware('auth')->group(function () {
     Route::get('impostazioni/backups/{backup:uuid}/download', [BackupSettingsController::class, 'download'])
         ->name('impostazioni.backups.download');
 
+    // La descrizione di un backup si cambia dall'elenco (Coda 836).
+    Route::patch('impostazioni/backups/{backup:uuid}', [BackupSettingsController::class, 'update'])
+        ->name('impostazioni.backups.update');
+
     Route::delete('impostazioni/backups/{backup:uuid}', [BackupSettingsController::class, 'destroy'])
         ->name('impostazioni.backups.destroy');
 

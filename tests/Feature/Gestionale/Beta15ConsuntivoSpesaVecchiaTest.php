@@ -166,3 +166,56 @@ it('controprova — la spesa datata dentro l\'esercizio il foglio la dice ancora
 
     expect($foglio)->toContain('(del 10/03/2026: € 120,00)')->not->toContain('senza periodo');
 });
+
+/** Via Verdi con la gestione «Ordinaria 2025» dell'esercizio 2025 e € 300,00 su U2, senza periodo, scritti su quella gestione nell'esercizio 2025. */
+function t5m_spesaSullaGestioneDiPrima($test, string $data, string $tipo = 'ordinaria'): array
+{
+    $s = cpcViaVerdi($test);
+    cpcPassaggio($test, $s);
+    $e25 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'aperto']);
+    $g25 = Gestione::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Gestione 2025', 'tipo' => $tipo, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
+    legaAEsercizio($e25, $g25->id);
+    cpcSpesaPersonale(['g' => $g25] + $s, 'U2', 30000, $data, $e25);
+
+    return $s + ['e25' => $e25];
+}
+
+/** La riga «da altre gestioni» del consuntivo 2026 e il consuntivo 2025, per U2: [esercizio => [nome => centesimi]]. */
+function t5m_dueLetture($test, array $s): array
+{
+    $c26 = cpcLeggi($test, $s);
+    $test->travelTo('2026-12-31 12:00:00');
+    $c25 = (new \App\Services\Gestionale\ConsuntivoPerPersona())->perEsercizio($s['e25']->fresh());
+    $esito = ['2026' => [], '2025' => []];
+    foreach (['Bianchi', 'Rossi'] as $chi) {
+        $id = $s['persone'][$chi]->id;
+        $esito['2026'][$chi] = (int) ($c26['da_altre_gestioni']['persone'][$id][$s['unita']['U2']->id]['personali']['non_chieste'] ?? 0);
+        $tot = 0;
+        foreach ($c25['persone'] as $perPersona) {
+            $tot += (int) ($perPersona[$id][$s['unita']['U2']->id]['personali']['non_chieste'] ?? 0);
+        }
+        $esito['2025'][$chi] = $tot;
+    }
+
+    return $esito;
+}
+
+it('la spesa di una sola unità sulla gestione dell\'anno prima, datata dopo: le due letture la danno alla stessa persona, € 300,00 a Bianchi', function () {
+    // A mano: la gestione 2025 conta sui giorni del 2025, e nel 2025 U2 era tutta di Bianchi. Letta dal 2026 vale la stessa regola: prima andava a
+    // Rossi, titolare il 10/08/2026.
+    $s = t5m_spesaSullaGestioneDiPrima($this, '2026-08-10');
+
+    expect(t5m_dueLetture($this, $s))->toBe(['2026' => ['Bianchi' => 30000, 'Rossi' => 0], '2025' => ['Bianchi' => 30000, 'Rossi' => 0]]);
+});
+
+it('controprova — datata dentro i giorni della sua gestione resta al giorno della fattura, nelle due letture', function () {
+    $s = t5m_spesaSullaGestioneDiPrima($this, '2025-11-15');
+
+    expect(t5m_dueLetture($this, $s))->toBe(['2026' => ['Bianchi' => 30000, 'Rossi' => 0], '2025' => ['Bianchi' => 30000, 'Rossi' => 0]]);
+});
+
+it('controprova — sulla straordinaria dell\'anno prima resta al giorno della fattura', function () {
+    $s = t5m_spesaSullaGestioneDiPrima($this, '2026-08-10', 'straordinaria');
+
+    expect(t5m_dueLetture($this, $s)['2026'])->toBe(['Bianchi' => 0, 'Rossi' => 30000]);
+});

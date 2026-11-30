@@ -117,6 +117,27 @@ describe('la finestra del punto nell\'assemblea dei condòmini di un gruppo', ()
         expect(w!.emitted('salva')![0][0]).toMatchObject({ materia: 'rendiconto', mettilo_lo_stesso: true });
     });
 
+    test('il rendiconto di una gestione del gruppo è fra i proposti: la riga lo dice, con il nome (Coda 792)', async () => {
+        const proposta = (id: number, nome: string, gruppo: number) => ({ chiave_fonte: `rendiconto_gestione:${id}`, gruppo_id: gruppo, spuntato: false,
+            testo: `Approvazione del rendiconto della gestione «${nome}» e dello stato di riparto`, frase: `La gestione «${nome}» si divide solo fra i condòmini della tabella «Box»: il punto è loro.`,
+            materia: 'rendiconto', maggioranza: 'ordinaria', avviso: null, testo_pubblico: null });
+        const proposte = [{ chiave: 'di_serie', titolo: 'Di serie', punti: [proposta(11, 'Serranda box', 5), proposta(12, 'Lastrico', 99)] }];
+        const base = 'Il rendiconto è di tutto il condominio: con i soli condòmini del gruppo la delibera è annullabile da chi non è convocato.';
+        await apri({ proposte });
+        await scegliLaMateria('rendiconto');
+        // La gestione di un altro gruppo non si nomina.
+        expect(testo('[data-testid="rischio-di-tutti"]')).toBe(`${base} Se è il rendiconto di «Serranda box», lo trovi fra i punti proposti qui sopra.`);
+        // Per il preventivo non c'è nessuna proposta: la riga resta quella di sempre.
+        await scegliLaMateria('preventivo');
+        expect(testo('[data-testid="rischio-di-tutti"]')).toBe(base.replace('Il rendiconto è', 'Il preventivo è'));
+        // Riscrivendo un punto i proposti non stanno sopra il modulo: la riga non dice «qui sopra».
+        w!.unmount();
+        document.body.innerHTML = '';
+        await apri({ proposte, punto: punto() });
+        await scegliLaMateria('rendiconto');
+        expect(testo('[data-testid="rischio-di-tutti"]')).toBe(`${base} Se è il rendiconto di «Serranda box», lo trovi fra i punti proposti.`);
+    });
+
     test('il punto che era già un rendiconto, riscritto, non chiede di nuovo', async () => {
         await apri({ punto: punto({ materia: 'rendiconto', testo: 'Approvazione del rendiconto 2026' }) });
         expect(trova('[data-testid="rischio-di-tutti"]')).toBeNull();

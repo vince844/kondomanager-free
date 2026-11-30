@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Info } from 'lucide-vue-next'
+import { CircleAlert, Info } from 'lucide-vue-next'
 import InputError from '@/components/InputError.vue'
 import { useTabelle } from '@/composables/useTabelle'
 import { useCapitoliConti, type CapitoloDropdown } from '@/composables/useCapitoliConti'
@@ -116,6 +116,10 @@ watch(() => form.parent_id, () => {
   form.clearErrors('parent_id')
 })
 
+watch(() => form.codice, () => {
+  form.clearErrors('codice')
+})
+
 const closeModal = () => {
   emit('update:show', false)
   form.reset()
@@ -151,6 +155,8 @@ const submit = () => {
     },
     onError: (errors) => {
       console.error('Errore nella creazione della voce di spesa:', errors)
+      // Il codice già usato: si cambia il codice e si salva di nuovo la stessa voce, con le scelte fatte (capitolo, sotto-conto).
+      if (errors.codice) return
       isCapitolo.value = false
       // Il rifiuto del tipo sotto il capitolo (`CreateContoRequest`): il capitolo scelto resta, si cambia il tipo o il capitolo e si salva di nuovo.
       if (!errors.tipo) {
@@ -176,13 +182,17 @@ const submit = () => {
             <div class="grid grid-cols-4 gap-4">
                <div class="col-span-1">
                   <Label for="codice">Codice</Label>
-                  <Input id="codice" v-model="form.codice" placeholder="A.1" class="mt-1" />
+                  <Input id="codice" v-model="form.codice" placeholder="A.1" class="mt-1" :aria-invalid="form.errors.codice ? 'true' : undefined" />
                </div>
                <div class="col-span-3">
                   <Label for="nome">Nome Voce</Label>
                   <Input id="nome" v-model="form.nome" placeholder="Es. Pulizia Scale" class="mt-1" required />
                   <InputError :message="form.errors.nome" />
                </div>
+               <p v-if="form.errors.codice" class="col-span-4 -mt-2 flex items-center gap-1.5 text-xs text-red-600 dark:text-red-500" data-errore-codice>
+                  <CircleAlert class="h-3.5 w-3.5 shrink-0" />
+                  <span class="truncate" :title="form.errors.codice">{{ form.errors.codice }}</span>
+               </p>
             </div>
 
             <div>
@@ -258,9 +268,9 @@ const submit = () => {
               <InputError :message="form.errors.parent_id" />
             </div>
 
-            <div v-if="!isCapitolo" class="bg-slate-50 p-4 rounded-md border border-slate-200 grid grid-cols-2 gap-4">
+            <div v-if="!isCapitolo" class="bg-slate-50 dark:bg-slate-900 p-4 rounded-md border border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-4">
                 <div>
-                   <Label for="fornitore" class="text-xs font-semibold uppercase text-slate-500">Fornitore Suggerito</Label>
+                   <Label for="fornitore" class="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Fornitore Suggerito</Label>
                    <!-- Decisione 392 (Coda 634): i menu con v-select, non con il <select> del browser. Vuoto è «nessun fornitore». -->
                    <v-select
                       input-id="fornitore"
@@ -272,11 +282,11 @@ const submit = () => {
                       placeholder="Nessuno"
                       class="mt-1"
                    />
-                   <p class="text-[10px] text-slate-500 mt-1">Verrà precompilato nelle fatture.</p>
+                   <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Verrà precompilato nelle fatture.</p>
                 </div>
 
                 <div>
-                   <Label for="tipo_spesa" class="text-xs font-semibold uppercase text-slate-500">Natura Spesa (Fiscale)</Label>
+                   <Label for="tipo_spesa" class="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Natura Spesa (Fiscale)</Label>
                    <v-select
                       input-id="tipo_spesa"
                       :options="NATURE_SPESA"
@@ -323,7 +333,7 @@ const submit = () => {
               <InputError :message="form.errors.tabella_millesimale_id" />
             </div>
 
-            <div v-if="!isCapitolo" class="grid grid-cols-3 gap-4 bg-gray-50 p-3 rounded-md">
+            <div v-if="!isCapitolo" class="grid grid-cols-3 gap-4 bg-gray-50 dark:bg-slate-900 p-3 rounded-md">
               <div>
                 <Label class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.owner_percent') }}</Label>
                 <Input v-model="form.percentuale_proprietario" placeholder="100" class="h-8 mt-1" />

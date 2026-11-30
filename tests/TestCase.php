@@ -44,6 +44,10 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // Le prove non leggono il frontend compilato (Coda 549): senza `public/build/manifest.json` ogni prova che apre una pagina falliva con
+        // `ViteManifestNotFoundException`. Chi vuole il vero Vite chiama `$this->withVite()`.
+        $this->withoutVite();
+
         // I test non devono mai toccare la password di backup reale né i
         // temporanei reali dell'installazione; con --parallel ogni processo
         // usa percorsi propri, altrimenti i set()/clear() e le pulizie dei

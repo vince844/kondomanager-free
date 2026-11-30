@@ -9,12 +9,15 @@ use App\Services\Installer\ChiudiInstallazione;
 use App\Services\Installer\CreaAmministratore;
 use App\Services\Installer\PreparaDatabase;
 use App\Services\Installer\ScriviImpostazioni;
+use App\Support\Errori\CausaDellaConnessione;
+use App\Support\RilevatoreDelLocale;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * L'installazione senza wizard: quello che il wizard chiede a una persona, qui arriva
@@ -44,6 +47,7 @@ class InstallaCommand extends Command
         {--admin-password= : password iniziale, almeno 10 caratteri (default INSTALL_ADMIN_PASSWORD)}
         {--nome= : nome dell\'applicazione (default APP_NAME)}
         {--lingua= : lingua dell\'interfaccia, fra quelle disponibili (default APP_LOCALE)}
+        {--dove= : «Dove installi KondoManager?»: questo_computer o server (default INSTALL_DOVE; senza, restano le impostazioni di serie)}
         {--attendi=120 : quanti secondi aspettare che il database risponda}';
 
     protected $aliases = ['km:install'];
@@ -56,9 +60,8 @@ class InstallaCommand extends Command
         ScriviImpostazioni $scriviImpostazioni,
         ChiudiInstallazione $chiudi,
     ): int {
+        // Il perché lo dice chi aspetta (Coda 235).
         if (! $this->attendiDatabase((int) $this->option('attendi'))) {
-            $this->components->error('Il database non risponde: nessuna scrittura.');
-
             return self::FAILURE;
         }
 
@@ -96,6 +99,22 @@ class InstallaCommand extends Command
         $adminPassword = (string) ($this->option('admin-password') ?: env('INSTALL_ADMIN_PASSWORD', ''));
         $nome = (string) ($this->option('nome') ?: config('app.name', ''));
         $lingua = (string) ($this->option('lingua') ?: config('app.locale', ''));
+        $dove = (string) ($this->option('dove') ?: env('INSTALL_DOVE', ''));
+        $risposte = [RilevatoreDelLocale::SU_QUESTO_COMPUTER, RilevatoreDelLocale::SU_UN_SERVER];
+
+        if ($dove !== '' && ! in_array($dove, $risposte, true)) {
+            $this->components->error('INSTALL_DOVE (o --dove) vale '.implode(' o ', $risposte).': nessuna scrittura.');
+
+            return self::INVALID;
+        }
+
+        // Nel contenitore il pianificatore lo fa girare il contenitore e il portale si spegne dalla pagina Impostazioni:
+        // la risposta non cambia niente. Fuori, senza risposta non si cambia niente da sé (i comportamenti del locale
+        // sono spenti di serie): se l'indirizzo sembra di questo computer, il comando dice come accenderli.
+        $nelContenitore = (bool) config('kondomanager.container', false);
+        $dove = $nelContenitore || $dove === '' ? null : $dove;
+        $sembraLocale = ! $nelContenitore && $dove === null
+            && (RilevatoreDelLocale::dove((string) config('app.url'))['dove'] ?? null) === RilevatoreDelLocale::SU_QUESTO_COMPUTER;
 
         // Le stesse regole del wizard, ma PRIMA di toccare il database: un errore qui non lascia
         // tabelle a metà. La password non compare mai nell'output.
@@ -128,11 +147,14 @@ class InstallaCommand extends Command
         // passerebbe per un'installazione fatta. Con la transazione, il secondo avvio trova lo
         // schema e nient'altro, e rifà tutto.
         try {
-            DB::transaction(function () use ($prepara, $creaAmministratore, $scriviImpostazioni, $adminNome, $adminEmail, $adminPassword, $nome, $lingua) {
+            DB::transaction(function () use ($prepara, $creaAmministratore, $scriviImpostazioni, $adminNome, $adminEmail, $adminPassword, $nome, $lingua, $dove) {
                 $this->components->task('Ruoli e permessi', fn () => $prepara->seedRuoli());
                 $this->components->task("Amministratore {$adminEmail}", fn () => $creaAmministratore->esegui($adminNome, $adminEmail, $adminPassword));
                 $this->components->task('Dati iniziali', fn () => $prepara->seed());
-                $this->components->task('Impostazioni', fn () => $scriviImpostazioni->esegui($nome ?: null, $lingua ?: null));
+                $this->components->task('Impostazioni', function () use ($scriviImpostazioni, $nome, $lingua, $dove) {
+                    $scriviImpostazioni->esegui($nome ?: null, $lingua ?: null);
+                    $scriviImpostazioni->dove($dove);
+                });
             });
         } catch (ValidationException $e) {
             foreach ($e->validator->errors()->all() as $messaggio) {
@@ -149,26 +171,70 @@ class InstallaCommand extends Command
         $this->components->task('Collegamento storage', fn () => $prepara->collegaStorage());
         $this->components->task('Chiusura', fn () => $chiudi->esegui());
 
+        $this->line(match (true) {
+            $nelContenitore => 'Nel contenitore «Dove installi KondoManager?» non cambia niente: il pianificatore lo fa girare il contenitore, il portale dei condòmini si spegne in Impostazioni generali.',
+            $dove === RilevatoreDelLocale::SU_QUESTO_COMPUTER => 'Su questo computer: portale dei condòmini spento, pianificatore interno acceso; si cambiano in Impostazioni generali.',
+            $dove === RilevatoreDelLocale::SU_UN_SERVER => 'Su un server: portale dei condòmini acceso, pianificatore interno spento; si cambiano in Impostazioni generali.',
+            $sembraLocale => 'L\'indirizzo APP_URL sembra di questo computer: portale dei condòmini e pianificatore restano come di serie. Per spegnere il portale e accendere il pianificatore interno: Impostazioni generali (o --dove=questo_computer all\'installazione).',
+            default => 'Portale dei condòmini e pianificatore restano come di serie; si cambiano in Impostazioni generali.',
+        });
+
         $this->components->info("KondoManager installato. Accedi con {$adminEmail}.");
 
         return self::SUCCESS;
     }
 
+    /**
+     * Aspetta che il database risponda, dicendo perché non risponde (Coda 235): alla prima mancata risposta e poi ogni trenta
+     * secondi. Un guasto che aspettare non guarisce (utente, password, database) ferma subito.
+     */
     protected function attendiDatabase(int $secondi): bool
     {
-        $scadenza = time() + max(0, $secondi);
+        $inizio = time();
+        $scadenza = $inizio + max(0, $secondi);
+        $ultimoAvviso = null;
 
         do {
             try {
                 DB::connection()->getPdo();
 
                 return true;
-            } catch (\Throwable) {
-                if (time() >= $scadenza) {
+            } catch (\Throwable $e) {
+                $causa = CausaDellaConnessione::di($e);
+
+                if ($causa['definitiva']) {
+                    $this->diciPerche('Il database rifiuta la connessione: aspettare non serve', $causa['frase'], $e);
+
                     return false;
                 }
+
+                if (time() >= $scadenza) {
+                    $this->diciPerche("Il database non risponde dopo {$secondi} secondi", $causa['frase'], $e);
+
+                    return false;
+                }
+
+                if ($ultimoAvviso === null) {
+                    $this->line("Il database non risponde ancora: {$causa['frase']}. Riprovo per {$secondi} secondi.");
+                    $ultimoAvviso = time();
+                } elseif (time() - $ultimoAvviso >= 30) {
+                    $this->line('Il database non risponde ancora dopo '.(time() - $inizio)." secondi su {$secondi}: {$causa['frase']}.");
+                    $ultimoAvviso = time();
+                }
+
                 sleep(2);
             }
         } while (true);
+    }
+
+    /** Host e porta sono di chi installa e sono la prima cosa da controllare; la password e il DSN non si stampano mai. */
+    private function diciPerche(string $cheCosa, string $frase, \Throwable $e): void
+    {
+        $chiave = 'database.connections.'.config('database.default');
+        $host = config("{$chiave}.host");
+        $dove = $host ? ' (host '.(is_array($host) ? implode(', ', $host) : $host).', porta '.config("{$chiave}.port").')' : '';
+        $driver = CausaDellaConnessione::senzaPassword($e->getMessage(), (string) config("{$chiave}.password"));
+
+        $this->error(OutputFormatter::escape("{$cheCosa}{$dove}. Ultimo errore: {$frase} — {$driver}. Nessuna scrittura."));
     }
 }

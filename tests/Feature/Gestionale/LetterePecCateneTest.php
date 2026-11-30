@@ -160,7 +160,7 @@ it('catena 4: la ricevuta della convocazione passa dagli stessi controlli → l\
     ConvocazioneDiViaRoma12::oggi('2026-12-04 09:00');
     $prima = (int) (RegistroModifica::query()->max('id') ?? 0);
     $this->post(route('admin.gestionale.assemblee.invii.ricevuta', [$s->c, $a, $rossi]), [
-        'ricevuta' => UploadedFile::fake()->createWithContent('ricevuta-consegna.eml', (string) file_get_contents(base_path('tests/fixtures/pec/ricevuta_consegna_rossi.eml')))])
+        'ricevuta' => UploadedFile::fake()->createWithContent('ricevuta-consegna.eml', (string) file_get_contents(base_path('tests/Fixtures/pec/ricevuta_consegna_rossi.eml')))])
         ->assertSessionHasNoErrors();
 
     expect($rossi->refresh()->esito)->toBe(RegistroInvio::ESITO_CONSEGNATA)

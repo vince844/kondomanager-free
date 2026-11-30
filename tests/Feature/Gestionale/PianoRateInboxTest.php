@@ -123,12 +123,12 @@ test('piano rate straordinario crea subito eventi inbox se genera_subito è true
     expect($piano->stato)->toEqual(StatoPianoRate::APPROVATO);
     expect($piano->rate()->count())->toBeGreaterThan(0); // Le rate devono essere state generate
 
-    // VERIFICA INBOX: ci deve essere almeno un evento admin di controllo_incassi e uno di emissione_rata
+    // VERIFICA INBOX: un «Emettere rata» per rata; la «Verifica incassi» nasce all'emissione, non qui
     $eventiAdminEmissione = Evento::whereJsonContains('meta->type', 'emissione_rata')->count();
     $eventiAdminControllo = Evento::whereJsonContains('meta->type', 'controllo_incassi')->count();
     
     expect($eventiAdminEmissione)->toEqual(2);
-    expect($eventiAdminControllo)->toEqual(2);
+    expect($eventiAdminControllo)->toEqual(0);
 });
 
 test('rigenerazione di un piano rate approvato aggiorna la inbox eliminando i vecchi task', function () {

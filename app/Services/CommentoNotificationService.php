@@ -19,13 +19,31 @@ use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
 class CommentoNotificationService
 {
+    /** Per ogni avviso sui commenti, la preferenza delle segnalazioni e quella delle comunicazioni (decisione 269: separate). */
+    private const PREFERENZE = [
+        'nuovo'                => [NotificationType::NEW_COMMENT, NotificationType::NEW_COMMUNICATION_COMMENT],
+        'in_attesa'            => [NotificationType::COMMENT_UNDER_MODERATION, NotificationType::COMMUNICATION_COMMENT_UNDER_MODERATION],
+        'modificato_in_attesa' => [NotificationType::COMMENT_EDITED_UNDER_MODERATION, NotificationType::COMMUNICATION_COMMENT_EDITED_UNDER_MODERATION],
+        'approvato'            => [NotificationType::COMMENT_APPROVED, NotificationType::COMMUNICATION_COMMENT_APPROVED],
+        'nascosto'             => [NotificationType::COMMENT_HIDDEN, NotificationType::COMMUNICATION_COMMENT_HIDDEN],
+        'eliminato'            => [NotificationType::COMMENT_REMOVED, NotificationType::COMMUNICATION_COMMENT_REMOVED],
+    ];
+
+    /**
+     * Il tipo di preferenza di un avviso sui commenti. Lo usano chi sceglie i destinatari, prima di mettere in coda, e ogni notifica
+     * quando la coda la manda (Coda 667).
+     */
+    public static function tipoDellaPreferenza(string $avviso, bool $comunicazione): string
+    {
+        return self::PREFERENZE[$avviso][$comunicazione ? 1 : 0]->value;
+    }
+
     /**
      * Calcola i destinatari della notifica per un commento pubblicato (alla nascita o all'approvazione).
      *
      * A chi:
      * - l'autore dell'elemento commentabile;
-     * - gli utenti con il pannello che hanno un'anagrafica nei palazzi della discussione: quello della segnalazione, quello della
-     *   persona, tutti i palazzi destinatari per la discussione unica di una comunicazione (decisione 458); senza, tutti quelli con il pannello;
+     * - chi ha il pannello e apre la scheda, con o senza un'anagrafica nel palazzo (decisione 834);
      * - chi ha già commentato nella stessa discussione (nella discussione unica, di qualunque palazzo, con un commento che ci resta:
      *   decisione 459);
      * - la persona della discussione (se discussione per persona);
@@ -46,9 +64,7 @@ class CommentoNotificationService
             return collect();
         }
 
-        $prefTipo = $commentable instanceof Segnalazione
-            ? NotificationType::NEW_COMMENT->value
-            : NotificationType::NEW_COMMUNICATION_COMMENT->value;
+        $prefTipo = self::tipoDellaPreferenza('nuovo', $commentable instanceof Comunicazione);
 
         $candidateIds = collect();
 
@@ -65,31 +81,13 @@ class CommentoNotificationService
             }
         }
 
-        // 2. Gli utenti con il pannello che hanno un'anagrafica nei palazzi della discussione. La discussione unica di una comunicazione
-        //    è di tutti i palazzi destinatari (decisione 458), non del palazzo di chi scrive, che lo studio senza anagrafica non ha.
-        $palazziIds = match (true) {
-            $commentable instanceof Segnalazione => array_filter([$commentable->condominio_id]),
-            $commento->discussione_user_id !== null => array_filter([$commento->condominio_id]),
-            default => $commentable->condomini()->pluck('condomini.id')->all(),
-        };
-
-        if ($palazziIds !== []) {
-            try {
-                $panelPalazzoUserIds = User::query()
-                    ->whereHas('anagrafica.condomini', fn ($q) => $q->whereIn('condomini.id', $palazziIds))
-                    ->permission(Permission::ACCESS_ADMIN_PANEL->value)
-                    ->pluck('id');
-                $candidateIds = $candidateIds->merge($panelPalazzoUserIds);
-            } catch (PermissionDoesNotExist) {
-            }
-        } else {
-            try {
-                $panelUserIds = User::query()
-                    ->permission(Permission::ACCESS_ADMIN_PANEL->value)
-                    ->pluck('id');
-                $candidateIds = $candidateIds->merge($panelUserIds);
-            } catch (PermissionDoesNotExist) {
-            }
+        // 2. Chi ha il pannello: lo studio, con o senza un'anagrafica nel palazzo, non i sospesi. Chi non apre la scheda, non vede
+        //    quella discussione o non ha acceso la voce esce nel filtro in fondo.
+        try {
+            $candidateIds = $candidateIds->merge(
+                User::query()->permission(Permission::ACCESS_ADMIN_PANEL->value)->whereNull('suspended_at')->pluck('id')
+            );
+        } catch (PermissionDoesNotExist) {
         }
 
         // 3. Chi ha già commentato nella stessa discussione
@@ -170,9 +168,7 @@ class CommentoNotificationService
         }
 
         $permessoApprova = RegoleCommenti::permesso($commentable, 'approva');
-        $prefTipo = $commentable instanceof Segnalazione
-            ? NotificationType::COMMENT_UNDER_MODERATION->value
-            : NotificationType::COMMUNICATION_COMMENT_UNDER_MODERATION->value;
+        $prefTipo = self::tipoDellaPreferenza('in_attesa', $commentable instanceof Comunicazione);
 
         try {
             $candidati = User::query()
@@ -214,9 +210,7 @@ class CommentoNotificationService
         }
 
         $permessoApprova = RegoleCommenti::permesso($commentable, 'approva');
-        $prefTipo = $commentable instanceof Segnalazione
-            ? NotificationType::COMMENT_EDITED_UNDER_MODERATION->value
-            : NotificationType::COMMUNICATION_COMMENT_EDITED_UNDER_MODERATION->value;
+        $prefTipo = self::tipoDellaPreferenza('modificato_in_attesa', $commentable instanceof Comunicazione);
 
         try {
             $candidati = User::query()

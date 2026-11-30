@@ -38,3 +38,23 @@ describe('la colonna del rendiconto negli esercizi', () => {
         expect(cella({}, 9).text()).toBe('–');
     });
 });
+
+describe('l\'avviso delle date sovrapposte', () => {
+    const cellaDelNome = (sovrapposizioni: Record<number, string[]>, id: number) => {
+        const colonna = getColumns({ id: 3, nome: 'Via Verdi' } as any, {}, sovrapposizioni).find((c: any) => c.accessorKey === 'nome')!;
+        const Cella = defineComponent({ render: () => h('div', [(colonna.cell as any)({ row: { original: { id }, getValue: () => '2025' } })]) });
+
+        return mount(Cella);
+    };
+
+    test('sulla riga di un esercizio sovrapposto dice con quali', () => {
+        expect(cellaDelNome({ 9: ['2025 bis'] }, 9).find('[data-sovrapposizione]').text()).toBe('Si sovrappone a «2025 bis»');
+        expect(cellaDelNome({ 9: ['A', 'B', 'C'] }, 9).find('[data-sovrapposizione]').text()).toBe('Si sovrappone a «A», «B» e «C»');
+    });
+
+    test('senza sovrapposizioni c\'è solo il nome', () => {
+        const w = cellaDelNome({ 9: ['x'] }, 8);
+        expect(w.find('[data-sovrapposizione]').exists()).toBe(false);
+        expect(w.text()).toBe('2025');
+    });
+});

@@ -96,7 +96,7 @@ class CreateComunicazioneRequest extends FormRequest
                 }
 
                 $user = $this->user();
-                if (! $user || ! $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || ! $user->hasPermissionTo(Permission::PUBLISH_COMUNICAZIONI->value)) {
+                if (! $user || ! $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || ! $user->hasPermissionTo(Permission::PUBLISH_COMUNICAZIONI->value)) {
                     $validator->errors()->add('data_programmata', __('comunicazioni.scheduling.not_allowed'));
                     return;
                 }

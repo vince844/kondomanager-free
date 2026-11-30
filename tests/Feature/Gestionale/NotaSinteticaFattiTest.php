@@ -81,8 +81,11 @@ it('Via Verdi: ogni fatto con la frase esatta e la cifra della scheda da cui vie
     ['fatti' => $f, 'non' => $non, 'letture' => $l] = nsfFatti($s);
     $sintesi = $l['sintesi'];
 
-    expect(array_keys($f))->toBe(['K1', 'K2', 'K3', 'K4', 'G1', 'G2', 'N3', 'G6', 'G7', 'G9:R6', 'G9:R8', 'G11', 'R3', 'Q1', 'Q3', 'N4', 'N5'])
+    // I criteri in fondo, e dopo il primo le tabelle di riparto usate (Coda 648); senza fondi e senza vincoli il controllo dei
+    // vincoli torna (Coda 556) e non ha il suo fatto.
+    expect(array_keys($f))->toBe(['G1', 'G2', 'N3', 'G6', 'G7', 'G9:R6', 'G11', 'R3', 'Q1', 'Q3', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
         ->and($f['K1']['testo'])->toBe(FattiDellaNota::K1)
+        ->and($f['K6']['testo'])->toBe('Le spese sono ripartite con la tabella: Generali.')
         // Esercizio finito, nessun fondo: la seconda frase della stampa, sui vincoli dei fondi, non riguarda questo condominio.
         ->and($f['K2']['testo'])->toBe('Le cifre sono quelle dell\'esercizio finito il 31/12/2026.')
         ->and($sintesi['stato']['frase_stampa'])->toStartWith($f['K2']['testo'])
@@ -102,7 +105,6 @@ it('Via Verdi: ogni fatto con la frase esatta e la cifra della scheda da cui vie
         ->and(\App\Services\Gestionale\ConguaglioDelRendiconto::totaliDelCondominio($l['letto'])['conguaglio'])->toBe(28000)
         ->and($f['G7']['voto'])->toBe('La proposta di conguaglio: '.nsfE('280,00').' in tutto.')
         ->and($f['G9:R6']['testo'])->toBe('Il controllo «Quadratura patrimoniale» non torna.')
-        ->and($f['G9:R8']['testo'])->toBe('Il controllo «Vincoli e casse fondo» è da leggere.')
         ->and($f['G11']['testo'])->toBe('Nell\'esercizio è stato registrato un passaggio di proprietà: unità '.$s['unita']['U2']->etichetta.', dal 01/07/2026.')
         // R3: le tre fatture non pagate, 3.300,00 + 900,00 + 80,00 = 4.280,00, scadute il 31/10 e il 10/09.
         ->and($f['R3']['testo'])->toBe('Alla fine dell\'esercizio restavano da pagare 3 fatture per '.nsfE('4.280,00').', tutte con la scadenza passata. Dopo la fine dell\'esercizio, fino al 01/03/2027, non ne è stata pagata nessuna.')
@@ -127,7 +129,8 @@ it('Via Roma: ogni fatto con la frase esatta e la cifra della scheda da cui vien
     ['fatti' => $f, 'letture' => $l] = nsfFatti($s);
     $crediti = app(\App\Services\Gestionale\PosizioniDeiCondomini::class)->crediti($s['c'], $s['e']);
 
-    expect(array_keys($f))->toBe(['K1', 'K2', 'K3', 'K4', 'G1', 'G2', 'G4', 'N3', 'G6', 'G7', 'G8', 'G9:R8', 'G12', 'R3', 'Q1', 'Q3', 'Q4', 'N4', 'N5'])
+    expect(array_keys($f))->toBe(['G1', 'G2', 'G4', 'N3', 'G6', 'G7', 'G8', 'G12', 'R3', 'Q1', 'Q3', 'Q4', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
+        ->and($f['K6']['testo'])->toBe('Le spese sono ripartite con la tabella: Proprietà.')
         // G1: i costi del giornale 4.131,00 e le quote 4.110,00 (12 rate da 342,50): 4.110,00 − 4.131,00 = −21,00.
         ->and($f['G1']['testo'])->toBe('Le spese dell\'esercizio sono '.nsfE('4.131,00').' e le quote chieste ai condòmini con le rate sono '.nsfE('4.110,00').': le spese superano le quote di '.nsfE('21,00').' (disavanzo).')
         // G2: Pulizie 2.900,00 − 3.000,00; Spese bancarie 96,00 + 2,50 − 150,00; Manutenzioni 1.220,00 (1.000,00 + IVA 22 %) − 1.200,00, la contestata fuori.
@@ -229,7 +232,9 @@ it('i fatti che dipendono da un controllo: K3 tace se il conguaglio non divide a
     expect(array_column($f['fatti'], 'chiave'))->not->toContain('K3')
         ->and(array_column($f['non_proposti'], 'perche', 'chiave')['K3'])->toContain('non torna');
 
-    // Il controllo da leggere tenuto senza spiegazione non si stampa; con la spiegazione sì, con le sue parole.
+    // Il controllo da leggere tenuto senza spiegazione non si stampa; con la spiegazione sì, con le sue parole. Con un fondo il controllo dei vincoli resta
+    // da leggere (Coda 556).
+    vrmFondoVuoto($s);
     NotaSinteticaDelRendiconto::salva($s['e'], NotaSinteticaDelRendiconto::normalizza(['fatti' => ['G9:R8' => ['stato' => 'tenuto'], 'G9:R6' => ['stato' => 'tenuto']],
         'spiegazioni' => ['R6' => 'Il saldo di apertura della banca non è ancora registrato a giornale']]), $this->user);
     $stampa = $nota->perLaStampa($s['c'], $s['e'], $nota->letture($s['c'], $s['e']));
@@ -281,6 +286,7 @@ it('le parole che il programma non scrive mai, in tutte le frasi di tutti i casi
 
 it('scrivere la spiegazione di un controllo è tenerlo; togliere il controllo toglie anche la spiegazione dalla stampa', function () {
     $s = nsfViaVerdi($this);
+    vrmFondoVuoto($s);
     $nota = app(NotaSinteticaDelRendiconto::class);
     NotaSinteticaDelRendiconto::salva($s['e'], NotaSinteticaDelRendiconto::normalizza(['spiegazioni' => ['R8' => 'I vincoli si leggono a oggi', 'R6' => 'Il saldo di apertura non è a giornale'],
         'fatti' => ['G9:R6' => ['stato' => 'tolto']]]), $this->user);

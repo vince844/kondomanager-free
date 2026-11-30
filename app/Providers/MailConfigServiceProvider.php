@@ -5,13 +5,15 @@
 
 namespace App\Providers;
 
+use App\Services\Posta\TrasportoPostaDellHosting;
 use App\Settings\MailSettings;
 use App\Support\FunzioniInstallazione;
+use App\Support\SegretoCifrato;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  * e le applica alla configurazione Laravel prima di ogni richiesta HTTP
  * e prima di ogni job in coda che coinvolge l'invio email.
  *
- * Driver supportati: smtp, sendmail.
+ * Driver supportati: smtp, sendmail, phpmail (la posta dell'hosting, {@see TrasportoPostaDellHosting}).
  * Fallback automatico alla configurazione .env se il DB non è disponibile
  * o se la configurazione da database è disattivata dall'utente.
  * Dove la posta la prepara chi gestisce l'installazione (`posta_dell_installazione`)
@@ -41,6 +43,9 @@ class MailConfigServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Il trasporto della posta dell'hosting: la funzione mail() di PHP. Si registra sempre, anche prima del database: la prova lo sceglie da sé.
+        Mail::extend('phpmail', fn () => $this->app->make(TrasportoPostaDellHosting::class));
+
         // Evita crash durante installazione o quando il DB non è raggiungibile
         if (!$this->isDatabaseReady()) return;
 
@@ -117,6 +122,7 @@ class MailConfigServiceProvider extends ServiceProvider
             // Seleziona il metodo di configurazione in base al driver scelto
             match ($settings->mail_driver ?? 'smtp') {
                 'sendmail' => $this->applySendmailConfig($settings),
+                'phpmail'  => $this->applyPostaDellHosting($settings),
                 default    => $this->applySmtpConfig($settings, $jobName),
             };
 
@@ -189,6 +195,16 @@ class MailConfigServiceProvider extends ServiceProvider
     }
 
     /**
+     * La posta dell'hosting: la funzione mail() di PHP, per gli hosting condivisi che chiudono i server di posta esterni. Solo il mittente.
+     */
+    protected function applyPostaDellHosting(MailSettings $settings): void
+    {
+        Config::set('mail.mailers.phpmail', ['transport' => 'phpmail']);
+        Config::set('mail.default', 'phpmail');
+        $this->applyFrom($settings);
+    }
+
+    /**
      * Ripristina la configurazione originale letta dal .env al boot.
      * Se il .env non ha un host SMTP valido (es. localhost o vuoto),
      * imposta il driver log per evitare errori silenziosi.
@@ -233,18 +249,12 @@ class MailConfigServiceProvider extends ServiceProvider
     }
 
     /**
-     * Decripta la password SMTP salvata cifrata nel database.
-     * Fallback alla stringa grezza se la decriptazione fallisce
-     * (es. dati migrati da versioni precedenti non cifrate).
+     * La password SMTP salvata cifrata nel database, in chiaro. Se non si legge più (la chiave dell'applicazione è cambiata) è `null`: il testo cifrato
+     * non parte mai verso il server come password (Coda 760). Non è mai stata salvata in chiaro: nasce cifrata.
      */
     protected function decryptPassword(?string $encrypted): ?string
     {
-        if (!$encrypted) return null;
-        try {
-            return Crypt::decryptString($encrypted);
-        } catch (\Exception $e) {
-            return $encrypted;
-        }
+        return SegretoCifrato::decifra($encrypted);
     }
 
     /**

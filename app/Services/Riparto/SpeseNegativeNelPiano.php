@@ -305,7 +305,7 @@ final class SpeseNegativeNelPiano
         }
     }
 
-    /** @return array{conto_id: int, nome: string, importo: int, origine: string, padre: ?string, padre_id: ?int, copia_del_capitolo: ?int, appena_sincronizzato: bool, sottoconto: bool, voce_negativa: bool, importo_della_voce: int, discendenti_negativi: bool, capitolo: bool, misto: bool, fuori_dal_piano: bool} */
+    /** @return array{conto_id: int, nome: string, importo: int, origine: string, padre: ?string, padre_id: ?int, copia_del_capitolo: ?int, appena_sincronizzato: bool, sottoconto: bool, terzo_livello: bool, voce_negativa: bool, importo_della_voce: int, discendenti_negativi: bool, capitolo: bool, misto: bool, fuori_dal_piano: bool} */
     private function voce(Conto $conto, int $importo, string $origine, ?string $padre, ?int $padreId = null, ?int $copiaDelCapitolo = null, bool $capitolo = false, bool $misto = false, bool $fuoriDalPiano = false): array
     {
         $discendentiNegativi = $this->haDiscendentiNegativi($conto);
@@ -320,6 +320,8 @@ final class SpeseNegativeNelPiano
             'copia_del_capitolo' => $origine === self::ORIGINE_FIGLIO ? $copiaDelCapitolo : null,
             'appena_sincronizzato' => false,
             'sottoconto' => $conto->parent_id !== null,
+            // Coda 335: sotto un sottoconto, al terzo livello o più in basso (dato delle versioni fino alla 1.9.1): si salva solo con un capitolo padre di primo livello.
+            'terzo_livello' => $conto->parent_id !== null && $conto->parent?->parent_id !== null,
             'voce_negativa' => (int) $conto->importo < 0,
             'importo_della_voce' => (int) $conto->importo,
             'discendenti_negativi' => $discendentiNegativi,
@@ -468,7 +470,12 @@ final class SpeseNegativeNelPiano
 
         // Se la sola cosa da correggere sono i sottoconti di un capitolo con la copia non positiva, si dicono per nome: nel capitolo non c'è niente da correggere.
         $soloFigli = $daCorreggere !== [] && count(array_filter($daCorreggere, fn ($v) => ! in_array($v, $figliDiUnaCopia, true))) === 0;
-        if ($soloFigli) {
+        // Coda 335: una voce sotto un sottoconto non si salva senza prima scegliere un capitolo padre di primo livello (`UpdateContoRequest`): una sola ha la strada
+        // della sua modifica, come nel piano dei conti; con più di una la frase lo aggiunge.
+        $sottoUnSottoconto = array_values(array_filter($daCorreggere, fn ($v) => $v['terzo_livello'] ?? false));
+        if (count($daCorreggere) === 1 && $sottoUnSottoconto !== []) {
+            $frasi[] = VoceDiSpesaNegativa::correzione(sottoconto: $soloFigli ? $daCorreggere[0]['nome'] : null, terzoLivello: true);
+        } elseif ($soloFigli) {
             $nomi = array_map(fn ($v) => "«{$v['nome']}»", $daCorreggere);
             $frasi[] = count($nomi) === 1
                 ? "Correggi l'importo del sottoconto {$nomi[0]} nel piano dei conti: se è un provento, scegli «Entrata» e scrivi l'importo senza il segno."
@@ -477,6 +484,9 @@ final class SpeseNegativeNelPiano
             $frasi[] = 'Correggi l\'importo della voce nel piano dei conti: se è un provento, scegli «Entrata» e scrivi l\'importo senza il segno.';
         } elseif (count($daCorreggere) > 1) {
             $frasi[] = 'Correggi l\'importo delle voci nel piano dei conti: se sono proventi, scegli «Entrata» e scrivi l\'importo senza il segno.';
+        }
+        if (count($daCorreggere) > 1 && $sottoUnSottoconto !== []) {
+            $frasi[] = 'Le voci sotto un sottoconto chiedono prima il capitolo padre di primo livello, poi si corregge l\'importo.';
         }
 
         if ($allaCreazione) {

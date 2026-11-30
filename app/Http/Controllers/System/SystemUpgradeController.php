@@ -14,6 +14,7 @@ use App\Services\UpdateService;
 use App\Settings\GeneralSettings;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -34,9 +35,35 @@ class SystemUpgradeController extends Controller
     {
         // GATE: Verifica se auto-update è abilitato
         if (! $service->isAutoUpdateEnabled()) {
+            // Dove gli aggiornamenti li fa chi gestisce l'installazione non c'è niente da fare: niente procedura manuale.
+            if ((bool) config('kondomanager.aggiornamenti_dell_installazione', false)) {
+                return Inertia::render('system/upgrade/Disabled', [
+                    'reason' => 'gestita',
+                    'versione_nuova' => null,
+                    'message' => 'Gli aggiornamenti li fa chi gestisce l\'installazione. Non devi fare niente.',
+                ]);
+            }
+
+            // Con il solo avviso (immagine Docker) la pagina dice che si aggiorna cambiando l'immagine, con la versione trovata
+            // dall'ultimo controllo giornaliero: qui non si chiama fuori.
+            $soloAvviso = $service->controllaSoloLaVersione();
+            $nuova = $soloAvviso ? $service->versioneNuova() : null;
+            // Una copia dei sorgenti presa con git si aggiorna dal terminale: il file di setup sui suoi file non va usato.
+            $daGit = ! $soloAvviso && file_exists((string) config('installer.segno_dei_sorgenti'));
+
             return Inertia::render('system/upgrade/Disabled', [
-                'reason' => 'manual_installation',
-                'message' => 'Gli aggiornamenti automatici non sono disponibili per installazioni manuali. Per aggiornare, segui la procedura manuale.',
+                'reason' => match (true) {
+                    $soloAvviso => 'immagine',
+                    $daGit => 'sorgenti',
+                    default => 'manual_installation',
+                },
+                'versione_nuova' => $nuova,
+                'message' => match (true) {
+                    $nuova !== null => "È uscita la {$nuova}: aggiorna l'immagine.",
+                    $soloAvviso => 'Qui si aggiorna cambiando l\'immagine. Una volta al giorno il programma controlla se è uscita una versione nuova.',
+                    $daGit => 'Questa installazione è una copia dei sorgenti presa con git: si aggiorna dal terminale.',
+                    default => 'Gli aggiornamenti automatici non sono disponibili per installazioni manuali. Per aggiornare, segui la procedura manuale.',
+                },
             ]);
         }
 
@@ -74,16 +101,17 @@ class SystemUpgradeController extends Controller
             return null;
         }
 
-        // Il ripiego è lo stesso di `UpdateService`: se il manifest tace, si assume la soglia vera
-        // del codice invece di una più permissiva. Un ripiego generoso qui vorrebbe dire dare via
-        // libera a un aggiornamento che poi non parte.
-        $phpRichiesto = $release['requirements']['php'] ?? '8.4.1';
+        // Il ripiego è lo stesso di `UpdateService`: per ciò che il manifest non dice, i requisiti veri
+        // del codice. Un ripiego generoso qui vorrebbe dire dare via libera a un aggiornamento che poi
+        // non parte.
+        $requisiti = UpdateService::requisiti($release['requirements'] ?? []);
+        $phpRichiesto = $requisiti['php'];
         $php = version_compare(PHP_VERSION, $phpRichiesto, '<')
             ? ['richiesto' => $phpRichiesto, 'attuale' => PHP_VERSION]
             : null;
 
         $estensioni = array_values(array_filter(
-            $release['requirements']['extensions'] ?? [],
+            $requisiti['extensions'],
             fn ($ext) => ! extension_loaded($ext)
         ));
 
@@ -143,7 +171,7 @@ class SystemUpgradeController extends Controller
      * Confronta la versione registrata nel database con quella attuale dei file di sistema
      * per determinare se è necessario eseguire il processo di finalizzazione (migrazioni).
      */
-    public function confirm(GeneralSettings $settings)
+    public function confirm(GeneralSettings $settings, UpdateService $service)
     {
         $dbVersion = $settings->version ?? '0.0.0';
         $fileVersion = config('app.version');
@@ -153,6 +181,8 @@ class SystemUpgradeController extends Controller
             'newVersion' => $fileVersion,
             'needsUpgrade' => version_compare($fileVersion, $dbVersion, '>'),
             'canBackup' => $this->preUpgradeBackupAvailable($dbVersion),
+            // Solo con l'aggiornamento dal pannello gli altri vedono la pagina di attesa (`SitoFermoDuranteLAggiornamento`).
+            'paginaDiAttesa' => $service->isAutoUpdateEnabled(),
         ]);
     }
 
@@ -226,7 +256,11 @@ class SystemUpgradeController extends Controller
         }
 
         try {
-            $backup = $manager->start(Auth::user(), ['type' => Backup::TYPE_DB_ONLY]);
+            // Si descrive da sé (Coda 836), per distinguerlo nell'elenco dai backup fatti a mano.
+            $backup = $manager->start(Auth::user(), [
+                'type' => Backup::TYPE_DB_ONLY,
+                'description' => __('impostazioni.backup_description.before_upgrade', ['version' => config('app.version')]),
+            ]);
         } catch (BackupInProgressException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         }
@@ -242,8 +276,9 @@ class SystemUpgradeController extends Controller
     }
 
     /**
-     * Allinea le colonne di metadati della tabella backups (type/encrypted)
-     * introdotte nella beta.12. Serve al solo backup di sicurezza pre-upgrade,
+     * Allinea le colonne di metadati della tabella backups: type/encrypted,
+     * introdotte nella beta.12, e description (1.12.0-beta.16, Coda 836).
+     * Serve al solo backup di sicurezza pre-upgrade,
      * che gira prima delle migrazioni: aggiornando da una versione più vecchia
      * quelle colonne non esistono ancora e la creazione del record fallirebbe
      * con "Unknown column". È idempotente e non tocca alcun dato utente; la
@@ -261,6 +296,17 @@ class SystemUpgradeController extends Controller
         if (! Schema::hasColumn('backups', 'encrypted')) {
             Schema::table('backups', function (Blueprint $table) {
                 $table->boolean('encrypted')->default(false)->after('type');
+            });
+        }
+
+        // La stessa guardia della migrazione `add_description_to_backups_table`, che poi diventa un no-op.
+        if (! Schema::hasColumn('backups', 'description')) {
+            Schema::table('backups', function (Blueprint $table) {
+                $colonna = $table->string('description', 200)->nullable()->after('encrypted');
+
+                if (in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+                    $colonna->charset('utf8mb4')->collation('utf8mb4_unicode_ci');
+                }
             });
         }
     }
@@ -285,9 +331,18 @@ class SystemUpgradeController extends Controller
      * necessarie (migrazioni del database), allinea la versione nel database, pulisce
      * tutte le cache di sistema per evitare inconsistenze e infine rimuove i file
      * temporanei creati durante il processo di aggiornamento.
+     *
+     * Con `riprova_saltati` («Riprova i passi saltati», dalla pagina delle novità) rilancia
+     * soltanto i passi che l'ultimo aggiornamento non è riuscito a fare.
      */
-    public function run(SystemFinalizer $finalizer, UpdateService $updateService)
+    public function run(Request $request, SystemFinalizer $finalizer, UpdateService $updateService)
     {
+        if ($request->boolean('riprova_saltati')) {
+            $finalizer->riprovaPassiSaltati();
+
+            return Redirect::route('system.upgrade.changelog');
+        }
+
         try {
             Log::info('Upgrade finalization started');
 
@@ -312,9 +367,11 @@ class SystemUpgradeController extends Controller
                 ->with('success', 'Sistema aggiornato con successo!');
 
         } catch (\Exception $e) {
+            // La causa (la migrazione, con file e riga) e l'eccezione intera: il registro scrive anche la traccia di quella originale (Coda 238).
             Log::error('Upgrade finalization failed', [
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'causa' => $e->getPrevious() ? $this->doveHaFallito($e->getPrevious()) : null,
+                'exception' => $e,
             ]);
 
             return Redirect::back()
@@ -327,16 +384,35 @@ class SystemUpgradeController extends Controller
      * Mostra le novità introdotte dall'aggiornamento appena installato,
      * caricando i dati dal file JSON corrispondente alla versione corrente e alla lingua.
      */
-    public function showChangelog(GeneralSettings $settings)
+    public function showChangelog(GeneralSettings $settings, SystemFinalizer $finalizer)
     {
         return Inertia::render('system/upgrade/Changelog', [
             'log' => $this->getChangelog($settings),
+            // I passi che l'aggiornamento non è riuscito a fare, con ciò che manca finché non riescono; null se sono riusciti tutti.
+            'esito_aggiornamento' => $finalizer->esitoPerLaPagina(),
         ]);
     }
 
     /**
      * HELPERS
      */
+
+    /**
+     * La classe dell'eccezione e il punto in cui è nata. Di una query fallita il punto di Laravel (`Connection.php`) non dice niente: se
+     * nella traccia c'è un file delle migrazioni (`database/migrations` o `database/settings`), vale quello, con la sua riga.
+     */
+    private function doveHaFallito(\Throwable $causa): string
+    {
+        $passi = [['file' => $causa->getFile(), 'line' => $causa->getLine()], ...$causa->getTrace()];
+
+        foreach ($passi as $passo) {
+            if (preg_match('#[/\\\\]database[/\\\\](migrations|settings)[/\\\\]#', $passo['file'] ?? '')) {
+                return get_class($causa).' in '.$passo['file'].':'.$passo['line'];
+            }
+        }
+
+        return get_class($causa).' in '.$causa->getFile().':'.$causa->getLine();
+    }
 
     /**
      * Rimuove eventuali script "ponte" o file di setup lasciati dal processo di
@@ -383,6 +459,7 @@ class SystemUpgradeController extends Controller
      * Recupera il contenuto del changelog associato alla versione corrente.
      * Cerca prima la versione tradotta in base alla lingua impostata; se non la trova,
      * tenta un fallback sull'italiano e, in ultima istanza, genera un payload di default.
+     * Le novità non si scrivono in spagnolo: chi l'ha scelto le legge in inglese.
      */
     private function getChangelog(GeneralSettings $settings): array
     {
@@ -390,6 +467,10 @@ class SystemUpgradeController extends Controller
         $lang = $settings->language ?? 'it';
 
         $path = resource_path("data/changelogs/{$lang}/{$version}.json");
+
+        if (! file_exists($path) && $lang === 'es') {
+            $path = resource_path("data/changelogs/en/{$version}.json");
+        }
 
         if (! file_exists($path)) {
             $path = resource_path("data/changelogs/it/{$version}.json");

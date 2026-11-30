@@ -185,6 +185,21 @@ describe('ComunicazioniView — il numero accanto a «Commenti» non conta i nas
 
         expect(monta('admin', conNascosto).get('[data-totale-commenti]').text()).toBe('3');
     });
+
+    // Le discussioni di prima del cambio dei destinatari sono in sola lettura: i numeri della testata contano quelle di adesso, come l'elenco.
+    test('i commenti di prima del cambio dei destinatari non contano, né nel totale né fra gli in attesa', () => {
+        const conDiPrima = [
+            { chiave: 'tutti', tipo: 'tutti', titolo: '', puo_scrivere: true, commenti: [{ id: 1, corpo: 'a', stato: 'pubblicato' }] },
+            {
+                chiave: 'prima:tutti', tipo: 'prima', titolo: 'Prima del cambio dei destinatari', puo_scrivere: false,
+                commenti: [{ id: 2, corpo: 'b', stato: 'pubblicato' }, { id: 3, corpo: 'c', stato: 'in_attesa' }],
+            },
+        ];
+        const pagina = monta('admin', conDiPrima);
+
+        expect(pagina.get('[data-totale-commenti]').text()).toBe('1');
+        expect(pagina.text()).not.toContain('commenti.in_attesa');
+    });
 });
 
 

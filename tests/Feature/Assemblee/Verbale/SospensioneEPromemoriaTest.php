@@ -77,6 +77,20 @@ it('«Sospendi» manda un\'email ai convocati con l\'indirizzo e un avviso in ba
     expect(Evento::query()->where('meta->type', 'riaprire_sala')->first()->is_completed)->toBeTruthy();
 });
 
+it('a portale spento «Sospendi» manda le email ai convocati ma l\'avviso in bacheca resta in bozza, e il messaggio lo dice', function () {
+    [$s, $a, $seduta, $prosegue] = sepSala($this);
+    $impostazioni = app(\App\Settings\GeneralSettings::class);
+    $impostazioni->portale_condomini = false;
+    $impostazioni->save();
+
+    $r = SalaDiViaRoma12::applica($this, $s, $a, SalaDiViaRoma12::gesto('sospendi', ['seduta_id' => $seduta->id, 'prosegue_seduta_id' => $prosegue->id],
+        '2026-12-15 20:30'));
+
+    expect($r['messaggio'])->toBe('Promemoria mandato: 2 email. ' . \App\Support\PortaleCondomini::AVVISO_IN_BOZZA)
+        ->and(Comunicazione::query()->latest('id')->first()->is_published)->toBeFalsy();
+    Notification::assertSentTimes(PromemoriaDellAssembleaNotification::class, 2);
+});
+
 it('con l\'interruttore spento non parte nulla, né email né bacheca; il compito resta', function () {
     [$s, $a, $seduta, $prosegue] = sepSala($this);
     $bacheca = Comunicazione::query()->count();

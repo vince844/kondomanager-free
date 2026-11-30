@@ -71,10 +71,11 @@ class ComunicazioneService
                 ->get();
         }
 
-        $query->orderBy('created_at', 'desc');
+        // Senza un ordine scelto, dalle più recenti: per il condòmino conta quando è uscita, come nella sua dashboard.
+        $query->reorder()->orderByRaw('COALESCE(pubblicata_il, created_at) DESC')->orderBy('id', 'desc');
 
         return $query
-            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili(), predefinita: 'subject', versoPredefinito: 'asc'))
+            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili()))
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
@@ -92,7 +93,7 @@ class ComunicazioneService
      */
     private function getAdminScopedQuery(array $validated = [], ?int $limit = null): LengthAwarePaginator|Collection
     {
-        $query = Comunicazione::with(['createdBy', 'condomini', 'anagrafiche'])
+        $query = Comunicazione::with(['createdBy', 'condomini.esercizioAperto', 'anagrafiche'])
             ->withCount([
                 'letture as letture_aperte_count' => fn ($q) => $q->whereNotNull('aperta_il'),
                 'letture as letture_prese_visione_count' => fn ($q) => $q->whereNotNull('presa_visione_il'),
@@ -106,8 +107,10 @@ class ComunicazioneService
             return $query->take($limit)->get();
         }
 
+        // Senza un ordine scelto resta quello della query: dalle più recenti.
         return $query
-            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili(), predefinita: 'subject', versoPredefinito: 'asc'))
+            ->orderBy('id', 'desc')
+            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili()))
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
@@ -256,6 +259,6 @@ class ComunicazioneService
     {
         $user = Auth::user();
         return $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) ||
-               $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+               $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
     }
 }

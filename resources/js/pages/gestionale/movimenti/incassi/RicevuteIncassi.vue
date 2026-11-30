@@ -38,13 +38,15 @@ import {
     estremiDaMandare, etichettaParteDelPdf, fraseDaErroreConFile, frasePerErrore, nomeDalContentDisposition, payloadSelezione, pronteDaEmettere, quanteSelezionate,
     riepilogoDelleScelte, scaricaFile, selezionaPagina, selezioneVuota, soloPersoneDaMandare, statoConModo, testoDaSpuntare, testoStampaSenzaIndirizzo, testoCausali, pezziDelRiepilogo, testoPerTipo,
     testoConfermaInviaDiNuovo, testoConfermaNonServe, testoConfermaRiprova, testoDelPdf, testoEmissione,
-    testoDellaScelta, testoLimiteRiprova, testoEsitoInvio, testoRegistratiDiRecente, testoRestantiBlocco, testoRestantiRiprova, testoRiepilogo, testoTetto, tutteDeiFiltri, unisciEsiti, verificaIlFile,
+    testoDellaScelta, testoDelleEscluse, testoLimiteRiprova, testoEsitoInvio, testoRegistratiDiRecente, testoRestantiBlocco, testoRestantiRiprova, testoRiepilogo, testoTetto, tutteDeiFiltri, unisciEsiti, verificaIlFile,
     type Emissione, type PersonaAnteprima, type Selezione,
 } from '@/lib/gestionale/incassi/ricevute';
 import type { Flash } from '@/types/flash';
+import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
+import { inCodaDaUnOra, RICEVUTE, testoDelleFerme, type FermeNelRegistro } from '@/lib/coda/emailFerme';
 
 interface Riga {
-    id: number; numero: string; data: string | null; importo: number; sopra_soglia: boolean; ha_email: boolean;
+    id: number; numero: string; data: string | null; importo: number; sopra_soglia: boolean; ha_email: boolean; solo_pec?: boolean;
     posizione: { id: number; nome: string } | null; versato_da: { id: number; nome: string } | null;
     ultima: Emissione | null; ultima_email_id: number | null;
     // L'ultima email, quella che «Invia di nuovo» rimanda: con il suo bollo e l'indirizzo a cui va adesso.
@@ -68,6 +70,10 @@ const props = defineProps<{
     tetto: number;
     senza_server_posta: boolean;
     in_coda_da_tempo: number;
+    /** Le email partono mentre la pagina aspetta (coda `sync`). */
+    email_subito?: boolean;
+    /** Le ricevute ferme da più di 3 giorni: decide chi lavora, nell'Action inbox. */
+    email_ferme?: FermeNelRegistro | null;
     non_partite: number;
     /** `documento`: «ricevuta» se la ricevuta era uscita, «avviso» se era uscito solo l'avviso di compensazione. */
     annullate_da_comunicare: Array<{ id: number; numero: string; data: string | null; documento?: 'ricevuta' | 'avviso' }>;
@@ -99,11 +105,11 @@ type Voce = { valore: string; etichetta: string };
 const valoreDi = (v: Voce) => v.valore;
 const VOCI_RICEVUTA: Voce[] = [
     { valore: 'mai', etichetta: 'Mai emessa' },
-    { valore: 'stampata', etichetta: 'Già stampata' },
+    { valore: 'stampata', etichetta: 'Già stampata o scaricata' },
     { valore: 'inviata', etichetta: 'Già inviata o in coda' },
     { valore: 'tutte', etichetta: 'Tutte' },
 ];
-const VOCI_EMAIL: Voce[] = [{ valore: 'con', etichetta: 'Con email' }, { valore: 'senza', etichetta: 'Senza email' }];
+const VOCI_EMAIL: Voce[] = [{ valore: 'con', etichetta: 'Con email' }, { valore: 'senza', etichetta: 'Senza email' }, { valore: 'solo_pec', etichetta: 'Solo PEC' }];
 const VOCI_SOGLIA: Voce[] = [{ valore: 'sopra', etichetta: 'Sopra € 77,47' }, { valore: 'fino', etichetta: 'Fino a € 77,47' }];
 const VOCI_ORDINE: Voce[] = [
     { valore: 'persona', etichetta: 'Per persona' },
@@ -147,7 +153,7 @@ const mancaQualcuna = computed(() => props.totale > 1 && quante.value < props.to
 const incassoAperto = ref<number | null>(null);
 const finestraAperta = ref(false);
 const apri = (id: number) => { incassoAperto.value = id; finestraAperta.value = true; };
-const ricarica = () => router.reload({ only: ['incassi', 'totale', 'non_partite', 'in_coda_da_tempo', 'annullate_da_comunicare', 'scelta_ricordata', 'registrati_di_recente', 'compensazioni'] });
+const ricarica = () => router.reload({ only: ['incassi', 'totale', 'non_partite', 'in_coda_da_tempo', 'email_ferme', 'annullate_da_comunicare', 'scelta_ricordata', 'registrati_di_recente', 'compensazioni'] });
 // Le mai emesse di incassi registrati da poco con un versamento più vecchio: l'amministratore le include con un clic.
 const includiLeRecenti = () => { if (props.registrati_di_recente) f.value.data_da = props.registrati_di_recente.dal; };
 
@@ -352,7 +358,7 @@ async function stampaLaParte() {
     if (await stampaInBlocco(parte, indice >= partiPdf.value.length - 1) && stessaApertura(apertura)) partePdf.value = indice < partiPdf.value.length - 1 ? indice + 1 : partiPdf.value.length;
 }
 
-// «PDF per persona»: l'archivio .zip arriva come file e si salva; ogni ricevuta risulta stampata.
+// «PDF per persona»: l'archivio .zip arriva come file e si salva; ogni ricevuta risulta scaricata.
 const scaricato = ref<string | null>(null);
 async function scaricaPerPersona() {
     if (richiestaInCorso.value) return;
@@ -366,7 +372,7 @@ async function scaricaPerPersona() {
         await verificaIlFile(risposta, 'zip');
         const nome = nomeDalContentDisposition(risposta.headers?.['content-disposition'], 'ricevute-per-persona.zip');
         scaricaFile(risposta.data as Blob, nome);
-        const frase = `Archivio scaricato: ${nome}. Le ricevute risultano stampate. Aprilo, e manda a ogni persona il suo PDF dal tuo programma di posta; gli indirizzi sono in «Indirizzi email.txt».`;
+        const frase = `Archivio scaricato: ${nome}. Le ricevute risultano scaricate. Aprilo, e manda a ogni persona il suo PDF dal tuo programma di posta; gli indirizzi sono in «Indirizzi email.txt».`;
         if (stessaApertura(apertura)) scaricato.value = frase;
         else inUnAltraApertura(frase, true, true);
         togliLaScelta(apertura);
@@ -430,7 +436,9 @@ async function mandaneUnaAMe() {
     errore.value = null;
     esitoDiPrima.value = null;
     try {
-        const r = (await axios.post(route(generateRoute('gestionale.ricevute.prova'), { condominio: props.condominio.id }), { ...corpo(), solo_persone: soloPersone.value })).data;
+        // Come l'invio: con «Escludi le già inviate» la prova è il messaggio di chi riceve davvero.
+        const richiesta = { ...corpo(), escludi_gia_inviate: escludiGiaInviate.value ? 1 : 0, solo_persone: soloPersone.value };
+        const r = (await axios.post(route(generateRoute('gestionale.ricevute.prova'), { condominio: props.condominio.id }), richiesta)).data;
         const frase = `Mandato a ${r.indirizzo} il messaggio di ${r.persona}, con ${r.ricevute === 1 ? '1 ricevuta' : `${r.ricevute} ricevute`}.`;
         if (stessaApertura(apertura)) prova.value = frase;
         else inUnAltraApertura(frase, true);
@@ -540,20 +548,20 @@ const breadcrumbs = computed(() => [
             </div>
 
             <!-- Gli avvisi: la coda ferma, le non partite, le annullate da comunicare -->
-            <p v-if="in_coda_da_tempo > 0" class="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-800 dark:text-amber-200">
+            <p v-if="in_coda_da_tempo > 0" data-testid="ricevute-in-coda" class="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-800 dark:text-amber-200">
                 <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
-                <span>
-                    {{ in_coda_da_tempo === 1 ? '1 ricevuta è in coda' : `${in_coda_da_tempo} ricevute sono in coda` }} da più di un'ora. Di solito vuol dire che sul
-                    server non gira il servizio che manda le email in coda: chi gestisce l'installazione controlla che sia attivo (SCHEDULE_QUEUE_WORKER nel
-                    file .env, o un processo queue:work).
-                </span>
+                <span>{{ in_coda_da_tempo === 1 ? '1 ricevuta è in coda' : `${in_coda_da_tempo} ricevute sono in coda` }} da più di un'ora. {{ inCodaDaUnOra(!!email_subito) }}</span>
+            </p>
+            <p v-if="email_ferme" data-testid="ricevute-ferme" class="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm text-amber-800 dark:text-amber-200">
+                <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0" />
+                <FermaNelRegistro :prima="testoDelleFerme(email_ferme, RICEVUTE)" :url="email_ferme.url" />
             </p>
             <div v-if="non_partite > 0" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-3 text-sm text-rose-800 dark:text-rose-200">
                 <span>{{ non_partite === 1 ? '1 invio non è partito' : `${non_partite} invii non sono partiti` }}: l'errore del server è accanto a ogni ricevuta.</span>
                 <Button size="sm" variant="outline" @click="confermaRiprova"><Mail class="w-4 h-4 mr-2" /> Riprova le non partite</Button>
             </div>
             <div v-if="annullateRicevute.length" class="rounded-lg border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950/40 p-3 text-sm text-sky-900 dark:text-sky-100 space-y-1">
-                <p class="font-medium">Annullate dopo l'uscita della ricevuta: la persona l'ha avuta, poi l'incasso è stato annullato. La ricevuta si ristampa o, se era partita per email, si rimanda: esce con «INCASSO ANNULLATO». Se e come dirlo alla persona lo decidi tu. Se non serve, segnalalo: l'avviso si toglie.</p>
+                <p class="font-medium">Annullate dopo l'uscita della ricevuta: la ricevuta era uscita (stampata, scaricata o inviata), poi l'incasso è stato annullato. La ricevuta si ristampa o, se era partita per email, si rimanda: esce con «INCASSO ANNULLATO». Se e come dirlo alla persona lo decidi tu. Se non serve, segnalalo: l'avviso si toglie.</p>
                 <p v-for="a in annullateRicevute" :key="a.id" class="flex flex-wrap items-center gap-2">
                     N. {{ a.numero }} del {{ giorno(a.data) }}
                     <Button size="sm" variant="ghost" class="h-7 text-xs" @click="apri(a.id)"><Printer class="w-3.5 h-3.5 mr-1" /> Stampa o invia</Button>
@@ -585,7 +593,7 @@ const breadcrumbs = computed(() => [
                         :reduce="valoreDi"
                         :searchable="false"
                         :clearable="false"
-                        class="w-full sm:w-[190px]"
+                        class="w-full sm:w-[220px]"
                         @update:model-value="(v: string) => (f.ricevuta = v)"
                     />
                 </div>
@@ -706,7 +714,7 @@ const breadcrumbs = computed(() => [
                                 <span v-if="r.versato_da" class="block text-xs text-sky-700 dark:text-sky-400">Versato da {{ r.versato_da.nome }}</span>
                             </td>
                             <td class="col-start-3 row-start-1 text-right whitespace-nowrap md:table-cell md:p-2">{{ euro(r.importo) }}<span v-if="r.sopra_soglia" class="block text-[11px] text-amber-700 dark:text-amber-300">sopra € 77,47</span></td>
-                            <td class="col-start-2 col-span-2 text-xs md:table-cell md:p-2"><span class="text-slate-500 dark:text-slate-400 md:hidden">Email: </span>{{ r.ha_email ? 'Sì' : 'No: stampala per la posta' }}</td>
+                            <td class="col-start-2 col-span-2 text-xs md:table-cell md:p-2"><span class="text-slate-500 dark:text-slate-400 md:hidden">Email: </span>{{ r.ha_email ? 'Sì' : r.solo_pec ? 'Ha solo la PEC: spuntala nell\'invio, o stampala per la posta' : 'No: stampala per la posta' }}</td>
                             <td class="col-start-2 col-span-2 text-xs md:table-cell md:p-2" :class="r.ultima?.stato === 'non_partita' ? 'text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'">
                                 {{ testoEmissione(r.ultima) }}
                                 <span v-if="r.ultima?.errore_completo" class="block break-words text-[11px] text-slate-500 dark:text-slate-400">Dal server: {{ r.ultima.errore_completo }}</span>
@@ -736,7 +744,7 @@ const breadcrumbs = computed(() => [
                 <DialogHeader class="border-b border-slate-100 px-5 pt-4 pb-3 pr-12 text-left dark:border-slate-800">
                     <DialogTitle>{{ blocco.modo === 'stampa' ? 'Stampa le ricevute selezionate' : blocco.modo === 'persone' ? 'Scarica un PDF per persona' : 'Invia per email le ricevute selezionate' }}</DialogTitle>
                     <DialogDescription v-if="anteprima">
-                        {{ anteprima.ricevute === 1 ? '1 ricevuta' : `${anteprima.ricevute} ricevute` }}<template v-if="anteprima.annullati">, {{ anteprima.annullati }} di incassi annullati escluse</template><template v-if="anteprima.senza_versamento">, {{ anteprima.senza_versamento }} senza denaro escluse (le rate coperte solo dal credito)</template><template v-if="anteprima.piu_persone">, {{ anteprima.piu_persone }} con le rate di più persone escluse (si leggono nell'estratto conto di ciascuna)</template>.
+                        {{ anteprima.ricevute === 1 ? '1 ricevuta' : `${anteprima.ricevute} ricevute` }}{{ testoDelleEscluse(anteprima) }}.
                         <template v-if="anteprima.ricevute - anteprima.copie > 0"> {{ RIGA_ORIGINALE }}</template>
                     </DialogDescription>
                 </DialogHeader>
@@ -758,7 +766,7 @@ const breadcrumbs = computed(() => [
                             <template v-if="blocco.modo === 'persone'">
                                 <p class="text-xs text-muted-foreground">
                                     Un PDF per persona, con le sue ricevute, in un archivio .zip; dentro c'è anche «Indirizzi email.txt», con gli indirizzi di ognuna.
-                                    Lo mandi dal tuo programma di posta. Ogni ricevuta risulta stampata.
+                                    Lo mandi dal tuo programma di posta. Ogni ricevuta risulta scaricata.
                                 </p>
                                 <p v-if="anteprima.oltre_tetto" :class="riquadroArancio">
                                     <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" /> In un archivio stanno al massimo {{ anteprima.tetto }} ricevute: restringi i filtri, per esempio il periodo, e scaricale in più volte.
@@ -836,7 +844,7 @@ const breadcrumbs = computed(() => [
                                 </span>
                             </div>
                             <p v-if="anteprima.senza_indirizzo_postale.length" :class="riquadroArancio">
-                                <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" /> Senza indirizzo postale, il riquadro della busta resta vuoto: {{ anteprima.senza_indirizzo_postale.join(', ') }}.
+                                <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" /> Senza indirizzo postale, in alto restano «Gentile» e il nome, senza indirizzo: {{ anteprima.senza_indirizzo_postale.join(', ') }}.
                             </p>
                         </section>
 
@@ -890,7 +898,7 @@ const breadcrumbs = computed(() => [
                                 </label>
                                 <label v-if="anteprima.gia_inviate.ricevute > 0" class="flex cursor-pointer items-start gap-2.5">
                                     <Checkbox :model-value="escludiGiaInviate" @update:model-value="(v: any) => (escludiGiaInviate = !!v)" class="mt-0.5 rounded" />
-                                    <span class="text-[13px]">Escludi le {{ anteprima.gia_inviate.ricevute }} già inviate o in coda</span>
+                                    <span class="text-[13px]"><template v-if="anteprima.gia_inviate.ricevute === 1">Escludi quella già inviata o in coda</template><template v-else>Escludi le {{ anteprima.gia_inviate.ricevute }} già inviate o in coda</template></span>
                                 </label>
                                 <p v-if="testoTetto(anteprima) && escluse.length === 0" class="text-xs text-amber-800 dark:text-amber-200">{{ testoTetto(anteprima) }}</p>
                                 <!-- Per persona, con gli indirizzi e le ricevute; si può togliere una persona dall'invio. -->

@@ -32,7 +32,7 @@ use App\Enums\Assemblee\MateriaPunto;
  */
 final class MaggioranzePerMateria
 {
-    public const AVVISO_RIPARTO = 'Una delibera che a maggioranza fissa o cambia i criteri di riparto è nulla (Cass. SU 9839/2021).';
+    public const AVVISO_RIPARTO = 'Una delibera che a maggioranza fissa o cambia i criteri di riparto è nulla.';
 
     public const AVVISO_LAVORI = 'Per le riparazioni straordinarie di notevole entità serve la metà del valore (art. 1136 c. 4): se i lavori non lo sono, '
         . 'scegli «Ordinaria».';

@@ -277,6 +277,7 @@ final class RegistroPerLaPagina
         $passaggi = $lette('passaggio', fn ($ids) => Subentro::query()->withoutGlobalScopes()->whereIn('id', $ids)->get(['id', 'condominio_id', 'immobile_id'])->keyBy('id'));
         $lotti = $lette('importazione', fn ($ids) => ImportBatch::query()->whereIn('id', $ids)->get(['id', 'uuid'])->keyBy('id'));
         $condomini = $lette('condominio', fn ($ids) => Condominio::query()->whereIn('id', $ids)->pluck('id')->flip());
+        $deleghe = $lette('delega_f24', fn ($ids) => \App\Models\Gestionale\DelegaF24::query()->whereIn('id', $ids)->get(['id', 'condominio_id'])->keyBy('id'));
         // Le assemblee (Coda 679): la delibera, il punto e la seduta aprono la pagina della loro assemblea, la delibera sul suo punto. La rotta nasce con le
         // pagine delle assemblee: finché non c'è, niente «Apri».
         $assemblee = $lette('assemblea', fn ($ids) => \App\Models\Assemblee\Assemblea::query()->whereIn('id', $ids)->get(['id', 'condominio_id'])->keyBy('id'));
@@ -303,6 +304,7 @@ final class RegistroPerLaPagina
                     'comunicazione' => route('admin.comunicazioni.show', $id),
                     'segnalazione' => route('admin.segnalazioni.show', $id),
                     'condominio' => $condomini->has($id) ? route('admin.gestionale.struttura.index', $id) : null,
+                    'delega_f24' => ($dl = $deleghe->get($id)) ? route('admin.gestionale.f24.show', [$dl->condominio_id, $dl->id]) : null,
                     // Una riga sulle date o sul luogo (la seduta, i campi dell'assemblea che si scrivono nel passo 1) apre «Date e ordine del giorno».
                     'assemblea' => ($a = $assemblee->get($id)) ? $assemblea((int) $a->condominio_id, (int) $a->id,
                         self::sulleDate($righePerId[$rigaId] ?? null) ? ['scheda' => 'date'] : []) : null,

@@ -35,7 +35,7 @@ function movimenti(r: RigaDelDenaro): string | null {
         return rotta('esercizi.conti.movimenti', { esercizio: props.disponibile.esercizio_id, contoContabile: r.conto_contabile_id });
     }
 
-    return r.cassa_id ? rotta('casse.show', { cassa: r.cassa_id }) : null;
+    return r.cassa_id ? rotta('casse.edit', { cassa: r.cassa_id }) : null;
 }
 
 const TONI: Record<string, string> = {

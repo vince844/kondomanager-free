@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Proceed with caution, this action is irreversible.',
         'button' => 'Delete Account',
         'confirm_title' => 'Are you sure you want to delete your account?',
-        'confirm_description' => 'Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.',
+        'confirm_description' => 'Tus incidencias y comunicaciones se quedan, con autor «usuario eliminado». Introduce tu contraseña para confirmar.',
         'password' => 'Password',
         'password_placeholder' => 'Password',
         'cancel' => 'Cancel',
@@ -170,7 +170,7 @@ return [
         ],
         'new_comment' => [
             'label' => 'Nuevo comentario (incidencias)',
-            'description' => 'Recibe una notificación cuando se añade un comentario a una incidencia en la que participas',
+            'description' => 'Recibe una notificación cuando se añade un comentario a una incidencia en la que participas, o que abres desde el panel',
         ],
         'comment_approved' => [
             'label' => 'Comentario aprobado (incidencias)',
@@ -186,7 +186,7 @@ return [
         ],
         'new_communication_comment' => [
             'label' => 'Nuevo comentario (comunicados)',
-            'description' => 'Recibe una notificación cuando se añade un comentario a un comunicado que recibes',
+            'description' => 'Recibe una notificación cuando se añade un comentario a un comunicado que recibes, o que abres desde el panel',
         ],
         'communication_comment_approved' => [
             'label' => 'Comentario aprobado (comunicados)',

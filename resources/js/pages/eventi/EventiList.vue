@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, reactive, onMounted, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { usePage, Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
@@ -33,15 +33,10 @@ const { generateRoute } = usePermission();
 const page = usePage<{ flash: { message?: Flash } }>();
 const flashMessage = computed(() => page.props.flash.message);
 
-// Gestione Filtri
-const filters = reactive({ ...props.filters });
-
+// Il periodo scelto dalle caselle in testa all'agenda parte dai filtri applicati adesso, non da quelli di quando la pagina
+// si è aperta: una ricerca svuotata non deve ricomparire.
 function setFilter(range: { date_from: string; date_to: string }) {
-  filters.date_from = range.date_from;
-  filters.date_to = range.date_to;
-  filters.page = 1;
-
-  router.get(route(generateRoute('eventi.index')), filters, {
+  router.get(route(generateRoute('eventi.index')), { ...props.filters, date_from: range.date_from, date_to: range.date_to, page: 1 }, {
     preserveScroll: true,
     preserveState: true,
   });

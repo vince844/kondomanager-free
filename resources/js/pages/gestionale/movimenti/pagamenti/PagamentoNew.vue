@@ -33,6 +33,9 @@ import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 import axios from 'axios';
 import { oggiLocale } from '@/lib/giorno';
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue';
+import FinestraContanti from '@/components/gestionale/movimenti/pagamenti/FinestraContanti.vue';
+import FinestraNotaSenzaRitenuta from '@/components/gestionale/movimenti/pagamenti/FinestraNotaSenzaRitenuta.vue';
+import type { DatiContanti, DatiNotaSenzaRitenuta } from '@/lib/gestionale/pagamenti/finestreDelPagamento';
 import RatificaDellaSpesa from '@/components/assemblee/RatificaDellaSpesa.vue';
 import { Permission } from '@/enums/Permission';
 import { fatturaDellaRatifica } from '@/lib/assemblee/ratifica';
@@ -166,6 +169,9 @@ const form = useForm({
     iban_confermato_manualmente:    false,
     conferma_duplicato_verificato:  false,
     nota_override:                  null as string | null,
+    // Il motivo dei contanti e quello della nota senza ritenuta: li chiedono le loro finestre, il server li scrive nelle note del pagamento.
+    motivo_contanti:                null as string | null,
+    motivo_nota_senza_ritenuta:     null as string | null,
     allocazioni:                    [] as { fattura_id: number; tipo: string; importo_allocato_cents: number }[],
 });
 
@@ -196,6 +202,17 @@ const showOverpaymentModal = ref(false);
 const overpaymentMsg = ref('');
 const overpaymentData = ref({ allocato_cents: 0, residuo_cents: 0, num_fattura: '' });
 const overpaymentNote = ref('');
+
+// ── Il pagamento in contanti e la nota senza ritenuta: le finestre con il motivo ──
+const showContantiModal = ref(false);
+const datiContanti = ref<DatiContanti>({ importo_cents: 0, fornitore: '', documenti: '', dalla_cassa: false });
+const motivoContanti = ref('');
+const erroreMotivoContanti = ref<string | null>(null);
+
+const showNotaSenzaRitenutaModal = ref(false);
+const datiNotaSenzaRitenuta = ref<DatiNotaSenzaRitenuta | null>(null);
+const motivoNotaSenzaRitenuta = ref('');
+const erroreMotivoNota = ref<string | null>(null);
 
 // ── Modali errori di dominio — non bypassabili ──
 const showFiscalYearClosedModal = ref(false);
@@ -258,6 +275,9 @@ const CHIAVI_CON_FINESTRA_PROPRIA = [
     'error',
     // Il rifiuto della voce della commissione si mostra sotto il suo campo.
     'voce_commissione_id',
+    // Il pagamento in contanti e la nota senza ritenuta hanno le loro finestre, con l'errore del motivo sotto il campo.
+    'contanti_motivo', 'contanti_motivo_data', 'motivo_contanti',
+    'nota_senza_ritenuta', 'nota_senza_ritenuta_data', 'motivo_nota_senza_ritenuta',
 ];
 
 /** I motivi del rifiuto che nessuna finestra dedicata mostrerebbe. */
@@ -296,7 +316,7 @@ const metodiPagamento = [
 ];
 
 const tipiDetrazione = [
-    { value: 'ristrutturazione', label: 'Ristrutturazione edilizia (50%)' },
+    { value: 'ristrutturazione', label: 'Ristrutturazione edilizia' },
     { value: 'ecobonus',         label: 'Ecobonus / Riqualificazione energetica' },
     { value: 'sismabonus',       label: 'Sismabonus' },
     { value: 'superbonus',       label: 'Superbonus' },
@@ -391,7 +411,8 @@ const transactionStatus = computed(() => {
 
 const isDataPagamentoVecchia = computed(() => {
     if (!form.data_pagamento) return false;
-    const diffTime = Math.abs(new Date().getTime() - new Date(form.data_pagamento).getTime());
+    // I trenta giorni contano dal pagamento verso oggi: una data futura non è «oltre 30 giorni fa».
+    const diffTime = new Date().getTime() - new Date(form.data_pagamento).getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     return diffDays > 30;
 });
@@ -606,6 +627,31 @@ const handleSubmit = () => {
                 showOverpaymentModal.value = true;
                 return;
             }
+            // ── Con il motivo: la nota senza ritenuta, il pagamento in contanti ──
+            if (errors.nota_senza_ritenuta || errors.motivo_nota_senza_ritenuta) {
+                if (errors.nota_senza_ritenuta_data) {
+                    try {
+                        datiNotaSenzaRitenuta.value = JSON.parse(errors.nota_senza_ritenuta_data);
+                    } catch { /* resta la finestra di prima */ }
+                }
+                if (datiNotaSenzaRitenuta.value) {
+                    erroreMotivoNota.value = errors.motivo_nota_senza_ritenuta ?? null;
+                    form.motivo_nota_senza_ritenuta = null;
+                    showNotaSenzaRitenutaModal.value = true;
+                    return;
+                }
+            }
+            if (errors.contanti_motivo || errors.motivo_contanti) {
+                if (errors.contanti_motivo_data) {
+                    try {
+                        datiContanti.value = JSON.parse(errors.contanti_motivo_data);
+                    } catch { /* resta la finestra di prima */ }
+                }
+                erroreMotivoContanti.value = errors.motivo_contanti ?? null;
+                form.motivo_contanti = null;
+                showContantiModal.value = true;
+                return;
+            }
             // ── Non bypassabili ──
             if (errors.fiscal_year_closed) {
                 fiscalYearClosedMsg.value = errors.fiscal_year_closed;
@@ -676,6 +722,30 @@ const confirmOverpayment = () => {
     showOverpaymentModal.value = false;
     handleSubmit();
 };
+
+// Il pagamento in contanti: con il motivo si registra; «Torna al bonifico» rimette il metodo, «Torna alla pagina» (la cassa dei contanti) chiude e basta.
+const confermaContanti = () => {
+    form.motivo_contanti = motivoContanti.value.trim();
+    showContantiModal.value = false;
+    handleSubmit();
+};
+const tornaDaiContanti = () => {
+    if (!datiContanti.value.dalla_cassa) form.metodo_pagamento = 'bonifico';
+    showContantiModal.value = false;
+};
+
+// La nota senza ritenuta: «Paga comunque» con il motivo; «Correggi la nota» apre la sua modifica.
+const pagaComunque = () => {
+    form.motivo_nota_senza_ritenuta = motivoNotaSenzaRitenuta.value.trim();
+    showNotaSenzaRitenutaModal.value = false;
+    handleSubmit();
+};
+const correggiLaNota = (notaId: number) => {
+    router.visit(route(generateRoute('gestionale.fatture.edit'), { condominio: props.condominio.id, fattura: notaId }));
+};
+
+// Il motivo dei contanti vale per il metodo e il conto per cui è stato scritto: cambiandoli, la finestra lo chiede di nuovo se serve.
+watch(() => [form.metodo_pagamento, form.conto_corrente_id], () => { form.motivo_contanti = null; });
 
 // ---------------------------------------------------------------------------
 // Watchers
@@ -1729,11 +1799,11 @@ const pageGuides = [
                             <div class="flex items-start gap-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 rounded-xl p-4">
                                 <Info class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                 <div>
-                                    <p class="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">Implicazione contabile — Partita Doppia</p>
-                                    <p class="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
-                                        Un pagamento eccedente il residuo crea un credito vs. fornitore non controllato nel piano dei conti.
-                                        Questo è ammissibile solo se concordato con il fornitore (es. anticipo su lavori futuri).
-                                        Documenta il motivo per giustificare la scrittura contabile.
+                                    <p class="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">Un pagamento in più, non un anticipo</p>
+                                    <p class="text-xs text-amber-700 dark:text-amber-400 leading-relaxed" data-test="pagato-in-piu">
+                                        Il pagamento oltre il residuo è un pagamento in più, da recuperare dal fornitore: la fattura risulta pagata e la
+                                        differenza compare fra i «pagati in più» della situazione patrimoniale. Non è un anticipo: un anticipo vuole la
+                                        fattura d'acconto del fornitore, da registrare prima di pagarla. Scrivi il motivo.
                                     </p>
                                 </div>
                             </div>
@@ -1795,10 +1865,10 @@ const pageGuides = [
 
                             <div class="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4 space-y-2">
                                 <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Come risolvere</p>
-                                <ol class="text-[11px] text-emerald-700 dark:text-emerald-400 space-y-1.5 list-decimal list-inside leading-relaxed">
-                                    <li>Torna al form e seleziona un <strong>esercizio aperto</strong> nel campo "Esercizio"</li>
-                                    <li>Se non esiste un esercizio aperto, crea un nuovo esercizio dalla gestione condominio</li>
-                                    <li>Una fattura di competenza 2025 può essere pagata in un esercizio 2026 aperto</li>
+                                <ol class="text-xs text-emerald-700 dark:text-emerald-400 space-y-1.5 list-decimal list-inside leading-relaxed" data-test="esercizio-chiuso-rimedio">
+                                    <li>L'esercizio di questa pagina è stato chiuso mentre la compilavi: ricarica la pagina, che prende l'esercizio aperto.</li>
+                                    <li>Se non c'è un esercizio aperto, aprine uno dalla gestione del condominio.</li>
+                                    <li>Una fattura di un esercizio chiuso si paga nell'esercizio aperto.</li>
                                 </ol>
                             </div>
 
@@ -1927,20 +1997,17 @@ const pageGuides = [
                             <div class="flex items-start gap-3 bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-800/50 rounded-xl p-4">
                                 <Info class="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
                                 <div>
-                                    <p class="text-xs font-bold text-violet-800 dark:text-violet-300 mb-1">Principio contabile violato</p>
-                                    <p class="text-[11px] text-violet-700 dark:text-violet-400 leading-relaxed">
-                                        Un singolo pagamento deve chiudere debiti verso un <strong>unico fornitore</strong> per un
-                                        <strong>unico condominio</strong>. Questo è un requisito fondamentale della partita doppia
-                                        che garantisce la tracciabilità contabile.
+                                    <p class="text-xs font-bold text-violet-800 dark:text-violet-300 mb-1">Perché</p>
+                                    <p class="text-xs text-violet-700 dark:text-violet-400 leading-relaxed" data-test="allocazioni-perche">
+                                        Un pagamento copre fatture di un solo fornitore, quello del pagamento, e di una sola gestione: il messaggio qui sopra dice che cosa non torna.
                                     </p>
                                 </div>
                             </div>
 
                             <div class="bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4">
                                 <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-2">✅ Come correggere</p>
-                                <p class="text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">
-                                    Deseleziona tutte le fatture con il pulsante "Reset" e riseleziona solo quelle dello stesso fornitore.
-                                    Il sistema garantisce automaticamente la coerenza delle selezioni.
+                                <p class="text-xs text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                                    Togli la spunta alle fatture che non tornano e registra il pagamento; le altre si pagano con un secondo pagamento.
                                 </p>
                             </div>
 
@@ -2048,6 +2115,11 @@ const pageGuides = [
                 </div>
             </Transition>
         </Teleport>
+
+        <FinestraContanti v-model:open="showContantiModal" v-model:motivo="motivoContanti" :dati="datiContanti" :errore="erroreMotivoContanti"
+            @torna="tornaDaiContanti" @conferma="confermaContanti" />
+        <FinestraNotaSenzaRitenuta v-if="datiNotaSenzaRitenuta" v-model:open="showNotaSenzaRitenutaModal" v-model:motivo="motivoNotaSenzaRitenuta"
+            :dati="datiNotaSenzaRitenuta" :errore="erroreMotivoNota" @paga="pagaComunque" @correggi="correggiLaNota" />
 
     </GestionaleLayout>
 </template>

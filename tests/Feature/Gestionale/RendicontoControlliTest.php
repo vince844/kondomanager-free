@@ -312,6 +312,7 @@ it('il primo esercizio con pochi mesi nel programma, tenuto aperto senza il 2027
 
 it('il fascicolo del 2026 tenuto aperto fino all\'assemblea parla ai condòmini: il risultato in prima pagina dice che comprende il 2027, la cassa che conta le scritture dopo la fine, i controlli senza ordini all\'amministratore', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     $banca = (int) $s['cassa']->conto_contabile_id;
     foreach (range(1, 60) as $i) {
         $d = '2026-'.str_pad((string) (2 + $i % 10), 2, '0', STR_PAD_LEFT).'-'.str_pad((string) (1 + $i % 28), 2, '0', STR_PAD_LEFT);
@@ -858,6 +859,7 @@ it('quando le righe del § 9 hanno una differenza, i crediti non tornano e il co
 
 it('l\'esito di Via Roma finito: «13 tornano, 0 non tornano, 1 da leggere» con la riga fissa; R8 di un anno finito è da leggere con la sua frase', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     // Con la lettura del conguaglio, come la scheda «Controlli»: i quindici controlli, la banca senza l'estratto scritto.
     $c = app(ControlliDelRendiconto::class)->perEsercizio($s['c'], $s['e'], null, [], null, null, [], app(\App\Services\Gestionale\ConguaglioDelRendiconto::class)->leggi($s['e']));

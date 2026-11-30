@@ -12,6 +12,7 @@ use App\Services\Import\Canonical\CanonicalVoceSpesa;
 use App\Services\Import\EsitoVerifica;
 use App\Services\Import\Foglio;
 use App\Services\Import\HeaderDetector;
+use App\Services\Import\NumeriConIlPunto;
 use App\Services\Import\Rilievo;
 
 /**
@@ -323,7 +324,7 @@ final class BilancioConsuntivoParser
             return null;
         }
 
-        return -MoneyHelper::toCents($grezzo);
+        return -NumeriConIlPunto::centesimi($valore);
     }
 
     private function vuota(array $riga): bool

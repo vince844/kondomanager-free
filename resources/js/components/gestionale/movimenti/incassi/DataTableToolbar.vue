@@ -102,9 +102,9 @@ const resetFilter = () => {
         </SelectContent>
       </Select>
 
-      <!-- Intervallo date -->
-      <Input type="date" v-model="dataDa" class="h-8 w-[140px] text-xs" title="Data registrazione da" />
-      <Input type="date" v-model="dataA" class="h-8 w-[140px] text-xs" title="Data registrazione a" />
+      <!-- Intervallo date: la data del versamento, come l'ordine dell'elenco. -->
+      <Input type="date" v-model="dataDa" class="h-8 w-[140px] text-xs" title="Versamento dal" aria-label="Versamento dal" />
+      <Input type="date" v-model="dataA" class="h-8 w-[140px] text-xs" title="Versamento al" aria-label="Versamento al" />
 
       <!-- Reset -->
       <Button

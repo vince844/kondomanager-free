@@ -29,8 +29,8 @@ class CheckSystemUpdates extends Command
      */
     public function handle(UpdateService $updateService)
     {
-        // 1. Controlla se gli aggiornamenti sono abilitati da config
-        if (!$updateService->isAutoUpdateEnabled()) {
+        // 1. Controlla se questa installazione chiede la versione: aggiornamento automatico, o il solo avviso (immagine Docker)
+        if (!$updateService->controllaLaVersione()) {
             $this->info('Auto-updates disabled - skipping check');
             return 0;
         }

@@ -5,12 +5,13 @@
 
 namespace App\Support;
 
+use App\Services\UpdateService;
 use App\Settings\GeneralSettings;
 
 /**
  * Cosa questa installazione sa fare e cosa non fa, detto in un posto solo (1.11.0-beta.33).
  *
- * Quattro funzioni si accendono o spengono da fuori — dallo zip, dal `.env`, dall'ambiente del
+ * Alcune funzioni si accendono o spengono da fuori — dallo zip, dal `.env`, dall'ambiente del
  * container — e ognuna era letta dove serviva, con la sua chiave. Qui c'è la mappa, condivisa
  * al frontend come `funzioni`: la pagina «Questa installazione» la mostra, e chi deve nascondere
  * una voce di menù o una scheda ha una domanda sola da fare. Nessuna parola «piano» o «SaaS»:
@@ -25,8 +26,15 @@ final class FunzioniInstallazione
             // Wizard, controllo degli aggiornamenti e aggiornamento dal pannello: la stessa chiave
             // (config/installer.php, INSTALLER_ENABLED).
             'aggiornamenti_in_app' => config('installer.run_installer', false) === true,
-            // Il pianificatore chiamato da fuori (cron-job.org e simili) invece del cron del server.
-            'pianificatore_esterno' => self::pianificatoreEsterno(),
+            // Il solo «è uscita una versione nuova?» dove l'aggiornamento automatico è spento (l'immagine Docker): una richiesta
+            // al giorno che la pagina «Questa installazione» dichiara.
+            'controllo_versione_nuova' => app(UpdateService::class)->controllaSoloLaVersione(),
+            // Il pianificatore chiamato da fuori (cron-job.org e simili) invece del cron del server. Dove lo fa girare chi gestisce
+            // l'installazione non si usa, anche se è rimasto acceso nel database.
+            'pianificatore_esterno' => ! self::pianificatoreDellInstallazione() && self::pianificatoreEsterno(),
+            // Il pianificatore lo fa girare chi gestisce l'installazione (PIANIFICATORE_DELL_INSTALLAZIONE): niente scheda
+            // «Automazione cloud», e il rimedio a un pianificatore fermo è avvisare chi gestisce.
+            'pianificatore_dell_installazione' => self::pianificatoreDellInstallazione(),
             // I backup interni (BACKUP_ENABLED): spenti dove li fa l'infrastruttura.
             'backup' => (bool) config('backup.enabled', true),
             // I documenti su un disco S3 (DOCUMENTI_DISK=s3) invece che sul server.
@@ -41,6 +49,12 @@ final class FunzioniInstallazione
     public static function postaDellInstallazione(): bool
     {
         return (bool) config('kondomanager.posta_dell_installazione', false);
+    }
+
+    /** Il pianificatore lo fa girare chi gestisce l'installazione: lo studio non ha niente da configurare. */
+    public static function pianificatoreDellInstallazione(): bool
+    {
+        return (bool) config('kondomanager.pianificatore_dell_installazione', false);
     }
 
     private static function pianificatoreEsterno(): bool

@@ -341,7 +341,7 @@ class ContoController extends Controller
             GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima);
             DB::commit();
             return to_route('admin.gestionale.esercizi.piani-conti.show', [$condominio->id, $esercizio->id, $pianoConto->id])
-                ->with($this->flashSuccess(__('gestionale.success_update_conto')));
+                ->with($this->flashSuccess($isCapitolo ? 'Il capitolo è stato aggiornato con successo.' : 'La voce è stata aggiornata con successo.'));
                 
         } catch (ValidationException $e) {
             // Se è un errore di validazione (i nostri blocchi), facciamo il rollback e lo rilanciamo 

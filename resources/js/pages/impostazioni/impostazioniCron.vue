@@ -7,7 +7,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Head, useForm, Link, router } from '@inertiajs/vue3';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Copy, RefreshCw, AlertTriangle, CheckCircle, Settings, Info, Globe, Terminal, Server } from 'lucide-vue-next';
+import { Copy, RefreshCw, AlertTriangle, CheckCircle, Clock, Mail } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { trans } from 'laravel-vue-i18n';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import CronSetupGuide from '@/components/guides/CronSetupGuide.vue';
+import { conCheCosaGira, daQuando, quantoFa } from '@/lib/pianificatore/avvisoDelPianificatore';
 
 const props = defineProps({
     enabled: Boolean,
@@ -22,6 +23,8 @@ const props = defineProps({
     allowedIps: Array,
     lastHeartbeat: Number,
     lastHeartbeatSource: String,
+    // Lo stato dal lettore unico (`StatoDelPianificatore::perLaPagina()`): la stessa misura della dashboard.
+    stato: { type: Object, default: () => ({}) },
 });
 
 const form = useForm({
@@ -39,30 +42,12 @@ const breadcrumbs = computed(() => [
   },
 ]);
 
-const pageGuides = computed(() => [
-  {
-    title: trans('impostazioni.dialogs.cron_guide_1_title'),
-    description: trans('impostazioni.dialogs.cron_guide_1_desc'),
-    icon: Info,
-    colorVariant: 'blue'
-  },
-  {
-    title: trans('impostazioni.dialogs.cron_guide_2_title'),
-    description: trans('impostazioni.dialogs.cron_guide_2_desc'),
-    icon: Globe,
-    colorVariant: 'amber'
-  },
-  {
-    title: trans('impostazioni.dialogs.cron_guide_3_title'),
-    description: trans('impostazioni.dialogs.cron_guide_3_desc'),
-    icon: Terminal,
-    colorVariant: 'emerald'
-  }
-]);
+/** Niente card che descrivono: in testa una fila sola, quella dello stato. Le spiegazioni sono nella guida che si apre di lato. */
+const pageGuides = [];
 
 const copied = ref(false);
 const isRegenerateDialogOpen = ref(false);
-const showPleskGuide = ref(false);
+const mostraGuida = ref(false);
 
 const toggleEnabled = () => {
     form.post(route('impostazioni.cron.update'), {
@@ -96,7 +81,7 @@ onMounted(() => {
 
     pollInterval = setInterval(() => {
         router.reload({
-            only: ['lastHeartbeat', 'lastHeartbeatSource'],
+            only: ['lastHeartbeat', 'lastHeartbeatSource', 'stato'],
             preserveScroll: true,
             preserveState: true,
         });
@@ -108,20 +93,50 @@ onUnmounted(() => {
     if (pollInterval) clearInterval(pollInterval);
 });
 
-const isCronActive = computed(() => {
-    if (!props.lastHeartbeat) return false;
-    // Consider active if heartbeat is within the last 3 minutes (180 seconds)
-    return (currentTime.value - props.lastHeartbeat) <= 180;
+// Le tre card dello stato, con la misura unica del server: vivo sotto i 10 minuti, arretrato oltre i 15.
+const adesso = computed(() => new Date(currentTime.value * 1000));
+const daData = (iso) => (iso ? new Date(iso) : null);
+
+const cardDelPianificatore = computed(() => {
+    if (props.stato.vivo) {
+        const conChe = conCheCosaGira(props.stato.sorgente ?? null);
+        const giro = quantoFa(daData(props.stato.battito) ?? adesso.value, adesso.value);
+
+        return { valore: 'Attivo', nota: `ultimo giro ${giro}${conChe ? `, ${conChe}` : ''}` };
+    }
+    // Con il pianificatore interno acceso il server non lo dice fermo: gira a ogni pagina di chi lavora.
+    if (props.stato.pianificatore_interno) return { valore: 'Attivo', nota: 'parte alla prossima pagina che apri (pianificatore interno)' };
+
+    const ultimo = daData(props.stato.ultimo_battito ?? props.stato.battito);
+
+    return { valore: 'Fermo', nota: ultimo ? `ultimo giro ${quantoFa(ultimo, adesso.value)}` : 'non ha mai girato' };
 });
 
-const lastHeartbeatRelative = computed(() => {
-    if (!props.lastHeartbeat) return trans('impostazioni.dialogs.cron_status_never_run');
-    const seconds = currentTime.value - props.lastHeartbeat;
-    if (seconds < 0) return trans('impostazioni.dialogs.cron_status_now');
-    if (seconds < 60) return trans('impostazioni.dialogs.cron_status_seconds_ago', { seconds });
-    const mins = Math.floor(seconds / 60);
-    return trans('impostazioni.dialogs.cron_status_minutes_ago', { minutes: mins });
+const cardDeiLavori = computed(() => {
+    const quanti = Number(props.stato.lavori_in_attesa ?? 0);
+    if (quanti === 0) return { quanti, nota: 'niente è rimasto indietro' };
+
+    const uno = quanti === 1;
+    const vecchio = daData(props.stato.lavoro_piu_vecchio);
+    const piuVecchio = vecchio ? `; il più vecchio ${daQuando(vecchio, adesso.value)}` : '';
+    if (!props.stato.vivo && !props.stato.pianificatore_interno) {
+        return { quanti, nota: `${uno ? 'aspetta' : 'aspettano'} il pianificatore, che non gira${piuVecchio}` };
+    }
+    if (props.stato.arretrato) return { quanti, nota: `${uno ? 'aspetta da tempo: non parte' : 'aspettano da tempo: non partono'}${piuVecchio}` };
+
+    return { quanti, nota: uno ? 'parte fra poco' : 'partono fra poco' };
 });
+
+const cardDelleEmailFerme = computed(() => {
+    const quanti = Number(props.stato.email_ferme ?? 0);
+    if (quanti === 0) return { quanti, nota: 'nessuna email ferma' };
+    const dal = daData(props.stato.email_ferme_dal);
+
+    return { quanti, nota: `da decidere nell'Action inbox${dal ? `, ${daQuando(dal, adesso.value)}` : ''}` };
+});
+
+/** Lo zero in grigio: non c'è niente da fare. */
+const coloreDelNumero = (quanti) => (quanti === 0 ? 'text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white');
 </script>
 
 <template>
@@ -132,48 +147,35 @@ const lastHeartbeatRelative = computed(() => {
             <PageHeaderGuide
                 :page-title="trans('impostazioni.header.cron_settings_title')"
                 :page-subtitle="trans('impostazioni.header.cron_settings_description')"
-                :icon="Settings"
                 :guides="pageGuides"
                 :breadcrumbs="breadcrumbs"
                 back-url="/impostazioni"
                 :back-text="trans('impostazioni.label.settings')"
-            >
-                <template #actions>
-                    <Button variant="outline" size="sm" @click="showPleskGuide = true" class="bg-white gap-2 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800 border-indigo-200">
-                        <Server class="w-4 h-4" />
-                        Guida configurazione
-                    </Button>
-                </template>
-            </PageHeaderGuide>
+                has-text-guide
+                text-guide-title="Guida"
+                @open-text-guide="mostraGuida = true"
+            />
+
+            <!-- Le card in alto: lo stato di adesso, riletto ogni 15 secondi. -->
+            <div class="grid gap-3 sm:grid-cols-3" data-testid="stato-del-pianificatore">
+                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="pianificatore">
+                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><RefreshCw class="h-3.5 w-3.5" aria-hidden="true" /> Pianificatore</p>
+                    <p class="mt-1 text-lg font-bold" :class="cardDelPianificatore.valore === 'Fermo' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-white'" data-valore>{{ cardDelPianificatore.valore }}</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelPianificatore.nota }}</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="lavori">
+                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Clock class="h-3.5 w-3.5" aria-hidden="true" /> Lavori in attesa</p>
+                    <p class="mt-1 text-lg font-bold tabular-nums" :class="coloreDelNumero(cardDeiLavori.quanti)" data-valore>{{ cardDeiLavori.quanti }}</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDeiLavori.nota }}</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="email">
+                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Mail class="h-3.5 w-3.5" aria-hidden="true" /> Email ferme</p>
+                    <p class="mt-1 text-lg font-bold tabular-nums" :class="coloreDelNumero(cardDelleEmailFerme.quanti)" data-valore>{{ cardDelleEmailFerme.quanti }}</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelleEmailFerme.nota }}</p>
+                </div>
+            </div>
 
             <Card class="border shadow-none p-4">
-                <div class="flex flex-col w-full sm:flex-row sm:justify-between mb-4">
-                    <!-- HEARTBEAT STATUS -->
-                    <div class="flex items-center gap-3 bg-muted/30 px-3 py-2 rounded-md border mb-4 sm:mb-0">
-                        <div class="relative flex h-3 w-3">
-                            <span v-if="isCronActive" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                            <span class="relative inline-flex rounded-full h-3 w-3" :class="isCronActive ? 'bg-green-500' : 'bg-red-500'"></span>
-                        </div>
-                        <div class="text-sm flex items-center">
-                            <span class="font-medium text-foreground mr-1">{{ trans('impostazioni.dialogs.cron_label_daemon') }}</span>
-                            <span :class="isCronActive ? 'text-green-600' : 'text-red-600 font-semibold'">
-                                {{ isCronActive ? trans('impostazioni.dialogs.cron_status_active') : trans('impostazioni.dialogs.cron_status_error') }}
-                            </span>
-                            
-                            <!-- SOURCE INDICATOR -->
-                            <div v-if="isCronActive && lastHeartbeatSource" class="ml-3 flex items-center gap-1.5 px-2 py-0.5 rounded-full border bg-background/50 text-xs">
-                                <span class="w-2 h-2 rounded-full" :class="lastHeartbeatSource === 'webhook' ? 'bg-orange-500' : 'bg-gray-400'"></span>
-                                <span class="text-muted-foreground capitalize">{{ lastHeartbeatSource }}</span>
-                            </div>
-
-                            <span class="text-xs text-muted-foreground ml-2">
-                                {{ trans('impostazioni.dialogs.cron_label_last_check') }} {{ lastHeartbeatRelative }})
-                            </span>
-                        </div>
-                    </div>
-
-                </div>
-                
                 <CardContent class="space-y-4 p-0">
                     
                     <!-- TOGGLE SCHEDULER -->
@@ -200,7 +202,7 @@ const lastHeartbeatRelative = computed(() => {
                                 <label class="block text-sm font-medium leading-none">
                                     {{ trans('impostazioni.dialogs.webhook_url_title') }}
                                 </label>
-                                <span class="text-xs text-orange-600 bg-orange-100 dark:bg-orange-900/30 px-2 py-0.5 rounded-full">
+                                <span class="text-xs text-orange-700 bg-orange-50 border border-orange-200 dark:border-orange-900 dark:text-orange-300 dark:bg-orange-900/30 px-2 py-px rounded-md">
                                     {{ trans('impostazioni.dialogs.webhook_url_badge') }}
                                 </span>
                             </div>
@@ -259,5 +261,5 @@ const lastHeartbeatRelative = computed(() => {
         />
     </AppLayout>
 
-    <CronSetupGuide v-model:open="showPleskGuide" />
+    <CronSetupGuide v-model:open="mostraGuida" />
 </template>

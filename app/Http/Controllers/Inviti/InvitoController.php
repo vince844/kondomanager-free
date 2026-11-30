@@ -11,6 +11,7 @@ use App\Http\Resources\Inviti\InvitoResource;
 use App\Models\Condominio;
 use App\Models\Invito;
 use App\Models\User;
+use App\Support\PortaleCondomini;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -43,7 +44,9 @@ class InvitoController extends Controller
         Gate::authorize('view', User::class);
 
         return Inertia::render('inviti/ElencoInviti', [
-            'inviti' => InvitoResource::collection(Invito::all())
+            'inviti' => InvitoResource::collection(Invito::all()),
+            // Portale spento: al posto di «Invita» la riga che dice perché e il collegamento all'interruttore.
+            'portale' => PortaleCondomini::perLaPagina(PortaleCondomini::INVITI_SPENTI),
         ]); 
     }
 
@@ -61,7 +64,8 @@ class InvitoController extends Controller
         Gate::authorize('create', User::class);
 
         return Inertia::render('inviti/NuovoInvito',[
-            'buildings' => Condominio::all()
+            'buildings' => Condominio::all(),
+            'portale'   => PortaleCondomini::perLaPagina(PortaleCondomini::INVITI_SPENTI),
         ]);
     }
 
@@ -86,6 +90,12 @@ class InvitoController extends Controller
         // indirizzo scelto da chi preme, e chi accetta entra nell'installazione. Senza guardia
         // chiunque poteva spedire inviti con il nostro dominio.
         Gate::authorize('create', User::class);
+
+        // Portale spento: l'invito porterebbe un condòmino in un portale che non c'è. Non si crea e non parte, e la
+        // risposta dice perché (dopo il permesso: chi non può invitare riceve il divieto di sempre).
+        if (PortaleCondomini::spento()) {
+            return to_route('inviti.index')->with($this->flashWarning(PortaleCondomini::INVITI_SPENTI));
+        }
 
         // Le email in minuscolo prima di validare: `unique` vede così anche lo stesso indirizzo
         // scritto con le maiuscole, e l'invitato non si ferma sulla regola `lowercase` della

@@ -16,10 +16,15 @@ import { trans } from 'laravel-vue-i18n';
 import type { Invito } from '@/types/inviti';
 import type { Flash } from '@/types/flash';
 import type { BreadcrumbItem } from '@/types';
+import RigaDelPortaleSpento, { type StatoDelPortale } from '@/components/portale/RigaDelPortaleSpento.vue';
 
-defineProps<{ 
-    inviti: Invito[] 
+// Col portale dei condòmini spento, al posto di «Nuovo invito» la riga che dice perché, con il collegamento all'interruttore.
+const props = defineProps<{ 
+    inviti: Invito[]
+    portale?: StatoDelPortale | null
 }>();
+
+const portaleSpento = computed(() => props.portale?.acceso === false);
 
 // Extract `$page` props with proper typing
 const page = usePage<{ flash: { message?: Flash } }>();
@@ -50,8 +55,10 @@ const breadcrumbs: BreadcrumbItem[] = [
                 <Alert :message="flashMessage.message" :type="flashMessage.type" />
             </div>
 
+            <RigaDelPortaleSpento v-if="portaleSpento && props.portale" :portale="props.portale" class="mb-4" />
+
             <div class="container mx-auto">
-                <DataTable :columns="columns" :data="inviti" />
+                <DataTable :columns="columns" :data="inviti" :puo-invitare="!portaleSpento" />
             </div>
 
         </UtentiLayout>

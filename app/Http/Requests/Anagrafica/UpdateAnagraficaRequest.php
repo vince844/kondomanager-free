@@ -5,7 +5,8 @@
 
 namespace App\Http\Requests\Anagrafica;
 
-use Carbon\Carbon;
+use App\Support\DataDelModulo;
+use App\Support\TestoDelModulo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use App\Rules\UniqueEmailAcrossTables;
@@ -66,34 +67,24 @@ class UpdateAnagraficaRequest extends FormRequest
      *
      * Solo una scadenza nuova deve essere dopo oggi: quella salvata, anche passata, si conserva com'è, e una persona con
      * il documento scaduto si salva aperta e salvata senza toccare niente, o cambiando soltanto il telefono. Le due date
-     * si confrontano come giorni (`toDateString()`), la forma in cui `prepareForValidation()` riscrive quella mandata.
+     * si confrontano come giorni (`DataDelModulo`), la forma in cui `prepareForValidation()` riscrive quella mandata.
      */
     private function scadenzaDocumentoCambiata(): bool
     {
         $salvata = $this->route('anagrafica')?->getOriginal('scadenza_documento');
 
-        return $this->input('scadenza_documento') !== ($salvata ? Carbon::parse($salvata)->toDateString() : null);
+        return $this->input('scadenza_documento') !== DataDelModulo::leggi($salvata);
     }
 
     // Manipulate the date before validation
     protected function prepareForValidation()
     {
         $this->merge([
-            'scadenza_documento' => $this->scadenza_documento 
-                ? Carbon::parse($this->input('scadenza_documento'))->toDateString() 
-                : null,
-            'data_nascita' => $this->data_nascita 
-                ? Carbon::parse($this->input('data_nascita'))->toDateString() 
-                : null,
-            'email' => $this->email
-                ? Str::lower($this->input('email')) 
-                : null,
-            'email_secondaria' => $this->email_secondaria 
-                ? Str::lower($this->input('email_secondaria')) 
-                : null,
-            'pec' => $this->pec 
-                ? Str::lower($this->input('pec')) 
-                : null,
+            'scadenza_documento' => DataDelModulo::leggi($this->input('scadenza_documento')),
+            'data_nascita' => DataDelModulo::leggi($this->input('data_nascita')),
+            'email' => TestoDelModulo::riscrivi($this->input('email'), fn ($v) => $v ? Str::lower($v) : null),
+            'email_secondaria' => TestoDelModulo::riscrivi($this->input('email_secondaria'), fn ($v) => $v ? Str::lower($v) : null),
+            'pec' => TestoDelModulo::riscrivi($this->input('pec'), fn ($v) => $v ? Str::lower($v) : null),
         ]);
     }
     

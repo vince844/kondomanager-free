@@ -412,7 +412,7 @@ class AccordiRientroController extends Controller
     private function persona(Condominio $condominio, mixed $id): Anagrafica
     {
         abort_unless(is_numeric($id), 404);
-        $persona = Anagrafica::whereKey((int) $id)->whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->first();
+        $persona = Anagrafica::delCondominio((int) $condominio->id)->whereKey((int) $id)->first();
         abort_if($persona === null, 404);
 
         return $persona;

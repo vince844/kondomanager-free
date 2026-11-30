@@ -221,7 +221,7 @@ test('lo storno di un incasso con la ricevuta già uscita lo dice nella conferma
     expect($anteprima())->toBeNull();
 
     stampaRicevute($this, $s, ['incassi' => [$incasso->id], 'bollo' => 'assolta'])->assertOk();
-    expect($anteprima())->toStartWith('La ricevuta di questo incasso è stata stampata il ');
+    expect($anteprima())->toStartWith('La ricevuta di questo incasso è stata stampata o scaricata il ');
 
     $this->travel(1)->minutes();
     app(StornoIncassoRateAction::class)->execute($incasso->fresh(['righe', 'quotePagate', 'figlie']), $s->condominio, \App\Enums\NaturaStorno::VERSAMENTO_TORNATO);

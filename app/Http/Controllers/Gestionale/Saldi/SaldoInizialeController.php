@@ -80,27 +80,69 @@ class SaldoInizialeController extends Controller
             'frase_origine' => \App\Services\Gestionale\Debiti\OriginePregresso::FRASE_PIU_ESERCIZI,
             // «Rendi incassabili questi saldi»: per gestione, i saldi non a zero che nessun piano tiene. Un saldo si incassa solo dentro una rata.
             'saldi_incassabili' => self::saldiIncassabili($condominio, $esercizioAttivo),
+            // I saldi col lucchetto che nessun piano rate tiene: nessuna rata li chiede, e la pagina li nomina con le unità da cui riaprirli.
+            'saldi_col_lucchetto_senza_piano' => self::saldiColLucchettoSenzaPiano($condominio, $esercizioAttivo),
         ]);
     }
 
     /**
-     * Per gestione, i saldi iniziali dei condòmini nell'esercizio non a zero, senza un piano rate che li tenga e senza lucchetto: quelli che un piano nuovo
-     * prende alla generazione. Quanti sono e quanto fanno, in centesimi.
+     * Per gestione, i saldi iniziali dei condòmini non a zero, senza un piano rate che li tenga e senza lucchetto: quelli che un piano nuovo prende
+     * alla generazione (`GenerateSaldiAction::execute`), in ogni esercizio. Quanti sono e quanto fanno, in centesimi. Quelli di un esercizio diverso
+     * da quello dato la pagina non li mostra: stanno anche in `altri_esercizi`, per esercizio.
      *
-     * @return list<array{gestione_id: int, gestione: string, numero: int, totale: int}>
+     * Di un altro esercizio contano solo le gestioni di quello dato: il piano si crea su una gestione del suo esercizio (`CreatePianoRateRequest`).
+     *
+     * @return list<array{gestione_id: int, gestione: string, numero: int, totale: int, altri_esercizi?: list<array{esercizio: string, numero: int, totale: int}>}>
      */
     public static function saldiIncassabili(Condominio $condominio, \App\Models\Esercizio $esercizio, ?int $gestioneId = null): array
     {
         return Saldo::query()
-            ->where('saldi.condominio_id', $condominio->id)->where('saldi.esercizio_id', $esercizio->id)
+            ->where('saldi.condominio_id', $condominio->id)
+            ->where(fn ($q) => $q->where('saldi.esercizio_id', $esercizio->id)
+                ->orWhereIn('saldi.gestione_id', fn ($s) => $s->select('gestione_id')->from('esercizio_gestione')->where('esercizio_id', $esercizio->id)))
             // Col lucchetto e senza piano un saldo non entra in nessuna generazione (`GenerateSaldiAction::execute`): non si conta fra quelli da rendere incassabili.
             ->whereNull('saldi.piano_rate_id')->whereNull('saldi.fornitore_id')->where('saldi.is_applicato', false)->where('saldi.saldo_iniziale', '!=', 0)
             ->when($gestioneId !== null, fn ($q) => $q->where('saldi.gestione_id', $gestioneId))
             ->join('gestioni', 'gestioni.id', '=', 'saldi.gestione_id')
-            ->groupBy('saldi.gestione_id', 'gestioni.nome')->orderBy('saldi.gestione_id')
-            ->selectRaw('saldi.gestione_id, gestioni.nome as gestione, COUNT(*) as numero, SUM(saldi.saldo_iniziale) as totale')
-            ->get()
-            ->map(fn ($r) => ['gestione_id' => (int) $r->gestione_id, 'gestione' => (string) $r->gestione, 'numero' => (int) $r->numero, 'totale' => (int) $r->totale])
+            ->leftJoin('esercizi', 'esercizi.id', '=', 'saldi.esercizio_id')
+            ->groupBy('saldi.gestione_id', 'gestioni.nome', 'saldi.esercizio_id', 'esercizi.nome', 'esercizi.data_inizio')
+            ->orderBy('saldi.gestione_id')->orderBy('esercizi.data_inizio')
+            ->selectRaw('saldi.gestione_id, gestioni.nome as gestione, saldi.esercizio_id, esercizi.nome as esercizio, COUNT(*) as numero, SUM(saldi.saldo_iniziale) as totale')
+            ->toBase()->get()
+            ->groupBy('gestione_id')
+            ->map(function ($righe) use ($esercizio) {
+                $riga = ['gestione_id' => (int) $righe->first()->gestione_id, 'gestione' => (string) $righe->first()->gestione,
+                    'numero' => (int) $righe->sum('numero'), 'totale' => (int) $righe->sum('totale')];
+                $altri = $righe->filter(fn ($r) => (int) $r->esercizio_id !== (int) $esercizio->id)
+                    ->map(fn ($r) => ['esercizio' => (string) $r->esercizio, 'numero' => (int) $r->numero, 'totale' => (int) $r->totale])->values()->all();
+
+                return $altri === [] ? $riga : $riga + ['altri_esercizi' => $altri];
+            })
+            ->values()->all();
+    }
+
+    /**
+     * Per gestione, i saldi dei condòmini dell'esercizio con il lucchetto che nessun piano rate tiene: nessuna generazione li prende, e si riaprono
+     * dall'unità (`sblocca`). Restano fuori i debiti verso fornitori e le righe di un passaggio, che `sblocca` rifiuta.
+     *
+     * @return list<array{gestione_id: int, gestione: string, numero: int, totale: int, unita: list<array{immobile_id: int, nome: string}>}>
+     */
+    public static function saldiColLucchettoSenzaPiano(Condominio $condominio, \App\Models\Esercizio $esercizio): array
+    {
+        return Saldo::query()
+            ->where('condominio_id', $condominio->id)->where('esercizio_id', $esercizio->id)
+            ->where('is_applicato', true)->whereNull('piano_rate_id')->whereNull('fornitore_id')->whereNull('subentro_id')->where('saldo_iniziale', '!=', 0)
+            ->with(['gestione:id,nome', 'immobile:id,nome'])
+            ->orderBy('gestione_id')->orderBy('immobile_id')->get()
+            ->groupBy('gestione_id')
+            ->map(fn ($righe) => [
+                'gestione_id' => (int) $righe->first()->gestione_id,
+                'gestione' => (string) $righe->first()->gestione?->nome,
+                'numero' => $righe->count(),
+                'totale' => (int) $righe->sum('saldo_iniziale'),
+                'unita' => $righe->unique('immobile_id')
+                    ->map(fn (Saldo $s) => ['immobile_id' => (int) $s->immobile_id, 'nome' => (string) $s->immobile?->nome])->values()->all(),
+            ])
             ->values()->all();
     }
 

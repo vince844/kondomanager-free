@@ -6,6 +6,7 @@
 namespace App\Services\Gestionale;
 
 use App\Helpers\MoneyHelper;
+use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,9 @@ use Illuminate\Support\Facades\DB;
  *   (netto a pagare negativo) ha il pagato negativo.
  * - La ritenuta: è pagata quando il versamento F24 che la contiene è datato entro D (e non è stornato entro D). Il legame va dalla riga dell'F24
  *   al pagamento; per un pagamento su più fatture la ritenuta di ciascuna è la sua quota, con la regola della ritenuta del pagamento
- *   (`PagamentoFornitoreService::ritenutaDellaQuota`). Fino ad allora sta nel «da pagare», e la colonna «di cui ritenute da versare» la dice.
+ *   (`PagamentoFornitoreService::ritenutaDellaQuota`). Conta anche la ritenuta versata di un pagamento poi stornato, mai oltre la ritenuta della
+ *   fattura: la ritenuta di una fattura si versa una volta (`RitenuteGiaVersateDelleFatture`). Fino ad allora sta nel «da pagare», e la colonna
+ *   «di cui ritenute da versare» la dice.
  * - Le parti del costo: le righe della scrittura di competenza fuori dai debiti verso fornitori e verso l'Erario, per voce; senza voce, su un
  *   conto di costo (le «Spese bancarie» di sistema a parte) o su un altro conto (la parte di una sola unità, le passate gestioni). Con le scritture legate
  *   alla fattura come `rettifica`, che spostano il costo dopo la registrazione (il ripianamento del debito ereditato, Coda 743). Il pagato di
@@ -83,7 +86,8 @@ final class PagatoAllaData
             ->whereIn('fs.fattura_passiva_id', $ids)->whereIn('fs.tipo', ['pagamento', 'compensazione'])->where('sc.data_competenza', '<', $dopo)
             ->groupBy('fs.fattura_passiva_id')->select('fs.fattura_passiva_id', DB::raw('SUM(fs.importo_allocato) as allocato'))
             ->pluck('allocato', 'fattura_passiva_id');
-        $ritenute = $this->ritenuteVersate($fatture, $dopo);
+        $ritenute = $this->ritenuteVersate($fatture, $dopo, $condominioId);
+        $stornate = $this->stornateAllaData($fatture, $dopo);
 
         $esito = [];
         foreach ($fatture as $f) {
@@ -103,7 +107,8 @@ final class PagatoAllaData
             // Il da pagare di una fattura non scende sotto zero: il pagato oltre il costo è «pagato in più», a parte. Una nota di credito resta col suo segno.
             $pagatoInPiu = $segno > 0 ? max(0, $pagato - $totale) : 0;
             $daPagare = $totale - $pagato + $pagatoInPiu;
-            $ritenutaDaVersare = $segno > 0 ? max(0, min((int) $f->importo_ritenuta - $versata, $daPagare)) : 0;
+            // La fattura stornata alla data non ha ritenute da versare: la nota dello storno toglie dall'Erario la sua ritenuta intera.
+            $ritenutaDaVersare = $segno > 0 && ! isset($stornate[$id]) ? max(0, min((int) $f->importo_ritenuta - $versata, $daPagare)) : 0;
 
             $pagatoPerParte = $partiF === [] ? [] : MoneyHelper::ripartisciPerQuote($pagato, array_map('abs', $partiF));
             $ritenutePerParte = $partiF === [] || $ritenutaDaVersare === 0 ? [] : MoneyHelper::ripartisciPerQuote($ritenutaDaVersare, array_map('abs', $partiF));
@@ -194,49 +199,53 @@ final class PagatoAllaData
     }
 
     /**
-     * La ritenuta versata entro la data, per fattura: per ogni pagamento della fattura (allocazione `pagamento`, positiva, entro la data) non stornato
-     * entro la data, la quota della ritenuta della fattura, se il pagamento è in un versamento F24 datato entro la data e non stornato entro la data.
+     * Le fatture stornate entro la data: la nota dello storno (`dati_extra.stornata_da_id`) datata prima di `$dopo`. Le note si leggono in PHP,
+     * non con un confronto JSON in SQL.
      *
-     * @return array<int,int>
+     * @return array<int,true>
      */
-    private function ritenuteVersate(\Illuminate\Support\Collection $fatture, string $dopo): array
+    private function stornateAllaData(\Illuminate\Support\Collection $fatture, string $dopo): array
     {
-        $conRitenuta = $fatture->filter(fn ($f) => (int) $f->importo_ritenuta > 0 && (int) $f->netto_a_pagare > 0)->keyBy('id');
-        if ($conRitenuta->isEmpty()) {
+        $ids = $fatture->filter(fn ($f) => $f->stato_pagamento === 'stornata' && (int) $f->importo_ritenuta > 0)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($ids === []) {
             return [];
         }
-        $pagamenti = DB::table('fattura_scrittura as fs')
-            ->join('scritture_contabili as sc', fn ($j) => $j->on('sc.id', '=', 'fs.scrittura_contabile_id')->whereNull('sc.deleted_at'))
-            ->join('pagamenti_fornitori as pf', 'pf.scrittura_contabile_id', '=', 'sc.id')
-            ->whereIn('fs.fattura_passiva_id', $conRitenuta->keys()->all())->where('fs.tipo', 'pagamento')->where('fs.importo_allocato', '>', 0)
-            ->where('sc.data_competenza', '<', $dopo)
-            // Un pagamento stornato entro la data non ha più una ritenuta da versare.
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('scritture_contabili as st')->whereColumn('st.scrittura_padre_id', 'sc.id')
-                ->where('st.tipo_movimento', 'storno_pagamento_fornitore')->whereNull('st.deleted_at')->where('st.data_competenza', '<', $dopo))
-            ->get(['fs.fattura_passiva_id', 'fs.importo_allocato', 'pf.id as pagamento_id']);
-        if ($pagamenti->isEmpty()) {
-            return [];
+        $notaDi = [];
+        foreach (DB::table('fatture_passive')->whereIn('id', $ids)->get(['id', 'dati_extra']) as $f) {
+            $extra = is_string($f->dati_extra) ? json_decode($f->dati_extra, true) : (array) ($f->dati_extra ?? []);
+            if (is_array($extra) && ! empty($extra['stornata_da_id'])) {
+                $notaDi[(int) $f->id] = (int) $extra['stornata_da_id'];
+            }
         }
-        $versati = DB::table('riga_f24_pagamento as rp')
-            ->join('righe_f24 as r', 'r.id', '=', 'rp.riga_f24_id')
-            ->join('deleghe_f24 as d', 'd.id', '=', 'r.delega_f24_id')
-            ->join('scritture_contabili as v', fn ($j) => $j->on('v.id', '=', 'd.scrittura_contabile_id')->whereNull('v.deleted_at'))
-            ->whereIn('rp.pagamento_fornitore_id', $pagamenti->pluck('pagamento_id')->unique()->all())
-            ->where('v.data_competenza', '<', $dopo)
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('scritture_contabili as st')->whereColumn('st.scrittura_padre_id', 'v.id')
-                ->where('st.tipo_movimento', 'storno_pagamento_f24')->whereNull('st.deleted_at')->where('st.data_competenza', '<', $dopo))
-            ->distinct()->pluck('rp.pagamento_fornitore_id')->map(fn ($id) => (int) $id)->flip();
+        $dataNota = $notaDi === [] ? [] : DB::table('fatture_passive')->whereIn('id', array_values($notaDi))->pluck('data_documento', 'id')->all();
 
         $esito = [];
-        foreach ($pagamenti as $p) {
-            if (! isset($versati[(int) $p->pagamento_id])) {
-                continue;
+        foreach ($notaDi as $id => $nota) {
+            if (isset($dataNota[$nota]) && substr((string) $dataNota[$nota], 0, 10) < $dopo) {
+                $esito[$id] = true;
             }
-            $f = $conRitenuta[(int) $p->fattura_passiva_id];
-            $esito[(int) $f->id] = ($esito[(int) $f->id] ?? 0)
-                + PagamentoFornitoreService::ritenutaDellaQuota((int) $f->importo_ritenuta, (int) $f->netto_a_pagare, (int) $p->importo_allocato);
         }
 
         return $esito;
+    }
+
+    /**
+     * La ritenuta versata entro la data, per fattura, con la regola che la ritenuta di una fattura si versa una volta
+     * ({@see RitenuteGiaVersateDelleFatture}): la quota della ritenuta di ogni pagamento della fattura il cui versamento F24 è datato entro la data
+     * e non stornato entro la data, **anche se il pagamento è stato stornato** (l'Erario ha la ritenuta lo stesso), mai oltre la ritenuta della
+     * fattura. Fra lo storno e il pagamento rifatto la fattura non ha più ritenute da versare, e un pagamento rifatto non le conta due volte.
+     *
+     * @return array<int,int>
+     */
+    private function ritenuteVersate(\Illuminate\Support\Collection $fatture, string $dopo, int $condominioId): array
+    {
+        $conRitenuta = $fatture->filter(fn ($f) => (int) $f->importo_ritenuta > 0 && (int) $f->netto_a_pagare > 0);
+        if ($conRitenuta->isEmpty()) {
+            return [];
+        }
+        $alla = CarbonImmutable::parse($dopo, 'UTC')->subDay()->format('Y-m-d');
+
+        return app(RitenuteGiaVersateDelleFatture::class)
+            ->leggi($condominioId, $alla, $conRitenuta->pluck('id')->map(fn ($id) => (int) $id)->values()->all())['versata'];
     }
 }

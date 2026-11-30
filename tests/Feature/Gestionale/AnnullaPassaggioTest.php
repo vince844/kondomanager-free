@@ -944,6 +944,9 @@ it('C-R5 — la segnalazione dal portale, riletta sotto lock, parte dallo stato 
     $titolare->givePermissionTo(Permission::firstOrCreate(['name' => \App\Enums\Permission::VIEW_EVENTS->value, 'guard_name' => 'web']));
     $rata9 = (int) DB::table('rate')->where('piano_rate_id', $s['piano']->id)->where('numero_rata', 9)->value('id');
     $evento = Evento::whereJsonContains('meta->context->rata_id', $rata9)->where('tipo', \App\Enums\EventoTipo::SCADENZA_RATA_CONDOMINO->value)->firstOrFail();
+    // Il promemoria del listener nasce «non emesso», e dalla Coda 877 il server rifiuta la segnalazione di una rata non emessa come il portale: qui la
+    // rata è emessa, come la lascia l'emissione.
+    $evento->update(['meta' => array_merge($evento->meta, ['is_emitted' => true])]);
 
     $this->actingAs($titolare)->post(route('user.eventi.report_payment', $evento))->assertSessionHas('success');
     expect($evento->fresh()->meta['status'])->toBe('reported');
@@ -1089,4 +1092,33 @@ it('C-R8 — due conferme quasi insieme: la seconda, che trova il passaggio già
 
     apAnnulla($this, $s, $subentro)->assertRedirect()->assertSessionHasNoErrors()
         ->assertSessionHas('message', fn ($m) => $m['type'] === 'error' && str_contains($m['message'], 'già stato annullato'));
+});
+
+it('la pagina del piano che deve seguire un passaggio annullato lo dice in testa, con la frase dei rifiuti e l\'unità; ricalcolato, il riquadro sparisce', function () {
+    $s = apScenario();
+    $statiPrima = DB::table('rate')->where('piano_rate_id', $s['piano']->id)->pluck('stato', 'id');
+    apEmetti($s);
+    $subentro = apRegistra($this, $s, apVendita($s['rigaV'], $s['a'], '2026-05-01', ['rinuncia_conguaglio' => true, 'nota_conguaglio' => 'Regolato fra le parti davanti al notaio']));
+    foreach ($statiPrima as $id => $stato) {
+        DB::table('rate')->where('id', $id)->update(['stato' => $stato, 'data_emissione' => null]);
+    }
+    DB::table('rate_quote')->whereIn('rata_id', $statiPrima->keys())->update(['scrittura_contabile_id' => null]);
+    $rigenera = function () use ($s) {
+        DB::table('rate')->where('piano_rate_id', $s['piano']->id)->delete();
+        DB::table('righe_riparto')->where('piano_rate_id', $s['piano']->id)->delete();
+        app(GeneratePianoRateAction::class)->execute($s['piano']->fresh(), accettaDestinatari: true, notaDestinatari: 'Ricalcolato dopo il passaggio', esercizio: $s['e']);
+    };
+    $rigenera();
+    apAnnulla($this, $s, $subentro)->assertRedirect();
+
+    $pagina = fn () => $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.piani-rate.show', [$s['c'], $s['e'], $s['piano']]))->assertOk()
+        ->viewData('page')['props']['passaggio_da_seguire'];
+    $riquadro = $pagina();
+    expect($riquadro['frase'])->toBe($s['piano']->fresh()->fraseRicalcolaPrima(['un movimento', 'il movimento']))
+        ->and($riquadro['frase'])->toStartWith('Ricalcola prima il piano «Preventivo 2026»')
+        ->and($riquadro['frase'])->toContain('un movimento su una sua quota lo fermerebbe')
+        ->and($riquadro['unita'])->toBe([['id' => (int) $s['unita']->id, 'nome' => (string) $s['unita']->nome]]);
+
+    $rigenera();
+    expect($pagina())->toBeNull();
 });

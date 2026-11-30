@@ -79,7 +79,7 @@ final class FatturaPassivaNelRegistro extends SchedaNelRegistro
      * CUP, log della sopravvenienza), il ricalcolo e i suoi contatori.
      */
     public const DEL_PROGRAMMA = ['esercizio_id', 'numero_protocollo', 'stato_pagamento', 'modalita_pagamento', 'dati_extra',
-        'ultimo_ricalcolo_pagamento_at', 'versione_allocazioni', 'inconsistenza_pagamento', 'ultimo_errore_ricalcolo'];
+        'ultimo_ricalcolo_pagamento_at', 'versione_allocazioni', 'inconsistenza_pagamento', 'ultimo_errore_ricalcolo', 'chiave_storno'];
 
     public const DATI_DELLA_PERSONA = ['iban_fornitore'];
 

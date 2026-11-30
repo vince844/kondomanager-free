@@ -139,7 +139,10 @@ class CreaCondominioDimostrativoAction
             // 4. I saldi, che bloccano le gestioni.
             DB::table('saldi')->where('condominio_id', $id)->delete();
 
-            // 5. Le casse, che bloccano i conti contabili.
+            // 5. Le casse, che bloccano i conti contabili. Prima i loro conti correnti: `conti_correnti` è polimorfica e senza chiave esterna, quindi
+            //    nessun vincolo li porta via e restavano righe senza padrone (Coda 152).
+            DB::table('conti_correnti')->where('contable_type', \App\Models\Gestionale\Cassa::class)
+                ->whereIn('contable_id', DB::table('casse')->where('condominio_id', $id)->pluck('id'))->delete();
             DB::table('casse')->where('condominio_id', $id)->delete();
 
             // 5-bis. Le versioni del rendiconto, che bloccano gli esercizi e il condominio, con i loro documenti (il PDF conservato, le parti, il

@@ -114,6 +114,7 @@ class CassaController extends Controller
             'meta'       => [
                 'current_page' => $casse->currentPage(),
                 'last_page'    => $casse->lastPage(),
+                'per_page'     => $casse->perPage(),
                 'total'        => $casse->total(),
             ],
             'filters'    => $request->only(['nome']),
@@ -190,14 +191,6 @@ class CassaController extends Controller
 
         }
 
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
     }
 
     /**
@@ -322,8 +315,8 @@ class CassaController extends Controller
                     $contoContabile->update([
                         'attivo' => false,
                         // Opzionale: Rinominiamo per chiarezza storica ed evitare conflitti futuri
-                        'nome'   => $contoContabile->nome . ' (Archiviato ' . date('d/m/Y') . ')',
-                        'note'   => 'Cassa eliminata in data ' . date('d/m/Y H:i'),
+                        'nome'   => $contoContabile->nome . ' (Archiviato ' . \App\Helpers\DateHelper::istanteUtente(now(), 'd/m/Y') . ')',
+                        'note'   => 'Cassa eliminata in data ' . \App\Helpers\DateHelper::istanteUtente(now()),
                     ]);
                     
                     // Se usi SoftDeletes nel modello ContoContabile, puoi anche fare:

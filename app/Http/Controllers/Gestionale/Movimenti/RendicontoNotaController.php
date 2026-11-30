@@ -59,6 +59,8 @@ class RendicontoNotaController extends Controller
             'puo_salvare_testi' => $request->user()?->can(Permission::MANAGE_GENERAL_SETTINGS->value) === true,
             'tipi_contratto' => NotaSinteticaDelRendiconto::TIPI_CONTRATTO,
             'dichiarazione' => NotaSinteticaDelRendiconto::DICHIARAZIONE,
+            'tracce' => NotaSinteticaDelRendiconto::TRACCE,
+            'contraddice' => NotaSinteticaDelRendiconto::CONTRADICE,
             'lunghezza' => NotaSinteticaDelRendiconto::LUNGHEZZA,
             // Una frase (un fatto riscritto, una causa, una spiegazione, una risposta) e una riga (una cosa da decidere, i dipendenti) sono più corte di una parte.
             'lunghezza_frase' => NotaSinteticaDelRendiconto::LUNGHEZZA_FRASE,
@@ -83,6 +85,7 @@ class RendicontoNotaController extends Controller
             'contenuto.fatti.*.riscritto' => ['nullable', 'string', $frase],
             'contenuto.cause.*' => ['nullable', 'string', $frase],
             'contenuto.spiegazioni.*' => ['nullable', 'string', $frase],
+            'contenuto.questioni.tracce.*' => ['nullable', 'string', $riga],
             'contenuto.contratti' => ['nullable', 'array', 'max:'.NotaSinteticaDelRendiconto::RIGHE_ELENCO],
             'contenuto.contratti.*.importo' => ['nullable', 'numeric', 'min:0'],
             'contenuto.contratti.*.scadenza' => ['nullable', 'date'],

@@ -64,11 +64,11 @@ const table = useVueTable({
       <DataTableToolbar :table="table" />
     </div>
 
-    <div class="rounded-md border bg-white overflow-hidden">
+    <div class="rounded-md border bg-white dark:bg-slate-950 overflow-hidden">
 
       <Table v-if="table.getRowModel().rows?.length > 0" class="table-fixed w-full">
         <TableHeader>
-          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50">
+          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50 dark:bg-slate-900/50">
             <TableHead
               v-for="header in headerGroup.headers"
               :key="header.id"
@@ -87,7 +87,7 @@ const table = useVueTable({
           <TableRow
             v-for="row in table.getRowModel().rows" :key="row.id"
             :data-state="row.getIsSelected() ? 'selected' : undefined"
-            class="hover:bg-gray-50/50 transition-colors"
+            class="hover:bg-gray-50/50 dark:hover:bg-slate-900/50 transition-colors"
           >
             <TableCell
               v-for="cell in row.getVisibleCells()"
@@ -101,7 +101,7 @@ const table = useVueTable({
         </TableBody>
       </Table>
 
-      <Empty v-else class="py-12 bg-slate-50/50">
+      <Empty v-else class="py-12 bg-slate-50/50 dark:bg-slate-900/50">
         <EmptyHeader class="max-w-4xl">
           <EmptyMedia variant="icon" class="bg-violet-50/50 dark:bg-violet-900/20 text-violet-500">
             <Repeat2 class="w-8 h-8" />

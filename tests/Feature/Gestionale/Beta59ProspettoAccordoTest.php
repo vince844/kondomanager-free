@@ -668,8 +668,12 @@ it('Coda 413 — con il cambio Ines → Sara «Scrivi» non annullato, un second
     p59Passaggio($this, $s, 'Ines', 'Sara', '2026-07-01', 'scrivi');
     p59Emetti($this, $s, $p2, '2026-10-31');
     p59Passaggio($this, $s, 'Sara', null, '2026-12-01', 'scrivi');
-    p59Inizio($this, $s, 'Teo', '2026-12-01', 80);
+    $frasi = p59Inizio($this, $s, 'Teo', '2026-12-01', 80);
     $p = p59DallaRotta($this, $s);
+
+    // Il pannello dice che il cambio del 1 luglio non ha preso quel piano, non che qualcuno debba decidere chi paga.
+    expect($frasi)->toContain('resta nelle rate di Ines: il cambio d\'inquilino del 1 luglio 2026 non ha preso questo piano')
+        ->not->toContain('chi paga i giorni dopo la sua uscita lo decide l\'amministratore');
 
     expect(fclSaldi($s))->toBe(['Ines' => -18148, 'Sara' => 15090, 'Ugo' => 3058])
         ->and(p59Voci($p, 'Pulizie'))->toBe(['Ines' => [[10950, 'rate', null, 365]]])
@@ -1127,7 +1131,10 @@ it('Coda 413 — la storia della Coda 380 con la riga di Ugo chiusa il 15/12 e I
     expect(fclSaldi($s))->toBe(['Ines' => -17665, 'Sara' => 16333, 'Ugo' => 1332])
         ->and(array_map(fn (array $c) => array_slice($c, 0, 3), $breve['conduttori']))->toBe(['ines' => [25209, 14735, 10474], 'sara' => [5504, 0, -10829]])
         ->and($breve['senza'])->toBe([1687, 19])
-        ->and(collect(p59Righe($p, 'Ines'))->where(2, 'rate')->sum(1))->toBe(14735);
+        ->and(collect(p59Righe($p, 'Ines'))->where(2, 'rate')->sum(1))->toBe(14735)
+        // I suoi 12 giorni dopo il rientro hanno una riga a importo zero: la cifra è nella riga dei giorni scoperti, i giorni sono contati (272 + 12 = 284).
+        ->and($breve['conduttori']['ines'][3])->toBe(284)
+        ->and(collect(p59Righe($p, 'Ines'))->first(fn ($r) => $r[1] === 0 && str_contains((string) $r[4], 'rientro')))->not->toBeNull();
 });
 
 

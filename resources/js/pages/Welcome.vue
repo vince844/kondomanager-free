@@ -5,7 +5,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 import NotaDiLicenza from '@/components/NotaDiLicenza.vue';
+import { usePermission } from '@/composables/permissions';
 import { Head, Link } from '@inertiajs/vue3';
+
+// La stessa regola dei menu e delle email: il ruolo da solo non basta, anche un collaboratore e un ruolo con il pannello vanno lì.
+const { generateRoute } = usePermission();
 </script>
 
 <template>
@@ -17,7 +21,7 @@ import { Head, Link } from '@inertiajs/vue3';
       <nav class="flex items-center justify-end gap-4">
         <template v-if="$page.props.auth?.user">
           <Link
-            v-if="$page.props.auth?.user?.roles?.includes('amministratore')"
+            v-if="generateRoute('dashboard') === 'admin.dashboard'"
             :href="route('admin.dashboard')"
             class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
           >

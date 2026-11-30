@@ -197,7 +197,7 @@ return [
 
     // Comentário pendente
     'pending_ticket_comment' => [
-        'subject' => 'Novo comentário para aprovação em :entity',
+        'subject' => 'Novo comentário para aprovação em «:title»',
         'line_1'  => ':user escreveu um comentário em ":title" que requer aprovação.',
         'line_2'  => 'Inicie sessão para aprovar ou rejeitar o comentário.',
         'action'  => 'Ver a notificação',
@@ -219,7 +219,9 @@ return [
 
     'hidden_ticket_comment' => [
         'subject' => 'Um dos seus comentários foi ocultado',
+        'subject_pending' => 'Um dos seus comentários não foi publicado',
         'line_1'  => 'O seu comentário de :data sobre :entity foi ocultado pelo administrador do condomínio: os outros já não o veem.',
+        'line_1_pending' => 'O seu comentário de :data sobre :entity não foi aprovado pelo administrador do condomínio e não foi publicado.',
         'action'  => 'Ver sinalização',
     ],
 
@@ -248,7 +250,7 @@ return [
     ],
 
     'pending_communication_comment' => [
-        'subject' => 'Novo comentário para aprovação em :entity',
+        'subject' => 'Novo comentário para aprovação em «:title»',
         'line_1'  => ':user escreveu um comentário em ":title" que requer aprovação.',
         'line_2'  => 'Inicie sessão para aprovar ou rejeitar o comentário.',
         'action'  => 'Ver a comunicação',
@@ -263,7 +265,9 @@ return [
 
     'hidden_communication_comment' => [
         'subject' => 'Um dos seus comentários foi ocultado',
+        'subject_pending' => 'Um dos seus comentários não foi publicado',
         'line_1'  => 'O seu comentário de :data sobre :entity foi ocultado pelo administrador do condomínio: os outros já não o veem.',
+        'line_1_pending' => 'O seu comentário de :data sobre :entity não foi aprovado pelo administrador do condomínio e não foi publicado.',
         'action'  => 'Ver comunicado',
     ],
 

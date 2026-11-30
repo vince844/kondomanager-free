@@ -207,3 +207,24 @@ it('T6_755_wizard_cancella: «Testa connessione» su un database con delle tabel
 
     expect($componente->get('dbTestStatus'))->toBe('success')->and($componente->get('dbTestMessage'))->toContain('Connessione riuscita');
 });
+
+// ── Solo il database scelto (1.12.0-beta.16) ──────────────────────────────────
+
+/**
+ * Su un server in locale (MAMP, ServBay, DBngin con `root`) o dove lo stesso utente ha più database, l'elenco delle tabelle del framework senza
+ * argomento comprende **tutti** i database che l'utente vede: il wizard rifiutava un database vuoto («ha già 4019 tabelle»). Con SQLite la stessa
+ * cosa si riproduce agganciando un secondo file alla connessione.
+ */
+test('un database vuoto passa anche se lo stesso utente ne vede un altro pieno', function () {
+    $altro = dnvDatabase(['fatture_di_un_altro', 'clienti_di_un_altro'], 'altro.sqlite');
+    $vuoto = $this->cartella.'/nuovo.sqlite';
+    new PDO('sqlite:'.$vuoto);
+
+    config(['database.connections.prova_db' => ['driver' => 'sqlite', 'database' => $vuoto, 'prefix' => '']]);
+    DB::connection('prova_db')->statement("attach database '{$altro}' as altro");
+
+    $controllo = app(ControlloDatabaseVuoto::class);
+
+    expect($controllo->tabelle('prova_db'))->toBe([]);
+    $controllo->controlla('prova_db', 'nuovo');
+});

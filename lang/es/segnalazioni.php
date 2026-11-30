@@ -223,7 +223,7 @@ return [
         'priority'   => 'Set the priority level for this ticket to help administrators manage it accordingly.',
         'status'     => 'Set the current status of the ticket to track progress.',
         'comments'   => 'Allow users to add comments to this ticket.',
-        'commenti_moderati' => 'Los comentarios escritos por los usuarios esperarán la aprobación de un administrador antes de publicarse.',
+        'commenti_moderati' => 'Los comentarios escritos por los usuarios esperarán la aprobación del despacho antes de publicarse.',
         'featured'   => 'The ticket will be featured and will always appear at the top of the ticket list.',
         'private'    => 'Private tickets can only be viewed by administrators and you.',
     ],

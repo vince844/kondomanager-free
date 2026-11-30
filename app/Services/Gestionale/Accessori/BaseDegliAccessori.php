@@ -32,7 +32,7 @@ final class BaseDegliAccessori
         'nessuna' => 'nessuna',
     ];
 
-    public const AVVISO_STRAGIUDIZIALI_DELIBERA = 'Alcune sentenze non ammettono che una delibera a maggioranza addebiti al solo condòmino le spese dell\'avvocato '
+    public const AVVISO_STRAGIUDIZIALI_DELIBERA = 'Una delibera a maggioranza potrebbe non bastare per addebitare al solo condòmino le spese dell\'avvocato '
         . 'prima della causa: controlla la base.';
 
     public const AVVISO_GIUDIZIALI = 'Le spese della causa si addebitano con la condanna alle spese: controlla la base.';

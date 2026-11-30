@@ -390,6 +390,30 @@ describe('il grafico con tre linee', () => {
         expect(fattiDelGrafico(ESEMPIO(), 236877)[0]).toEqual({ indice: 4, testo: '19/11 · recupero +€ 2.368,77', sopra: true });
     });
 
+    // Coda 654: quando nel giorno delle fatture entrano anche rate (o c'è un movimento registrato), un'etichetta sola dice tutto, con il totale.
+    test('fatture e rata lo stesso giorno: un\'etichetta sola con il totale, e le rate non si ripetono', () => {
+        const sp = tesoreria(146203, { 11: { fatture: [fattura(1, 'Edil Rossi srl', 183000)], rate: 61000 } }, 0);
+        sp.giorni[11].quante_rate_in_scadenza = 1;
+        expect(fattiDelGrafico(sp, 0)).toEqual([{ indice: 11, testo: '26/11 · fatture −€ 1.830,00, rata +€ 610,00: −€ 1.220,00', sopra: false }]);
+    });
+
+    test('fatture, rate e un movimento registrato lo stesso giorno, con il totale in più', () => {
+        const sp = tesoreria(146203, { 5: { fatture: [fattura(1, 'Enel', 10000)], rate: 40000, registrati: -5000 } }, 0);
+        expect(fattiDelGrafico(sp, 0)).toEqual([{ indice: 5, testo: '20/11 · fatture −€ 100,00, rate +€ 400,00, movimenti registrati −€ 50,00: +€ 250,00', sopra: false }]);
+    });
+
+    test('sul telefono un\'etichetta più larga del grafico va su due righe, con il totale sotto, dentro il grafico', () => {
+        const scritte: Array<{ testo: string; x: number; y: number }> = [];
+        const ctx = { save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {}, roundRect() {}, rect() {}, measureText: (t: string) => ({ width: t.length * 7 }),
+            fillText: (testo: string, x: number, y: number) => scritte.push({ testo, x, y }), font: '', fillStyle: '', strokeStyle: '', lineWidth: 0, textBaseline: '' };
+        const punti = Array.from({ length: 31 }, (_, i) => ({ x: 30 + i * 10, y: 150 }));
+        pluginDeiFatti(() => [{ indice: 11, testo: '26/11 · fatture −€ 1.830,00, rata +€ 610,00: −€ 1.220,00', sopra: false }], () => colori)
+            .afterDatasetsDraw({ ctx: ctx as unknown as CanvasRenderingContext2D, chartArea: { left: 30, right: 360, top: 0, bottom: 300 }, getDatasetMeta: () => ({ data: punti }) });
+        expect(scritte.map((s) => s.testo)).toEqual(['26/11 · fatture −€ 1.830,00, rata +€ 610,00', 'totale −€ 1.220,00']);
+        expect(scritte.every((s) => s.x >= 30 && s.x + s.testo.length * 7 <= 360 && s.y > 150 && s.y < 300)).toBe(true);
+        expect(scritte[1].y).toBeGreaterThan(scritte[0].y);
+    });
+
     test('i fatti si scrivono in un cartellino sopra o sotto il punto della simulazione, dentro il grafico, a 12 pixel', () => {
         const scritte: Array<{ testo: string; x: number; y: number }> = [];
         const ctx = { save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {}, roundRect() {}, rect() {}, measureText: (t: string) => ({ width: t.length * 6 }),

@@ -439,8 +439,8 @@ test('i filtri per data restringono il registro come nel Libro Giornale', functi
 /**
  * ⚠️ **Il difetto che questo test blocca è quello che manda l'amministratore in assemblea con un
  * numero falso.** Filtrando un periodo, la colonna «Saldo» deve continuare a dire quanto c'era
- * davvero sul conto a quella data — non il netto delle sole righe mostrate. La norma vuole questo
- * registro proprio per dare «un continuo e diretto controllo, in tempo reale, della situazione
+ * davvero sul conto a quella data — non il netto delle sole righe mostrate. Il registro serve,
+ * come scrive la dottrina, proprio per dare «un continuo e diretto controllo, in tempo reale, della situazione
  * contabile e delle somme a disposizione del condominio»: un saldo che riparte da zero a ogni
  * filtro non è una comodità mancante, è una cifra sbagliata su un documento che finisce davanti
  * a un CTU. Stesso discorso per il numero d'operazione (D5): identifica il movimento, quindi non

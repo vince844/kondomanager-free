@@ -88,4 +88,10 @@ enum EventoTipo: string
      * errore, con l'errore come `eventable`; lo leggono solo quelli che hanno «Gestisci impostazioni generali». Lo scrive `CompitoDellErrore`.
      */
     case ERRORE_AVVISATO = 'errore_avvisato';
+
+    /**
+     * Le email ferme da più di 72 ore: un compito per condominio («N email ferme dal …»), che apre l'elenco dove si sceglie quali mandare. Lo scrive e lo
+     * chiude `App\Services\Coda\EmailFerme`.
+     */
+    case EMAIL_FERME = 'email_ferme';
 }

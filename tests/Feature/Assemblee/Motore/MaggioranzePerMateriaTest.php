@@ -27,7 +27,7 @@ it('propone la maggioranza della materia', function (string $materia, ?string $p
 
 it('per le tabelle e il riparto avvisa della nullità, per i lavori della notevole entità', function () {
     expect(MaggioranzePerMateria::avviso('tabelle'))->toBe(MaggioranzePerMateria::AVVISO_RIPARTO)
-        ->and(MaggioranzePerMateria::avviso('riparto'))->toContain('Cass. SU 9839/2021')
+        ->and(MaggioranzePerMateria::avviso('riparto'))->toBe('Una delibera che a maggioranza fissa o cambia i criteri di riparto è nulla.')
         ->and(MaggioranzePerMateria::avviso('lavori'))->toContain('art. 1136 c. 4')
         ->and(MaggioranzePerMateria::avviso('rendiconto'))->toBeNull();
 });

@@ -38,6 +38,7 @@ import ModalImportaXml from '@/components/gestionale/movimenti/fatture/ModalImpo
 import MoneyInput from '@/components/MoneyInput.vue';
 import { descriviMargine, lordoRigaCents, sforaBudget } from '@/lib/gestionale/fatture/budget';
 import { erroreDelPeriodoPregressa } from '@/lib/gestionale/fatture/periodoPregressa';
+import { fraseSceltaGestione, gestioneProposta, inizioPerLaPregressa } from '@/lib/gestionale/fatture/gestioneProposta';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { giustificazioneDelloSforo, imprevistoUrgente, type StrategiaDelloSforo } from '@/lib/gestionale/fatture/sforoDellaFattura';
 import { confrontaRitenuta } from '@/lib/gestionale/fatture/confrontoRitenuta';
@@ -127,6 +128,8 @@ interface Gestione {
     nome: string;
     tipo: string;
     esercizio_ids?: number[];
+    data_inizio?: string | null;
+    data_fine?: string | null;
 }
 
 interface Conto {
@@ -140,6 +143,7 @@ interface Conto {
     gia_versato_cents?: number
     /** Coda 438: il già versato della voce per esercizio (`tutti` = vale in tutti i piani della voce, decisione 183.1). */
     gia_versato_per_esercizio?: Record<string, number>
+    piani_per_esercizio?: Record<string, { tolto: number; lordo: number }>
     ultimi_movimenti?: {
         data: string
         fornitore: string
@@ -151,6 +155,8 @@ interface Conto {
     competenza_piano?: { piano_rate_id: number; piano: string; tratti: { dal: string; al: string }[]; urgenza?: boolean } | null
     /** Coda 687: la gestione del piano dei conti della voce; il menu delle righe offre quelle della gestione scelta. */
     gestione_id?: number | null
+    /** La voce divide fra «Proprietario» e «Usufruttuario», o chiede l'«Inquilino» (`RuoloDellaVoce::divise`). */
+    divisa_fra_ruoli?: boolean;
 }
 
 interface Banca {
@@ -1002,9 +1008,15 @@ const aliquotaRitenutaVisualizzata = (f: { tipo_ritenuta?: string | null; perc_r
  * `tipo_documento` per saperlo — da qui in poi lo ricevono tutti da questo unico flag.
  */
 const isNotaCredito = computed(() => form.tipo_documento === 'nota_credito');
+/** La riga di una sola unità su una voce divisa fra più ruoli. */
+const voceDivisaSullUnita = (riga: { conto_id: number | null; immobile_id: number | null }): boolean =>
+    riga.immobile_id !== null && !!props.conti.find((c) => c.id === riga.conto_id)?.divisa_fra_ruoli;
 
+// La nota di credito di un fornitore con la ritenuta parte con la ritenuta accesa, come la fattura (decisione 784): compensata con la fattura, una nota
+// senza ritenuta faceva pagare meno il fornitore (€ 936,00 invece di € 944,00 sull'esempio dell'idraulico) e lasciava € 8,27 sui debiti verso l'Erario.
+// Per spegnerla serve il motivo. Per un fornitore senza ritenuta la casella non c'è e la regola di prima resta.
 const applicaRitenutaEffective = computed<boolean>({
-    get: () => form.applica_ritenuta ?? (form.tipo_documento !== 'nota_credito'),
+    get: () => form.applica_ritenuta ?? (fornitoreRitenutaAttiva.value || form.tipo_documento !== 'nota_credito'),
     set: (val: boolean) => { form.applica_ritenuta = val; },
 });
 
@@ -1016,7 +1028,8 @@ const applicaRitenutaEffective = computed<boolean>({
 const codiceTributoIndeterminabile = computed(() =>
     fornitoreRitenutaAttiva.value
     && applicaRitenutaEffective.value
-    && !!selectedFornitore.value?.tipo_ritenuta
+    // Solo l'appalto ha il codice che dipende dalla natura (1019 o 1020): per il lavoro autonomo è 1040 comunque, come dice il server.
+    && selectedFornitore.value?.tipo_ritenuta === 'appalto_4'
     && !selectedFornitore.value?.natura_percipiente
     && !selectedFornitore.value?.codice_tributo
 );
@@ -1388,14 +1401,31 @@ const giaVersatoNellEsercizio = (c: { gia_versato_cents?: number; gia_versato_pe
 };
 
 /**
- * Quanto chiede il piano integrativo dopo uno sforo, in centesimi: lo sforo (la spesa oltre il residuo della voce) meno il già versato nella parte
- * che lo sforo ha della voce alzata alla spesa. Voce € 1.200,00, fattura € 6.100,00, € 300,00 di già versato: € 4.900,00 − € 300,00 × 4.900 / 6.100
- * = € 4.659,02 (la cifra del motore, `IntegrativoDopoSforoTest.php`).
+ * Quello che i piani attivi della voce hanno già fatto (il già versato tolto e il lordo chiesto), nei piani fra cui il già versato si divide: tutti, se
+ * una parte vale per tutti gli esercizi; altrimenti quelli dell'esercizio della fattura (come `ContributoVersato::ambitoNellEsercizio`).
  */
-const stimaDellIntegrativoCents = (spesoCents: number, residuoCents: number, giaVersatoCents: number): number => {
+const pianiDellaVoce = (c: { gia_versato_per_esercizio?: Record<string, number>; piani_per_esercizio?: Record<string, { tolto: number; lordo: number }> }, esercizioId: number | null): { tolto: number; lordo: number } => {
+    const per = c.piani_per_esercizio || {};
+    const tutti = (c.gia_versato_per_esercizio?.['tutti'] || 0) > 0;
+    return Object.entries(per)
+        .filter(([e]) => tutti || (esercizioId !== null && e === String(esercizioId)))
+        .reduce((acc, [, v]) => ({ tolto: acc.tolto + (v.tolto || 0), lordo: acc.lordo + (v.lordo || 0) }), { tolto: 0, lordo: 0 });
+};
+
+/**
+ * Quanto chiede il piano integrativo dopo uno sforo, in centesimi, con la regola del motore: il già versato che resta (quello che i piani già generati
+ * della voce non hanno tolto), sulla parte della voce alzata alla spesa che resta da chiedere (la spesa meno il lordo che quei piani chiedono). Voce
+ * € 1.200,00, fattura € 6.100,00, € 300,00 di già versato: con il preventivo già generato, che ha tolto i € 300,00, la stima è € 4.900,00; senza nessun
+ * piano, € 4.900,00 − € 300,00 × 4.900 / 6.100 = € 4.659,02 (le cifre del motore, `IntegrativoDopoSforoTest.php`).
+ */
+const stimaDellIntegrativoCents = (spesoCents: number, residuoCents: number, giaVersatoCents: number, giaToltoCents = 0, lordoChiestoCents = 0): number => {
     const sforo = spesoCents - residuoCents;
     if (sforo <= 0 || spesoCents <= 0) return 0;
-    return Math.max(0, sforo - Math.round(giaVersatoCents * sforo / spesoCents));
+    const resta = Math.max(0, giaVersatoCents - giaToltoCents);
+    const parteCheResta = spesoCents - lordoChiestoCents;
+    if (resta <= 0) return sforo;
+    if (parteCheResta <= sforo) return Math.max(0, sforo - resta);
+    return Math.max(0, sforo - Math.floor(resta * sforo / parteCheResta));
 };
 
 const budgetImpacts = computed(() => {
@@ -1406,6 +1436,8 @@ const budgetImpacts = computed(() => {
         id: number; nome: string;
         speso_cents: number; residuo_cents: number;
         gia_versato_cents: number;
+        gia_tolto_cents: number;
+        lordo_chiesto_cents: number;
         ultimi_movimenti: any[]
     }>();
 
@@ -1426,6 +1458,8 @@ const budgetImpacts = computed(() => {
             speso_cents:       0,
             residuo_cents:     residuoCents,
             gia_versato_cents: giaVersatoNellEsercizio(c, form.esercizio_id),
+            gia_tolto_cents:   pianiDellaVoce(c, form.esercizio_id).tolto,
+            lordo_chiesto_cents: pianiDellaVoce(c, form.esercizio_id).lordo,
             ultimi_movimenti:  c.ultimi_movimenti || []
         };
         // ⚠️ **Coda 122.** Una nota di credito rettifica una spesa già fatta: sul capitolo
@@ -1462,11 +1496,11 @@ const budgetImpacts = computed(() => {
         isOk:        !sforaBudget(i.speso_cents, i.residuo_cents, isNotaCredito.value),
         delta_cents: i.residuo_cents - i.speso_cents,
         // La cifra che chiede il piano integrativo dello sforo. Con «Rata integrativa» la voce sale alla spesa
-        // (`FatturaPassivaService`), e il motore toglie il già versato in proporzione alla parte che il piano
-        // chiede della voce (`CalcoloQuoteService::nettingGiaVersato`): lo sforo meno il già versato per
-        // sforo / spesa. Presume che questa fattura sia tutta la spesa della voce nell'anno; il numero
-        // autorevole resta quello del motore quando il piano si genera. Vedi ModalOverrideBudget.
-        residuoNettoStimatoCents: stimaDellIntegrativoCents(i.speso_cents, i.residuo_cents, i.gia_versato_cents),
+        // (`FatturaPassivaService`), e il motore toglie il già versato che resta dopo i piani già generati, sulla
+        // parte della voce che resta da chiedere (`CalcoloQuoteService::nettingGiaVersato`). Presume che questa
+        // fattura sia tutta la spesa della voce nell'anno; il numero autorevole resta quello del motore quando
+        // il piano si genera. Vedi ModalOverrideBudget.
+        residuoNettoStimatoCents: stimaDellIntegrativoCents(i.speso_cents, i.residuo_cents, i.gia_versato_cents, i.gia_tolto_cents, i.lordo_chiesto_cents),
     }));
 });
 
@@ -1545,12 +1579,7 @@ const transactionStatus = computed(() => {
     return 'SAFE';
 });
 
-const isDataDocumentoVecchia = computed(() => {
-    if (!form.data_documento) return false;
-    const diffTime = Math.abs(new Date().getTime() - new Date(form.data_documento).getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays > 30;
-});
+// L'avviso dei trenta giorni (art. 1130 n. 7 c.c.) non sta sulla fattura: il termine conta dal movimento di denaro, e resta sui pagamenti.
 
 // ── Duplicati (decisione D4, 1.11.0-beta.13) ────────────────────────────────
 // ⚠️ Segnale INDIPENDENTE da `transactionStatus`: quel computed restituisce una stringa sola
@@ -1661,13 +1690,8 @@ watch(
         const daPreservare = campiXmlDaPreservare.value;
         campiXmlDaPreservare.value = null;
 
-        // 1. Aggiorna is_pregresso — SOLO quando cambia la data. Il watch scatta
-        //    anche al cambio di fornitore: senza questo guard, ricalcolava il flag
-        //    dalla data e cancellava la spunta messa a mano dall'utente (la colonna
-        //    pregresso spariva appena si sceglieva il fornitore).
-        if (newDataDoc !== oldDataDoc && newDataDoc && props.esercizio?.data_inizio) {
-            form.is_pregresso = newDataDoc < props.esercizio.data_inizio.substring(0, 10);
-        }
+        // 1. La spunta della pregressa non si tocca qui: la ricalcola il watch sulla data e sulla gestione (più sotto). Cambiare il solo
+        //    fornitore non la cambia, così la spunta messa a mano resta.
 
         // Il debito patrimoniale è per-fornitore: cambiando fornitore la selezione
         // precedente non è più tra le opzioni del menu, che mostrerebbe l'id grezzo.
@@ -1701,10 +1725,46 @@ watch(
     { immediate: true }
 );
 
-watch(() => form.esercizio_id, (v) => {
-    form.gestione_id = null;
-    if (!v || !props.gestioni.length) return;
-    form.gestione_id = props.gestioni.find(g => g.tipo === 'ordinaria')?.id ?? props.gestioni[0].id;
+/**
+ * La gestione proposta (`gestioneProposta`): fra le ordinarie dell'esercizio, quella che contiene la data del documento; se l'esercizio ne ha una
+ * sola, lei; se la data sta in più d'una, o in nessuna, nessuna proposta e il campo chiede di scegliere. Prima era la prima ordinaria del condominio,
+ * anche di un altro esercizio. La proposta segue la data finché l'amministratore non sceglie lui la gestione dal menu.
+ */
+const gestioneSceltaAMano = ref(false);
+const propostaGestione = computed(() => gestioneProposta(props.gestioni, form.esercizio_id, form.data_documento));
+const fraseGestioneDaScegliere = computed(() => (form.gestione_id ? null : fraseSceltaGestione(propostaGestione.value)));
+const scegliGestione = (id: number | null) => {
+    gestioneSceltaAMano.value = true;
+    form.gestione_id = id;
+};
+
+watch(() => form.esercizio_id, () => {
+    gestioneSceltaAMano.value = false;
+    form.gestione_id = propostaGestione.value.id;
+}, { immediate: true });
+
+watch(() => form.data_documento, () => {
+    if (gestioneSceltaAMano.value || !form.esercizio_id) return;
+    form.gestione_id = propostaGestione.value.id;
+});
+
+/**
+ * La spunta «Debito esercizio precedente» si mette da sola quando la data del documento è prima dell'inizio della **gestione scelta** (se la gestione
+ * non ha la data, dell'esercizio); senza gestione scelta non si mette. Si ricalcola cambiando la data o la gestione, non il fornitore. La frase che
+ * spiega perché si vede solo finché la spunta è quella del programma: al primo clic dell'amministratore sparisce.
+ */
+const pregressaDalProgramma = ref(false);
+const gestioneDellaSpunta = computed(() => props.gestioni.find(g => g.id === form.gestione_id) ?? null);
+const inizioDellaGestione = computed(() => inizioPerLaPregressa(gestioneDellaSpunta.value, props.esercizio?.data_inizio));
+const dataIt = (iso: string) => iso.substring(0, 10).split('-').reverse().join('/');
+
+watch([() => form.data_documento, () => form.gestione_id], ([data, gestione], vecchi) => {
+    const [dataPrima, gestionePrima] = vecchi ?? [];
+    if (data === dataPrima && gestione === gestionePrima) return;
+    const inizio = inizioDellaGestione.value;
+    const daSola = !!(data && inizio && data.substring(0, 10) < inizio);
+    form.is_pregresso = daSola;
+    pregressaDalProgramma.value = daSola;
 }, { immediate: true });
 
 /**
@@ -1909,9 +1969,8 @@ const inizioEsercizioFattura = computed(() => (props.esercizi ?? []).find((e: an
  * 2. Sforo budget senza override → apre ModalOverrideBudget
  * 3. Tutto OK → invia
  *
- * Nota: ModalSopravvenienza (vecchia logica pregressa) è stata rimossa perché
- * il suo trigger (form.coperture) non veniva mai popolato, rendendo il check
- * irraggiungibile. La gestione dei pregressi avviene interamente via WidgetDoubleLock.
+ * La parte della pregressa che il debito d'apertura non copre si giustifica nella finestra «Fuori preventivo» in modo «pregressa»; il riquadro
+ * del debito (WidgetDoubleLock) mostra la quadratura.
  */
 const handleSubmit = () => {
     // 0. Coda 165: la nota collegata a una fattura in un piano. Il motivo del server blocca — lo ridirebbe il server, dopo
@@ -2092,9 +2151,8 @@ function resettaFormPerNuovoDocumento() {
     // server rifiutava il salvataggio («Il campo gestione id è richiesto») — cioè la
     // funzione principale di questa beta, registrare più fatture di seguito, si rompeva
     // al secondo giro. Trovato dalla Fase 1-bis (reperto 14), presidiato da un test.
-    form.gestione_id = form.esercizio_id && props.gestioni.length
-        ? props.gestioni.find(g => g.tipo === 'ordinaria')?.id ?? props.gestioni[0].id
-        : null;
+    gestioneSceltaAMano.value = false;
+    form.gestione_id = form.esercizio_id ? propostaGestione.value.id : null;
     form.tipo_documento = 'fattura';
     form.fattura_rettificata_id = null;
     form.conferma_avviso_nota = false;
@@ -2190,6 +2248,10 @@ const doSubmit = () => {
             is_sopravvenienza: Boolean(r.is_sopravvenienza),
             concorre_base_ritenuta: r.concorre_base_ritenuta !== false,
         }));
+
+        // La scelta sulla ritenuta parte esplicita solo quando la casella si vede: per un fornitore senza ritenuta un booleano farebbe scattare la regola
+        // del motivo sul server (`required_if:applica_ritenuta,false`), lo stesso difetto già corretto nella pagina di modifica.
+        payload.applica_ritenuta = fornitoreRitenutaAttiva.value ? applicaRitenutaEffective.value : null;
 
         // Il motivo di esclusione va inviato solo quando la ritenuta è
         // effettivamente esclusa: una stringa vuota fallirebbe Rule::in lato
@@ -2366,8 +2428,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                         </template>
                         <template v-else>
                             <p class="text-[13px] font-bold text-slate-900 dark:text-slate-100">Hai il file XML della fattura?</p>
-                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                                Lo leggo e compilo io i campi — numero, data, importi e fornitore.
+                            <p class="text-xs text-slate-500 dark:text-slate-400">
+                                Lo leggo e compilo io i campi — numero, data e importi; il fornitore, se è già in anagrafica.
                             </p>
                         </template>
                     </div>
@@ -2620,7 +2682,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                         <div class="space-y-1.5">
                             <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gestione</Label>
                             <v-select
-                                v-model="form.gestione_id"
+                                :model-value="form.gestione_id"
+                                @update:model-value="scegliGestione"
                                 :options="gestioniFiltrate"
                                 :reduce="(g: Gestione) => g.id"
                                 label="nome"
@@ -2639,6 +2702,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                     </div>
                                 </template>
                             </v-select>
+                            <p v-if="form.errors.gestione_id" class="text-xs text-red-600 font-medium">{{ form.errors.gestione_id }}</p>
+                            <p v-else-if="fraseGestioneDaScegliere" class="text-xs text-amber-700 dark:text-amber-400 font-medium">{{ fraseGestioneDaScegliere }}</p>
                         </div>
 
                         <!-- N. Documento -->
@@ -2684,11 +2749,6 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                             :lavori-urgenti="urgenzaDelleVoci"
                             :errori="{ dal: form.errors.competenza_dal, al: form.errors.competenza_al }" />
 
-                        <div v-if="isDataDocumentoVecchia" class="flex items-start gap-2 text-[10.5px] font-medium text-amber-700 bg-amber-50 p-2 rounded-md border border-amber-200">
-                            <AlertTriangle class="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
-                            <span><strong>Attenzione (Art. 1130 c.c.)</strong> Stai registrando un'operazione avvenuta oltre 30 giorni fa. Ricorda che la normativa prevede l'annotazione a registro entro i 30 giorni.</span>
-                        </div>
-
                         <!-- Duplicati (decisione D4) — stessa forma del banner sopra: ambra, sotto
                              i campi che l'hanno prodotto, testo visibile, e handleSubmit() non lo
                              guarda mai: due livelli, sempre avviso, mai blocco. -->
@@ -2711,7 +2771,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                         <div class="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700 flex items-start gap-3 transition-colors"
                             :class="{ 'bg-amber-50/50 border-amber-200 dark:bg-amber-900/10 dark:border-amber-700/50': form.is_pregresso }">
                             <div class="flex items-center h-5">
-                                <input type="checkbox" id="is_pregresso" v-model="form.is_pregresso"
+                                <input type="checkbox" id="is_pregresso" v-model="form.is_pregresso" @change="pregressaDalProgramma = false"
                                     class="w-4 h-4 text-amber-500 rounded border-slate-300 focus:ring-amber-500 cursor-pointer" />
                             </div>
                             <div class="flex flex-col">
@@ -2720,6 +2780,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                 </label>
                                 <p v-if="form.is_pregresso" class="text-[10px] text-amber-600 dark:text-amber-400 mt-1 font-medium leading-tight">
                                     Questa spesa non intaccherà il budget corrente. Verrà registrata come debito pregresso nello stato patrimoniale.
+                                </p>
+                                <p v-if="form.is_pregresso && pregressaDalProgramma && gestioneDellaSpunta && inizioDellaGestione" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
+                                    La data è prima dell'inizio della gestione «{{ gestioneDellaSpunta.nome }}» ({{ dataIt(inizioDellaGestione) }}): la spesa va fra i debiti del periodo precedente, non sul preventivo. Se è una spesa di questa gestione, togli la spunta.
                                 </p>
                             </div>
                         </div>
@@ -2957,7 +3020,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                     </p>
 
                                     <p v-if="confronto.motivo === 'fornitore_mancante'">
-                                        Il fornitore non è ancora agganciato: sceglilo qui sopra, o crealo dal file, e poi controlla che la ritenuta risulti.
+                                        Il fornitore non è ancora agganciato: sceglilo qui sopra<template v-if="puoCreareFornitori">, o crealo dal file</template>, e poi controlla che la ritenuta risulti.
                                     </p>
                                     <p v-else-if="confronto.motivo === 'non_soggetto'">
                                         In anagrafica {{ selectedFornitore?.ragione_sociale }} non è segnato come soggetto a ritenuta, quindi il netto
@@ -3020,8 +3083,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
 
                         <div v-if="avvisiImportazioneXml?.lotto_con_altri_documenti" class="flex items-start gap-2 px-2.5 py-2 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-900/40">
                             <TriangleAlert class="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span class="text-[11px] text-amber-800 dark:text-amber-400">
-                                Il file contiene altri {{ avvisiImportazioneXml.lotto_con_altri_documenti }} documenti oltre a questo: precompilato solo il primo, gli altri vanno importati a parte.
+                            <span class="text-xs text-amber-800 dark:text-amber-400">
+                                Il file contiene altri {{ avvisiImportazioneXml.lotto_con_altri_documenti }} documenti oltre a questo: il programma legge solo il primo, qui precompilato. Gli altri, per ora, si registrano con «Nuova fattura».
                             </span>
                         </div>
 
@@ -3211,7 +3274,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                             <p v-if="form.errors[`righe.${idx}.conto_id`]" class="text-[11px] text-red-600 dark:text-red-500 font-medium mt-1">
                                                 {{ form.errors[`righe.${idx}.conto_id`] }}
                                             </p>
-                                            <p v-if="competenzaPianoDi(riga.conto_id)" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
+                                            <!-- Solo sulla riga comune: la riga di un'unità segue la competenza della fattura, non i giorni del piano. -->
+                                            <p v-if="!riga.immobile_id && competenzaPianoDi(riga.conto_id)" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
                                                 <CalendarRange class="w-3 h-3 mt-0.5 shrink-0" />
                                                 <span>Nel piano «{{ competenzaPianoDi(riga.conto_id)!.piano }}» questa voce matura su {{ descriviTratti(competenzaPianoDi(riga.conto_id)!.tratti) }}: il riparto ordinario segue quei giorni, non la competenza dichiarata sulla fattura.</span>
                                             </p>
@@ -3239,6 +3303,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                             </v-select>
                                         </div>
                                     </div>
+
+                                    <!-- Voce divisa fra più ruoli e addebito a una sola unità: dopo un passaggio chi paga lo decide il passaggio (nessun menu). -->
+                                    <p v-if="!isNotaCredito && voceDivisaSullUnita(riga)" data-testid="voce-divisa" class="text-xs text-slate-600 dark:text-slate-400 leading-snug">Voce divisa: dopo un passaggio, chi paga lo decide il passaggio.</p>
 
                                     <div class="grid grid-cols-12 gap-4 items-start">
                                         <!-- Causale -->

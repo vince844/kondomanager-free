@@ -61,6 +61,21 @@ final class UnitaMista
     }
 
     /**
+     * Le quote del ruolo che paga e del suo gemello, fra chi c'è quel giorno, non fanno 100: allora {@see righeGemelle()} non unisce il gemello e il ruolo
+     * paga da solo, per le sue quote normalizzate. Lo dice la stessa regola del cento, per l'avviso della finestra del pregresso.
+     *
+     * @param Collection<int, object> $occupanti le righe dell'unità in vigore quel giorno
+     */
+    public function quoteNonFannoCento(Collection $occupanti, string $ruoloRisolto): bool
+    {
+        $gemello = RuoloAnagraficaImmobile::gemelloNellUnita($ruoloRisolto);
+        $ruoli = array_filter([$ruoloRisolto, $gemello?->value]);
+        $quote = $occupanti->filter(fn ($r) => in_array($r->tipologia ?? null, $ruoli, true) && (float) ($r->quota ?? 0) > 0.0)->map(fn ($r) => $r->quota);
+
+        return $quote->isNotEmpty() && ! self::fannoCento($quote);
+    }
+
+    /**
      * Le righe del ruolo gemello da unire al ruolo che paga, o una collection vuota se l'unità non è mista o se le quote
      * non tornano.
      *

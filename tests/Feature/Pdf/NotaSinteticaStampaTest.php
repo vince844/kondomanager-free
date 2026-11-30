@@ -136,9 +136,9 @@ it('la nota da sola nei tre casi della carta: le parti con qualcosa, il testo co
     $piatto = preg_replace('/\s+/u', ' ', $testo);
 
     expect($piatto)->toContain('Nota sintetica esplicativa')
-        ->toContain('1. I criteri del rendiconto')->toContain('2. La gestione dell\'anno')->toContain('3. I rapporti in corso')->toContain('4. Le questioni pendenti')
+        ->toContain('1. La gestione dell\'anno')->toContain('2. I rapporti in corso')->toContain('3. Le questioni pendenti')->toContain('5. I criteri del rendiconto')
         // «Altre informazioni»: i suoi due fatti tolti, nessun testo: la parte non si stampa.
-        ->not->toContain('5. Altre informazioni')
+        ->not->toContain('4. Altre informazioni')
         // Il testo dell'amministratore è testo.
         ->toContain('<script>alert(1)</script> <b>grassetto</b>')
         ->toContain('Il contratto delle pulizie è cambiato a marzo.')
@@ -187,6 +187,8 @@ it('nel fascicolo la nota è la prima parte dopo il frontespizio, con la sua pag
         $this->markTestSkipped('pdftotext non c\'è');
     }
     $s = nssScenario($this);
+    // Con una cassa fondo il controllo dei vincoli resta «da leggere», e la nota lo può spiegare (Coda 556).
+    vrmFondoVuoto($s);
     cdsSenzaStudio();
     // Senza nota: la parte non ha una riga nell'indice, e il frontespizio dice che il fascicolo non la contiene.
     $vuoto = app(FascicoloDelRendiconto::class)->genera($s['c'], $s['e'], ['nota', 'riepilogo']);
@@ -201,7 +203,7 @@ it('nel fascicolo la nota è la prima parte dopo il frontespizio, con la sua pag
         ->and($f['indice'][0]['pagina'])->toBe(2)
         ->and($f['indice'][0]['titolo'])->toBe('Nota sintetica esplicativa')
         ->and($frontespizio)->toContain('Nota sintetica esplicativa')->not->toContain(NotaSinteticaDelRendiconto::FRASE_SENZA_NOTA)
-        ->and(preg_replace('/\s+/u', ' ', explode("\f", nssTesto($f['pdf']))[1]))->toContain('1. I criteri del rendiconto')
+        ->and(preg_replace('/\s+/u', ' ', explode("\f", nssTesto($f['pdf']))[1]))->toContain('1. La gestione dell\'anno')
         // La nota scelta senza la sua parte nel fascicolo: il frontespizio lo dice anche così.
         ->and(preg_replace('/\s+/u', ' ', nssTesto(app(FascicoloDelRendiconto::class)->genera($s['c'], $s['e'], ['riepilogo'])['pdf'])))->toContain(NotaSinteticaDelRendiconto::FRASE_SENZA_NOTA);
     // La nota tiene il controllo da leggere spiegato: la frase dei controlli del frontespizio rimanda alla nota per quello.

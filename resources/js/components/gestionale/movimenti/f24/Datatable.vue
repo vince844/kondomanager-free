@@ -71,10 +71,10 @@ const apriDelega = (id: number) => {
             </DataTableToolbar>
         </div>
 
-        <div class="overflow-hidden rounded-md border bg-white">
+        <div class="overflow-hidden rounded-md border bg-white dark:bg-slate-950">
             <Table v-if="table.getRowModel().rows?.length > 0" class="w-full table-fixed">
                 <TableHeader>
-                    <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50">
+                    <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50 dark:bg-slate-900/50">
                         <TableHead
                             v-for="header in headerGroup.headers"
                             :key="header.id"
@@ -93,7 +93,7 @@ const apriDelega = (id: number) => {
                     <TableRow
                         v-for="row in table.getRowModel().rows"
                         :key="row.id"
-                        class="cursor-pointer transition-colors hover:bg-gray-50/50"
+                        class="cursor-pointer transition-colors hover:bg-gray-50/50 dark:hover:bg-slate-900/50"
                         @click="apriDelega(row.original.id)"
                     >
                         <TableCell
@@ -108,7 +108,7 @@ const apriDelega = (id: number) => {
                 </TableBody>
             </Table>
 
-            <Empty v-else class="bg-slate-50/50 py-12">
+            <Empty v-else class="bg-slate-50/50 dark:bg-slate-900/50 py-12">
                 <EmptyHeader class="max-w-4xl">
                     <EmptyMedia variant="icon" class="bg-indigo-50/50 text-indigo-500 dark:bg-indigo-900/20">
                         <Receipt class="h-8 w-8" />

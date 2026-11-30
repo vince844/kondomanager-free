@@ -36,6 +36,12 @@ final class ImprontaDellaCasella
         return self::di('sendmail', null, null, null, null, null);
     }
 
+    /** Neanche la posta dell'hosting (la funzione mail() di PHP): il modo, da solo. */
+    public static function postaDellHosting(): string
+    {
+        return self::di('phpmail', null, null, null, null, null);
+    }
+
     /** «Nessuna» scritta in qualunque modo (la pagina della posta manda la stringa "null") vale vuoto. */
     public static function cifratura(?string $cifratura): string
     {

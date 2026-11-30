@@ -8,6 +8,7 @@ use App\Settings\GeneralSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Seeder;
 use Illuminate\Foundation\MaintenanceModeManager;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -290,14 +291,53 @@ it('se il database non risponde non scrive nulla ed esce con errore', function (
     ]);
     DB::setDefaultConnection('installa');
 
-    $this->artisan('kondomanager:installa', $this->attendi + [
+    // Coda 235: la causa e l'ultimo errore del driver arrivano a video, non solo «non risponde». L'uscita si legge
+    // intera, perché le attese di `expectsOutputToContain` non contano due frasi della stessa riga.
+    $codice = Artisan::call('kondomanager:installa', $this->attendi + [
         '--admin-email' => 'mario@esempio.it',
         '--admin-password' => 'segreta-01',
-    ])
-        ->expectsOutputToContain('non risponde')
-        ->assertFailed();
+    ]);
 
-    expect(file_exists($this->lock))->toBeFalse();
+    expect($codice)->toBe(1)
+        ->and(Artisan::output())->toContain('non risponde')->toContain('Ultimo errore')->toContain('does not exist')
+        ->toContain('il file del database SQLite')->toContain('Nessuna scrittura')->not->toContain('segreta-01')
+        ->and(file_exists($this->lock))->toBeFalse();
+});
+
+it('Coda 235 — con un errore che aspettare non guarisce si ferma subito, senza consumare l\'attesa', function () {
+    // Il driver finto solleva il rifiuto di accesso di MySQL: l'attesa data è lunga, la prova non deve aspettarla.
+    DB::extend('rifiuto', fn () => throw new PDOException("SQLSTATE[HY000] [1045] Access denied for user 'kondo'@'172.18.0.3' (using password: YES)", 1045));
+    config([
+        'database.connections.rifiuto' => ['driver' => 'rifiuto', 'database' => 'km', 'host' => 'db', 'port' => 3306, 'password' => 'segreta-del-database'],
+        'database.default' => 'rifiuto',
+    ]);
+    DB::setDefaultConnection('rifiuto');
+    $partenza = microtime(true);
+
+    try {
+        $this->artisan('kondomanager:installa', ['--attendi' => 60])
+            ->expectsOutputToContain("rifiuta l'accesso")
+            ->doesntExpectOutputToContain('segreta-del-database')
+            ->assertExitCode(1);
+    } finally {
+        config(['database.default' => 'sqlite']);
+        DB::setDefaultConnection('sqlite');
+    }
+
+    expect(microtime(true) - $partenza)->toBeLessThan(10);
+});
+
+it('Coda 235 — finché il database non risponde lo dice una volta con la causa, poi si ferma allo scadere', function () {
+    config([
+        'database.connections.installa' => ['driver' => 'sqlite', 'database' => '/percorso/che/non/esiste/km.sqlite', 'prefix' => ''],
+        'database.default' => 'installa',
+    ]);
+    DB::setDefaultConnection('installa');
+
+    $this->artisan('kondomanager:installa', ['--attendi' => 3])
+        ->expectsOutputToContain('Riprovo per 3 secondi')
+        ->expectsOutputToContain('non risponde dopo 3 secondi')
+        ->assertExitCode(1);
 });
 
 it('un errore di lettura ferma l\'installazione senza scrivere: la manutenzione, gli utenti e il nome restano quelli di prima', function (string $emailAmministratore, ?string $letturaCheNonRiesce) {
@@ -437,3 +477,70 @@ class SeederCheEsplode extends Seeder
         throw new RuntimeException('connessione caduta durante il seed');
     }
 }
+
+// ─── «Dove installi KondoManager?» senza il wizard ─────────────────────────────────────────────────────────────
+
+/** Le impostazioni lette dal database appena installato, non quelle che il processo tiene in memoria. */
+function doveInstallatoNelDatabase(): array
+{
+    app()->forgetInstance(GeneralSettings::class);
+    $impostazioni = app(GeneralSettings::class);
+
+    return ['portale' => $impostazioni->portale_condomini, 'pianificatore' => $impostazioni->pianificatore_interno];
+}
+
+function installaConLeOpzioni(object $test, array $opzioni = []): object
+{
+    $test->dbFile = databaseVuotoPerInstallazione();
+
+    return $test->artisan('kondomanager:installa', $test->attendi + $opzioni + [
+        '--admin-email' => 'mario@esempio.it',
+        '--admin-password' => 'segreta-01',
+    ]);
+}
+
+it('senza risposta non cambia niente, e con un indirizzo di questo computer dice come spegnere il portale', function () {
+    config(['app.url' => 'http://kondomanager.test']);
+
+    installaConLeOpzioni($this)->expectsOutputToContain('sembra di questo computer')->assertSuccessful();
+
+    expect(doveInstallatoNelDatabase())->toBe(['portale' => true, 'pianificatore' => false]);
+});
+
+it('--dove=questo_computer spegne il portale, accende il pianificatore interno e lo dice', function () {
+    config(['app.url' => 'https://gestionale.esempio.it']);
+
+    installaConLeOpzioni($this, ['--dove' => 'questo_computer'])->expectsOutputToContain('Su questo computer')->assertSuccessful();
+
+    expect(doveInstallatoNelDatabase())->toBe(['portale' => false, 'pianificatore' => true]);
+});
+
+it('--dove=server vince sull\'indirizzo locale', function () {
+    config(['app.url' => 'http://kondomanager.test']);
+
+    installaConLeOpzioni($this, ['--dove' => 'server'])->expectsOutputToContain('Su un server')->assertSuccessful();
+
+    expect(doveInstallatoNelDatabase())->toBe(['portale' => true, 'pianificatore' => false]);
+});
+
+it('INSTALL_DOVE vale quando manca l\'opzione', function () {
+    config(['app.url' => 'https://gestionale.esempio.it']);
+
+    conLeVariabiliDiInstallazione(['INSTALL_DOVE' => 'questo_computer'], fn () => installaConLeOpzioni($this)->assertSuccessful());
+
+    expect(doveInstallatoNelDatabase())->toBe(['portale' => false, 'pianificatore' => true]);
+});
+
+it('nel contenitore non scrive niente e lo dice', function () {
+    config(['app.url' => 'http://localhost:8080', 'kondomanager.container' => true]);
+
+    installaConLeOpzioni($this, ['--dove' => 'questo_computer'])->expectsOutputToContain('Impostazioni generali')->assertSuccessful();
+
+    expect(doveInstallatoNelDatabase())->toBe(['portale' => true, 'pianificatore' => false]);
+});
+
+it('con un valore sbagliato si ferma prima di scrivere', function () {
+    installaConLeOpzioni($this, ['--dove' => 'nuvola'])->expectsOutputToContain('questo_computer')->assertExitCode(2);
+
+    expect(Schema::hasTable('users'))->toBeFalse()->and(Schema::hasTable('migrations'))->toBeFalse();
+});

@@ -123,17 +123,9 @@ export function getColumns(condominio: Building): ColumnDef<Immobile>[] {
       }
     },
     {
-      accessorKey: 'struttura',
-      /**
-       * ⚠️ **Non ordinabile finché non si decide su cosa.** La cella monta palazzina, scala e
-       * piano in una riga sola: ordinarla vuol dire scegliere quale dei tre faccia da chiave, e
-       * la scelta più difendibile — il nome della palazzina — richiede una join che oggi non c'è.
-       *
-       * L'alternativa era lasciarla cliccabile: ma il server accetta solo le colonne dichiarate
-       * in `ImmobileIndexRequest::COLONNE_ORDINABILI`, quindi il clic sarebbe finito in un errore
-       * di validazione. Un'intestazione che offre ciò che il server rifiuta è una trappola.
-       */
-      enableSorting: false,
+      // La chiave con cui si ordina sul server: palazzina, scala e interno a numero, ed è l'ordine con cui l'elenco si
+      // apre (`ImmobileIndexRequest::colonneOrdinabili()`, decisione 860).
+      accessorKey: 'ubicazione',
       header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Ubicazione' }),
       cell: ({ row }) => {
         const immobile = row.original

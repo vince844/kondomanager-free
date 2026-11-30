@@ -70,7 +70,7 @@ describe('i moduli «Nuova» e «Modifica» anagrafica', () => {
             const t = pagina.text().replace(/\s+/g, ' ');
             expect(t).toContain('Come si convoca');
             expect(t).toContain('Lo propone il programma dai dati');
-            expect(t).toContain('L\'email semplice non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).');
+            expect(t).toContain('L\'email semplice non vale come convocazione (art. 66 c. 3).');
             expect(t).toContain('Esempio: Mario Rossi ti ha dato per scritto la sua PEC il 02/03/2026: scegli PEC e scrivi quella data.');
             expect(t).toContain('PEC comunicata dalla persona il');
             expect(pagina.find('input[type="date"]').exists()).toBe(false);

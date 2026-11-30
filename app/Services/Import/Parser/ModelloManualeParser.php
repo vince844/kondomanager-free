@@ -970,12 +970,22 @@ final class ModelloManualeParser
             )])];
         }
 
+        // Due colonne con lo stesso nome sono due ripartizioni: entrano tutte e due, la seconda come «SCALE (2)», con l'avviso di rinominarle.
+        [$nomi, $omonime] = NomiDelleTabelle::distinti($nomi);
+
         /** @var array<int, array<string, float>> $quote */
         $quote = array_fill_keys(array_keys($nomi), []);
         $controllo = [];
         $rilievi = [];
         $righe = 0;
         $diverse = [];
+        /** @var array<int, array<string, array{riga: int, etichetta: string}>> $primaRiga colonna → unità → dove è comparsa la prima volta */
+        $primaRiga = [];
+
+        foreach ($omonime as $titolo => $nomiDati) {
+            [$messaggio, $rimedio] = NomiDelleTabelle::frasi('Nel foglio delle tabelle', $titolo, $nomiDati);
+            $rilievi[] = Rilievo::avviso('modello.tabelle_omonime', $messaggio, $rimedio, colonna: $titolo, foglio: $foglio->nome);
+        }
 
         for ($i = $rigaIntestazione + 1; $i < $foglio->numeroRighe(); $i++) {
             $riga = $foglio->riga($i);
@@ -1023,7 +1033,32 @@ final class ModelloManualeParser
                 // che non paga le scale — mentre `0` significa «partecipa con zero millesimi».
                 // Scrivere zero al posto di niente mette il negozio fra i partecipanti.
                 if ($valore !== null) {
+                    // Due righe della stessa unità: con lo stesso valore ne entra una; con valori diversi non so quale sia giusto.
+                    if (isset($quote[$colonna][$ref])) {
+                        if ($quote[$colonna][$ref] !== $valore) {
+                            $rilievi[] = Rilievo::errore(
+                                'tabella.riga_ripetuta',
+                                sprintf(
+                                    'Nella tabella «%s» l\'unità «%s» compare due volte con valori diversi: %s alla riga %d e %s alla riga %d.',
+                                    $nomeTabella,
+                                    $primaRiga[$colonna][$ref]['etichetta'],
+                                    $this->millesimi($quote[$colonna][$ref]),
+                                    $primaRiga[$colonna][$ref]['riga'],
+                                    $this->millesimi($valore),
+                                    $rigaUtente,
+                                ),
+                                'Una delle due righe è di troppo o ha la sigla sbagliata: correggi il foglio e ricarica il file.',
+                                $rigaUtente,
+                                $nomeTabella,
+                                $foglio->nome,
+                            );
+                        }
+
+                        continue;
+                    }
+
                     $quote[$colonna][$ref] = $valore;
+                    $primaRiga[$colonna][$ref] = ['riga' => $rigaUtente, 'etichetta' => $etichetta];
 
                     continue;
                 }
@@ -1058,30 +1093,6 @@ final class ModelloManualeParser
 
         foreach ($nomi as $colonna => $nome) {
             if ($quote[$colonna] === []) {
-                continue;
-            }
-
-            // ⚠️ **Due colonne con lo stesso nome: la seconda sovrascriveva la prima in silenzio.**
-            //
-            // `$quote` è indicizzato per colonna e `$tabelle` per **nome**: due colonne «SCALE» —
-            // due scale chiamate uguale, o una colonna duplicata e rinominata solo nella riga
-            // grigia — producevano un'unica tabella, quella di destra. Misurato: una «SCALE» con
-            // due partecipanti a 500 spariva, sostituita da una con un partecipante a 1000, con
-            // zero rilievi. E il totale di controllo non se ne accorgeva, perché veniva
-            // confrontato con la superstite.
-            //
-            // Vince la prima, come in `smista()`: le colonne si leggono da sinistra, e la prima è
-            // quella che l'amministratore ha scritto prima.
-            if (isset($tabelle[$nome])) {
-                $rilievi[] = Rilievo::avviso(
-                    'modello.tabelle_omonime',
-                    sprintf('Due colonne del foglio delle tabelle si chiamano «%s»: tengo la prima e ignoro la seconda.', $nome),
-                    'Dai un nome diverso a ciascuna — per esempio «SCALE A» e «SCALE B» — e '
-                    .'ricarica il file: sono due ripartizioni diverse e devono restare due.',
-                    colonna: $nome,
-                    foglio: $foglio->nome,
-                );
-
                 continue;
             }
 

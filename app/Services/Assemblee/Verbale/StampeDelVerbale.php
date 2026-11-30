@@ -386,7 +386,7 @@ final class StampeDelVerbale
         if (($invio['esito'] ?? null) === null) {
             return ($invio['spedito'] ?? false) ? 'In attesa dell\'esito' : 'Da spedire';
         }
-        $giorno = $invio['ricevuta_il'] ?? (isset($invio['esito_il']) ? Carbon::parse((string) $invio['esito_il'])->setTimezone(ParoleDelVerbale::fuso())->format('Y-m-d') : null);
+        $giorno = $invio['ricevuta_il'] ?? (isset($invio['esito_il']) ? Carbon::parse((string) $invio['esito_il'])->format('Y-m-d') : null);
 
         return (string) $invio['esito_parola'] . ($giorno !== null ? ' il ' . Carbon::parse((string) $giorno)->format('d/m/Y') : '');
     }

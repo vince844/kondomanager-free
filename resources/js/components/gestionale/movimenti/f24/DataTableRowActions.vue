@@ -26,7 +26,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Ban, Eye, FileText, MoreHorizontal, Printer, RotateCcw } from 'lucide-vue-next';
+import { Ban, CircleCheck, Eye, FileText, MoreHorizontal, Printer, RotateCcw } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 
 const props = defineProps<{ delega: any; condominioId: number }>();
@@ -35,6 +35,17 @@ const { generateRoute } = usePermission();
 
 const isVersata = computed(() => props.delega.stato === 'versata');
 const isAperta = computed(() => ['bozza', 'confermata'].includes(props.delega.stato));
+const isBozza = computed(() => props.delega.stato === 'bozza');
+/** Le ritenute segnate versate fuori dal programma: il modello non si stampa, e lo storno è «Annulla la segnatura» sulla scheda. */
+const isFuori = computed(() => props.delega.origine === 'fuori');
+
+/** «Versata fuori dal programma»: la scheda della bozza, con la finestra già aperta. */
+const versataFuori = () => {
+    router.visit(
+        route(generateRoute('gestionale.f24.show'), { condominio: props.condominioId, delega: props.delega.id }),
+        { data: { versata_fuori: 1 } },
+    );
+};
 
 const vaiAlDettaglio = () => {
     router.visit(route(generateRoute('gestionale.f24.show'), {
@@ -110,7 +121,7 @@ const confermaAnnulla = () => {
                 <Eye class="mr-2 h-4 w-4" /> Apri il dettaglio
             </DropdownMenuItem>
 
-            <DropdownMenuItem @click="modelloF24">
+            <DropdownMenuItem v-if="!isFuori" @click="modelloF24">
                 <FileText class="mr-2 h-4 w-4" /> Modello F24 da pagare
             </DropdownMenuItem>
 
@@ -118,10 +129,18 @@ const confermaAnnulla = () => {
                 <Printer class="mr-2 h-4 w-4" /> Stampa il prospetto
             </DropdownMenuItem>
 
+            <DropdownMenuItem v-if="isBozza" data-testid="menu-versata-fuori" @click="versataFuori">
+                <CircleCheck class="mr-2 h-4 w-4" /> Versata fuori dal programma
+            </DropdownMenuItem>
+
             <template v-if="isVersata || isAperta">
                 <DropdownMenuSeparator />
 
-                <DropdownMenuItem v-if="isVersata" class="text-rose-600" @click="modaleStorno = true">
+                <DropdownMenuItem v-if="isVersata && isFuori" class="text-rose-600" @click="vaiAlDettaglio">
+                    <RotateCcw class="mr-2 h-4 w-4" /> Annulla la segnatura
+                </DropdownMenuItem>
+
+                <DropdownMenuItem v-if="isVersata && !isFuori" class="text-rose-600" @click="modaleStorno = true">
                     <RotateCcw class="mr-2 h-4 w-4" /> Storna il versamento
                 </DropdownMenuItem>
 

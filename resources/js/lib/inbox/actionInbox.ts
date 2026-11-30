@@ -11,17 +11,17 @@
  */
 import type { CompitoConRisposte } from '@/lib/inbox/risposteDelCompito';
 
-export type Fascia = 'oltre_90' | 'da_31_a_90' | 'ultimi_30' | 'prossimi_7' | 'fra_8_e_30' | 'oltre_30' | 'segnalazioni' | 'bonifici' | 'da_moderare';
-export type Gruppo = 'scaduti' | 'segnalazioni' | 'bonifici' | 'da_moderare' | 'avanti';
+export type Fascia = 'oltre_90' | 'da_31_a_90' | 'ultimi_30' | 'prossimi_7' | 'fra_8_e_30' | 'oltre_30' | 'segnalazioni' | 'bonifici' | 'da_moderare' | 'da_decidere';
+export type Gruppo = 'da_decidere' | 'scaduti' | 'segnalazioni' | 'bonifici' | 'da_moderare' | 'avanti';
 export type Scheda = 'tutti' | 'scaduti' | 'in_arrivo';
 
 export interface Conteggi { all: number; scaduti: number; settimana: number; entro_30: number; bonifici: number; segnalazioni: number; da_moderare?: number; piu_vecchio: string | null }
 export interface BarraEta { chiave: Fascia; etichetta: string; valore: number; scaduti: boolean }
 export interface BarraTipo { tipo: string; etichetta: string; valore: number }
-export interface Grafici { eta: BarraEta[]; tipi: BarraTipo[]; fuori: { segnalazioni?: number; bonifici: number; da_moderare?: number; oltre_30: number } }
+export interface Grafici { eta: BarraEta[]; tipi: BarraTipo[]; fuori: { da_decidere?: number; segnalazioni?: number; bonifici: number; da_moderare?: number; oltre_30: number } }
 export interface Dove { condominio_id: number | null; nome: string; valore: number }
 export interface Schede { tutti: number; scaduti: number; in_arrivo: number }
-export interface Gruppi { scaduti: number; segnalazioni?: number; bonifici: number; da_moderare?: number; avanti: number }
+export interface Gruppi { da_decidere?: number; scaduti: number; segnalazioni?: number; bonifici: number; da_moderare?: number; avanti: number }
 /** I filtri dell'indirizzo; `mie` è «Le mie» (la 487 del registro delle decisioni): solo i compiti delle segnalazioni assegnate a chi guarda. */
 export interface Filtri { quando: string | null; tipo: string | null; tipo_nome?: string | null; cerca: string | null; ordine: string; condominio_id: number | null; mie?: boolean; scheda?: Scheda }
 
@@ -156,11 +156,12 @@ const ASPETTI: Record<string, { icona: string; colore: string }> = {
     allegato: { icona: 'allegato', colore: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300' },
     // L'avviso di un errore dalla pagina d'errore (1.12.0-beta.14, la 698 del registro delle decisioni): rosso, il guasto, come l'icona della pagina d'errore.
     errore_avvisato: { icona: 'errore', colore: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' },
+    email_ferme: { icona: 'email', colore: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
 };
 const ASPETTO_DI_SERIE = { icona: 'scadenza', colore: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' };
 export const aspettoDelTipo = (tipo: string): { icona: string; colore: string } => ASPETTI[tipo] ?? ASPETTO_DI_SERIE;
 
-const TITOLI_DEI_GRUPPI: Record<Gruppo, string> = { scaduti: 'Scaduti', segnalazioni: 'Segnalazioni aperte', bonifici: 'Bonifici da verificare', da_moderare: 'Da moderare', avanti: 'Più avanti' };
+const TITOLI_DEI_GRUPPI: Record<Gruppo, string> = { da_decidere: 'Da decidere', scaduti: 'Scaduti', segnalazioni: 'Segnalazioni aperte', bonifici: 'Bonifici da verificare', da_moderare: 'Da moderare', avanti: 'Più avanti' };
 export const titoloDelGruppo = (g: Gruppo): string => TITOLI_DEI_GRUPPI[g];
 
 export type VoceDellElenco = { tipo: 'gruppo'; gruppo: Gruppo; titolo: string; numero: number } | { tipo: 'riga'; riga: RigaCompito };
@@ -181,6 +182,7 @@ export function righeConIGruppi(righe: readonly RigaCompito[], gruppi: Gruppi): 
 }
 
 const UNO_E_TANTI: Record<Gruppo, [string, string]> = {
+    da_decidere: ['e un altro da decidere', 'e altri N da decidere'],
     scaduti: ['e un altro scaduto', 'e altri N scaduti'],
     segnalazioni: ['e un\'altra segnalazione aperta', 'e altre N segnalazioni aperte'],
     bonifici: ['e un altro bonifico da verificare', 'e altri N bonifici da verificare'],
@@ -197,10 +199,10 @@ export function testoEAltri(gruppo: Gruppo, quanti: number): string {
 
 /**
  * La data della riga: il giorno del compito, e per una segnalazione il giorno in cui è stata aperta («aperta il 22/02/2026»), perché una segnalazione non
- * ha una scadenza; per ciò che è da moderare il giorno da cui aspetta («dal 16/11/2026»), grigio come i giorni.
+ * ha una scadenza; per ciò che è da decidere o da moderare il giorno da cui aspetta («dal 16/11/2026»), grigio come i giorni.
  */
 export const testoDellaData = (r: Pick<RigaCompito, 'gruppo' | 'giorno'>): string => (r.gruppo === 'segnalazioni' ? `aperta il ${giornoItaliano(r.giorno)}`
-    : r.gruppo === 'da_moderare' ? `dal ${giornoItaliano(r.giorno)}` : giornoItaliano(r.giorno));
+    : r.gruppo === 'da_moderare' || r.gruppo === 'da_decidere' ? `dal ${giornoItaliano(r.giorno)}` : giornoItaliano(r.giorno));
 
 /** In fondo all'elenco: «Mostrati 9 di 113». */
 /**
@@ -418,20 +420,22 @@ export function descrizioneTipi(g: Grafici): string {
 }
 
 /**
- * Sotto il grafico per età, ciò che non c'è: le segnalazioni aperte, i bonifici da verificare e ciò che è da moderare (non hanno una scadenza) e i compiti fra più
- * di 30 giorni.
+ * Sotto il grafico per età, ciò che non c'è: ciò che è da decidere, le segnalazioni aperte, i bonifici da verificare e ciò che è da moderare (non hanno una
+ * scadenza) e i compiti fra più di 30 giorni.
  * Vuota se non manca niente.
  */
 export function testoFuoriDalGrafico(fuori: Grafici['fuori']): string {
+    const daDecidere = fuori.da_decidere ?? 0;
     const segnalazioni = fuori.segnalazioni ?? 0;
     const daModerare = fuori.da_moderare ?? 0;
     const parti: string[] = [];
+    if (daDecidere > 0) parti.push(`${piuCompiti(daDecidere)} da decidere`);
     if (segnalazioni > 0) parti.push(`${numero(segnalazioni)} ${segnalazioni === 1 ? 'segnalazione aperta' : 'segnalazioni aperte'}`);
     if (fuori.bonifici > 0) parti.push(`${numero(fuori.bonifici)} ${fuori.bonifici === 1 ? 'bonifico da verificare' : 'bonifici da verificare'}`);
     if (daModerare > 0) parti.push(`${piuCompiti(daModerare)} da moderare`);
     if (fuori.oltre_30 > 0) parti.push(`${piuCompiti(fuori.oltre_30)} fra più di 30 giorni`);
     if (!parti.length) return '';
-    const verbo = segnalazioni + fuori.bonifici + daModerare + fuori.oltre_30 === 1 ? 'Non è' : 'Non sono';
+    const verbo = daDecidere + segnalazioni + fuori.bonifici + daModerare + fuori.oltre_30 === 1 ? 'Non è' : 'Non sono';
     const elenco = parti.length === 1 ? parti[0] : `${parti.slice(0, -1).join(', ')} e ${parti[parti.length - 1]}`;
 
     return `${verbo} nel grafico: ${elenco}.`;
@@ -451,3 +455,6 @@ export function testoCardSeiMesi(conto: { adesso: number; rendiconti: number }, 
 
     return 'niente entro 60 giorni';
 }
+
+/** Il compito delle email ferme non porta a una pagina: «Scegli quali mandare» apre la finestra con l'elenco, nell'Action inbox. */
+export const siApreNellaFinestra = (r: Pick<RigaCompito, 'type'>): boolean => r.type === 'email_ferme';

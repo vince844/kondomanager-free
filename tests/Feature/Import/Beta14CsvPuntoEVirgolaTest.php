@@ -70,7 +70,7 @@ it('un CSV con il punto e virgola entra, si salva come .csv e il riconoscimento 
 
     expect(session('errors')?->first('file.0'))->toBeNull();
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
     expect($batch)->not->toBeNull();
     $risposta->assertRedirect(route('import.riconoscimento', $batch->uuid));
 
@@ -91,7 +91,7 @@ it('l\'estensione si scrive in minuscolo, e il nome sul disco non è quello del 
         'file' => [b14csvFile("unita;nome\nA/1;UGO ESEMPIO\n", 'ELENCO DI PROVA.CSV')],
     ])->assertSessionHasNoErrors();
 
-    $file = ImportBatch::latest()->first()->files()->first();
+    $file = ImportBatch::query()->latest('id')->first()->files()->first();
     expect($file->percorso)->toEndWith('.csv')
         ->and($file->percorso)->not->toContain('ELENCO')
         ->and($file->nome_originale)->toBe('ELENCO DI PROVA.CSV');
@@ -127,7 +127,7 @@ it('i tre file di Danea salvati in CSV con il punto e virgola arrivano fino all\
         ],
     ])->assertSessionHasNoErrors();
 
-    $batch = ImportBatch::latest()->first();
+    $batch = ImportBatch::query()->latest('id')->first();
     $riconoscimento = $this->actingAs($utente)->get(route('import.riconoscimento', $batch->uuid))->viewData('page')['props'];
     expect(collect($riconoscimento['file'])->pluck('tipo')->sort()->values()->all())
         ->toBe(['anagrafica_millesimi', 'elenco_unita', 'riparto_consuntivo'])

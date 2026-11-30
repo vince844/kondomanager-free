@@ -27,7 +27,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
         return match ($b['deliberato_stato'] ?? null) {
             'ricostruito' => array_values(array_filter([$Parole::frase($Riepilogo::FRASE_DELIBERATO_RICOSTRUITO), $asterisco ? $Parole::frase($Riepilogo::FRASE_DELIBERATO_DIVISO) : null])),
-            'non_conservato' => [$Parole::frase($Riepilogo::FRASE_DELIBERATO_NON_DISPONIBILE.(! empty($b['deliberato_spostato']) ? ' '.$Riepilogo::FRASE_DELIBERATO_SPOSTATO : ''))],
+            // Coda 572: i piani di prima e quelli ancora senza rate hanno ognuno la sua frase.
+            'non_conservato' => array_values(array_filter([
+                ($b['deliberato_di_prima'] ?? true) ? $Parole::frase($Riepilogo::FRASE_DELIBERATO_NON_DISPONIBILE.(! empty($b['deliberato_spostato']) ? ' '.$Riepilogo::FRASE_DELIBERATO_SPOSTATO : '')) : null,
+                $Parole::frase($b['deliberato_senza_rate'] ?? null),
+            ])),
             default => [],
         };
     };

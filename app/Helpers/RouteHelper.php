@@ -30,7 +30,7 @@ class RouteHelper
                     Role::AMMINISTRATORE->value,
                     Role::COLLABORATORE->value
                 ]) ||
-                $notifiable->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+                $notifiable->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
             )
         ) {
             return 'admin';

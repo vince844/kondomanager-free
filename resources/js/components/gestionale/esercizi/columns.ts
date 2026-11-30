@@ -16,12 +16,27 @@ const { toItalian } = useDateConverter();
 /** Lo stato del rendiconto di un esercizio, come lo manda il server: in bozza, fermato per l'assemblea, approvato. */
 export interface StatoRendicontoBreve { stato: 'bozza' | 'presentata' | 'approvata'; frase: string; breve: string }
 
-export function getColumns(condominio: Building, statiRendiconto: Record<number, StatoRendicontoBreve> = {}): ColumnDef<Esercizio>[] {
+/** «A», «A» e «B», «A», «B» e «C». */
+const elenco = (nomi: string[]): string => {
+  const chi = nomi.map((n) => `«${n}»`);
+  return chi.length < 2 ? chi.join('') : `${chi.slice(0, -1).join(', ')} e ${chi[chi.length - 1]}`;
+};
+
+export function getColumns(condominio: Building, statiRendiconto: Record<number, StatoRendicontoBreve> = {}, sovrapposizioni: Record<number, string[]> = {}): ColumnDef<Esercizio>[] {
   return [
     {
       accessorKey: 'nome',
       header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Denominazione' }),
-      cell: ({ row }) => h('div', { class: 'font-bold' }, row.getValue('nome')),
+      cell: ({ row }) => {
+        // Le date che si sovrappongono a un altro esercizio (da versioni di prima, o dall'importazione): si correggono le date.
+        const con = sovrapposizioni[(row.original as Esercizio).id] ?? [];
+        return h('div', [
+          h('div', { class: 'font-bold' }, row.getValue('nome')),
+          con.length
+            ? h('div', { class: 'mt-0.5 inline-block rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300', 'data-sovrapposizione': '' }, `Si sovrappone a ${elenco(con)}`)
+            : null,
+        ]);
+      },
 
     },
     {

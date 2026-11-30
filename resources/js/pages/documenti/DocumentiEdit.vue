@@ -6,7 +6,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 
 import { ref, computed, watch } from 'vue';
-import { Link, Head, useForm } from '@inertiajs/vue3';
+import { Link, Head, router, useForm, usePage } from '@inertiajs/vue3';
+import Alert from '@/components/Alert.vue';
+import { Badge } from '@/components/ui/badge';
 import AppLayout from '@/layouts/AppLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { Button } from '@/components/ui/button';
@@ -21,7 +23,7 @@ import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescri
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Item } from "@/components/ui/item";
 import { useToast } from '@/components/ui/toast';
-import { Pencil, Plus, LoaderCircle, UploadCloud, Info, FileText, X, FileUp, FolderTree, Building2, RefreshCw, AlertTriangle } from 'lucide-vue-next';
+import { Pencil, Plus, LoaderCircle, UploadCloud, Info, FileText, X, FileUp, FolderTree, Building2, RefreshCw, AlertTriangle, Check } from 'lucide-vue-next';
 import axios from 'axios';
 import vSelect from "vue-select";
 import { usePermission } from '@/composables/permissions';
@@ -36,6 +38,7 @@ import type { Building } from '@/types/buildings';
 import type { Anagrafica } from '@/types/anagrafiche';
 import type { Categoria } from '@/types/categorie';
 import type { Documento } from '@/types/documenti';
+import type { Flash } from '@/types/flash';
 import VersioniDiPrima from '@/components/documenti/VersioniDiPrima.vue';
 import type { VersioneDiPrima } from '@/lib/documenti/versioniDiPrima';
 
@@ -119,10 +122,30 @@ const form = useForm({
   anagrafiche_nel_modulo: true,
 });
 
-// La modifica non approva (decisione 127.2): su un documento non approvato la riga sotto la tendina
-// dice che «Pubblicato» da solo non lo mostra ai condòmini; a chi approva i documenti dice dove si
-// approva (lo scudo nell'elenco, che vede solo lui), agli altri chi lo approva.
+// Salvare il modulo non approva (decisione 127.2): su un documento non approvato la riga sotto la
+// tendina dice che «Pubblicato» da solo non lo mostra ai condòmini; a chi approva i documenti dice dove
+// si approva («Approva» in alto), agli altri chi lo approva.
 const rigaApprovazione = computed(() => rigaServeApprovazione('documenti', props.documento?.is_approved, hasPermission([Permission.APPROVE_ARCHIVE_DOCUMENTS])));
+
+// «Da approvare» accanto al titolo e «Approva» in alto: la stessa approvazione dello scudo dell'elenco, che qui approva soltanto.
+const page = usePage<{ flash?: { message?: Flash } }>();
+const flashMessage = computed(() => page.props.flash?.message);
+const daApprovare = computed(() => !props.documento?.is_approved);
+const puoApprovare = computed(() => hasPermission([Permission.APPROVE_ARCHIVE_DOCUMENTS]));
+const inApprovazione = ref(false);
+
+const approva = (): void => {
+  router.put(route(generateRoute('documenti.toggle-approval'), { id: props.documento.id }), { solo_approva: true }, {
+    preserveScroll: true,
+    onStart: () => { inApprovazione.value = true; },
+    onFinish: () => { inApprovazione.value = false; },
+    // Il modulo resta aperto: senza questo, «Salva» rimanderebbe «Bozza» e toglierebbe ai condòmini il documento appena approvato.
+    onSuccess: (pagina) => {
+      const approvato = (pagina.props as { documento?: { is_approved?: unknown; is_published?: unknown } }).documento;
+      if (approvato?.is_approved) form.is_published = Boolean(approvato.is_published);
+    },
+  });
+};
 
 // Validazione file
 //
@@ -295,7 +318,22 @@ const submit = (): void => {
           :video-url="null"
           :back-url="route(generateRoute('documenti.index'))"
           :back-text="trans('documenti.actions.back')"
-      />
+      >
+        <template v-if="daApprovare" #accanto-al-titolo>
+          <Badge variant="outline" class="rounded-md border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+            {{ trans('documenti.publication.pending') }}
+          </Badge>
+        </template>
+        <template v-if="daApprovare && puoApprovare" #actions>
+          <Button type="button" size="sm" class="h-8 gap-1.5 px-3 text-xs" :disabled="inApprovazione" data-approva @click="approva">
+            <LoaderCircle v-if="inApprovazione" class="h-3.5 w-3.5 animate-spin" />
+            <Check v-else class="h-3.5 w-3.5" />
+            {{ trans('documenti.actions.approve') }}
+          </Button>
+        </template>
+      </PageHeaderGuide>
+
+      <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
 
       <form @submit.prevent="submit" class="space-y-6">
 

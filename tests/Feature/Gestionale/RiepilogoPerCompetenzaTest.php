@@ -217,13 +217,15 @@ it('l\'F24 stornato prima della data: la ritenuta della FT-2 torna «da versare�
     expect(rpcColonne(rpcVoce(rpcLeggi($s), $s['manutenzioni']->id), ['consuntivo', 'pagato', 'da_pagare', 'ritenute_da_versare']))->toBe([122000, 118000, 4000, 4000]);
 });
 
-it('il pagamento della FT-2 stornato prima della data, con l\'F24 già versato: la fattura torna da pagare per intero, ritenuta compresa', function () {
+it('il pagamento della FT-2 stornato prima della data, con l\'F24 già versato: la fattura torna da pagare per il netto, e la ritenuta, che l\'Erario ha, non è più da versare', function () {
     $s = vrmScenario($this);
     vrmGiorno($this, '2026-12-20');
     app(\App\Services\Gestionale\PagamentoFornitoreService::class)->stornaPagamento($s['pag_ft2']->fresh(), 'Bonifico respinto');
     vrmGiorno($this, '2027-01-15');
 
-    expect(rpcColonne(rpcVoce(rpcLeggi($s), $s['manutenzioni']->id), ['consuntivo', 'pagato', 'da_pagare', 'ritenute_da_versare']))->toBe([122000, 0, 122000, 4000]);
+    // La ritenuta di una fattura si versa una volta: i € 40,00 versati con l'F24 restano versati anche dopo lo storno del bonifico (pagato € 40,00,
+    // da pagare € 1.180,00, il netto), e il pagamento rifatto non li porterà in una delega nuova.
+    expect(rpcColonne(rpcVoce(rpcLeggi($s), $s['manutenzioni']->id), ['consuntivo', 'pagato', 'da_pagare', 'ritenute_da_versare']))->toBe([122000, 4000, 118000, 0]);
 });
 
 it('una regolazione dell\'esercizio con la data dopo la fine: è nel consuntivo, e alla data non è pagata', function () {
@@ -473,9 +475,10 @@ it('la frase che dice perché il deliberato non c\'è esce quando almeno una ges
         ->each(fn ($r) => DB::table('righe_riparto')->insert(collect((array) $r)->except('id')->merge(['piano_rate_id' => $piano2->id])->all()));
     $righe1 = DB::table('righe_riparto')->where('piano_rate_id', $s['piano']->id)->get();
 
-    // Il piano della seconda gestione non ha le righe: basta lei.
+    // Il piano della seconda gestione non ha le righe, e non ha nemmeno le rate: basta lei, con la frase delle rate che mancano (Coda 572).
+    $senzaRate = 'Il piano «Riscaldamento» è approvato ma non ha ancora le rate: il deliberato con le rate ci sarà quando le avrà.';
     expect($righe1->count())->toBeGreaterThan(0)
-        ->and(rpcLeggi($s)['avvertenze']['deliberato'])->toBe($frase);
+        ->and(rpcLeggi($s)['avvertenze']['deliberato'])->toBe($senzaRate);
     // Tutte e due le hanno: nessuna frase.
     $copiaLeRighe();
     expect(rpcLeggi($s)['avvertenze']['deliberato'])->toBeNull();
@@ -486,9 +489,9 @@ it('la frase che dice perché il deliberato non c\'è esce quando almeno una ges
         ->and(rpcLeggi($s)['avvertenze']['deliberato_ricostruito'])->not->toBeNull();
     DB::table('quote_tabella')->where('immobile_id', $s['unita']['A']->id)->update(['valore' => 600]);
     expect(rpcLeggi($s)['avvertenze']['deliberato'])->toBe($frase);
-    // Nessuna delle due.
+    // Nessuna delle due: i due motivi, le due frasi.
     DB::table('righe_riparto')->where('piano_rate_id', $piano2->id)->delete();
-    expect(rpcLeggi($s)['avvertenze']['deliberato'])->toBe($frase);
+    expect(rpcLeggi($s)['avvertenze']['deliberato'])->toBe($frase.' '.$senzaRate);
     // Una gestione senza nessun piano approvato non è «prima che il programma conservasse il dettaglio»: la frase non c'è.
     DB::table('piani_rate')->whereIn('id', [$s['piano']->id, $piano2->id])->update(['stato' => 'bozza']);
     expect(rpcLeggi($s)['avvertenze']['deliberato'])->toBeNull();

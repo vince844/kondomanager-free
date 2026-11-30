@@ -7,6 +7,8 @@ namespace App\Actions\Gestionale\Movimenti;
 
 use App\Enums\Fiscale\StatoDelegaF24;
 use App\Enums\TipoMovimentoContabile;
+use App\Helpers\DateHelper;
+use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\DelegaF24;
 use App\Models\Gestionale\ScritturaContabile;
@@ -41,9 +43,12 @@ use Illuminate\Support\Str;
  */
 class ConfermaVersamentoF24Action
 {
+    /** Il rifiuto sul campo della cassa: la cassa mandata non è quella del conto da cui esce il denaro. */
+    public const CASSA_NON_DEL_CONTO = 'La cassa scelta non è quella del conto da cui paghi.';
+
     /**
      * @param  int  $contoBancarioId  conto contabile da cui esce il denaro
-     * @param  int|null  $cassaId  cassa collegata, per la riconciliazione bancaria (v1.16)
+     * @param  int|null  $cassaId  la cassa mandata dalla pagina: si confronta con quella del conto, che vince
      */
     public function esegui(
         DelegaF24 $delega,
@@ -58,51 +63,7 @@ class ConfermaVersamentoF24Action
 
             $this->verificaVersabile($delega);
 
-            $contoErario = $this->contoErario($delega->condominio_id);
-            $totale = (int) $delega->totale_debito;
-
-            $scrittura = ScritturaContabile::create([
-                'condominio_id' => $delega->condominio_id,
-                'gestione_id' => $this->gestioneDeiPagamenti($delega),
-                'esercizio_id' => $delega->esercizio_id,
-                'data_registrazione' => $dataVersamento,
-                'data_competenza' => $dataVersamento,
-                'causale' => $this->causale($delega),
-                'tipo_movimento' => TipoMovimentoContabile::PAGAMENTO_F24,
-                'stato' => 'registrata',
-                'created_by' => Auth::id(),
-                'idempotency_key' => (string) Str::uuid(),
-            ]);
-
-            // DARE 2202: il debito verso l'Erario si estingue.
-            $scrittura->righe()->create([
-                'conto_contabile_id' => $contoErario->id,
-                'tipo_riga' => 'dare',
-                'importo' => $totale,
-                'note' => 'Versamento ritenute d\'acconto — delega F24',
-            ]);
-
-            // AVERE banca: il denaro esce davvero.
-            $scrittura->righe()->create([
-                'conto_contabile_id' => $contoBancarioId,
-                'cassa_id' => $cassaId,
-                'tipo_riga' => 'avere',
-                'importo' => $totale,
-            ]);
-
-            DoubleEntryValidator::validateOrFail($scrittura->id);
-
-            $delega->update([
-                'stato' => StatoDelegaF24::VERSATA,
-                'data_versamento' => $dataVersamento,
-                'scrittura_contabile_id' => $scrittura->id,
-                'conto_corrente_id' => $contoBancarioId,
-                'cassa_id' => $cassaId,
-                'saldo' => 0,
-                'note' => $note ?? $delega->note,
-            ]);
-
-            return $delega->fresh(['righe', 'scrittura']);
+            return $this->scriviVersamento($delega, $dataVersamento, $contoBancarioId, $cassaId, $note);
         });
 
         // Dopo il commit: la delega versata non ha più niente da chiedere, e il suo promemoria si chiude (Coda 718).
@@ -111,6 +72,69 @@ class ConfermaVersamentoF24Action
         }
 
         return $versata;
+    }
+
+    /**
+     * La scrittura del versamento (DARE 2202, AVERE banca, alla data del versamento) e la delega che passa a «versata»: dentro la transazione di
+     * chi chiama, con la delega già riletta col lucchetto e già verificata. La usa anche la ritenuta segnata versata fuori dal programma con
+     * l'uscita da registrare ({@see SegnaVersataFuoriF24Action}), che fa nascere la delega e la versa nello stesso passo.
+     */
+    public function scriviVersamento(DelegaF24 $delega, string $dataVersamento, int $contoBancarioId, ?int $cassaId = null, ?string $note = null): DelegaF24
+    {
+        $contoErario = $this->contoErario($delega->condominio_id);
+        $totale = (int) $delega->totale_debito;
+
+        // La cassa si ricava dal conto da cui esce il denaro (una cassa per conto), come nel pagamento di una fattura: una richiesta senza
+        // la cassa, o con la cassa di un altro conto, lasciava la riga della banca fuori dal registro per cassa e dal riporto del conto.
+        $cassaDelConto = Cassa::where('condominio_id', $delega->condominio_id)->where('conto_contabile_id', $contoBancarioId)->value('id');
+        if ($cassaId !== null && $cassaDelConto !== null && (int) $cassaId !== (int) $cassaDelConto) {
+            throw new \DomainException(self::CASSA_NON_DEL_CONTO);
+        }
+        $cassaId = $cassaDelConto === null ? $cassaId : (int) $cassaDelConto;
+
+        $scrittura = ScritturaContabile::create([
+            'condominio_id' => $delega->condominio_id,
+            'gestione_id' => $this->gestioneDeiPagamenti($delega),
+            'esercizio_id' => $delega->esercizio_id,
+            // Annotata oggi, con la data del versamento come data del fatto: il registro confronta le due (i trenta giorni).
+            'data_registrazione' => DateHelper::oggiUtente(),
+            'data_competenza' => $dataVersamento,
+            'causale' => $this->causale($delega),
+            'tipo_movimento' => TipoMovimentoContabile::PAGAMENTO_F24,
+            'stato' => 'registrata',
+            'created_by' => Auth::id(),
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+
+        // DARE 2202: il debito verso l'Erario si estingue.
+        $scrittura->righe()->create([
+            'conto_contabile_id' => $contoErario->id,
+            'tipo_riga' => 'dare',
+            'importo' => $totale,
+            'note' => 'Versamento ritenute d\'acconto — delega F24',
+        ]);
+
+        // AVERE banca: il denaro esce davvero.
+        $scrittura->righe()->create([
+            'conto_contabile_id' => $contoBancarioId,
+            'cassa_id' => $cassaId,
+            'tipo_riga' => 'avere',
+            'importo' => $totale,
+        ]);
+
+        DoubleEntryValidator::validateOrFail($scrittura->id);
+
+        $delega->update([
+            'stato' => StatoDelegaF24::VERSATA,
+            'data_versamento' => $dataVersamento,
+            'scrittura_contabile_id' => $scrittura->id,
+            'conto_corrente_id' => $contoBancarioId,
+            'cassa_id' => $cassaId,
+            'saldo' => 0,
+            'note' => $note ?? $delega->note,
+        ]);
+
+        return $delega->fresh(['righe', 'scrittura']);
     }
 
     /**
@@ -195,6 +219,8 @@ class ConfermaVersamentoF24Action
     {
         $codici = $delega->righe->pluck('codice_tributo')->unique()->sort()->implode(', ');
 
-        return "Versamento F24 ritenute d'acconto — cod. {$codici}";
+        return $delega->isFuoriDalProgramma()
+            ? "Versamento F24 ritenute d'acconto fuori dal programma — cod. {$codici}"
+            : "Versamento F24 ritenute d'acconto — cod. {$codici}";
     }
 }

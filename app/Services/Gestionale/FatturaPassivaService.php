@@ -321,6 +321,10 @@ class FatturaPassivaService
                     // uscisse dalla cassa. Misurato con una sonda end-to-end il 04/09/2026, prima
                     // di questa correzione.
                     'nota_storno' => $data['dati_extra']['nota_storno'] ?? null,
+                    // Il registro dello storno (la fattura annullata, chi, quando), che `StornoFatturaController` passa con `nota_storno` e che qui si
+                    // perdeva per la stessa ragione. Solo lo storno lo scrive: la richiesta della registrazione scarta le chiavi di `dati_extra` senza
+                    // una regola, quindi da una pagina non arriva.
+                    ...(! empty($data['dati_extra']['audit_trail']) ? ['audit_trail' => $data['dati_extra']['audit_trail']] : []),
                     // Rilievo 10 dello scettico della tappa 6 della 1.12.0-beta.14: la strategia scelta nella finestra per la parte della pregressa non
                     // coperta dai saldi iniziali. La legge il compito «Emettere rate» (`SyncScadenziarioWithFattura`), che nasce solo con «Rata
                     // integrativa»: con «Attesa conguaglio» la spesa aspetta il rendiconto. Solo sulla pregressa, e solo con la finestra.
@@ -1204,8 +1208,16 @@ class FatturaPassivaService
         $importoBefore = $fattura->netto_a_pagare;
 
         // ── Transazione atomica ──────────────────────────────────────────────
+        // «A chi va» la spesa di un'unità fuori dal periodo del piano (`SceltaSpesaSenzaPeriodo`) è legata alla riga, e le righe si riscrivono: la scelta
+        // si legge prima e si rimette sulla riga nuova che combacia (unità, voce, importo); quella che non combacia resta tolta, scritta nel registro del
+        // piano. Fuori dal gesto della fattura, nella stessa transazione: il campo del piano ha la sua riga, con com'era e com'è.
+        $scelteDiPrima = AChiVaLaSpesaVecchia::scelteDellaFattura((int) $fattura->id);
+
         // Il registro delle modifiche: i dati della fattura nella sua riga, le scritture riscritte in un gesto solo (mai una riga per riga di giornale).
-        return RegistroModifiche::durante(GestiDelRegistro::fatturaModificata($fattura), function () use ($fattura, $data, $dataScadenzaBefore, $importoBefore) {
+        // Le scelte dei passaggi già in una coppia: se la modifica le toglie, la coppia nei saldi resta, e la pagina lo dice dopo il salvataggio.
+        $nelleCoppie = self::scelteNelleCoppie((int) $fattura->id);
+        $this->scelteDelPassaggioTolte = [];
+        $aggiornata = DB::transaction(fn () => tap(RegistroModifiche::durante(GestiDelRegistro::fatturaModificata($fattura), function () use ($fattura, $data, $dataScadenzaBefore, $importoBefore) {
 
             // Il netto della fattura che questa nota rettifica, prima della modifica (Coda 165). `false`: non serve.
             // L'importo della nota prima della modifica: il tetto di una nota contestata scatta solo se cresce (W3).
@@ -1427,6 +1439,11 @@ class FatturaPassivaService
             unset($datiExtra['competenza']);
             $datiExtra['fiscal']['ritenuta_details'] = $datiRitenuta;
             $datiExtra['fiscal']['motivo_esclusione_ritenuta'] = $this->motivoEsclusioneRitenuta($ritenutaCalcolo, $data);
+            // La nota del motivo «Altro», come in registrazione (dove `fiscal` si fonde intero): si salva quella mandata finché la ritenuta resta
+            // spenta; riaccesa, la nota vecchia non resta su una fattura che la ritenuta ce l'ha.
+            $datiExtra['fiscal']['motivo_esclusione_ritenuta_note'] = $ritenutaCalcolo->applicata
+                ? null
+                : ($data['dati_extra']['fiscal']['motivo_esclusione_ritenuta_note'] ?? null);
 
             $fattura->update([
                 'importo_imponibile' => $imponibileTotale * $moltiplicatore,
@@ -1641,7 +1658,55 @@ class FatturaPassivaService
             ]);
 
             return $fattura->fresh();
-        });
+        }), fn () => AChiVaLaSpesaVecchia::riportaDopoLaModifica((int) $fattura->id, $scelteDiPrima)));
+        $this->scelteDelPassaggioTolte = self::tolteDaUnaCoppia((int) $fattura->id, $nelleCoppie);
+
+        return $aggiornata;
+    }
+
+    /** @var list<string> le frasi dell'ultima modifica della fattura sulle scelte dei passaggi già in una coppia che non sono tornate sulla riga nuova */
+    private array $scelteDelPassaggioTolte = [];
+
+    /**
+     * Dopo `aggiornaFattura()`: le scelte fatte in un passaggio su una spesa di questa fattura, con una cifra nella coppia, che la modifica ha tolto (la
+     * riga è cambiata: unità, voce o importo; o la fattura ora ha il periodo). La coppia scritta nei saldi resta com'è: la frase lo dice, perché la pagina
+     * lo mostri dopo il salvataggio.
+     *
+     * @return list<string>
+     */
+    public function scelteDelPassaggioTolte(): array
+    {
+        return $this->scelteDelPassaggioTolte;
+    }
+
+    /**
+     * Le scelte dei passaggi con una cifra nella coppia sulle righe della fattura, lette prima della modifica: per ognuna il passaggio e la frase da dire
+     * se dopo la modifica non è tornata su una riga nuova.
+     *
+     * @return list<array{subentro_id: int, frase: string}>
+     */
+    private static function scelteNelleCoppie(int $fatturaId): array
+    {
+        return DB::table('scelte_spese_nel_passaggio as s')->join('righe_fattura as rf', 'rf.id', '=', 's.riga_fattura_id')->join('subentri as sub', 'sub.id', '=', 's.subentro_id')
+            ->leftJoin('anagrafiche as u', 'u.id', '=', 's.anagrafica_uscente_id')->leftJoin('anagrafiche as e', 'e.id', '=', 's.anagrafica_entrante_id')
+            ->where('rf.fattura_passiva_id', $fatturaId)->where('s.importo_nella_coppia', '!=', 0)->orderBy('s.id')
+            ->get(['s.subentro_id', 's.importo_nella_coppia', 'rf.descrizione', 'sub.decorrenza', 'u.nome as uscente', 'e.nome as entrante'])
+            ->map(fn ($r) => ['subentro_id' => (int) $r->subentro_id, 'frase' => sprintf(
+                'Con la modifica la riga %s della fattura è cambiata: la scelta fatta nel passaggio del %s si toglie, e il conguaglio di %s fra %s e %s resta com\'è.',
+                filled($r->descrizione) ? '«' . $r->descrizione . '»' : 'dell\'unità', \Carbon\CarbonImmutable::parse(substr((string) $r->decorrenza, 0, 10))->format('d/m/Y'),
+                MoneyHelper::format(abs((int) $r->importo_nella_coppia)), $r->uscente ?? '?', $r->entrante ?? '?')])->all();
+    }
+
+    /**
+     * @param  list<array{subentro_id: int, frase: string}>  $prima  {@see scelteNelleCoppie()}, letto prima della modifica
+     * @return list<string>
+     */
+    private static function tolteDaUnaCoppia(int $fatturaId, array $prima): array
+    {
+        $righe = DB::table('righe_fattura')->where('fattura_passiva_id', $fatturaId)->pluck('id')->all();
+
+        return array_values(array_map(fn (array $p) => $p['frase'], array_filter($prima, fn (array $p) => ! DB::table('scelte_spese_nel_passaggio')
+            ->where('subentro_id', $p['subentro_id'])->whereIn('riga_fattura_id', $righe ?: [0])->exists())));
     }
 
     /**

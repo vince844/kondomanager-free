@@ -27,8 +27,16 @@ const props = defineProps<{
   gestioni: any[];
   esercizi?: Array<{ id: number; nome: string }>;
   frase_origine?: string;
-  // Per gestione, i saldi non a zero che nessun piano tiene (`SaldoInizialeController::saldiIncassabili`), in centesimi.
-  saldi_incassabili?: Array<{ gestione_id: number; gestione: string; numero: number; totale: number }>;
+  // Per gestione, i saldi non a zero che nessun piano tiene (`SaldoInizialeController::saldiIncassabili`), in centesimi. Quelli di un esercizio
+  // diverso da quello della pagina stanno anche in `altri_esercizi`.
+  saldi_incassabili?: Array<{
+    gestione_id: number; gestione: string; numero: number; totale: number;
+    altri_esercizi?: Array<{ esercizio: string; numero: number; totale: number }>;
+  }>;
+  // Per gestione, i saldi col lucchetto che nessun piano rate tiene (`SaldoInizialeController::saldiColLucchettoSenzaPiano`), con le unità.
+  saldi_col_lucchetto_senza_piano?: Array<{
+    gestione_id: number; gestione: string; numero: number; totale: number; unita: Array<{ immobile_id: number; nome: string }>;
+  }>;
 }>();
 
 // «Rendi incassabili questi saldi»: un saldo si incassa solo dentro una rata. Il pulsante apre la creazione del piano già compilata.
@@ -39,6 +47,17 @@ const fraseDeiSaldiLiberi = (numero: number, totale: number) => numero === 1
 const versoIlPiano = (gestioneId: number) => route(generateRoute('gestionale.esercizi.piani-rate.create'), {
   condominio: props.condominio.id, esercizio: props.esercizio?.id, origine: 'saldi', gestione_id: gestioneId,
 });
+// «Esercizio 2027» si legge «2027»: «dell'esercizio 2027», non «dell'esercizio Esercizio 2027».
+const nomeEsercizio = (nome: string) => nome.replace(/^esercizio\s+/i, '');
+// Un credito si scrive «a credito», senza il meno: nessuna rata lo chiede, lo scala.
+const lucchetto = (s: { numero: number; totale: number; unita: unknown[] }) => {
+  const uno = s.numero === 1;
+  return {
+    testata: `${uno ? '1 saldo' : `${s.numero} saldi`} col lucchetto, ${s.totale < 0 ? `${euro(-s.totale)} a credito` : euro(s.totale)}, che nessun piano rate tiene`,
+    nessunaRata: `Nessuna rata ${uno ? 'lo' : 'li'} ${s.totale < 0 ? 'scala' : 'chiede'}.`,
+    comeSiRiapre: `${uno ? 'Si riapre' : 'Si riaprono'} ${s.unita.length === 1 ? 'dall\'unità' : 'dalle unità'}, dal lucchetto:`,
+  };
+};
 
 // «Dichiara l'origine» del pregresso, per un saldo o in blocco: i saldi a debito dei condòmini, di tutte le unità.
 const origineAperta = ref(false);
@@ -77,6 +96,13 @@ let posizioneLista = 0;
 const apri = (id: number) => {
   posizioneLista = lista.value?.scrollTop ?? 0;
   selectedId.value = id;
+};
+// Dal riquadro dei lucchetti l'unità si apre nel pannello, che sta sotto: la pagina ci scende.
+const pannello = ref<HTMLElement | null>(null);
+const apriDalRiquadro = async (id: number) => {
+  apri(id);
+  await nextTick();
+  pannello.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
 };
 const tornaAllElenco = async () => {
   selectedId.value = null;
@@ -155,6 +181,12 @@ const pageGuides = [
         <div class="space-y-1 text-sm text-amber-900 dark:text-amber-200">
           <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Saldi iniziali · {{ libero.gestione }}</p>
           <p><strong>{{ fraseDeiSaldiLiberi(libero.numero, libero.totale) }}</strong> Un saldo si incassa solo dentro una rata.</p>
+          <p v-for="(altro, i) in libero.altri_esercizi ?? []" :key="i" data-testid="saldi-di-altri-esercizi"
+             class="text-xs text-amber-800 dark:text-amber-300">
+            di cui {{ altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi` }}, <strong>{{ euro(altro.totale) }}</strong>, dell'esercizio
+            {{ nomeEsercizio(altro.esercizio) }}: questa pagina non {{ altro.numero === 1 ? 'lo' : 'li' }} mostra, ma il piano
+            {{ altro.numero === 1 ? 'lo' : 'li' }} prende.
+          </p>
         </div>
         <Link :href="versoIlPiano(libero.gestione_id)"
               class="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600">
@@ -162,9 +194,24 @@ const pageGuides = [
         </Link>
       </div>
 
+      <div v-for="chiuso in saldi_col_lucchetto_senza_piano ?? []" :key="chiuso.gestione_id" data-testid="saldi-col-lucchetto"
+           class="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/60">
+        <p class="flex items-start gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <Lock class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>Saldi iniziali · {{ chiuso.gestione }}: {{ lucchetto(chiuso).testata }}</span>
+        </p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          {{ lucchetto(chiuso).nessunaRata }} {{ lucchetto(chiuso).comeSiRiapre }}
+          <template v-for="(unita, i) in chiuso.unita" :key="unita.immobile_id">
+            <button type="button" class="font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-100"
+                    @click="apriDalRiquadro(unita.immobile_id)">{{ unita.nome }}</button><span v-if="i < chiuso.unita.length - 1">, </span>
+          </template>
+        </p>
+      </div>
+
       <StrutturaLayout>
         <!-- Split layout container -->
-        <div class="flex h-[calc(100vh-280px)] min-h-[500px] rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
+        <div ref="pannello" class="flex h-[calc(100vh-280px)] min-h-[500px] rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900 shadow-sm">
 
           <!-- ── LEFT PANEL: lista immobili ────────────────────────────── -->
           <!-- Sotto i 768 px un pannello per volta (verifica a video della .42): accanto alla lista larga 300 px il dettaglio

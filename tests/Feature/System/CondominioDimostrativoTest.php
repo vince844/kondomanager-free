@@ -614,3 +614,37 @@ it('sa dire se ne esiste già uno', function () {
     $azione->rimuovi($c);
     expect($azione->esisteGia())->toBeNull('Rimosso il dimostrativo, il pulsante deve riaccendersi.');
 });
+
+it('la rimozione porta via anche i conti correnti delle casse del dimostrativo, e nessun altro', function () {
+    // Coda 152 (a): `conti_correnti` è polimorfica e non ha chiave esterna: cancellando le casse restavano le righe.
+    $c = creaDimostrativo()['condominio'];
+    $casse = DB::table('casse')->where('condominio_id', $c->id)->pluck('id');
+    $delCondominio = fn () => DB::table('conti_correnti')->where('contable_type', \App\Models\Gestionale\Cassa::class)->whereIn('contable_id', $casse);
+    expect($delCondominio()->count())->toBeGreaterThan(0, 'Il dimostrativo ha almeno il conto corrente della banca.');
+    // La riga di un'altra cassa, di un altro condominio: resta.
+    DB::table('conti_correnti')->insert(['contable_type' => \App\Models\Gestionale\Cassa::class, 'contable_id' => (int) $casse->max() + 100,
+        'iban' => 'IT00X0000000000000000000001', 'created_at' => now(), 'updated_at' => now()]);
+
+    app(CreaCondominioDimostrativoAction::class)->rimuovi($c);
+
+    expect($delCondominio()->count())->toBe(0)
+        ->and(DB::table('conti_correnti')->where('iban', 'IT00X0000000000000000000001')->count())->toBe(1);
+});
+
+it('il seeder lanciato da «db:seed», senza protezione dei campi, dà alle unità i codici generati, e due dimostrativi non si scontrano', function () {
+    // Coda 152 (b): `php artisan db:seed` lancia i seeder senza protezione dei campi, e il seeder scriveva «INT-1»: `codice_immobile` è
+    // univoco in tutta l'installazione, quindi il secondo dimostrativo moriva su un errore SQL.
+    $primo = new \Database\Seeders\CondominioDemoSeeder();
+    $secondo = new \Database\Seeders\CondominioDemoSeeder();
+
+    \Illuminate\Database\Eloquent\Model::unguarded(function () use ($primo, $secondo) {
+        $primo->run();
+        $secondo->run();
+    });
+
+    foreach ([$primo->condominio(), $secondo->condominio()] as $c) {
+        $codici = $c->immobili()->pluck('codice_immobile');
+        expect($codici)->toHaveCount(4)
+            ->and($codici->every(fn (string $x) => preg_match('/^C'.$c->id.'-\d{4}$/', $x) === 1))->toBeTrue('I codici sono '.$codici->implode(', '));
+    }
+});

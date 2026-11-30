@@ -40,7 +40,8 @@ class DocumentoService
             return $query->limit($limit)->get();
         }
 
-        return $query->tap(fn ($q) => $this->ordina($q, $validated, DocumentoIndexRequest::colonneOrdinabili(), predefinita: 'name', versoPredefinito: 'asc'))
+        // Senza un ordine scelto resta quello della query: dalle più recenti.
+        return $query->tap(fn ($q) => $this->ordina($q, $validated, DocumentoIndexRequest::colonneOrdinabili()))
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
@@ -71,7 +72,8 @@ class DocumentoService
     {
         return Documento::with(['createdBy', 'condomini', 'anagrafiche', 'categorie'])
                         ->whereNull('documentable_type')
-                        ->orderBy('created_at', 'desc');
+                        ->orderBy('created_at', 'desc')
+                        ->orderBy('id', 'desc');
     }
 
     /**
@@ -102,7 +104,8 @@ class DocumentoService
                             ->whereHas('condomini', fn($sub) => $sub->whereIn('condominio_id', $condominioIds));
                       });
             })
-            ->orderBy('created_at', 'desc');
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc');
     }
 
     /**
@@ -176,8 +179,7 @@ class DocumentoService
         $query = $this->getScopedBaseQuery($anagrafica, $condominioIds, $validated)
                       ->whereHas('categorie', fn ($q) => $q->where('categorie_documento.id', $categoriaId));
 
-        return $query->orderBy('created_at', 'desc')
-                     ->tap(fn ($q) => $this->ordina($q, $validated, DocumentoIndexRequest::colonneOrdinabili(), predefinita: 'name', versoPredefinito: 'asc'))
+        return $query->tap(fn ($q) => $this->ordina($q, $validated, DocumentoIndexRequest::colonneOrdinabili()))
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
@@ -280,6 +282,6 @@ class DocumentoService
     {
         $user = Auth::user();
         return $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) ||
-               $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+               $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
     }
 }

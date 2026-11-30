@@ -51,6 +51,9 @@ beforeEach(function () {
 /** Il messaggio della registrazione per € 6.000,00: la modifica deve dire lo stesso. */
 const GIRO3_RIFIUTO_6000 = 'Pagamento in contanti di € 6.000,00 non consentito: è pari o superiore al limite di € 5.000,00 (D.Lgs. 231/2007 antiriciclaggio).';
 
+/** Il motivo del pagamento in contanti, che la registrazione e la modifica che porta in contanti chiedono. */
+const GIRO3_MOTIVO = 'Il fornitore chiede i contanti';
+
 /** Una fattura da € 7.320,00 (imponibile € 6.000,00 più IVA al 22%), su cui stanno i pagamenti delle prove. */
 function giro3Fattura(array $ctx, int $imponibile = 6000, array $extra = []): FatturaPassiva
 {
@@ -66,6 +69,8 @@ function giro3Pagamento(array $ctx, FatturaPassiva $fattura, string $metodo, int
 {
     return (new PagamentoFornitoreService)->registraPagamento(datiPagamento($ctx, $fattura, [
         'metodo_pagamento' => $metodo,
+        // Il pagamento in contanti chiede il motivo (il limite si prova prima del motivo, e nessun motivo lo supera).
+        'motivo_contanti' => $metodo === MetodoPagamento::CONTANTI->value ? GIRO3_MOTIVO : null,
         'allocazioni' => [['fattura_id' => $fattura->id, 'tipo' => TipoAllocazioneFattura::PAGAMENTO->value, 'importo_allocato_cents' => $centesimi]],
     ]));
 }
@@ -161,7 +166,7 @@ test('Coda 466 — un bonifico da € 4.999,99 portato a contanti passa: un cent
     $ctx = setupPagamentiHttp();
     $pagamento = giro3Pagamento($ctx, giro3Fattura($ctx), MetodoPagamento::BONIFICO->value, 499999);
 
-    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti']))
+    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti', 'motivo_contanti' => GIRO3_MOTIVO]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('admin.gestionale.pagamenti-fornitori.index', ['condominio' => $ctx[0]->id]));
 
@@ -183,7 +188,7 @@ test('Coda 466 — le commissioni bancarie non fanno parte dell\'importo in cont
     $fattura = giro3Fattura($ctx);
     // La registrazione dello stesso pagamento in contanti, con le stesse commissioni, passa.
     $registrato = (new PagamentoFornitoreService)->registraPagamento(datiPagamento($ctx, $fattura, [
-        'metodo_pagamento' => MetodoPagamento::CONTANTI->value, 'importo_commissioni_cents' => 1000, 'voce_commissione_id' => $ctx[5]->id,
+        'metodo_pagamento' => MetodoPagamento::CONTANTI->value, 'motivo_contanti' => GIRO3_MOTIVO, 'importo_commissioni_cents' => 1000, 'voce_commissione_id' => $ctx[5]->id,
         'allocazioni' => [['fattura_id' => $fattura->id, 'tipo' => TipoAllocazioneFattura::PAGAMENTO->value, 'importo_allocato_cents' => 499999]],
     ]));
     expect($registrato->metodo_pagamento->value)->toBe('contanti');
@@ -191,7 +196,7 @@ test('Coda 466 — le commissioni bancarie non fanno parte dell\'importo in cont
     $pagamento = giro3Pagamento($ctx, giro3Fattura($ctx), MetodoPagamento::BONIFICO->value, 499999);
 
     // Le commissioni aumentano l'uscita dal conto, e la modifica chiede il consenso allo scoperto come sempre: qui interessa il limite dei contanti.
-    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti', 'importo_commissioni_cents' => 1000, 'voce_commissione_id' => $ctx[5]->id, 'allow_overdraft' => true]))
+    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti', 'motivo_contanti' => GIRO3_MOTIVO, 'importo_commissioni_cents' => 1000, 'voce_commissione_id' => $ctx[5]->id, 'allow_overdraft' => true]))
         ->assertSessionHasNoErrors();
 
     expect($pagamento->fresh()->metodo_pagamento->value)->toBe('contanti')->and((int) $pagamento->fresh()->importo_commissione)->toBe(1000);
@@ -224,7 +229,7 @@ test('Coda 466 — il limite si misura sull\'importo netto, quello che esce in c
     $pagamento = giro3Pagamento($ctx, $fattura, MetodoPagamento::BONIFICO->value, 495600);
     expect((int) $pagamento->importo_lordo)->toBe(512400)->and((int) $pagamento->importo_ritenuta)->toBe(16800)->and((int) $pagamento->importo_netto)->toBe(495600);
 
-    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti']))
+    giro3Modifica($this, $ctx, $pagamento, giro3CorpoDellaPagina($this, $ctx, $pagamento, ['metodo_pagamento' => 'contanti', 'motivo_contanti' => GIRO3_MOTIVO]))
         ->assertSessionHasNoErrors();
 
     expect($pagamento->fresh()->metodo_pagamento->value)->toBe('contanti');

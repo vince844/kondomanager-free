@@ -11,6 +11,7 @@ use App\Models\Esercizio;
 use App\Models\ImportBatch;
 use App\Services\Import\Canonical\CanonicalCondominio;
 use App\Services\Import\Canonical\CanonicalEsercizio;
+use App\Services\Import\Canonical\CanonicalImmobile;
 use App\Services\Import\Canonical\CanonicalSoggetto;
 use App\Services\Import\Canonical\CanonicalTitolarita;
 use App\Models\ImportFile;
@@ -73,7 +74,8 @@ final class ImportVerificaService
      *     canonici: array<string, mixed>,
      *     esiti: array<string, EsitoVerifica>,
      *     letture: list<array{file: string, tipo: string, righe: int}>,
-     *     dichiaratoDaiFile: bool
+     *     dichiaratoDaiFile: bool,
+     *     saldiDaAssegnare: list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>
      * }
      */
     public function verifica(ImportBatch $batch): array
@@ -86,6 +88,8 @@ final class ImportVerificaService
         // che i frammenti si accumulano qui invece di essere assegnati direttamente.
         $immobiliCompatti = [];
         $immobiliRicchi = [];
+        // Le chiavi di unità di ogni file: due chiavi dello stesso file sono due unità diverse (Coda 822).
+        $unitaPerFile = [];
 
         // ⚠️ **Chi ha fornito che cosa.** Serve a due difetti trovati dalla revisione
         // avversariale della beta.5, che sono lo stesso difetto visto da due lati: in un lotto
@@ -112,7 +116,10 @@ final class ImportVerificaService
             // report è uno, ed è quella sbagliata per un file che è un report solo *scritto su
             // cinque fogli*. Va intercettato prima della scelta, non dopo.
             if ($tipo === ReportType::ModelloManuale) {
-                $this->leggiModello($file, $canonici, $fonteCanonico, $esiti, $letture, $immobiliRicchi);
+                $delFile = [];
+                $this->leggiModello($file, $canonici, $fonteCanonico, $esiti, $letture, $delFile);
+                $unitaPerFile[] = array_keys($delFile);
+                $immobiliRicchi = [...$immobiliRicchi, ...$delFile];
 
                 continue;
             }
@@ -131,6 +138,10 @@ final class ImportVerificaService
 
             [$foglioLetto, $rigaIntestazione] = $foglio;
 
+            $primaCompatti = $immobiliCompatti;
+            $primaRicchi = $immobiliRicchi;
+            $immobiliCompatti = $immobiliRicchi = [];
+
             match ($tipo) {
                 ReportType::RipartoConsuntivo => $this->leggiRiparto($foglioLetto, $rigaIntestazione, $canonici, $fonteCanonico, $esiti, $letture, $file),
                 ReportType::ElencoUnita => $this->leggiElencoUnita($foglioLetto, $rigaIntestazione, $canonici, $fonteCanonico, $esiti, $letture, $file, $immobiliRicchi),
@@ -143,6 +154,13 @@ final class ImportVerificaService
                 // anche se il loro contenuto va nell'archivio storico che la 1.10 non ha.
                 default => $this->leggiSoloBanner($foglioLetto, $canonici, $esiti),
             };
+
+            if (($delFile = [...$immobiliCompatti, ...$immobiliRicchi]) !== []) {
+                $unitaPerFile[] = array_keys($delFile);
+            }
+
+            $immobiliCompatti = [...$primaCompatti, ...$immobiliCompatti];
+            $immobiliRicchi = [...$primaRicchi, ...$immobiliRicchi];
         }
 
         // La fusione: il compatto fa da base, il report ricco sovrascrive.
@@ -150,6 +168,7 @@ final class ImportVerificaService
 
         if ($immobili !== []) {
             $canonici[LivelloUnita::CHIAVE] = $immobili;
+            $canonici[LivelloUnita::PER_FILE] = $unitaPerFile;
         }
 
         // Se il condominio lo dichiarano i **file**, la scelta manuale non si deve nemmeno
@@ -159,6 +178,29 @@ final class ImportVerificaService
 
         $canonici = $this->applicaDestinazione($batch, $canonici);
         $canonici = $this->applicaDecisioni($batch, $canonici);
+
+        // I saldi il cui numero corrisponde a più unità: l'amministratore sceglie l'unità nella schermata di conferma, e la scelta presa
+        // porta il saldo sull'unità scelta prima che lo legga chiunque altro (la ricerca dei saldi che non entrano, la conferma).
+        $saldiDaAssegnare = [];
+
+        if (($canonici[LivelloSaldi::CHIAVE] ?? null) instanceof CanonicalSaldiApertura && ($canonici[LivelloUnita::CHIAVE] ?? []) !== []) {
+            $livelloSaldi = new LivelloSaldi;
+            $saldiDaAssegnare = $livelloSaldi->saldiDaAssegnare($canonici[LivelloSaldi::CHIAVE], $canonici[LivelloUnita::CHIAVE],
+                $canonici[LivelloTitolarita::CHIAVE] ?? [], $canonici[LivelloSoggetti::CHIAVE] ?? []);
+            $canonici[LivelloSaldi::CHIAVE] = $livelloSaldi->conLeScelte($canonici[LivelloSaldi::CHIAVE], $saldiDaAssegnare, $batch->decisioni ?? []);
+        }
+
+        // Una riga del file che non si sa a quale unità vada (stessa palazzina, stesso interno, descrizione che non decide): il livello
+        // delle unità si fermerebbe dopo che condominio, esercizio e persone sono già entrati. La stessa regola, letta qui sull'archivio,
+        // lo dice prima, e la conferma resta chiusa.
+        if (($canonici[LivelloUnita::CHIAVE] ?? []) !== [] && ($condominio = $canonici[LivelloCondominio::CHIAVE] ?? null) instanceof CanonicalCondominio) {
+            $ambigue = (new LivelloUnita)->rilieviDelleAmbigue((new RicercaEsistenti)->condominio($condominio), $canonici[LivelloUnita::CHIAVE],
+                $canonici[LivelloUnita::PER_FILE] ?? null);
+
+            foreach ($ambigue as $rilievo) {
+                $esiti[LivelloUnita::CHIAVE] = ($esiti[LivelloUnita::CHIAVE] ?? new EsitoVerifica(0))->con($rilievo);
+            }
+        }
 
         // ⚠️ **Nessuno ha detto di quale condominio si tratta** — né i file né l'utente.
         //
@@ -258,7 +300,7 @@ final class ImportVerificaService
 
         $esiti = $this->togliDecisioniPrese($batch, $esiti);
 
-        return compact('canonici', 'esiti', 'letture', 'dichiaratoDaiFile');
+        return compact('canonici', 'esiti', 'letture', 'dichiaratoDaiFile', 'saldiDaAssegnare');
     }
 
     /** I codici delle cose che esistono già in archivio: gli stessi che i livelli danno scrivendo, quando la decisione manca. */
@@ -307,7 +349,7 @@ final class ImportVerificaService
     /** Lo scarto fra la somma dei saldi e il totale scritto nel riparto: lo stesso codice del blocco di `LivelloSaldi`. */
     public const SALDI_NON_QUADRANO = 'saldi.non_quadrano';
 
-    /** Un saldo su un'unità che i file non hanno, o che nei file corrisponde a più unità. */
+    /** Un saldo su un'unità che i file non hanno. */
     public const SALDI_UNITA_SCONOSCIUTA = 'saldi.unita_sconosciuta';
 
     /** Un saldo intestato a un nome che non è fra le persone dei file. */
@@ -373,11 +415,16 @@ final class ImportVerificaService
 
         if ($blocchi === [] && $unita !== []) {
             $righe = (new LivelloSaldi)->righeSenzaDestinatario($saldi, $unita, $canonici[LivelloSoggetti::CHIAVE] ?? []);
-            $senzaUnita = array_values(array_filter($righe, fn (array $r) => $r['codice'] !== 'saldi.soggetto_non_trovato'));
+            $senzaUnita = array_values(array_filter($righe, fn (array $r) => $r['codice'] === 'saldi.unita_non_trovata'));
+            $daScegliere = array_values(array_filter($righe, fn (array $r) => $r['codice'] === 'saldi.unita_ambigua'));
             $senzaPersona = array_values(array_filter($righe, fn (array $r) => $r['codice'] === 'saldi.soggetto_non_trovato'));
 
             if ($senzaUnita !== []) {
                 $blocchi[] = $this->bloccoDelleUnita($senzaUnita, $delModello);
+            }
+
+            if ($daScegliere !== []) {
+                $blocchi[] = $this->bloccoDelleUnitaDaScegliere(array_column($daScegliere, 'saldo'), $delModello);
             }
 
             if ($senzaPersona !== []) {
@@ -409,7 +456,7 @@ final class ImportVerificaService
     }
 
     /**
-     * I saldi su unità che i file non hanno (o che corrispondono a più unità): il riparto di Danea porta solo il progressivo.
+     * I saldi su unità che i file non hanno.
      *
      * @param  list<array{saldo: CanonicalSaldo, codice: string}>  $righe
      * @return array{codice: string, motivo: string, strada: string, esito: string, rilievo: Rilievo}
@@ -417,12 +464,9 @@ final class ImportVerificaService
     private function bloccoDelleUnita(array $righe, bool $delModello): array
     {
         $elenco = $this->elencoTraVirgolette(array_values(array_unique(array_map(fn (array $r) => $r['saldo']->immobileRef, $righe))));
-        $ambigue = array_filter($righe, fn (array $r) => $r['codice'] === 'saldi.unita_ambigua') !== [];
         $dove = $delModello ? 'Nel foglio «4 saldi»' : 'Nel riparto';
         $uno = count($righe) === 1;
-        $quale = $uno
-            ? ($ambigue ? 'che nei file non trovo, o che corrisponde a più unità (più palazzine)' : 'che non è fra quelle dei file')
-            : ($ambigue ? 'che nei file non trovo, o che corrispondono a più unità (più palazzine)' : 'che non sono fra quelle dei file');
+        $quale = $uno ? 'che non è fra quelle dei file' : 'che non sono fra quelle dei file';
 
         return [
             'codice' => self::SALDI_UNITA_SCONOSCIUTA,
@@ -443,10 +487,43 @@ final class ImportVerificaService
                         implode(', ', array_map(fn (array $r) => '«'.$r['saldo']->immobileRef.'»'.$this->laRiga($r['saldo']), $righe))),
                 ($delModello
                     ? 'La sigla va scritta identica al foglio delle unità.'
-                    : 'Il riparto e l\'Elenco unità devono venire dallo stesso condominio e dallo stesso esercizio; con più palazzine il '
-                    .'riparto, che porta solo il numero dell\'unità, non dice di quale si tratta: importa i saldi una palazzina alla volta.')
+                    : 'Il riparto e l\'Elenco unità devono venire dallo stesso condominio e dallo stesso esercizio.')
                 .' Oppure, nella schermata di conferma, importa tutto il resto senza i saldi: li scriverai tu.',
                 $uno ? $righe[0]['saldo']->rigaSorgente : null,
+            ),
+        ];
+    }
+
+    /** I saldi il cui numero corrisponde a più unità dei file, e l'unità non è ancora scelta. */
+    public const SALDI_UNITA_DA_SCEGLIERE = 'saldi.unita_da_scegliere';
+
+    /**
+     * I saldi il cui numero corrisponde a più unità: il riparto di Danea porta solo il numero. Si sceglie l'unità di ognuno nella
+     * schermata di conferma (`LivelloSaldi::saldiDaAssegnare()`), oppure si importa senza i saldi.
+     *
+     * @param  list<CanonicalSaldo>  $righe
+     * @return array{codice: string, motivo: string, strada: string, esito: string, rilievo: Rilievo}
+     */
+    private function bloccoDelleUnitaDaScegliere(array $righe, bool $delModello): array
+    {
+        $dove = $delModello ? 'Nel foglio «4 saldi»' : 'Nel riparto';
+        $uno = count($righe) === 1;
+        $quanti = $uno ? '1 saldo porta' : count($righe).' saldi portano';
+
+        return [
+            'codice' => self::SALDI_UNITA_DA_SCEGLIERE,
+            'motivo' => $uno
+                ? 'Resta da scegliere l\'unità di 1 saldo.'
+                : sprintf('Resta da scegliere l\'unità di %d saldi.', count($righe)),
+            'strada' => 'Scegli l\'unità di ogni saldo nella schermata di conferma.',
+            'esito' => sprintf('%s %s un numero di unità che corrisponde a più unità, e l\'unità non era scelta.', $dove, $uno ? 'c\'era un saldo con' : 'c\'erano '.count($righe).' saldi con'),
+            'rilievo' => Rilievo::daDecidere(
+                self::SALDI_UNITA_DA_SCEGLIERE,
+                sprintf('%s %s il numero di un\'unità che nei file corrisponde a più unità: %s.', $dove, $quanti,
+                    implode(', ', array_map(fn (CanonicalSaldo $s) => '«'.$s->immobileRef.'»'.$this->laRiga($s), $righe))),
+                'Scegli l\'unità di ogni saldo nella schermata di conferma: dove la persona del saldo compare in una sola, te la consiglio. '
+                .'Oppure importa tutto il resto senza i saldi: li scriverai tu.',
+                $uno ? $righe[0]->rigaSorgente : null,
             ),
         ];
     }
@@ -508,6 +585,45 @@ final class ImportVerificaService
     private function allaRiga(CanonicalSaldo $saldo): string
     {
         return $saldo->rigaSorgente === null ? '' : ', riga '.$saldo->rigaSorgente;
+    }
+
+    /**
+     * I saldi da assegnare a un'unità, come li mostra la schermata di conferma: la persona (`null` per un saldo senza persona), il numero
+     * del riparto, l'importo con il suo verso (positivo = a debito), le unità candidate con la descrizione e le persone che vi compaiono,
+     * la consigliata e la scelta già presa (solo se è fra le candidate).
+     *
+     * @param  array{canonici: array<string, mixed>, saldiDaAssegnare: list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>}  $letto
+     * @param  array<string, mixed>  $decisioni
+     * @return list<array{chiave: string, persona: string|null, unita_del_riparto: string, importo: string, verso: string,
+     *     candidate: list<array{chiave: string, descrizione: string, persone: list<string>}>, consigliata: string|null, compare_in: int, scelta: string|null}>
+     */
+    public function saldiDaAssegnarePerLaPagina(array $letto, array $decisioni): array
+    {
+        $unita = $letto['canonici'][LivelloUnita::CHIAVE] ?? [];
+
+        return array_map(function (array $d) use ($unita, $decisioni) {
+            $scelta = $decisioni[$d['chiave']] ?? null;
+            $importo = $d['saldo']->importoCents;
+
+            return [
+                'chiave' => $d['chiave'],
+                'persona' => $d['saldo']->soggettoNome,
+                // Il saldo di un titolare cessato non ha la persona: la riga del file è il solo modo di ritrovarlo per scegliere.
+                'cessato' => $d['saldo']->daTitolareCessato,
+                'riga' => $d['saldo']->rigaSorgente,
+                'unita_del_riparto' => $d['saldo']->immobileRef,
+                'importo' => MoneyHelper::format(abs($importo)),
+                'verso' => $importo > 0 ? 'debito' : ($importo < 0 ? 'credito' : 'zero'),
+                'candidate' => array_map(fn (string|int $chiave) => [
+                    'chiave' => (string) $chiave,
+                    'descrizione' => ($unita[$chiave] ?? null) instanceof CanonicalImmobile ? $unita[$chiave]->descrizione() : (string) $chiave,
+                    'persone' => $d['candidate'][$chiave],
+                ], array_keys($d['candidate'])),
+                'consigliata' => $d['consigliata'],
+                'compare_in' => $d['compare_in'],
+                'scelta' => is_string($scelta) && array_key_exists($scelta, $d['candidate']) ? $scelta : null,
+            ];
+        }, $letto['saldiDaAssegnare'] ?? []);
     }
 
     /**

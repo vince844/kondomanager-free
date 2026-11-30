@@ -224,3 +224,17 @@ it('composer.json non si presenta più come lo scheletro di Laravel', function (
         'Manca `homepage`: è il campo che dice dove vive il progetto a chi legge solo il manifest.'
     );
 });
+
+/**
+ * La stessa disciplina per la **versione** (Coda 98 (1)): `package.json` era rimasto indietro per mesi mentre il programma avanzava.
+ * Uguaglianza esatta con `config('app.version')`: se una beta alza `config/app.php` e dimentica il resto, questa prova lo dice.
+ */
+it('package.json e package-lock.json dicono esattamente la versione del programma', function () {
+    $versione = (string) config('app.version');
+    $package = json_decode(testoDi('package.json'), true);
+    $lock = json_decode(testoDi('package-lock.json'), true);
+
+    $this->assertSame($versione, $package['version'] ?? null, 'package.json non è alla versione di config/app.php.');
+    $this->assertSame($versione, $lock['version'] ?? null, 'package-lock.json non è alla versione di config/app.php.');
+    $this->assertSame($versione, $lock['packages']['']['version'] ?? null, 'La voce radice di package-lock.json non è alla versione di config/app.php.');
+});

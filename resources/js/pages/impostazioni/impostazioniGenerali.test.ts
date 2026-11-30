@@ -124,13 +124,11 @@ const mandato = (w: ReturnType<typeof monta>) => {
 };
 
 describe('impostazioniGenerali — le tre card in testa', () => {
-    test('titoli e frasi vengono dai file di lingua', () => {
+    test('una fila sola: le card dello stato, non anche quelle che descrivono le sezioni', () => {
         const w = monta(true);
-        const card = (w.findComponent({ name: 'PageHeaderGuide' }).props('guides') as { title: string; description: string }[]);
 
-        expect(card.map((c) => [c.title, c.description])).toEqual(
-            ['program_access', 'reports_communications', 'security'].map((k) => [`impostazioni.guides.${k}_title`, `impostazioni.guides.${k}_desc`]),
-        );
+        expect(w.findComponent({ name: 'PageHeaderGuide' }).props('guides')).toEqual([]);
+        expect(w.findAll('[data-testid="card-installazione"] [data-card]').map((c) => c.attributes('data-card'))).toEqual(['portale', 'pianificatore', 'lavori']);
     });
 
     test('la pagina apre la guida a cassetto', async () => {

@@ -11,6 +11,7 @@ use App\Enums\EventoTipo;
 use App\Models\Evento;
 use App\Models\Gestionale\FatturaPassiva;
 use App\Models\Gestionale\PianoRate;
+use App\Models\Gestionale\RigaRiparto;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestione;
 use App\Models\Immobile;
@@ -26,6 +27,7 @@ use App\Models\Esercizio;
 use App\Services\Riparto\CompetenzaDelPiano;
 use App\Services\Riparto\SpeseNegativeNelPiano;
 use App\Services\CalcoloQuoteService;
+use App\Services\Gestionale\Inbox\IndirizzoDelCompito;
 use App\Services\Gestionale\InboxService;
 use App\Services\Gestionale\SaldoEsercizioService;
 use App\Services\Subentro\DefuntoNelPiano;
@@ -257,80 +259,17 @@ class GeneratePianoRateAction
                 'totale_cents'  => $totaleEccedenzeCents,
                 'unita'         => count($eccedenze),
             ]);
+        }
 
-            try {
-                // REVISIONE AVVERSARIALE: senza questo controllo, ogni "Ricalcola"
-                // di un piano rate ancora in bozza (rotta .regenerate, nessun
-                // vincolo sul numero di rigenerazioni) apriva un NUOVO task
-                // identico per la stessa eccedenza mai risolta — stesso principio
-                // di AUTO-CHIUSURA più sotto in questo file, che infatti controlla
-                // prima di agire.
-                $eventoEsistente = Evento::where('meta->type', EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA->value)
-                    ->where('meta->context->piano_rate_id', $pianoRate->id)
-                    ->where('meta->requires_action', true)
-                    ->exists();
-
-                if (! $eventoEsistente) {
-                    // condominio_id è una colonna diretta su piani_rate — più
-                    // affidabile della catena gestione->esercizio (Gestione ha solo
-                    // esercizi(), plurale: un ->esercizio singolare non esiste).
-                    $condominioIdEccedenze = $pianoRate->condominio_id;
-                    // Coda 75: il collegamento porta al piano dentro il suo esercizio, quello con cui il piano è generato (`piani_rate.esercizio_id`,
-                    // scritto qui sopra e alla creazione del piano), non nel «primo attivo» del pivot: la gestione riusata su più esercizi li ha
-                    // attivi tutti. Solo un piano senza esercizio scritto lo deduce (`CompetenzaDelPiano::esercizioDelPiano`): quello che contiene la
-                    // data di creazione, o il più recente fra gli attivi, o il più recente. Una gestione con degli esercizi dà sempre un esercizio:
-                    // l'indirizzo non ha un segmento vuoto.
-                    $esercizioAttivoId = app(CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate)?->id;
-
-                    $immobiliNomiEcc = Immobile::whereIn('id', array_column($eccedenze, 'immobile_id'))
-                        ->pluck('nome', 'id')
-                        ->toArray();
-                    // B2 (decisione 17): l'eccedenza può essere di una PERSONA — chi ha versato più della sua quota,
-                    // o non è più fra i destinatari (ha venduto) — e allora si dice il nome, non solo l'unità
-                    // (Fase 1-bis S8-6): quel denaro è suo e va restituito a lui.
-                    $nomiPersoneEcc = \App\Models\Anagrafica::whereIn('id', array_filter(array_column($eccedenze, 'anagrafica_id')))
-                        ->pluck('nome', 'id')->toArray();
-                    $dettaglioUnita = collect($eccedenze)
-                        ->map(function ($e) use ($immobiliNomiEcc, $nomiPersoneEcc) {
-                            $unita = $immobiliNomiEcc[$e['immobile_id']] ?? "Immobile #{$e['immobile_id']}";
-                            $persona = ! empty($e['anagrafica_id']) ? ' — '.($nomiPersoneEcc[$e['anagrafica_id']] ?? "anagrafica #{$e['anagrafica_id']}").(($e['dovuto'] ?? 0) === 0 ? ' (non più destinatario)' : '') : '';
-
-                            return $unita.$persona.': € '.number_format($e['eccedenza'] / 100, 2, ',', '.');
-                        })
-                        ->implode(', ');
-
-                    InboxService::createTask(
-                        tipo: EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA,
-                        title: "Eccedenza già-versato — {$pianoRate->nome}",
-                        description: '€ '.number_format($totaleEccedenzeCents / 100, 2, ',', '.')
-                            .' versati in più del dovuto su '.count($eccedenze).' unità, per una o più voci con '
-                            .'già-versato registrato. La quota non è mai andata sotto zero, ma questo denaro dei '
-                            .'condòmini resta da restituire o conguagliare a fine gestione. Dettaglio: '.$dettaglioUnita,
-                        // Il giorno di Roma, scritto come l'agenda scrive le ore: alle 00:30 il compito è di oggi, non di ieri.
-                        scadenza: \App\Helpers\DateHelper::adessoComeSiLegge(),
-                        createdByUserId: Auth::id(), // senza una persona, il programma (§7): mai l'utente 1
-                        condominioId: $condominioIdEccedenze,
-                        context: [
-                            'piano_rate_id' => $pianoRate->id,
-                            'piano_rate_nome' => $pianoRate->nome,
-                            'totale_cents' => $totaleEccedenzeCents,
-                            'eccedenze' => $eccedenze,
-                        ],
-                        // Il percorso della pagina del piano (senza l'esercizio la pagina non c'è, e il compito resta senza collegamento).
-                        actionUrl: $condominioIdEccedenze && $esercizioAttivoId ? route('admin.gestionale.esercizi.piani-rate.show', [
-                            'condominio' => $condominioIdEccedenze, 'esercizio' => $esercizioAttivoId, 'pianoRate' => $pianoRate->id,
-                        ], false) : null,
-                        priorita: 'normale'
-                    );
-                }
-            } catch (\Throwable $e) {
-                // Non blocca la generazione se il task inbox fallisce — stesso
-                // principio usato sotto per lo scoperto documentato.
-                Log::warning("GeneratePianoRate: Impossibile creare task inbox per eccedenza già-versato.", [
-                    'piano_rate_id' => $pianoRate->id,
-                    'error'         => $e->getMessage(),
-                ]);
-            }
+        try {
+            $this->allineaIlCompitoDelleEccedenze($pianoRate, $eccedenze);
+        } catch (\Throwable $e) {
+            // Non blocca la generazione se il task inbox fallisce — stesso
+            // principio usato sotto per lo scoperto documentato.
+            Log::warning("GeneratePianoRate: Impossibile creare task inbox per eccedenza già-versato.", [
+                'piano_rate_id' => $pianoRate->id,
+                'error'         => $e->getMessage(),
+            ]);
         }
 
         if (!empty($scoperti) && !$accettaScoperti) {
@@ -506,7 +445,7 @@ class GeneratePianoRateAction
             Log::info("Generazione: Saldi ESCLUSI (Array vuoto)");
         }
 
-        $this->guardiaNessunaQuota($pianoRate, $gestione, $totaliPerImmobile, $saldi);
+        $this->guardiaNessunaQuota($pianoRate, $gestione, $totaliPerImmobile, $saldi, $scoperti);
 
         // 4. Generazione Date
         $dateRate = $this->dateRateAction->execute($pianoRate, $gestione);
@@ -524,7 +463,9 @@ class GeneratePianoRateAction
             // Il dettaglio del riparto (beta.29): le righe che spiegano i totali, scritte con le quote.
             $this->calcolatore->getRigheDettaglio(),
             // B2 (decisione 15): come sono stati risolti i titolari, e la nota del cancello (2).
-            $titolaritaAlla
+            $titolaritaAlla,
+            // L'eccedenza del già versato, scritta con le righe del riparto: il piano dopo sulla voce non la ridà.
+            $eccedenze
         );
 
         // 5-bis. Le quote non assegnate di questa generazione, a rate scritte (Coda 414). Qui gli scoperti o non ci sono o sono accettati:
@@ -626,6 +567,120 @@ class GeneratePianoRateAction
      * @param list<array<string, mixed>> $scoperti gli scoperti del motore, con le righe senza millesimo (`importo` 0)
      * @param bool $presaDAtto la generazione ha la presa d'atto dell'amministratore, con la nota
      */
+    /**
+     * Il compito dell'Inbox sull'eccedenza del già versato di questo piano: ne resta uno solo, con la cifra del calcolo di adesso. Nasce se non c'è,
+     * si aggiorna se è aperto (il piano rimesso in bozza lo tiene, Coda 858), si chiude se l'eccedenza non c'è più. Un compito che l'amministratore
+     * ha chiuso a mano non si riscrive: se le persone e le cifre sono ancora quelle, resta l'unico; se sono cambiate rispetto all'ultimo chiuso, ne
+     * nasce uno nuovo, perché quei soldi non li ha ancora visti (decisione 867).
+     *
+     * Senza il controllo ogni «Ricalcola» di un piano ancora in bozza (la rotta `.regenerate`, senza limite di volte) apriva un compito identico.
+     *
+     * @param  list<array<string, mixed>>  $eccedenze  quelle del motore (`getEccedenzeCopertura`)
+     */
+    private function allineaIlCompitoDelleEccedenze(PianoRate $pianoRate, array $eccedenze): void
+    {
+        $compiti = Evento::where('meta->type', EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA->value)
+            ->where('meta->context->piano_rate_id', $pianoRate->id)
+            ->where('meta->requires_action', true)
+            ->get();
+        $aperti = $compiti->reject(fn (Evento $e) => (bool) $e->is_completed);
+
+        if ($eccedenze === []) {
+            foreach ($aperti as $compito) {
+                $compito->update(['meta' => array_merge($compito->meta, ['requires_action' => false]), 'is_completed' => true, 'completed_at' => now()]);
+            }
+            if ($aperti->isNotEmpty()) {
+                InboxService::clearAdminCache();
+            }
+
+            return;
+        }
+
+        if ($compiti->isNotEmpty() && $aperti->isEmpty()
+            && self::personeECifre($eccedenze) === self::personeECifre((array) ($compiti->sortByDesc('id')->first()->meta['context']['eccedenze'] ?? []))) {
+            return;
+        }
+
+        $totaleEccedenzeCents = array_sum(array_column($eccedenze, 'eccedenza'));
+        // condominio_id è una colonna diretta su piani_rate — più affidabile della catena gestione->esercizio (Gestione ha solo esercizi(), plurale:
+        // un ->esercizio singolare non esiste).
+        $condominioIdEccedenze = $pianoRate->condominio_id;
+        // Coda 75: il collegamento porta al piano dentro il suo esercizio, quello con cui il piano è generato (`piani_rate.esercizio_id`, scritto qui
+        // sopra e alla creazione del piano), non nel «primo attivo» del pivot: la gestione riusata su più esercizi li ha attivi tutti. Solo un piano
+        // senza esercizio scritto lo deduce (`CompetenzaDelPiano::esercizioDelPiano`): quello che contiene la data di creazione, o il più recente fra
+        // gli attivi, o il più recente. Una gestione con degli esercizi dà sempre un esercizio: l'indirizzo non ha un segmento vuoto.
+        $esercizioAttivoId = app(CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate)?->id;
+
+        $immobiliNomiEcc = Immobile::whereIn('id', array_column($eccedenze, 'immobile_id'))->pluck('nome', 'id')->toArray();
+        // B2 (decisione 17): l'eccedenza può essere di una PERSONA — chi ha versato più della sua quota, o non è più fra i destinatari (ha venduto) —
+        // e allora si dice il nome, non solo l'unità (Fase 1-bis S8-6): quel denaro è suo e va restituito a lui.
+        $nomiPersoneEcc = Anagrafica::whereIn('id', array_filter(array_column($eccedenze, 'anagrafica_id')))->pluck('nome', 'id')->toArray();
+        $dettaglioUnita = collect($eccedenze)
+            ->map(function ($e) use ($immobiliNomiEcc, $nomiPersoneEcc) {
+                $unita = $immobiliNomiEcc[$e['immobile_id']] ?? "Immobile #{$e['immobile_id']}";
+                $persona = ! empty($e['anagrafica_id']) ? ' — '.($nomiPersoneEcc[$e['anagrafica_id']] ?? "anagrafica #{$e['anagrafica_id']}").(($e['dovuto'] ?? 0) === 0 ? ' (non più destinatario)' : '') : '';
+
+                return $unita.$persona.': € '.number_format($e['eccedenza'] / 100, 2, ',', '.');
+            })
+            ->implode(', ');
+
+        $titolo = "Eccedenza già-versato — {$pianoRate->nome}";
+        $descrizione = '€ '.number_format($totaleEccedenzeCents / 100, 2, ',', '.')
+            .' versati in più del dovuto su '.count($eccedenze).' unità, per una o più voci con '
+            .'già-versato registrato. La quota non è mai andata sotto zero, ma questo denaro dei '
+            .'condòmini resta da restituire o conguagliare a fine gestione. Dettaglio: '.$dettaglioUnita;
+        $contesto = [
+            'piano_rate_id' => $pianoRate->id,
+            'piano_rate_nome' => $pianoRate->nome,
+            'totale_cents' => $totaleEccedenzeCents,
+            'eccedenze' => $eccedenze,
+        ];
+        // Il percorso della pagina del piano (senza l'esercizio la pagina non c'è, e il compito resta senza collegamento).
+        $indirizzo = $condominioIdEccedenze && $esercizioAttivoId ? route('admin.gestionale.esercizi.piani-rate.show', [
+            'condominio' => $condominioIdEccedenze, 'esercizio' => $esercizioAttivoId, 'pianoRate' => $pianoRate->id,
+        ], false) : null;
+
+        if ($compito = $aperti->first()) {
+            $compito->update(['title' => $titolo, 'description' => $descrizione,
+                'meta' => array_merge($compito->meta, ['context' => $contesto, 'action_url' => IndirizzoDelCompito::percorso($indirizzo)])]);
+            InboxService::clearAdminCache();
+
+            return;
+        }
+
+        InboxService::createTask(
+            tipo: EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA,
+            title: $titolo,
+            description: $descrizione,
+            // Il giorno di Roma, scritto come l'agenda scrive le ore: alle 00:30 il compito è di oggi, non di ieri.
+            scadenza: \App\Helpers\DateHelper::adessoComeSiLegge(),
+            createdByUserId: Auth::id(), // senza una persona, il programma (§7): mai l'utente 1
+            condominioId: $condominioIdEccedenze,
+            context: $contesto,
+            actionUrl: $indirizzo,
+            priorita: 'normale'
+        );
+    }
+
+    /**
+     * Chi ha l'eccedenza e quanta, sommata per unità e persona (senza persona è la parte dell'unità): è ciò che il promemoria chiede di restituire,
+     * e con cui si confronta l'ultimo chiuso a mano. La stessa cifra distribuita diversamente fra le voci non è un'altra cifra.
+     *
+     * @param  array<int, array<string, mixed>>  $eccedenze
+     * @return array<string, int>
+     */
+    private static function personeECifre(array $eccedenze): array
+    {
+        $somme = [];
+        foreach ($eccedenze as $e) {
+            $chiave = (int) ($e['immobile_id'] ?? 0).'|'.(int) ($e['anagrafica_id'] ?? 0);
+            $somme[$chiave] = ($somme[$chiave] ?? 0) + (int) ($e['eccedenza'] ?? 0);
+        }
+        ksort($somme);
+
+        return $somme;
+    }
+
     /**
      * Coda 489: la riga delle voci di un piano che non ne ha, scritta con le voci che il motore prende senza righe (`CalcoloQuoteService::vociDellaRigaVuota`),
      * senza importo. Niente se il piano ha già delle righe, se non c'è nessuna voce da prendere, o se la riga non si può scrivere uguale a ciò che il
@@ -750,7 +805,7 @@ class GeneratePianoRateAction
      *
      * @param  array  $saldi  il formato di `GenerateSaldiAction`: [anagrafica][immobile] => ['importo', …]
      */
-    private function guardiaNessunaQuota(PianoRate $pianoRate, Gestione $gestione, array $totaliPerImmobile, array $saldi): void
+    private function guardiaNessunaQuota(PianoRate $pianoRate, Gestione $gestione, array $totaliPerImmobile, array $saldi, array $scoperti = []): void
     {
         if ($totaliPerImmobile !== [] || $this->conSaldiDaIncassare($saldi)) {
             return;
@@ -766,6 +821,12 @@ class GeneratePianoRateAction
                 . 'Scrivi le voci nel piano dei conti della gestione, o i saldi iniziali nella pagina dei saldi.');
         }
 
+        // Le quote non assegnate dicono già quale voce, tabella o unità manca: il rifiuto le nomina, con la pagina dove si corregge, invece delle tre cause.
+        $cause = $pianoRate->tipo === 'straordinario' ? '' : $this->causeDelleQuoteMancanti($scoperti);
+        if ($cause !== '') {
+            throw new \RuntimeException('Impossibile generare il piano rate: nessuna quota calcolata. ' . $cause);
+        }
+
         $dettaglio = $pianoRate->tipo === 'straordinario'
             ? "Per i piani straordinari verificare che ogni fattura collegata abbia importo finanziato (> 0) e "
                 . "componenti straordinari validi: righe imprevisto/ad personam per le fatture correnti, "
@@ -778,6 +839,64 @@ class GeneratePianoRateAction
         throw new \RuntimeException(
             "Impossibile generare il piano rate: nessuna quota calcolata. " . $dettaglio
         );
+    }
+
+    /**
+     * Le cause per cui nessuna quota è stata calcolata, dalle quote non assegnate del motore, raggruppate per motivo: la voce senza tabella millesimale,
+     * la tabella senza millesimi, le unità senza un condòmino attivo. Al massimo tre nomi per frase, poi «e altre N». Vuota se le quote non assegnate non
+     * spiegano tutte le voci (allora restano le tre verifiche di sempre).
+     *
+     * @param  list<array<string, mixed>>  $scoperti
+     */
+    private function causeDelleQuoteMancanti(array $scoperti): string
+    {
+        if ($scoperti === []) {
+            return '';
+        }
+        $euro = fn (int $c) => '€ ' . number_format($c / 100, 2, ',', '.');
+        $elenco = function (array $nomi): string {
+            $nomi = array_values(array_unique($nomi));
+            $visti = array_map(fn ($n) => '«' . $n . '»', array_slice($nomi, 0, 3));
+            $altri = count($nomi) - count($visti);
+            if ($altri > 0) {
+                return implode(', ', $visti) . ' e altre ' . $altri;
+            }
+
+            return count($visti) > 1 ? implode(', ', array_slice($visti, 0, -1)) . ' e ' . $visti[count($visti) - 1] : ($visti[0] ?? '');
+        };
+        $conti = \App\Models\Gestionale\Conto::whereIn('id', array_filter(array_column($scoperti, 'conto_id')))->pluck('nome', 'id');
+        $tabelle = \App\Models\Tabella::whereIn('id', array_filter(array_column($scoperti, 'tabella_id')))->pluck('nome', 'id');
+        $unita = Immobile::whereIn('id', array_filter(array_column($scoperti, 'immobile_id')))->pluck('nome', 'id');
+        $frasi = [];
+
+        $senzaTabella = array_values(array_filter($scoperti, fn ($r) => ($r['motivo'] ?? null) === 'conto_senza_tabella'));
+        if ($senzaTabella !== []) {
+            $perVoce = collect($senzaTabella)->groupBy('conto_id')->map(fn ($r, $id) => ($conti[$id] ?? 'Voce') . '» (' . $euro((int) $r->sum('importo')) . ')');
+            $nomi = $perVoce->values()->all();
+            $frasi[] = count($nomi) === 1
+                ? 'La voce «' . $nomi[0] . ' non è collegata a nessuna tabella millesimale: collegala dal piano dei conti.'
+                : 'Le voci ' . $elenco(collect($senzaTabella)->pluck('conto_id')->map(fn ($id) => $conti[$id] ?? 'Voce')->all()) . ' non sono collegate a nessuna tabella millesimale: collegale dal piano dei conti.';
+        }
+
+        $senzaMillesimi = array_values(array_filter($scoperti, fn ($r) => ($r['motivo'] ?? null) === 'tabella_senza_millesimi'));
+        foreach (collect($senzaMillesimi)->groupBy('tabella_id') as $tabellaId => $righe) {
+            $voci = $righe->pluck('conto_id')->map(fn ($id) => $conti[$id] ?? 'Voce')->all();
+            $frasi[] = 'La tabella «' . ($tabelle[$tabellaId] ?? 'senza nome') . '» non ha millesimi per '
+                . (count(array_unique($voci)) === 1 ? 'la voce «' . $voci[0] . '» (' . $euro((int) $righe->sum('importo')) . ')' : 'le voci ' . $elenco($voci))
+                . ': inseriscili dalla pagina delle tabelle millesimali.';
+        }
+
+        $senzaCondomino = array_values(array_filter($scoperti, fn ($r) => ! empty($r['immobile_id']) && in_array($r['motivo'] ?? null, [null, 'nessun_titolare'], true)));
+        foreach (collect($senzaCondomino)->groupBy('conto_id') as $contoId => $righe) {
+            $nomi = $righe->pluck('immobile_id')->map(fn ($id) => $unita[$id] ?? 'Unità')->all();
+            $frasi[] = (count(array_unique($nomi)) === 1 ? 'L\'unità ' . $elenco($nomi) . ' non ha' : 'Le unità ' . $elenco($nomi) . ' non hanno')
+                . ' un condòmino attivo per la voce «' . ($conti[$contoId] ?? 'Voce') . '»: associalo dalla pagina dell\'unità.';
+        }
+
+        // Una causa che le frasi non sanno dire (i giorni senza titolare, l'addebito senza titolare): restano le tre verifiche.
+        $dette = count($senzaTabella) + count($senzaMillesimi) + count($senzaCondomino);
+
+        return $dette === count($scoperti) ? implode(' ', $frasi) : '';
     }
 
     /** Almeno un saldo diverso da zero entra nelle quote. */
@@ -917,7 +1036,26 @@ class GeneratePianoRateAction
             ->keyBy('id');
         $anagraficheNomi = empty($anagraficheIds) ? [] : Anagrafica::whereIn('id', $anagraficheIds)->pluck('nome', 'id')->all();
 
-        return array_map(function (array $c) use ($immobiliNomi, $contiNomi, $righe, $anagraficheNomi, $pregresse, $nelPiano, $vociCopertura) {
+        // Il periodo che lascia fuori un titolare (`fuori_periodo`): chi paga la voce su quell'unità e ruolo, e quanto, dalle righe del riparto di questa
+        // generazione. Senza, il riquadro elencava solo chi non paga (la fattura di un giorno solo, scritto o scelto con «A chi va», va per intero a uno).
+        $pagantiDi = [];
+        if (in_array('fuori_periodo', array_column($cambiamenti, 'motivo'), true)) {
+            foreach ($this->calcolatore->getRigheDettaglio() as $r) {
+                if (! in_array($r['tipo'] ?? null, [RigaRiparto::TIPO_RIPARTO, RigaRiparto::TIPO_AD_PERSONAM], true) || empty($r['anagrafica_id']) || empty($r['immobile_id'])) {
+                    continue;
+                }
+                $k = (int) $r['immobile_id'] . '|' . (int) ($r['conto_id'] ?? 0) . '|' . (string) ($r['ruolo_risolto'] ?? $r['ruolo_richiesto'] ?? '');
+                $pagantiDi[$k][(int) $r['anagrafica_id']] = ($pagantiDi[$k][(int) $r['anagrafica_id']] ?? 0) + (int) $r['importo'];
+            }
+        }
+        $nomiPaganti = Anagrafica::whereIn('id', array_merge([0], ...array_map('array_keys', array_values($pagantiDi))))->pluck('nome', 'id')->all();
+
+        return array_map(function (array $c) use ($immobiliNomi, $contiNomi, $righe, $anagraficheNomi, $pregresse, $nelPiano, $vociCopertura, $pagantiDi, $nomiPaganti) {
+            if (($c['motivo'] ?? null) === 'fuori_periodo') {
+                $suoi = $pagantiDi[(int) ($c['immobile_id'] ?? 0) . '|' . (int) ($c['conto_id'] ?? 0) . '|' . (string) ($c['tipologia'] ?? '')] ?? [];
+                $c['paganti'] = array_values(array_map(fn (int $aid, int $importo) => ['anagrafica_id' => $aid, 'anagrafica_nome' => (string) ($nomiPaganti[$aid] ?? ''),
+                    'importo' => $importo], array_keys(array_filter($suoi)), array_filter($suoi)));
+            }
             if (($c['motivo'] ?? null) === 'pregressa_senza_periodo' && ($f = $pregresse->get((int) ($c['fattura_id'] ?? 0)))) {
                 $c['fattura'] = [
                     'id'                   => (int) $f->id,

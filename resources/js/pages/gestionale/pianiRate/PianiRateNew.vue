@@ -9,7 +9,7 @@ import { computed, ref, watch, onMounted } from 'vue';
 import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ScopertoWarning, { type ScopertoCents } from '@/components/gestionale/pianiRate/ScopertoWarning.vue';
 import DestinatariWarning, { type DestinatarioCambiato } from '@/components/gestionale/pianiRate/DestinatariWarning.vue';
-import AChiVaIlPregresso, { aChiVa, elencoDeiNomi, giornoInParole, sceltaInVigore, toccaUnPassaggio, type ModoDelPregresso, type RipartoPrevisto } from '@/components/gestionale/pianiRate/AChiVaIlPregresso.vue';
+import AChiVaIlPregresso, { aChiVa, elencoDeiNomi, fraseDelleQuote, giornoInParole, sceltaInVigore, toccaUnPassaggio, type ModoDelPregresso, type RipartoPrevisto } from '@/components/gestionale/pianiRate/AChiVaIlPregresso.vue';
 import axios from 'axios';
 import vSelect from 'vue-select';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
@@ -150,6 +150,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 
 /** Il pannello laterale della guida: chiuso finché non lo si chiede. */
 const mostraGuida = ref(false);
+/** La scheda della guida da aprire: «Come scelgo?» sotto una spesa fuori dal periodo apre «A chi va». */
+const schedaGuida = ref<string | undefined>(undefined);
+const apriGuida = (scheda?: string) => { schedaGuida.value = scheda; mostraGuida.value = true; };
 
 const pageGuides = computed(() => [
   {
@@ -255,6 +258,8 @@ const form = useForm({
   // B2, S6 (decisione 20): i tratti di competenza per voce, solo per le voci che escono dalla base.
   competenze_capitoli: [] as { conto_id: number; tratti: Tratto[] }[],
   fatture_config: [] as any[], 
+  // «A chi va» la spesa di un'unità con la data fuori dal periodo del piano: una scelta per riga di fattura (`AChiVaLaSpesaVecchia`).
+  scelte_spese: [] as { riga_fattura_id: number; scelta: string; anagrafica_id: number | null }[],
   tipo_autorizzazione: '',
   motivazione_autorizzazione: '',
   // B2 (decisione 12): la data della delibera nasce con il piano, senza default. Dalla 1.12, a chi gestisce le assemblee la pagina la manda con la delibera
@@ -308,6 +313,42 @@ const scelteSenzaCompetenza = computed(() => senzaCompetenzaScelte(fattureStraor
 const contestoCarrello = computed(() => ({ gestioneStraordinaria: !!gestioneStraordinaria.value, urgenza: form.tipo_autorizzazione === 'urgenza',
   giornoDeiLavori: gestioneStraordinaria.value && form.tipo_autorizzazione === 'urgenza' ? form.giorno_dei_lavori : null }));
 const avvisoDi = (fat: any) => avvisoFatturaNelCarrello(fat, contestoCarrello.value);
+
+/** Una riga di un'unità con la data fuori dal periodo del piano, con le cifre per persona delle tre strade (`AChiVaLaSpesaVecchia`). */
+interface PersonaAChiVa { anagrafica_id: number; nome: string; importo: number; perche?: string }
+interface RigaAChiVa {
+  riga_fattura_id: number; unita: string; importo: number; giorno: string; quando: 'prima' | 'dopo'; passaggio: string;
+  scelta: 'giorni_del_piano' | 'giorno_della_fattura' | 'persona'; anagrafica_id: number | null;
+  divisioni: { giorni_del_piano: PersonaAChiVa[]; giorno_della_fattura: PersonaAChiVa[] };
+  persone: { id: number; nome: string; dal: string; al: string; importo: number }[];
+}
+/** Le tre voci del menu (vSelect, decisione 392): il nome di chi era titolare il giorno della fattura accanto alla seconda. */
+const opzioniAChiVa = (r: RigaAChiVa) => [
+  { value: 'giorni_del_piano', label: 'Sui giorni di quest\'anno' },
+  { value: 'giorno_della_fattura', label: `A chi era titolare il ${r.giorno}` + (r.divisioni.giorno_della_fattura.length ? ` (${r.divisioni.giorno_della_fattura.map(p => p.nome).join(', ')})` : '') },
+  { value: 'persona', label: 'Chi indico io…' },
+];
+/** Chi paga con la scelta di adesso: la divisione del motore, o la persona indicata con tutta la spesa. */
+const chiPagaAChiVa = (r: RigaAChiVa): PersonaAChiVa[] => {
+  if (r.scelta === 'persona') {
+    const p = r.persone.find(x => x.id === r.anagrafica_id);
+    return p ? [{ anagrafica_id: p.id, nome: p.nome, importo: r.importo, perche: 'Indicato da te' }] : [];
+  }
+  return r.divisioni[r.scelta] ?? [];
+};
+const fraseAChiVa = (r: RigaAChiVa) => (r.quando === 'prima' ? 'Fattura di prima dell\'esercizio' : 'Fattura di dopo la fine dell\'esercizio')
+  + (r.passaggio ? `: ${r.passaggio}.` : '.');
+
+// Il pregresso dentro le rate: con «Somma alla prima rata» o «Spalma su tutte le rate» il riquadro dice che cosa succede, con le cifre della gestione.
+// Non sul piano dei soli saldi («Rendi incassabili questi saldi»), che non ha rate dell'anno in cui fonderlo.
+const avvisoPregressoNelleRate = computed(() => form.metodo_distribuzione !== 'rata_zero' && !props.precompilato);
+const cifrePregresso = computed(() => {
+  if (!saldoGestioneCorrente.value.hasSaldi) return null;
+  const debiti = saldiDettaglio.value.filter(s => s.importo > 0).reduce((a, s) => a + s.importo, 0);
+  const crediti = saldiDettaglio.value.filter(s => s.importo < 0).reduce((a, s) => a - s.importo, 0);
+  const unita = new Set(saldiDettaglio.value.filter(s => s.importo !== 0).map(s => s.immobile_id ?? `s${s.id}`)).size;
+  return { debiti, crediti, unita };
+});
 
 // Il messaggio del server — una generazione fermata («Urgenza» con una pregressa senza periodo), una gestione senza piano
 // dei conti — e gli errori sulle fatture del carrello (una stornata nel frattempo). La pagina non li mostrava: «Salva»
@@ -457,6 +498,11 @@ onMounted(() => {
 // --- BIVIO ORDINARIO/STRAORDINARIO ---
 const isLoadingFatture = ref(false)
 const fattureStraordinarie = ref<any[]>([])
+// L'altezza dell'elenco delle fatture: con un riquadro «A chi va» la fattura è già alta, con due o più l'elenco si alza.
+const altezzaElencoFatture = computed(() => {
+  const riquadri = fattureStraordinarie.value.reduce((n, f) => n + (f.a_chi_va?.length ?? 0), 0);
+  return riquadri >= 2 ? 'max-h-[760px]' : riquadri === 1 ? 'max-h-[520px]' : 'max-h-[350px]';
+});
 
 /**
  * Coda 686 (a), decisioni 506 e 510: a carrello vuoto la pagina dice che cosa la scheda mostra e che cosa non si vede, con l'azione giusta — la fattura
@@ -998,6 +1044,14 @@ const submit = () => {
       .map(f => ({ id: f.id, importo: f.importo_suggerito }))
     : [];
 
+  // «A chi va»: la scelta di ogni riga con il menu delle fatture scelte (anche quella già proposta, così resta scritta).
+  form.scelte_spese = form.tipo === 'straordinario'
+    ? fattureStraordinarie.value
+      .filter(f => f.selezionata)
+      .flatMap(f => (f.a_chi_va ?? []).map((r: RigaAChiVa) => ({ riga_fattura_id: r.riga_fattura_id, scelta: r.scelta,
+        anagrafica_id: r.scelta === 'persona' ? r.anagrafica_id : null })))
+    : [];
+
   // Coda 743: il debito ereditato viaggia con il piano, solo sulla scheda delle fatture e sulla gestione della pregressa.
   form.ripianamento = form.tipo === 'straordinario'
     ? ripianamentoDaInviare(props.ripianamento, ripianamentoSiVede.value, ripianamentoAttivo.value, ripianamentoImporto.value, ripianamentoTabella.value)
@@ -1052,7 +1106,7 @@ const submit = () => {
         </template>
       </PageHeaderGuide>
 
-      <PianoRateGuide v-model:open="mostraGuida" />
+      <PianoRateGuide v-model:open="mostraGuida" :scheda="schedaGuida" />
 
       <form id="pianoRateForm" @submit.prevent="submit" class="space-y-6">
 
@@ -1375,6 +1429,26 @@ const submit = () => {
                     @update:modelValue="form.clearErrors('metodo_distribuzione')"
                   />
                   <InputError :message="form.errors.metodo_distribuzione" class="mt-1" />
+
+                  <!-- Il pregresso dentro le rate: l'avviso informa, la scelta resta all'amministratore. -->
+                  <div v-if="avvisoPregressoNelleRate" data-testid="avviso-pregresso-nelle-rate"
+                       class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                    <p class="mb-1.5 flex items-center gap-1.5 font-bold"><AlertTriangle class="h-3.5 w-3.5 shrink-0" /> Il pregresso dentro le rate</p>
+                    <ul class="space-y-0.5 leading-relaxed">
+                      <li v-if="form.metodo_distribuzione === 'prima_rata'">· Il pregresso di ognuno si aggiunge alla rata 1.</li>
+                      <li v-else>· Il pregresso di ognuno si divide fra le rate.</li>
+                      <li>· Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo.</li>
+                      <li>· Un credito di prima riduce la rata e non si vede più a parte.</li>
+                    </ul>
+                    <p v-if="cifrePregresso" class="mt-1.5" data-testid="avviso-pregresso-cifre">
+                      In questa gestione: <strong>{{ euro(cifrePregresso.debiti / 100) }}</strong> di debiti e <strong>{{ euro(cifrePregresso.crediti / 100) }}</strong> di crediti,
+                      su {{ cifrePregresso.unita === 1 ? '1 unità' : `${cifrePregresso.unita} unità` }}.
+                    </p>
+                    <Button type="button" variant="outline" size="sm" class="mt-2 h-7 border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:bg-slate-950 dark:text-amber-100"
+                            data-testid="usa-la-rata-separata" @click="form.metodo_distribuzione = 'rata_zero'">
+                      Usa la rata separata
+                    </Button>
+                  </div>
                 </div>
 
                 <div class="flex flex-col justify-center h-full border-t md:border-t-0 md:border-l border-slate-100 dark:border-slate-800 pt-5 md:pt-0 md:pl-8">
@@ -1395,7 +1469,7 @@ const submit = () => {
                     </ul>
                   </div>
                   
-                  <div class="relative group/btn w-full mt-auto">
+                  <div class="w-full mt-auto">
                     <Button 
                       type="button" 
                       variant="outline" 
@@ -1408,15 +1482,9 @@ const submit = () => {
                       Configura riparto saldi
                     </Button>
                     
-                    <!-- Tooltip contestuale in base allo stato -->
-                    <div v-if="!form.gestione_id"
-                         class="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold tracking-wider uppercase bg-slate-800 text-white px-3 py-1.5 rounded opacity-0 group-hover/btn:opacity-100 transition-opacity pointer-events-none z-10">
-                      Seleziona prima la gestione
-                    </div>
-                    <div v-else-if="!saldoGestioneCorrente.hasSaldi && !isLoadingSaldi"
-                         class="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold tracking-wider uppercase bg-slate-800 text-white px-3 py-1.5 rounded opacity-0 group-hover/btn:opacity-100 transition-opacity pointer-events-none z-10">
-                      Nessun saldo da configurare
-                    </div>
+                    <!-- Coda 697: perché il pulsante è spento, sempre visibile (anche al telefono). -->
+                    <p v-if="!form.gestione_id" data-testid="perche-saldi-spenti" class="mt-1.5 text-center text-xs text-muted-foreground">Prima scegli la gestione.</p>
+                    <p v-else-if="!saldoGestioneCorrente.hasSaldi && !isLoadingSaldi" data-testid="perche-saldi-spenti" class="mt-1.5 text-center text-xs text-muted-foreground">Nessun saldo da configurare.</p>
                   </div>
                 </div>
 
@@ -1439,6 +1507,9 @@ const submit = () => {
                 <p>
                   <strong class="font-bold text-blue-950 dark:text-white">Emissione globale (Default):</strong> 
                   Se lasci il campo sottostante vuoto, il piano include <strong>le voci del bilancio di questa gestione</strong> che non sono già in un altro piano rate di questo esercizio.
+                </p>
+                <p data-testid="emissione-globale-voce-in-parte">
+                  Una voce che un altro piano chiede solo in parte non la prende: la pagina del piano la mostra fra le voci scoperte, con la cifra che resta.
                 </p>
                 <p>
                   <strong class="font-bold text-blue-950 dark:text-white">Emissione parziale:</strong> 
@@ -1765,14 +1836,16 @@ const submit = () => {
                 <span class="text-xs font-bold text-amber-800 uppercase tracking-wider">Fatture disponibili</span>
                 <span class="text-sm font-bold text-amber-700 bg-white px-3 py-1 rounded border border-amber-200 shadow-sm">Totale richiesto: {{ totaleStraordinarioSelezionatoFormatted }}</span>
               </div>
-              <div class="divide-y divide-amber-100 max-h-[350px] overflow-y-auto">
+              <!-- Con i riquadri «A chi va» la fattura è alta: con due o più l'elenco si alza, per non leggerli in una fessura. -->
+              <div data-testid="elenco-fatture" class="divide-y divide-amber-100 overflow-y-auto" :class="altezzaElencoFatture">
                 <div v-for="(fat) in fattureStraordinarie" :key="fat.id" class="p-3 hover:bg-amber-50/50 transition-colors" :class="{ 'bg-amber-50': fat.selezionata }">
                   <!-- Sul telefono la colonna di destra (da finanziare, importo) scende sotto il testo: in fila toglieva metà
                        della larghezza agli avvisi, che andavano a capo ogni due parole (segnalato da Vincenzo a video,
                        27/09/2026). Da `sm` in su la riga è quella di prima. -->
-                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                   <div class="flex flex-1 min-w-0 items-start gap-3 sm:items-center sm:gap-4">
-                    <Checkbox v-model="fat.selezionata" class="mt-0.5 sm:mt-0" />
+                  <!-- Con il riquadro «A chi va» la spunta e «Da finanziare» stanno in alto, accanto al nome della fattura (la bozza approvata). -->
+                  <div :data-testid="`fila-fattura-${fat.id}`" class="flex flex-col gap-2 sm:flex-row sm:gap-4" :class="fat.a_chi_va?.length ? 'sm:items-start' : 'sm:items-center'">
+                   <div data-testid="fila-fattura-testo" class="flex flex-1 min-w-0 items-start gap-3 sm:gap-4" :class="fat.a_chi_va?.length ? 'sm:items-start' : 'sm:items-center'">
+                    <Checkbox v-model="fat.selezionata" class="mt-0.5" :class="fat.a_chi_va?.length ? '' : 'sm:mt-0'" />
                     <div class="flex-1 min-w-0">
                       <div class="font-bold text-sm text-slate-900 break-words sm:truncate">{{ fat.fornitore }} — Doc. {{ fat.numero_documento }}</div>
                       <div class="text-xs text-slate-500 mt-1">Data: {{ fat.data_documento }} | Già finanziato: {{ euro(fat.gia_finanziato) }}</div>
@@ -1784,6 +1857,42 @@ const submit = () => {
                       <div v-if="avvisoDi(fat)?.tono === 'nota'" class="text-[10px] text-slate-500 mt-0.5">{{ avvisoDi(fat)?.testo }}</div>
                       <div v-else-if="avvisoDi(fat)" class="text-[10px] font-semibold text-amber-700 mt-0.5 flex items-start gap-1">
                         <AlertTriangle class="w-3 h-3 shrink-0 mt-px" /> <span>{{ avvisoDi(fat)?.testo }}</span>
+                      </div>
+                      <!-- «A chi va» la spesa di un'unità con la data fuori dal periodo del piano: il menu, con le cifre per persona prima di creare il piano. -->
+                      <div v-for="r in (fat.a_chi_va ?? [])" :key="r.riga_fattura_id" data-testid="a-chi-va"
+                           class="mt-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-950">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                          <div class="min-w-0">
+                            <p class="text-sm font-bold text-slate-900 dark:text-slate-100">A chi va la spesa dell'unità {{ r.unita }}</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">{{ fraseAChiVa(r) }}</p>
+                          </div>
+                          <button type="button" class="text-xs font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-900 dark:text-blue-300"
+                                  data-testid="come-scelgo" @click="apriGuida('a-chi-va')">Come scelgo?</button>
+                        </div>
+                        <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <v-select :options="opzioniAChiVa(r)" v-model="r.scelta" :reduce="(o: any) => o.value" :clearable="false" :searchable="false"
+                                    class="v-select-custom w-full bg-white text-sm dark:bg-slate-950" data-testid="a-chi-va-scelta" />
+                          <v-select v-if="r.scelta === 'persona'" :options="r.persone.map(p => ({ value: p.id, label: p.nome }))" v-model="r.anagrafica_id"
+                                    :reduce="(o: any) => o.value" :clearable="false" :searchable="false" placeholder="Scegli chi paga…"
+                                    class="v-select-custom w-full bg-white text-sm dark:bg-slate-950" data-testid="a-chi-va-persona" />
+                        </div>
+                        <InputError :message="(form.errors as Record<string, string>)[`scelte_spese.${r.riga_fattura_id}`]" class="mt-1" />
+                        <table class="mt-2 w-full text-xs">
+                          <thead>
+                            <tr class="border-b border-slate-200 text-left text-xs uppercase tracking-wider text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                              <th class="py-1 pr-2 font-semibold">Chi paga</th>
+                              <th class="py-1 pr-2 font-semibold">Perché</th>
+                              <th class="py-1 text-right font-semibold">Quota</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr v-for="p in chiPagaAChiVa(r)" :key="p.anagrafica_id" class="border-b border-slate-100 last:border-0 dark:border-slate-800" data-testid="a-chi-va-riga">
+                              <td class="py-1 pr-2 font-semibold text-slate-800 dark:text-slate-200">{{ p.nome }}</td>
+                              <td class="py-1 pr-2 text-slate-500 dark:text-slate-400">{{ p.perche }}</td>
+                              <td class="py-1 text-right font-bold text-slate-900 dark:text-slate-100">{{ euro(p.importo) }}</td>
+                            </tr>
+                          </tbody>
+                        </table>
                       </div>
                       <!-- Coda 159: lo stesso fornitore ha una fattura annullata che un piano che ha incassato chiede ancora (`CarrelloDelloStraordinario`). -->
                       <div v-if="fat.avviso_sostituzione" class="text-xs font-semibold text-amber-700 mt-0.5 flex items-start gap-1">
@@ -2182,6 +2291,10 @@ const submit = () => {
                             <span class="font-bold tabular-nums" :class="q.importo > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'">{{ euro(q.importo / 100, { forcePlus: true }) }}</span>
                           </span>
                         </div>
+                        <p v-if="fraseDelleQuote(saldo.riparto_previsto.avviso_quote)" data-testid="avviso-quote"
+                           class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900 dark:border-amber-800/60 dark:bg-amber-900/10 dark:text-amber-200">
+                          {{ fraseDelleQuote(saldo.riparto_previsto.avviso_quote) }}
+                        </p>
                         <p class="text-xs leading-snug text-slate-500 dark:text-slate-400">
                           Va a chi era titolare il primo giorno del suo esercizio, fra chi ha un diritto reale: l'ordinaria all'usufruttuario (art. 1004 c.c.),
                           la straordinaria al proprietario (art. 1005); l'inquilino non è debitore verso il condominio. Se fra le parti vale un accordo diverso, scegli «A mano».

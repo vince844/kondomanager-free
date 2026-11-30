@@ -386,6 +386,26 @@ it('5. il rendiconto di una gestione che riguarda solo il gruppo passa sempre; l
     expect($diTutti)->toBe(['rendiconto_gestione:' . $gestione]);
 });
 
+it('5. il rendiconto di una gestione del gruppo scritto a mano: la riga del rischio dice che è fra i punti proposti, con il nome (Coda 792)', function () {
+    $s = adgViaRoma($this);
+    $s->gestione('Serranda box', 'straordinaria')->voce('Serranda box', 'Serranda', 600000, ['Box' => 100]);
+    $a = adgAssemblea($this, $s);
+    $punto = ['testo' => 'Approvazione del rendiconto della serranda', 'materia' => 'rendiconto', 'maggioranza' => 'ordinaria', 'ambito' => 'condominio'];
+    $frase = 'Il rendiconto è di tutto il condominio: con i soli condòmini del gruppo la delibera è annullabile da chi non è convocato. Mettilo in un\'assemblea di tutto '
+        . 'il condominio, o premi «Mettilo lo stesso».';
+
+    $this->actingAs($s->admin)->post(route('admin.gestionale.assemblee.punti.store', [$s->c, $a]), $punto)
+        ->assertSessionHasErrors(['materia' => $frase . ' Se è il rendiconto di «Serranda box», lo trovi fra i punti proposti qui sopra.']);
+    // Riscrivendo un punto, la finestra non ha l'elenco dei proposti sopra il modulo.
+    $primo = $a->punti()->where('numero', 1)->firstOrFail();
+    $this->actingAs($s->admin)->patch(route('admin.gestionale.assemblee.punti.update', [$s->c, $a, $primo]), $punto)
+        ->assertSessionHasErrors(['materia' => $frase . ' Se è il rendiconto di «Serranda box», lo trovi fra i punti proposti.']);
+    // Una straordinaria non ha il preventivo fra i proposti: la riga non lo promette.
+    $this->actingAs($s->admin)->post(route('admin.gestionale.assemblee.punti.store', [$s->c, $a]), ['materia' => 'preventivo'] + $punto)
+        ->assertSessionHasErrors(['materia' => 'Il preventivo è di tutto il condominio: con i soli condòmini del gruppo la delibera è annullabile da chi non è convocato. '
+            . 'Mettilo in un\'assemblea di tutto il condominio, o premi «Mettilo lo stesso».']);
+});
+
 it('6. il verbale dice il gruppo nell\'intestazione e dopo la costituzione, e va nel registro del gruppo, dal n. 1', function () {
     $s = adgViaRoma($this);
     $a = SalaDiViaRoma12::convoca(adgAssemblea($this, $s), $s);

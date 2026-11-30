@@ -440,13 +440,13 @@ async function invia() {
                                     </tr>
                                 </tfoot>
                             </table>
-                            <p class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>
+                            <p v-if="!opzioni.annullato" class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>
                         </div>
                         <ul v-if="opzioni.parte_in_piu.length || !opzioni.quote.length" class="space-y-0.5 text-xs">
                             <li v-for="(e, i) in opzioni.parte_in_piu" :key="`piu-${i}`">Parte in più: {{ testoParteInPiu(e) }}</li>
                             <li v-if="opzioni.quote.length === 0 && opzioni.parte_in_piu.length === 0">Il versamento non è imputato a nessuna quota.</li>
                         </ul>
-                        <p v-if="!opzioni.quote.length" class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>
+                        <p v-if="!opzioni.quote.length && !opzioni.annullato" class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>
                         <p v-for="(c, i) in opzioni.compensazioni_escluse" :key="`comp-${i}`" class="text-xs text-muted-foreground">
                             Nello stesso incasso il credito di {{ c.persona }} ha coperto {{ euro(c.importo) }} delle sue rate: è una compensazione, non un versamento,
                             e questa ricevuta non la porta. Si legge nel suo estratto conto.
@@ -526,13 +526,13 @@ async function invia() {
                     <!-- Dopo «Prepara l'email»: la ricevuta è uscita (una stampa nel registro); che cosa fare adesso, e i collegamenti se l'email non si è aperta. -->
                     <div v-if="preparata" :class="[riquadroVerde, 'space-y-1']">
                         <p v-if="preparata.modo === 'condivisa'">
-                            Il PDF è pronto e la ricevuta risulta stampata. Nel programma di posta che hai scelto scrivi l'indirizzo<template v-if="preparata.a.length">: {{ preparata.a.join(', ') }}</template>.
+                            Il PDF è pronto e la ricevuta risulta preparata per l'email. Nel programma di posta che hai scelto scrivi l'indirizzo<template v-if="preparata.a.length">: {{ preparata.a.join(', ') }}</template>.
                         </p>
                         <p v-else-if="preparata.modo === 'annullata'">
-                            Il PDF è pronto e la ricevuta risulta stampata. Hai chiuso la condivisione: puoi aprire l'email o scaricare il PDF da qui.
+                            Il PDF è pronto e la ricevuta risulta preparata per l'email. Hai chiuso la condivisione: puoi aprire l'email o scaricare il PDF da qui.
                         </p>
                         <p v-else>
-                            Il PDF è pronto e la ricevuta risulta stampata. Allega il PDF scaricato ({{ preparata.nome }}) all'email che si è aperta, poi mandala.
+                            Il PDF è pronto e la ricevuta risulta preparata per l'email. Allega il PDF scaricato ({{ preparata.nome }}) all'email che si è aperta, poi mandala.
                         </p>
                         <p class="flex flex-wrap gap-x-3">
                             <a :href="preparata.mailto" class="underline">Apri l'email</a>

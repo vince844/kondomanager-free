@@ -14,7 +14,7 @@
  * La pagina (`resources/js/pages/anagrafiche/AnagraficheEdit.vue`) rimanda ogni campo come lo ha ricevuto, la data
  * compresa, se non la si tocca.
  *
- * Cosa NON copre: una data che non è una data (Coda 403, punto 2, nella 1.12); il portale (`user.anagrafiche.*`).
+ * Cosa NON copre: una data che non è una data (Coda 403, punto 2: `DataNonValidaNeiModuliTest`); il portale (`user.anagrafiche.*`).
  */
 
 use App\Enums\Role;

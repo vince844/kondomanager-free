@@ -42,6 +42,7 @@ return [
     'chiusi' => 'Closed',
     'in_moderazione' => 'Moderated',
     'con_lo_studio' => 'With the office',
+    'prima_del_cambio' => 'Before the recipients changed',
     'discussione_privata_portale' => 'Only you and the office can read this thread.',
     'discussione_privata_pannello' => 'Only this person and the office can read this thread.',
     'consenti_hint' => 'Disabled, nobody can write new comments, not even the office. Existing comments remain visible.',

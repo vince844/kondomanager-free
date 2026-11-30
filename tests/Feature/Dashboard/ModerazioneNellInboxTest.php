@@ -246,7 +246,7 @@ it('la regola sta in FasceDeiCompiti: il tipo «da_moderare» è a parte, come l
 
     expect($fasce->fascia('2020-01-01', 'da_moderare'))->toBe('da_moderare')
         ->and(FasceDeiCompiti::gruppo('da_moderare'))->toBe('da_moderare')
-        ->and(FasceDeiCompiti::GRUPPI)->toBe(['scaduti', 'segnalazioni', 'bonifici', 'da_moderare', 'avanti']);
+        ->and(FasceDeiCompiti::GRUPPI)->toBe(['da_decidere', 'scaduti', 'segnalazioni', 'bonifici', 'da_moderare', 'avanti']);
 });
 
 it('nell\'elenco il gruppo sta dopo le segnalazioni e i bonifici, prima degli altri', function () {

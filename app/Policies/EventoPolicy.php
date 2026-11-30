@@ -75,7 +75,7 @@ class EventoPolicy
         }
 
         if ($user->hasPermissionTo(Permission::EDIT_EVENTS->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroFuoriPannello($user, $evento))) {
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroFuoriPannello($user, $evento))) {
             return Response::allow();
         }
 
@@ -159,7 +159,7 @@ class EventoPolicy
         }
 
         if ($user->hasPermissionTo(Permission::DELETE_EVENTS->value)
-            && ($user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroFuoriPannello($user, $evento))) {
+            && ($user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value) || $this->nelPerimetroFuoriPannello($user, $evento))) {
             return Response::allow();
         }
         

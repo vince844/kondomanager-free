@@ -9,6 +9,8 @@ use App\Services\RegistroModifiche\AttiSulleUtenze;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\NewUserEmailNotification;
+use App\Support\Allegati\RegoleAllegati;
+use App\Support\PortaleCondomini;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -49,6 +51,12 @@ class UserReinviteController extends Controller
         // (`User::haNellaPortata()`, Coda 258, decisione 134.1). Il rifiuto dice perché. Un'email che
         // non è di nessuno ha il solo permesso, e finisce nel messaggio d'errore qui sotto.
         Gate::authorize('reinvite', $user ?? User::class);
+
+        // Portale spento: il reinvito di un condòmino non parte e non gli azzera la password. Chi ha il pannello (lo
+        // studio) si reinvita come sempre: il portale spento riguarda i condòmini.
+        if ($user !== null && PortaleCondomini::spento() && ! RegoleAllegati::haPannello($user)) {
+            return to_route('utenti.index')->with($this->flashWarning(PortaleCondomini::REINVITO_SPENTO));
+        }
 
         try {
 

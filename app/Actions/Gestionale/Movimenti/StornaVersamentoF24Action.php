@@ -68,6 +68,20 @@ class StornaVersamentoF24Action
 
             $originale = $delega->scrittura;
 
+            // «Annulla la segnatura» di una ritenuta segnata versata fuori dal programma senza l'uscita («È già nel programma»): il programma non
+            // aveva scritto niente, e non scrive niente. La delega va «stornata» con il motivo, e le sue ritenute tornano da versare.
+            if (! $originale && $delega->isFuoriDalProgramma()) {
+                $delega->update([
+                    'stato' => StatoDelegaF24::STORNATA,
+                    'motivo_annullamento' => $motivo,
+                    'saldo' => (int) $delega->totale_debito,
+                ]);
+                // Nessuna scrittura di storno: la riga del registro la scrive il gesto, con il motivo.
+                \App\Services\RegistroModifiche\RegistroModifiche::gesto(\App\Services\RegistroModifiche\GestiDelRegistro::segnaturaAnnullata($delega, $motivo));
+
+                return $delega->fresh(['righe', 'scrittura']);
+            }
+
             if (! $originale) {
                 throw new \DomainException('La delega risulta versata ma non ha una scrittura collegata.');
             }
@@ -86,7 +100,8 @@ class StornaVersamentoF24Action
                 // risale dalla scrittura di storno (es. il registro di contabilità, che cerca la
                 // delega anche sul padre) non trova più «Erario» come controparte.
                 'scrittura_padre_id' => $originale->id,
-                'data_registrazione' => $data,
+                // Annotato oggi; la data dello storno è la data del fatto.
+                'data_registrazione' => DateHelper::oggiUtente(),
                 'data_competenza' => $data,
                 'causale' => "Storno versamento F24 — {$motivo}",
                 'tipo_movimento' => TipoMovimentoContabile::STORNO_PAGAMENTO_F24,
@@ -127,5 +142,37 @@ class StornaVersamentoF24Action
         }
 
         return $stornata;
+    }
+
+    /**
+     * L'avviso prima di «Annulla la segnatura» di una ritenuta segnata versata fuori dal programma **senza** la scrittura: l'annullamento non ha una
+     * data sua, e la ritenuta torna da versare anche nel passato. Se il giorno del versamento cade in un esercizio chiuso, o con il rendiconto
+     * approvato, le stampe di quell'esercizio rifatte da ora cambiano: la scheda lo dice prima. Con la scrittura lo storno ha la sua data e il passato
+     * non cambia: nessun avviso. Null anche quando l'esercizio è aperto e senza rendiconto approvato.
+     */
+    public static function avvisoAnnullaSegnatura(DelegaF24 $delega): ?string
+    {
+        if (! $delega->isFuoriDalProgramma() || $delega->stato !== StatoDelegaF24::VERSATA || $delega->scrittura_contabile_id !== null
+            || $delega->data_versamento === null) {
+            return null;
+        }
+        $data = $delega->data_versamento->toDateString();
+        $esercizio = app(SegnaVersataFuoriF24Action::class)->esercizioDellaData((int) $delega->condominio_id, $data);
+        if ($esercizio === null) {
+            return null;
+        }
+        $approvata = \App\Models\Gestionale\RendicontoVersione::query()->where('esercizio_id', $esercizio->id)
+            ->where('stato', \App\Models\Gestionale\RendicontoVersione::APPROVATA)->whereNotNull('data_delibera')->orderByDesc('numero')->first(['id', 'data_delibera']);
+        $chiuso = $esercizio->stato !== 'aperto';
+        if (! $chiuso && $approvata === null) {
+            return null;
+        }
+        $come = implode(', ', array_filter([
+            $chiuso ? 'che è chiuso' : null,
+            $approvata !== null ? 'con il rendiconto approvato il '.\Carbon\Carbon::parse($approvata->data_delibera)->format('d/m/Y') : null,
+        ]));
+
+        return 'Il '.$delega->data_versamento->format('d/m/Y').' è nell\'esercizio «'.$esercizio->nome.'», '.$come
+            .': le stampe di quell\'esercizio rifatte da ora mostreranno la ritenuta da versare.';
     }
 }

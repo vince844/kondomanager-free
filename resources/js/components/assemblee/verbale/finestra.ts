@@ -76,3 +76,14 @@ export function menuFuoriDallaFinestra(lista: HTMLElement, componente: { $refs: 
         window.removeEventListener('resize', posa);
     };
 }
+
+/**
+ * Il menu largo quanto le sue voci, mai meno del campo, per un campo stretto: le voci lunghe («Un provvedimento del giudice») si leggono intere invece
+ * di tagliarsi. Appeso come `menuFuoriDallaFinestra`; il foglio dei menu dei moduli (`menu-campo`) non vale fuori dal campo, e le voci non vanno a capo.
+ */
+export function menuLargoQuantoLeVoci(lista: HTMLElement, componente: { $refs: { toggle: HTMLElement } }, { width }: { width: string }): () => void {
+    const smetti = menuFuoriDallaFinestra(lista, componente, { width: 'max-content' });
+    Object.assign(lista.style, { minWidth: width, maxWidth: 'calc(100vw - 2rem)' });
+
+    return smetti;
+}

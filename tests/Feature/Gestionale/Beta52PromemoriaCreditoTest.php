@@ -52,6 +52,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/Beta52TotaliScenari.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -257,9 +258,11 @@ it('T2.11 il rimborso di un credito puro per intero: restante zero, e la frase n
     b52tApprova($this, $s, $piano);
     $quota = RataQuote::find(b52tQuotaId($s, $piano, 'bice', 'D', 1));
 
+    // Le entrate dell'anno della rata 1, in bozza: il modulo le rimborsa dopo l'emissione. Il rimborso già scritto così si segue da qui.
     $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $quota->id, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => '20,00', 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ])->assertSessionHasErrors('importo');
+    t4e_rimborsoGiaScritto($quota, $s['cassa'], '2026-03-06', 2000);
 
     $b = b52tBice($s, $piano);
     expect([$b['status'], $b['originale'], $b['pagato'], $b['restante'], $b['da_compensare']])->toBe(['paid', -2000, -2000, 0, 0]);
@@ -459,9 +462,8 @@ it('T2.20 un credito puro salvato nella forma 1.8.0, migrato e poi rimborsato pe
     (require database_path('migrations/'.B52T_MIGRAZIONE_CREDITO.'.php'))->up();
     expect($evento->fresh()->description)->toBe($testa . B52T_DOPO_IL_DUE_PUNTI . B52T_FRASE_CREDITO_RESTA); // la migrazione ha tolto la promessa falsa
 
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
-        'rata_quote_id' => b52tQuotaId($s, $piano, 'bice', 'D', 1), 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => '20,00', 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    // Il rimborso delle entrate della rata 1 in bozza, già scritto prima che il modulo aspettasse l'emissione.
+    t4e_rimborsoGiaScritto(RataQuote::findOrFail(b52tQuotaId($s, $piano, 'bice', 'D', 1)), $s['cassa'], '2026-03-06', 2000);
 
     $b = b52tBice($s, $piano);
     expect([$b['status'], $b['restante']])->toBe(['paid', 0]);

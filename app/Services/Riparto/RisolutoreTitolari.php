@@ -142,14 +142,10 @@ class RisolutoreTitolari
                             ->whereColumn('continua.tipologia', "{$esterna}.tipologia")
                             ->whereColumn('continua.id', '!=', 'orfana.id')
                             ->where('continua.attivo', true)
-                            ->where(fn ($w) => $w->where(fn ($fra) => $fra->whereNotNull('continua.data_inizio')
-                                ->whereRaw("{$this->dataSql('continua.data_inizio')} > {$this->dataSql('orfana.data_fine')}")
-                                ->whereRaw("{$this->dataSql('continua.data_inizio')} < {$this->dataSql("{$esterna}.data_inizio")}"))
-                                ->orWhere(fn ($copre) => $copre
-                                    ->where(fn ($d) => $d->whereNull('continua.data_inizio')
-                                        ->orWhereRaw("{$this->giornoPrimaSql($this->dataSql('continua.data_inizio'))} <= {$this->dataSql('orfana.data_fine')}"))
-                                    ->where(fn ($a) => $a->whereNull('continua.data_fine')
-                                        ->orWhereRaw("{$this->dataSql('continua.data_fine')} > {$this->dataSql('orfana.data_fine')}"))))))
+                            // Solo chi comincia dopo la fine: un comproprietario che c'era già non la continua.
+                            ->whereNotNull('continua.data_inizio')
+                            ->whereRaw("{$this->dataSql('continua.data_inizio')} > {$this->dataSql('orfana.data_fine')}")
+                            ->whereRaw("{$this->dataSql('continua.data_inizio')} < {$this->dataSql("{$esterna}.data_inizio")}")))
                     ->whereNotExists(fn ($sub) => $sub->from('subentri')
                         // Un passaggio annullato (beta.37) non conta: lo scope del modello qui non arriva.
                         ->whereNull('subentri.annullato_il')
@@ -416,11 +412,52 @@ class RisolutoreTitolari
     }
 
     /**
+     * Il caso che la regola del buco non sa leggere: dopo che un titolare è uscito senza un passaggio, sulla stessa coppia entrano a mano righe che
+     * insieme valgono più della sua quota (Bianchi 50 esce il 30/06, Gialli 50 dal 05/07, Rossi 50 dal 15/07). La prima conta dalla sua data, come chi
+     * è entrato al posto di chi è uscito; se in realtà era un comproprietario da prima, la sua data è sbagliata. Solo i ruoli che rispondono verso il
+     * condominio, solo le righe accese. Una voce per riga: `riga` (quella che conta dalla sua data) e `uscita` (la riga chiusa che prende il suo posto).
+     *
+     * @return list<array{riga: object, uscita: object}>
+     */
+    public function entratiAlPostoDiChiEUscito(Collection $righeUnita): array
+    {
+        $avvisi = [];
+        $righe = $righeUnita->filter(fn ($r) => (bool) ($r->attivo ?? true) && ($r->tipologia ?? null) !== 'inquilino')->values();
+        foreach ($righe->groupBy(fn ($r) => (string) ($r->tipologia ?? '')) as $coppia) {
+            foreach ($coppia as $riga) {
+                $inizio = $this->giorno($riga->data_inizio ?? null);
+                if ($inizio === null || $this->entrataConPassaggio($riga)) {
+                    continue;
+                }
+                $contigua = $coppia->contains(fn ($r) => $r !== $riga && ($f = $this->giorno($r->data_fine ?? null)) !== null && $f->equalTo($inizio->subDay()));
+                if ($contigua) {
+                    continue;
+                }
+                foreach ($coppia as $uscita) {
+                    $fine = $this->giorno($uscita->data_fine ?? null);
+                    if ($uscita === $riga || $fine === null || ! $fine->lt($inizio->subDay())) {
+                        continue;
+                    }
+                    $dopo = $coppia->filter(fn ($r) => $r !== $uscita && ($i = $this->giorno($r->data_inizio ?? null)) !== null && $i->gt($fine));
+                    $primaDiLei = $dopo->contains(fn ($r) => $this->giorno($r->data_inizio)->lt($inizio));
+                    if (! $primaDiLei && (float) $dopo->sum(fn ($r) => (float) ($r->quota ?? 0)) > (float) ($uscita->quota ?? 0) + 0.0001) {
+                        $avvisi[] = ['riga' => $riga, 'uscita' => $uscita];
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $avvisi;
+    }
+
+    /**
      * (c) Il buco fra due titolari scritti a mano: sulla stessa coppia c'è una riga chiusa **prima** del giorno prima che nessun'altra continua (il
      * giorno dopo la sua fine non c'è nessun altro della coppia, e nessuna riga comincia fra quella fine e questa), e
      * questa è la prima della coppia a cominciare dopo quella fine (a pari data, tutte quelle che cominciano quel giorno). Allora la sua `data_inizio`
      * è una decorrenza, come con il passaggio registrato: chi entra non paga i giorni di chi c'era prima, e i giorni in mezzo restano scoperti
      * (`giorniScoperti`). Il comproprietario censito accanto a una vendita non è toccato: la riga chiusa ha già chi la continua, la riga di chi compra.
+     * Un comproprietario che c'era già prima della fine non la continua: chi entra dopo paga dalla sua data, qualunque sia la data scritta dell'altro.
      * La forma SQL è in {@see vincolaQuery()}; le righe spente non contano, come là.
      */
     private function primaDopoUnaRigaOrfana(object $riga, CarbonImmutable $inizio, Collection $righeStessaCoppia): bool
@@ -432,17 +469,15 @@ class RisolutoreTitolari
             if ($fine === null || ! $fine->lt($inizio->subDay())) {
                 continue;
             }
-            // Continuata: un'altra riga comincia fra la sua fine e questa, oppure il giorno dopo la sua fine qualcun altro della coppia c'era già
-            // (un comproprietario o un coinquilino: allora non c'è un buco).
+            // Continuata: un'altra riga comincia fra la sua fine e questa. Un comproprietario o un coinquilino che c'era già prima della fine non la
+            // continua: la sua parte resta vuota e chi entra dopo conta dalla sua data.
             $continuata = $stessa->contains(function ($r) use ($orfana, $fine, $inizio) {
                 if ($r === $orfana) {
                     return false;
                 }
                 $suoInizio = $this->giorno($r->data_inizio ?? null);
-                $suaFine = $this->giorno($r->data_fine ?? null);
 
-                return ($suoInizio !== null && $suoInizio->gt($fine) && $suoInizio->lt($inizio))
-                    || (($suoInizio === null || $suoInizio->subDay()->lte($fine)) && ($suaFine === null || $suaFine->gt($fine)));
+                return $suoInizio !== null && $suoInizio->gt($fine) && $suoInizio->lt($inizio);
             });
             if (! $continuata) {
                 return true;

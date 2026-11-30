@@ -31,6 +31,8 @@ export interface VoceCarrello {
     spesa_vecchia?: boolean;
     periodo_nell_esercizio?: boolean;
     selezionata?: boolean;
+    /** Le righe di un'unità con la data fuori dal periodo del piano che hanno il menu «A chi va» (`AChiVaLaSpesaVecchia`). */
+    a_chi_va?: unknown[];
 }
 
 export interface ContestoCarrello {
@@ -79,7 +81,8 @@ export function avvisoFatturaNelCarrello(f: VoceCarrello, c: ContestoCarrello): 
 
     // La spesa vecchia senza periodo, non pregressa: sull'ordinaria il riparto non indovina chi era titolare quando il costo è maturato, e divide sui giorni
     // di quest'anno anche la parte di una sola unità (`CalcoloQuoteService::giornoDellaSpesaPersonale`). Sulla straordinaria decide la delibera.
-    if (f.spesa_vecchia && !c.gestioneStraordinaria) {
+    // Con il menu «A chi va» sotto la fattura la scelta si fa lì: la frase che manda a scrivere il periodo non serve.
+    if (f.spesa_vecchia && !c.gestioneStraordinaria && !(f.a_chi_va && f.a_chi_va.length > 0)) {
         return { tono: 'avviso', testo: `Fattura di prima dell'esercizio, senza competenza dichiarata: si ripartirà sui giorni di quest'anno, anche la parte di una sola unità. ${PAGA_CHI_ERA_TITOLARE}.` };
     }
 

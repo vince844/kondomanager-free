@@ -82,3 +82,57 @@ it('una copertura confermata senza il giroconto non dice che il fondo ha già pa
 
     expect($gestione['coperture'][0])->not->toContain('ha già pagato')->toContain('se usare il fondo lo decide l\'assemblea quando approva');
 });
+
+/**
+ * La fattura stornata con la sua copertura dal fondo e la nota dello storno, che ricopia la copertura col segno meno, come le scrive lo storno
+ * (`StornoFatturaController`): la fattura «stornata» con `dati_extra.stornata_da_id`, la nota con `dati_extra.nota_storno`. `$notaVecchia`: la nota
+ * delle versioni più vecchie, senza la sua chiave (si riconosce dall'id scritto sulla fattura).
+ */
+function cfxStornata($test, array $s, bool $notaVecchia = false): void
+{
+    $fattura = cpmSpesa($s, $s['giornale'], $s['pulizie'], 330000, ['competenza_dal' => null, 'competenza_al' => null]);
+    $nota = cpmSpesa($s, $s['giornale'], $s['pulizie'], -330000, ['tipo' => 'nota_credito']);
+    $fondo = DB::table('conti_contabili')->insertGetId(['condominio_id' => $s['c']->id, 'codice' => '15.11', 'nome' => 'Fondo lavori', 'tipo' => 'attivo', 'categoria' => 'liquidita',
+        'created_at' => now(), 'updated_at' => now()]);
+    foreach ([[$fattura, 30000], [$nota, -30000]] as [$id, $importo]) {
+        DB::table('fattura_coperture')->insert(['fattura_passiva_id' => $id, 'tipo_copertura' => 'fondo_riserva', 'importo' => $importo, 'stato' => 'pianificata', 'fondo_id' => $fondo,
+            'created_at' => now(), 'updated_at' => now()]);
+    }
+    DB::table('fatture_passive')->where('id', $fattura)->update(['stato_pagamento' => 'stornata', 'dati_extra' => json_encode(['is_stornata' => true, 'stornata_da_id' => $nota])]);
+    DB::table('fatture_passive')->where('id', $nota)->update(['dati_extra' => json_encode($notaVecchia ? [] : ['nota_storno' => 'Storno automatico'])]);
+}
+
+it('la copertura dal fondo di una fattura stornata non resta fra le frasi del conguaglio, né quella della nota dello storno', function (bool $notaVecchia) {
+    $s = cpcViaVerdi($this);
+    cpcRateEIncassi($this, $s);
+    cfxStornata($this, $s, $notaVecchia);
+
+    expect(app(\App\Services\Gestionale\ConguaglioDelRendiconto::class)->copertureDaiFondi($s['e']))->toBe([]);
+})->with(['la nota con la sua chiave' => false, 'la nota delle versioni più vecchie' => true]);
+
+it('accanto alla fattura stornata, la copertura di una fattura viva resta, sola', function () {
+    [$s, $p, $numero] = cfxCaso($this, false);
+    cfxStornata($this, $s);
+    $coperture = app(\App\Services\Gestionale\ConguaglioDelRendiconto::class)->copertureDaiFondi($s['e']);
+
+    expect($coperture[$s['g']->id] ?? [])->toHaveCount(1)
+        ->and($coperture[$s['g']->id][0])->toContain('la fattura n. '.$numero.' indica la copertura');
+});
+
+it('la fattura stornata nell\'esercizio dopo: il rendiconto del suo esercizio, dove la spesa resta, dice ancora la copertura dal fondo', function () {
+    $s = cpcViaVerdi($this);
+    cpcRateEIncassi($this, $s);
+    cfxStornata($this, $s);
+    // Lo storno nel 2027: la scrittura della nota va nell'esercizio dopo, la competenza della fattura resta nel 2026.
+    $dopo = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => '2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
+    $stornata = DB::table('fatture_passive')->where('condominio_id', $s['c']->id)->where('stato_pagamento', 'stornata')->first(['id', 'numero_documento', 'dati_extra']);
+    $nota = (int) json_decode($stornata->dati_extra, true)['stornata_da_id'];
+    DB::table('scritture_contabili')->whereIn('id', DB::table('fattura_scrittura')->where('fattura_passiva_id', $nota)->pluck('scrittura_contabile_id'))
+        ->update(['esercizio_id' => $dopo->id, 'data_competenza' => '2027-01-15', 'data_registrazione' => '2027-01-15']);
+
+    $coperture = app(\App\Services\Gestionale\ConguaglioDelRendiconto::class)->copertureDaiFondi($s['e']);
+    expect($coperture[$s['g']->id] ?? [])->toHaveCount(1)
+        ->and($coperture[$s['g']->id][0])->toContain('la fattura n. '.$stornata->numero_documento.' indica la copertura dello sforo con il fondo «Fondo lavori», € 300,00.')
+        // Nell'esercizio dello storno non c'è la spesa: niente frase.
+        ->and(app(\App\Services\Gestionale\ConguaglioDelRendiconto::class)->copertureDaiFondi($dopo))->toBe([]);
+});

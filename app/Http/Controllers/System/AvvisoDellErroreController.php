@@ -70,7 +70,19 @@ class AvvisoDellErroreController extends Controller
 
         $nota = trim((string) ($dati['nota'] ?? ''));
         $compito = new CompitoDellErrore();
-        DB::transaction(function () use ($volta, $utente, $nota, $compito) {
+        // Due avvisi nello stesso istante: il blocco sull'errore, come prima istruzione, li mette in fila (stessa volta, o due volte dello stesso errore);
+        // poi la volta riletta con il blocco dice se l'altro l'ha già segnata. L'ordine è sempre errore, poi volta. Il controllo qui sopra resta la via
+        // corta per il caso solito.
+        $esito = DB::transaction(function () use (&$volta, $utente, $nota, $compito) {
+            $errore = Errore::query()->whereKey($volta->errore_id)->lockForUpdate()->first();
+            $volta = VoltaDellErrore::query()->whereKey($volta->id)->lockForUpdate()->first();
+            if ($errore === null || $volta === null) {
+                return 'sparita';
+            }
+            if ($volta->avvisato_il !== null) {
+                return 'gia';
+            }
+            $volta->setRelation('errore', $errore);
             $volta->forceFill([
                 'avvisato_da' => $utente->id,
                 'avvisato_il' => now(),
@@ -79,7 +91,15 @@ class AvvisoDellErroreController extends Controller
             ])->save();
             $volta->errore->forceFill(['stato' => Errore::AVVISATO])->save();
             $compito->avvisato($volta, $utente);
+
+            return null;
         });
+        if ($esito === 'gia') {
+            return $this->risposta($request, 409, __('errors.avviso_gia'), false);
+        }
+        if ($esito === 'sparita') {
+            return $this->risposta($request, 404, __('errors.avviso_non_trovato'), false);
+        }
         // Un'email per errore (Coda 788, decisione 713): parte solo se questo avviso ha fatto nascere il compito.
         if ($compito->compitoNato) {
             $this->mandaLeEmail($volta, $utente);

@@ -124,6 +124,17 @@ describe('prima di emettere', () => {
         expect(NOTA_INTERESSI).not.toMatch(/art\.|presum|quietanza/i);
     });
 
+    test('di un incasso annullato non dice di stornarlo e registrarlo di nuovo, con le quote o senza', async () => {
+        await apri(opzioni({ annullato: true, storno: { data: '2026-02-05', protocollo: 'RET-2026-00001' } }));
+        expect(testo()).toContain('Incasso annullato il 05/02/2026');
+        expect(testo()).not.toContain('Se non è giusto, storna l\'incasso');
+
+        finestra?.unmount();
+        document.body.innerHTML = '';
+        await apri(opzioni({ annullato: true, storno: null, quote: [] }));
+        expect(testo()).not.toContain('Se non è giusto, storna l\'incasso');
+    });
+
     test('la nota parte vuota', async () => {
         await apri(opzioni());
 

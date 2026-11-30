@@ -23,6 +23,15 @@ trait ValidatesImmobileAnagraficaPivot
     protected function withPivotValidator($validator, $tipologiaField = 'tipologia', $quotaField = 'quota')
     {
         $validator->after(function ($validator) use ($tipologiaField, $quotaField) {
+            // Con una data che non si legge le guardie non hanno periodi da confrontare (le leggerebbero, e risponderebbero con
+            // una pagina 500): l'errore sul campo c'è già, dalla regola `date` (Coda 403, punto 2).
+            foreach (['data_inizio', 'data_fine'] as $campo) {
+                $valore = $this->input($campo);
+                if (! blank($valore) && (! is_string($valore) || date_create($valore) === false)) {
+                    return;
+                }
+            }
+
             $immobile = $this->route('immobile');
             // Dalla 1.11.0-beta.31 la rotta di modifica porta la **riga** (`{titolarita}`,
             // `TitolaritaImmobile`), non la persona: la riga in modifica si esclude per `id`.

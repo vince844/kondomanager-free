@@ -222,14 +222,11 @@ class AppServiceProvider extends ServiceProvider
         // GESTIONE PROXY (Spostata in bootstrap/app.php per standard Laravel 11)
         // ====================================================================
 
-        // L'ultimo accesso di ogni utente. Un solo ascoltatore copre tutte e tre le porte —
-        // modulo, doppia autenticazione e cookie *remember me* — perché passano tutte da
-        // `SessionGuard`, che emette questo evento.
-        Event::listen(\Illuminate\Auth\Events\Login::class, \App\Listeners\AggiornaUltimoAccesso::class);
-        // L'avviso dell'accesso da un dispositivo nuovo (`App\Listeners\AvvisaDispositivoNuovo`, Coda 385) ascolta lo
-        // stesso evento e non si iscrive qui: lo trova la scoperta degli ascoltatori di Laravel in `app/Listeners`, e una
-        // seconda iscrizione lo farebbe girare due volte (due avvisi per un accesso). `AvvisoDispositivoNuovoTest`
-        // conta un avviso solo.
+        // Gli ascoltatori di `Login` — l'ultimo accesso (`App\Listeners\AggiornaUltimoAccesso`) e l'avviso dell'accesso da un
+        // dispositivo nuovo (`App\Listeners\AvvisaDispositivoNuovo`, Coda 385) — non si iscrivono qui: li trova la scoperta
+        // degli ascoltatori di Laravel in `app/Listeners`, e una seconda iscrizione li fa girare due volte (due scritture e
+        // due avvisi per un accesso). `UltimoAccessoUnaVoltaTest` e `AvvisoDispositivoNuovoTest` lo contano. Un solo
+        // ascoltatore copre le tre porte (modulo, doppia autenticazione, «ricordami»): passano tutte da `SessionGuard`.
 
         // Sincronizza la versione dopo ogni migrazione
         Event::listen(MigrationsEnded::class, function () {

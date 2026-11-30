@@ -83,9 +83,10 @@ describe('PianoRateDettaglioGuide — la voce di spesa negativa', () => {
         // `BudgetMovementService::controllaSpesaNegativa`: sorgente o destinazione nominata dall'avviso (con il capitolo del piano da cui il motore scende fino
         // a lei); come destinazione anche ogni spesa con l'importo negativo e il capitolo fuori dal piano che passerebbe la copia a un sottoconto così.
         expect(testo).toContain('Una voce di spesa che il piano conta con un importo negativo, il suo o quello della copia, non cede e non riceve budget, e nemmeno il '
-            + 'capitolo del piano che la ripartisce: il piano la addebita in positivo, e lo spostamento cambierebbe il totale. È la voce che nomina l\'avviso in cima alla pagina. '
-            + 'Non riceve budget neanche una voce di spesa scritta con il meno che il piano non conta così, né un capitolo fuori dal piano che la ripartirebbe: il piano '
-            + 'la addebiterebbe in positivo. I menu non offrono queste voci dove il programma le rifiuterebbe.');
+            + 'capitolo del piano che la ripartisce: il piano la addebita in positivo, e lo spostamento cambierebbe il totale. È la voce che nomina l\'avviso in cima alla pagina.');
+        expect(testo).toContain('Non riceve budget neanche una voce di spesa scritta con il meno che il piano non conta così, né un capitolo fuori dal piano che la '
+            + 'ripartirebbe: il piano la addebiterebbe in positivo.');
+        expect(testo).toContain('I menu non offrono queste voci dove il programma le rifiuterebbe.');
     });
 
     test('T297.54 la guida non dice che il capitolo sopra la voce negativa non riceve budget comunque: lo dice del capitolo che la ripartisce', () => {

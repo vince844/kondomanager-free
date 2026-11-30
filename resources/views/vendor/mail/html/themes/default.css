@@ -114,7 +114,7 @@ img { max-width: 100%; }
     }
 }
 
-.header a {
+.header .header-nome {
     color: #ffffff;
     font-size: 18px;
     font-weight: bold;

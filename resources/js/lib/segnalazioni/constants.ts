@@ -3,30 +3,33 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { CircleCheck, CircleX, History, CircleArrowUp, CircleArrowRight, CircleArrowDown, CircleAlert, Clock, FileText, Lock } from 'lucide-vue-next';
+import { trans } from 'laravel-vue-i18n';
 import type { PriorityType, StatoType, PublishedType } from '@/types/segnalazioni';
   
+  // Le etichette delle tendine (priorità, stato, pubblicazione) sono lette (getter): la tendina cerca nella parola che si legge, non nella chiave di
+  // traduzione, e si rileggono quando arrivano le traduzioni.
   export const priorityConstants: PriorityType[] = [
     { 
       value: 'bassa', 
-      label: 'segnalazioni.priority.low', 
+      get label() { return trans('segnalazioni.priority.low') }, 
       icon: CircleArrowDown,
       colorClass: 'text-green-500 bg-transparent'
     },
     { 
       value: 'media', 
-      label: 'segnalazioni.priority.medium', 
+      get label() { return trans('segnalazioni.priority.medium') }, 
       icon: CircleArrowRight,
       colorClass: 'text-blue-500 bg-transparent'
     },
     { 
       value: 'alta', 
-      label: 'segnalazioni.priority.high', 
+      get label() { return trans('segnalazioni.priority.high') }, 
       icon: CircleArrowUp,
       colorClass: 'text-orange-500 bg-transparent'
     },
     { 
       value: 'urgente', 
-      label: 'segnalazioni.priority.urgent', 
+      get label() { return trans('segnalazioni.priority.urgent') }, 
       icon: CircleAlert, 
       colorClass: 'text-red-500 bg-transparent'
     }
@@ -35,19 +38,19 @@ import type { PriorityType, StatoType, PublishedType } from '@/types/segnalazion
   export const statoConstants: StatoType[] = [
     { 
       value: 'aperta', 
-      label: 'segnalazioni.status.open',
+      get label() { return trans('segnalazioni.status.open') },
       icon: CircleCheck,
       colorClass: 'text-green-500 bg-transparent'
     },
     { 
       value: 'in lavorazione', 
-      label: 'segnalazioni.status.in_progress',
+      get label() { return trans('segnalazioni.status.in_progress') },
       icon: History,
       colorClass: 'text-yellow-500 bg-transparent'
     },
     { 
       value: 'chiusa', 
-      label: 'segnalazioni.status.closed',
+      get label() { return trans('segnalazioni.status.closed') },
       icon: CircleX,
       colorClass: 'text-gray-500 bg-transparent'
     },
@@ -58,13 +61,13 @@ import type { PriorityType, StatoType, PublishedType } from '@/types/segnalazion
   export const publishedConstants: PublishedType[] = [
     { 
       value: false, 
-      label: 'segnalazioni.publication.draft',
+      get label() { return trans('segnalazioni.publication.draft') },
       icon: CircleX, 
       colorClass: 'text-red-500 bg-transparent'
     },
     { 
       value: true, 
-      label: 'segnalazioni.publication.published',
+      get label() { return trans('segnalazioni.publication.published') },
       icon: CircleCheck, 
       colorClass: 'text-green-500 bg-transparent'
     }

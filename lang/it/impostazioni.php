@@ -33,7 +33,9 @@ return [
     'backup_error_generic' => 'Si è verificato un errore durante il backup. Riprova.',
     'backup_error_encryption_unsupported' => 'Questo server non supporta la cifratura degli archivi zip: il backup può essere creato solo senza password.',
     'backup_error_no_saved_password' => 'Nessuna password di protezione impostata: impostala nelle impostazioni backup prima di creare un backup cifrato.',
+    'backup_error_description_max' => 'La descrizione può avere al massimo 200 caratteri.',
     'success_remove_backup_password' => 'Password di protezione dei backup rimossa',
+    'success_save_backup_description' => 'Descrizione salvata',
     'backup_success_completed' => 'Backup completato con successo. Scaricalo e conservalo in un luogo sicuro.',
 
     'restore_error_generic' => 'Si è verificato un errore durante il ripristino. Riprova.',
@@ -52,6 +54,10 @@ return [
         'reconfigure_backup_password' => 'È stata adottata la chiave di cifratura del backup: reimposta la password di protezione dei backup nelle impostazioni.',
         'title_failed' => 'Ripristino non riuscito',
         'failed_guidance' => 'L\'applicazione resta in modalità ripristino per sicurezza. Dalla schermata di attesa puoi riprendere il ripristino o sbloccare l\'applicazione; in alternativa ripristina il backup di sicurezza se ne avevi creato uno.',
+        'title_aborted' => 'Ripristino annullato',
+        'aborted_guidance' => 'L\'applicazione è sbloccata, ma il database è a metà. La copia fatta prima del ripristino è l\'ultimo file in storage/app/backups: rimettila a mano (database in db/database.sql, documenti nella cartella files).',
+        'aborted_guidance_untouched' => 'L\'applicazione è sbloccata. Il database non è stato toccato: il gestionale è com\'era.',
+        'aborted_guidance_no_copy' => 'L\'applicazione è sbloccata, ma il database è a metà e non c\'è una copia fatta prima. Rimetti a mano l\'archivio che stavi ripristinando (database in db/database.sql, documenti nella cartella files).',
         'title_none' => 'Nessun ripristino recente',
         'subtitle_none' => 'Non risulta alcun ripristino in corso o appena concluso.',
         'go_to_login' => 'Vai al login',
@@ -80,6 +86,7 @@ return [
         'resume' => 'Riprendi il ripristino',
         'unlock' => 'Sblocca l\'applicazione',
         'unlock_note' => 'Il database potrebbe restare incompleto.',
+        'no_response' => 'Nessuna risposta dal server: riprova fra poco.',
         // Sotto «Sblocca» al posto di `unlock_note`, quando il ripristino si è fermato nel backup di sicurezza.
         'database_untouched' => 'Il ripristino non ha toccato il database: sbloccando, il gestionale riparte con i dati che aveva.',
         'working' => 'Attendere…',
@@ -116,7 +123,8 @@ return [
         'driver_unsupported' => 'Il backup usa un tipo di database non supportato (:driver).',
         'driver_mismatch' => 'Il backup è stato creato con :driver, ma questa installazione usa :current: il ripristino fra database diversi non è supportato.',
         'restore_running' => 'Un ripristino è già in corso.',
-        'backup_running' => 'Un backup è in esecuzione: attendi che finisca prima di ripristinare.',
+        'backup_running' => 'Un backup è in corso: aspetta che finisca, o annullalo dalla sua riga.',
+        'sqlite_manual' => 'Un backup di un\'installazione SQLite si rimette a mano: copia il file db/database.sqlite dell\'archivio al posto del database.',
         'restore_busy' => 'Un\'altra richiesta sta avviando un ripristino: riprova fra qualche secondo.',
         'archive_missing' => 'Dopo l\'avvio del ripristino l\'archivio del backup non si trova più sul server: controlla che non sia stato spostato o eliminato.',
         'extract_write_failed' => 'I file dell\'archivio non si possono scrivere nella cartella temporanea del ripristino: controlla lo spazio libero e i permessi di scrittura sul server.',
@@ -156,7 +164,6 @@ return [
      | Driver descriptions
      | ------------------------------------------------------------------ */
     'driver' => [
-        'smtp_description' => 'Consigliato. Usa un server SMTP esterno (Gmail, Brevo, ecc.)',
         'sendmail_description' => 'Solo per VPS o server dedicati con Postfix e SPF/DKIM configurati.',
     ],
 
@@ -172,7 +179,7 @@ return [
         'general_settings_title' => 'Impostazioni generali',
         'general_settings_description' => 'In questa pagina gestisci le impostazioni generali del programma',
         'cron_settings_title' => 'Automazione cloud (Cron esterno)',
-        'cron_settings_description' => 'Utilizza questa funzione se il tuo hosting non supporta cron jobs ogni minuto. Servizi supportati: cron-job.org',
+        'cron_settings_description' => 'Qui vedi se i lavori automatici del programma (comunicazioni programmate, promemoria delle convocazioni, email) stanno partendo. Se il tuo hosting non permette di programmarli, li può far partire il sito gratuito cron-job.org.',
         'mail_settings_title' => 'Configurazione email',
         'mail_settings_description' => 'Le caselle da cui il programma manda la posta dello studio. Ognuna serve a una cosa: le email ai condòmini partono dalla posta, le convocazioni per PEC dalla casella PEC.',
         'backups_settings_description' => 'Crea, scarica e gestisci i backup completi dell\'applicazione: database, documenti e configurazione.',
@@ -215,6 +222,17 @@ return [
         'print_admin_signature_tooltip' => '<strong>Misura consigliata:</strong> circa 400 × 150 pixel, rettangolare.<br>Ritaglia l\'immagine stretta intorno al tratto: i margini bianchi fanno sembrare la firma piccola. Uno sfondo trasparente resta trasparente, anche su una carta intestata colorata.',
         'backup_preflight_title' => 'Requisiti di sistema',
         'backup_estimated_size' => 'Dimensione stimata',
+        'backup_estimated_about' => 'circa :size',
+        'backup_description' => 'Descrizione',
+        'backup_description_optional' => 'Descrizione (facoltativa)',
+        'backup_description_empty' => 'Vuota: l\'elenco mostra la data.',
+        'backup_list_title' => 'Backup presenti',
+        'backup_list_help' => 'Dal più recente. La descrizione resta anche dopo un ripristino.',
+        'backup_column' => 'Backup',
+        'restore_group_backup' => 'Il backup',
+        'restore_group_confirm' => 'Conferma',
+        'restore_with_safety' => 'Con un backup di sicurezza prima',
+        'restore_without_safety' => 'Senza backup di sicurezza',
         'backup_free_space' => 'Spazio libero',
         'backup_preflight_aes_supported' => 'Cifratura AES-256 disponibile',
         'backup_preflight_aes_unsupported' => 'Cifratura AES-256 non disponibile',
@@ -244,10 +262,12 @@ return [
         'backup_password_warning' => 'Se dimentichi la password il backup è irrecuperabile: non esiste alcun modo di reimpostarla. Nota: Esplora Risorse di Windows non apre gli zip cifrati AES — servono 7-Zip (Windows) o Keka (Mac).',
         'backup_encrypted_badge' => 'Protetto da password',
 
-        'restore_warning' => 'Il ripristino sostituisce TUTTI i dati e i documenti attuali con quelli del backup: l\'operazione non è reversibile (salvo il backup di sicurezza qui sotto). Al termine tutti gli utenti dovranno effettuare di nuovo l\'accesso.',
+        'restore_warning' => 'Il ripristino sostituisce tutti i dati e i documenti con quelli del backup: non si torna indietro, se non con il backup di sicurezza qui sotto. Alla fine tutti dovranno rifare l\'accesso.',
+        'restore_warning_db_only' => 'Il ripristino sostituisce tutti i dati con quelli del backup; i documenti restano quelli di adesso. Non si torna indietro, se non con il backup di sicurezza qui sotto. Alla fine tutti dovranno rifare l\'accesso.',
         'restore_archive_password' => 'Password dell\'archivio (cifrato)',
         'restore_safety_backup' => 'Crea un backup di sicurezza prima di procedere',
-        'restore_safety_backup_hint' => 'Un backup del solo database dello stato attuale, per poter tornare indietro in caso di problemi.',
+        'restore_safety_backup_hint' => 'Una copia di com\'è adesso il database, per poter tornare indietro.',
+        'restore_safety_backup_hint_full' => 'Una copia completa di com\'è adesso (database e documenti), per poter tornare indietro. Occupa spazio quanto un backup completo.',
         'restore_account_password' => 'Conferma con la password del tuo account',
         'restore_in_progress' => 'Ripristino in corso',
         'restore_do_not_close' => 'Non chiudere questa finestra. L\'applicazione tornerà disponibile al termine.',
@@ -296,7 +316,7 @@ return [
         'default_role_title' => 'Ruolo predefinito nuovi utenti',
         'default_role_description' => 'Il ruolo che ricevono automaticamente gli utenti che si registrano dal sito. Chi accetta un invito lo riceve solo se è «utente» o «fornitore»; altrimenti riceve «utente».',
         'default_per_page_title' => 'Righe per pagina negli elenchi',
-        'default_per_page_description' => 'Quante righe mostrano le tabelle a chi non ha ancora scelto. Resta la scelta di ciascuno, elenco per elenco: chi la cambia se la ritrova al rientro.',
+        'default_per_page_description' => 'Quante righe mostrano le tabelle a chi non ha ancora scelto. Resta la scelta di ciascuno, elenco per elenco: chi la cambia se la ritrova al rientro. Libro giornale, registro di contabilità e mastrini partono da 20.',
         'commenti_segnalazioni_moderati_di_serie_title' => 'Commenti delle segnalazioni in moderazione di serie',
         'commenti_segnalazioni_moderati_di_serie_description' => 'Vale per le segnalazioni nuove: i commenti aspettano l\'approvazione, tranne quelli di chi dal pannello li può approvare o pubblicare. Ogni segnalazione si cambia dalla sua scheda.',
         'commenti_comunicazioni_moderati_di_serie_title' => 'Commenti delle comunicazioni in moderazione di serie',
@@ -314,29 +334,23 @@ return [
         'print_settings_title' => 'Impostazioni Stampe PDF',
         'print_settings_description' => 'Lo studio in testa alle stampe, le carte dello studio e quale carta per ogni documento, la nota legale in fondo alle pagine e la firma.',
         'mail_guide_title' => 'Guida alla configurazione',
-        'mail_guide_gmail' => 'Gmail (consigliato per tutti): Attiva la verifica in 2 passaggi, genera una "Password per le App" e usa smtp.gmail.com, porta 587, TLS. Funziona su qualsiasi hosting senza configurazioni DNS.',
         'mail_guide_smtp2go' => 'Altri provider SMTP (Brevo, SMTP2Go, ecc.): richiedono la verifica del dominio mittente tramite record DNS (SPF/DKIM). Usa questa opzione solo se hai un dominio proprio con accesso al pannello DNS.',
         'mail_guide_domain' => 'Sendmail: funziona solo su VPS o server dedicati con Postfix installato e SPF/DKIM configurati. Non adatto per hosting condivisi.',
         'mail_info_title' => 'Come funziona l\'invio email?',
-        'mail_info_description' => 'Kondomanager supporta due metodi di invio.<br><br><strong>SMTP</strong> — il metodo consigliato per tutti. Usa un server di posta esterno (es. Gmail). Le email vengono consegnate in modo affidabile senza configurazioni avanzate.<br><br><strong>Sendmail</strong> — per utenti avanzati con VPS o server dedicati dove Postfix è installato e i record SPF/DKIM sono configurati nel DNS. Su hosting condivisi le email verranno rifiutate dai destinatari.<br><br>Se disattivi la configurazione da database, verrà usata quella del file <strong>.env</strong>.',
         'mail_legend_title' => 'Legenda stati',
         'mail_legend_database' => 'Usa le credenziali configurate in questa pagina (prioritario rispetto al .env).',
         'mail_legend_env' => 'Usa la configurazione definita nel file .env del server.',
         'mail_legend_log' => 'Invio email disabilitato — le email vengono scritte solo nel file di log.',
         'sendmail_guide_title' => 'Sendmail — solo per server dedicati',
-        'sendmail_guide_description' => 'Usa questa opzione SOLO se il tuo server è un VPS o server dedicato con Postfix/Exim installato e i record SPF e DKIM configurati nel DNS del dominio mittente. Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: scarica i PDF e mandali dal tuo programma di posta.',
+        'sendmail_guide_description' => 'Usa questa opzione SOLO se il tuo server è un VPS o server dedicato con Postfix/Exim installato e i record SPF e DKIM configurati nel DNS del dominio mittente. Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: usa la posta dell\'hosting.',
         'test_header' => 'Test di invio immediato',
         'test_success_title' => 'Connessione riuscita',
         'test_success_message' => 'L\'email di test è stata inviata correttamente al destinatario.',
         'test_error_title' => 'Errore di connessione',
         'test_error_message' => 'Impossibile inviare l\'email. Controlla i parametri e riprova.',
         'test_unsaved_warning' => 'Hai modifiche non salvate. La prova usa i valori che vedi nel modulo ma non li salva: per tenerli, salva la configurazione.',
-        'cron_guide_1_title' => 'Il Motore Invisibile',
-        'cron_guide_1_desc' => 'Il demone esegue in background, senza intervento manuale, la manutenzione del sistema: toglie gli eventi finiti da più di un anno e la cache scaduta, pubblica le comunicazioni programmate, manda per email il promemoria delle convocazioni da spedire, controlla se è disponibile una nuova versione e, dove è attivata l\'opzione per gli hosting condivisi, elabora anche la coda dei lavori.',
-        'cron_guide_2_title' => 'Webhook (Esterno)',
-        'cron_guide_2_desc' => 'Identificato dal pallino arancione. Permette di attivare lo scheduler tramite un URL criptato chiamato da servizi esterni (es. cron-job.org).',
-        'cron_guide_3_title' => 'System Cron (Nativo)',
-        'cron_guide_3_desc' => 'Identificato dal pallino grigio. Indica che lo scheduler gira in modo ultra-veloce direttamente sul sistema operativo (es. Crontab o Plesk).',
+        'cron_guide_1_title' => 'Che cosa fa il pianificatore',
+        'cron_guide_1_desc' => 'toglie gli eventi finiti da più di un anno e i dati temporanei scaduti; pubblica le comunicazioni programmate; manda per email il promemoria delle convocazioni da spedire; controlla se c\'è una versione nuova; su alcuni hosting condivisi fa partire anche i lavori in attesa',
         'cron_settings_title' => 'Automazione cloud',
         'cron_settings_description' => 'Configura cron-job.org per hosting condivisi',
         'cron_status_never_run' => 'Mai eseguito',
@@ -388,6 +402,7 @@ return [
         'mail_password_enter' => 'Inserisci la password SMTP',
 
         'restore_account_password' => 'La tua password di accesso',
+        'backup_description' => 'Es.: prima della chiusura del 2025',
         'mail_from_address' => 'es. amministrazione@studio-rossi.it',
         'test_recipient' => 'Inserisci l\'email per il test',
         'select_role' => 'Seleziona un ruolo',
@@ -415,6 +430,11 @@ return [
 
         'restore_backup' => 'Ripristina',
         'confirm_restore' => 'Ripristina ora',
+        'edit_description' => 'Cambia la descrizione',
+        'download' => 'Scarica',
+        'more' => 'Altro',
+        'delete' => 'Elimina',
+        'save' => 'Salva',
         'restore_view_result' => 'Vedi esito',
         'set_backup_password' => 'Imposta password',
         'change_backup_password' => 'Cambia password',
@@ -431,6 +451,8 @@ return [
 
         'restore_backup_title' => 'Ripristina questo backup',
         'restore_backup_description' => 'Stai per riportare l\'installazione allo stato di questo backup. Conferma per procedere.',
+        'edit_description_title' => 'Cambia la descrizione',
+        'edit_description_help' => 'Backup del :data. Il file dell\'archivio non cambia.',
     ],
     'sidebar' => [
         'users' => 'Utenti',
@@ -438,6 +460,9 @@ return [
         'permissions' => 'Permessi',
         'invites' => 'Inviti',
     ],
+
+    // La prova della posta quando la password salvata non si legge più, perché la chiave dell'installazione è cambiata (Coda 760).
+    'error_test_mail_password_unreadable' => 'La password salvata non si legge più: la chiave di questa installazione è cambiata. Scrivila di nuovo e salva.',
 
     /* ------------------------------------------------------------------
      | Guides
@@ -460,7 +485,7 @@ return [
         'backup_security_title' => 'Conservalo al sicuro',
         'backup_security_desc' => 'L\'archivio contiene tutti i dati e le chiavi dell\'applicazione. Scaricalo e custodiscilo in un luogo sicuro: chiunque lo possieda può leggere i dati.',
         'backup_restore_title' => 'Come si ripristina',
-        'backup_restore_desc' => 'Il database si reimporta con phpMyAdmin (db/database.sql) e i file si copiano dalla cartella files dell\'archivio. La procedura passo-passo è nella documentazione ufficiale.',
+        'backup_restore_desc' => 'Dal pulsante «Ripristina» della riga: guidato, con il backup di sicurezza prima. A mano: il database da db/database.sql, i documenti dalla cartella files.',
     ],
     'installazione' => [
         'condomini' => 'Condomini',
@@ -476,6 +501,9 @@ return [
         'funzione_backup' => 'Backup interni',
         'funzione_archiviazione_esterna' => 'Archiviazione esterna',
         'funzione_posta_dell_installazione' => 'La posta la prepara chi gestisce l\'installazione',
+        'funzione_pianificatore_dell_installazione' => 'Il pianificatore lo fa girare chi gestisce l\'installazione',
+        'funzione_controllo_versione_nuova' => 'Controllo giornaliero della versione nuova',
+        'controllo_versione_nuova_nota' => 'Una volta al giorno chiede a kondomanager.com se è uscita una versione nuova. Non manda dati dello studio né dei condomini; si spegne con CONTROLLO_VERSIONE_NUOVA=false.',
         'si' => 'sì',
         'no' => 'no',
         'documenti' => 'Dove stanno i documenti',
@@ -484,10 +512,32 @@ return [
         'documenti_effimeri' => 'sul disco locale',
         'versione' => 'Versione',
         'gestione_piano' => 'Gestisci il tuo piano',
+        'ultimo_avvio' => 'L\'ultimo avvio',
+        'ultimo_avvio_riuscito' => 'Riuscito il :data alle :ora, in :secondi secondi.',
+        'ultimo_avvio_fallito' => 'Non riuscito al passo «:passo», il :data alle :ora.',
+        'ultimo_avvio_interrotto' => 'Non concluso: fermo al passo «:passo» dal :data alle :ora.',
+        'ultimo_avvio_dettaglio' => 'Il dettaglio è nel registro del contenitore.',
     ],
 
     // Coda 258, decisione 134.1: la nota accanto al ruolo predefinito dei nuovi utenti, per chi non è amministratore.
     'ruolo_registrazione' => [
         'solo_amministratore' => 'Il ruolo predefinito dei nuovi utenti lo cambia solo un amministratore.',
+    ],
+
+    // Le schermate dell'aggiornamento e del ripristino: la scheda «Aggiornamenti» nel contenitore e i passi saltati nell'esito del ripristino.
+    'aggiornamenti' => [
+        'come_aggiornare' => 'Come aggiornare',
+    ],
+    'restore_result_saltati' => [
+        'heading' => 'Passi non riusciti',
+        'item' => '«:nome»: il programma funziona, ma :conseguenza.',
+        'hint' => 'Dopo l\'accesso apri tuodominio/system/upgrade/whats-new e premi «Riprova i passi saltati». Oppure da terminale: php artisan kondomanager:aggiorna.',
+    ],
+
+    // Le descrizioni che il programma scrive da sé nei backup che fa lui (Coda 836): restano come testo salvato.
+    'backup_description' => [
+        'before_upgrade' => 'Prima dell\'aggiornamento alla :version',
+        'before_restore' => 'Prima del ripristino del backup del :data',
+        'date_time' => ':giorno alle :ora',
     ],
 ];

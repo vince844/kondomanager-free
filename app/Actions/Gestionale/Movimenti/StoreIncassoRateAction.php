@@ -185,6 +185,32 @@ class StoreIncassoRateAction
      *
      * @return \Closure(RataQuote): bool
      */
+    /**
+     * La gestione dell'incasso che non ha righe a importo positivo (solo la parte in più, o rate senza gestione): l'ordinaria dell'esercizio che
+     * contiene la data del versamento, se è una sola; altrimenti la gestione dell'esercizio che comincia prima, e a parità quella creata prima.
+     * Mai l'ordine in cui il database restituisce le righe: con due ordinarie nello stesso esercizio l'incasso finiva su una a caso.
+     */
+    public static function gestioneSenzaRighe(Esercizio $esercizio, string $dataPagamento): int
+    {
+        $gestioni = $esercizio->gestioni()->get(['gestioni.id', 'gestioni.tipo', 'gestioni.data_inizio', 'gestioni.data_fine']);
+        $giorno = substr($dataPagamento, 0, 10);
+        $data = fn ($d) => $d === null ? null : substr((string) ($d instanceof \DateTimeInterface ? $d->format('Y-m-d') : $d), 0, 10);
+
+        $conLaData = $gestioni->filter(fn ($g) => $g->tipo === 'ordinaria'
+            && $data($g->data_inizio) !== null && $data($g->data_fine) !== null
+            && $data($g->data_inizio) <= $giorno && $giorno <= $data($g->data_fine));
+        if ($conLaData->count() === 1) {
+            return (int) $conLaData->first()->id;
+        }
+
+        $prima = $gestioni->sortBy(fn ($g) => [$data($g->data_inizio) ?? '9999-12-31', (int) $g->id])->first();
+        if ($prima === null) {
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException("L'esercizio «{$esercizio->nome}» non ha gestioni: l'incasso non ha dove andare.");
+        }
+
+        return (int) $prima->id;
+    }
+
     private static function perimetroDelPagante(int $condominioId, int $paganteId, bool $versamentoAccordo): \Closure
     {
         $parti = app(\App\Services\Gestionale\Debiti\AccordiRientro::class)->partiInCorso($condominioId, [$paganteId], \App\Helpers\DateHelper::oggiUtente())[$paganteId] ?? [];
@@ -449,9 +475,9 @@ class StoreIncassoRateAction
                                 ->first();
 
             // La gestione è stata stabilita prima della transazione (30.12); senza nessuna riga a importo positivo (solo
-            // parte in più, o rate senza gestione), la prima dell'esercizio, come sempre.
+            // parte in più, o rate senza gestione), quella che `gestioneSenzaRighe` sceglie con una regola scritta.
             if (!$gestioneId) {
-                $gestioneId = $esercizio->gestioni()->first()->id;
+                $gestioneId = self::gestioneSenzaRighe($esercizio, (string) $validated['data_pagamento']);
             }
 
             // VARIABILI DI CONTROLLO CASSA. Il denaro per il debito ereditato (decisione 529) ha la sua strada, più sotto: le quote del pagante non lo vedono.

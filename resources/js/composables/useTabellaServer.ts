@@ -50,6 +50,9 @@ export type ValoreParametro = string | number | string[] | number[] | null | und
 export function useTabellaServer(url: () => string) {
   const inCorso = ref(false);
 
+  /** Le modifiche chieste mentre una richiesta era in volo: partono quando finisce, tutte insieme e con i valori più recenti (Coda 412). */
+  let inAttesa: { modifiche: Record<string, ValoreParametro>; dopo?: () => void } | null = null;
+
   const pagina = usePage<{
     filters?: Record<string, string | number | null>;
     meta?: { per_page?: number };
@@ -91,13 +94,29 @@ export function useTabellaServer(url: () => string) {
     );
 
   /**
+   * Il valore con cui nasce una casella di ricerca: quello che il server ha già applicato, quando l'indirizzo lo porta (la pagina ricaricata, un
+   * segnalibro). Una casella vuota sopra un elenco filtrato mente, e il filtro invisibile resta a ogni pagina e ordinamento (Coda 412).
+   */
+  const filtroIniziale = (chiave: string): string => {
+    const valore: unknown = pagina.props.filters?.[chiave];
+
+    return typeof valore === 'string' || typeof valore === 'number' ? String(valore) : '';
+  };
+
+  /**
    * Una richiesta che parte da ciò che c'è e cambia solo quello che l'utente ha toccato.
+   *
+   * Con una richiesta in volo non si scarta niente: la modifica aspetta e parte quando quella finisce, così l'elenco resta quello di ciò che è scritto
+   * nella casella (Coda 412). Se si è andati altrove nel frattempo (richiesta annullata o interrotta) non parte più.
    */
   function vai(
     modifiche: Record<string, ValoreParametro>,
     dopo?: () => void,
   ) {
-    if (inCorso.value) return;
+    if (inCorso.value) {
+      inAttesa = { modifiche: { ...inAttesa?.modifiche, ...modifiche }, dopo };
+      return;
+    }
     inCorso.value = true;
 
     const attuale = pagina.props;
@@ -119,7 +138,12 @@ export function useTabellaServer(url: () => string) {
       preserveScroll: true,
       replace: true,
       onSuccess: dopo,
-      onFinish: () => { inCorso.value = false; },
+      onFinish: (visita?: { cancelled?: boolean; interrupted?: boolean }) => {
+        inCorso.value = false;
+        const prossima = inAttesa;
+        inAttesa = null;
+        if (prossima && !visita?.cancelled && !visita?.interrupted) vai(prossima.modifiche, prossima.dopo);
+      },
     });
   }
 
@@ -173,5 +197,5 @@ export function useTabellaServer(url: () => string) {
     );
   }
 
-  return { inCorso, ordinamento, filtriAttivi, righePerPagina, vai, filtra, suPaginazione, suOrdinamento };
+  return { inCorso, ordinamento, filtriAttivi, righePerPagina, filtroIniziale, vai, filtra, suPaginazione, suOrdinamento };
 }

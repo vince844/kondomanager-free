@@ -50,14 +50,6 @@ class FornitoreSituazioneDebitoriaController extends Controller
     }
 
     /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        //
-    }
-
-    /**
      * Store a newly created resource in storage.
      */
     public function store(Request $request, Fornitore $fornitore)
@@ -130,30 +122,6 @@ class FornitoreSituazioneDebitoriaController extends Controller
                 'type' => 'success',
                 'message' => 'Debito pregresso registrato con successo. Ora è disponibile per la copertura fatture.'
             ]);
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
-    {
-        //
     }
 
     /**

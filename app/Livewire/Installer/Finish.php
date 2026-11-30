@@ -6,6 +6,7 @@
 namespace App\Livewire\Installer;
 
 use App\Services\Installer\ChiudiInstallazione;
+use App\Support\Errori\MessaggioPerLaPagina;
 use Illuminate\Support\Facades\File;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -34,7 +35,7 @@ class Finish extends Component
                 try {
                     File::delete($progressFile);
                 } catch (\Exception $e) {
-                    $this->dispatch('wizard.error', ['message' => "Failed to delete progress file: {$e->getMessage()}"]);
+                    $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::guasto($e, 'installazione: file di progresso')]);
 
                     return;
                 }
@@ -45,14 +46,14 @@ class Finish extends Component
                 // `km:install` (1.11.0-beta.32).
                 app(ChiudiInstallazione::class)->esegui();
             } catch (\Exception $e) {
-                $this->dispatch('wizard.error', ['message' => "Failed to create lock file: {$e->getMessage()}"]);
+                $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::guasto($e, 'installazione: file di blocco')]);
 
                 return;
             }
 
             $this->dispatch('wizard.canProceed');
         } catch (\Exception $e) {
-            $this->dispatch('wizard.error', ['message' => "Failed to finalize installation: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::guasto($e, 'installazione: chiusura')]);
         }
     }
 
@@ -83,10 +84,11 @@ class Finish extends Component
                 'Cache-Control' => 'no-store, no-cache',
             ]);
         } catch (\Exception $e) {
-            $this->dispatch('wizard.error', ['message' => "Failed to download settings: {$e->getMessage()}"]);
+            $frase = MessaggioPerLaPagina::guasto($e, 'installazione: scarico delle impostazioni');
+            $this->dispatch('wizard.error', ['message' => $frase]);
 
-            return response()->streamDownload(function () use ($e) {
-                echo "Error: {$e->getMessage()}";
+            return response()->streamDownload(function () use ($frase) {
+                echo $frase;
             }, 'error.txt', ['Content-Type' => 'text/plain']);
         }
     }

@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  * ## I filtri
  *
  * `data_da`, `data_a` (la data del versamento), `gestione_id`, `cassa_id`, `persone` (la posizione o chi ha versato: una, alcune, tutte quando è
- * vuoto), `email` (`con`, `senza`: della posizione), `soglia` (`sopra` o `fino` a € 77,47, l'importo versato), `ricevuta` (`mai`, `stampata`, `inviata`, `tutte`). «Mai emessa» vuol dire nessuna stampa,
+ * vuoto), `email` (`con`, `senza`, `solo_pec`: della posizione), `soglia` (`sopra` o `fino` a € 77,47, l'importo versato), `ricevuta` (`mai`, `stampata`, `inviata`, `tutte`). «Mai emessa» vuol dire nessuna stampa,
  * nessun invio partito o in coda: una ricevuta che non è partita torna fra quelle da fare. «Già inviata» vuol dire partita o in coda: una
  * ricevuta in coda è già stata mandata, e un secondo invio prima che la coda giri la manderebbe due volte. Senza `ricevuta` vale «mai»: è il lavoro che
  * l'amministratore fa dopo aver registrato gli incassi.
@@ -82,7 +82,9 @@ class ElencoRicevute
             if ($filtri['persone'] !== [] && ! in_array($r['posizione']['id'] ?? null, $filtri['persone'], true)
                 && ! in_array($r['versato_da']['id'] ?? null, $filtri['persone'], true)) return false;
             if ($filtri['email'] === 'con' && ! $r['ha_email']) return false;
-            if ($filtri['email'] === 'senza' && $r['ha_email']) return false;
+            // Chi ha solo la PEC non è «senza»: ha una voce sua.
+            if ($filtri['email'] === 'senza' && ($r['ha_email'] || $r['solo_pec'])) return false;
+            if ($filtri['email'] === 'solo_pec' && ! $r['solo_pec']) return false;
             if ($filtri['soglia'] === 'sopra' && ! $r['sopra_soglia']) return false;
             if ($filtri['soglia'] === 'fino' && $r['sopra_soglia']) return false;
 
@@ -112,7 +114,7 @@ class ElencoRicevute
             'gestione_id' => $intero($filtri['gestione_id'] ?? null),
             'cassa_id'    => $intero($filtri['cassa_id'] ?? null),
             'persone'     => array_values(array_unique(array_filter(array_map($intero, (array) ($filtri['persone'] ?? []))))),
-            'email'       => in_array($filtri['email'] ?? null, ['con', 'senza'], true) ? $filtri['email'] : null,
+            'email'       => in_array($filtri['email'] ?? null, ['con', 'senza', 'solo_pec'], true) ? $filtri['email'] : null,
             'soglia'      => in_array($filtri['soglia'] ?? null, ['sopra', 'fino'], true) ? $filtri['soglia'] : null,
             'ricevuta'    => in_array($filtri['ricevuta'] ?? null, ['mai', 'stampata', 'inviata', 'tutte'], true) ? $filtri['ricevuta'] : self::RICEVUTA_PREDEFINITA,
         ];
@@ -232,7 +234,7 @@ class ElencoRicevute
                 ->where('tipo', RegistroInvio::TIPO_RICEVUTA)
                 ->orderBy('id')
                 ->get(['id', 'documentabile_id', 'anagrafica_id', 'canale', 'stato', 'destinatario', 'errore', 'emesso_il', 'dati->bollo as bollo', 'dati->modo_bollo as modo_bollo',
-                    'dati->tipo_indirizzo as tipo_indirizzo']));
+                    'dati->tipo_indirizzo as tipo_indirizzo', 'dati->formato as formato']));
         }
         $emissioni = $emissioni->groupBy('documentabile_id');
 
@@ -269,6 +271,7 @@ class ElencoRicevute
                 'posizione'       => $persona($p['posizione']),
                 'versato_da'      => $persona($p['versato_da']),
                 'ha_email'        => $posizione !== null && (filled($posizione->email) || filled($posizione->email_secondaria)),
+                'solo_pec'        => $posizione !== null && ! filled($posizione->email) && ! filled($posizione->email_secondaria) && filled($posizione->pec),
                 'emessa'          => $sue->contains(fn ($e) => in_array($e->stato, RegistroInvio::STATI_EMESSI, true)),
                 'stampata'        => $sue->contains(fn ($e) => $e->canale === RegistroInvio::CANALE_STAMPA),
                 'inviata'         => $sue->contains(fn ($e) => $e->canale === RegistroInvio::CANALE_EMAIL
@@ -287,7 +290,7 @@ class ElencoRicevute
      * dell'amministratore, a chi, e perché non è partita: la frase che leggono tutti, e l'errore intero del server solo per chi gestisce le
      * impostazioni generali ({@see ErroreDiPosta}).
      *
-     * @return array{id: int, canale: string, stato: string, quando: ?string, destinatario: ?string, errore: ?string, errore_completo: ?string, bollo: ?string, modo_bollo: ?string}
+     * @return array{id: int, canale: string, stato: string, quando: ?string, destinatario: ?string, errore: ?string, errore_completo: ?string, bollo: ?string, modo_bollo: ?string, formato: ?string}
      */
     public static function emissione(RegistroInvio $e): array
     {
@@ -302,6 +305,8 @@ class ElencoRicevute
             // Lo stato del bollo scelto in quell'emissione, e come è stato assolto: la traccia che il registro tiene, anche a video.
             'bollo'        => self::scelta($e, 'bollo'),
             'modo_bollo'   => self::scelta($e, 'modo_bollo'),
+            // `zip` o `per_email`: il PDF non è uscito con la stampa (null per la stampa e per le email).
+            'formato'      => self::scelta($e, 'formato'),
         ];
     }
 

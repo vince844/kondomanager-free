@@ -32,7 +32,7 @@ import Alert from "@/components/Alert.vue";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { usePermission } from "@/composables/permissions";
-import { UsersRound, ArrowRightLeft, PieChart, UserPlus, List, History, CalendarCheck, ChevronDown, Home, KeyRound, KeySquare, Landmark, CheckCircle2, Scale, ContactRound, Printer, ScrollText } from 'lucide-vue-next';
+import { UsersRound, ArrowRightLeft, PieChart, UserPlus, List, History, CalendarCheck, ChevronDown, Home, KeyRound, KeySquare, Landmark, CheckCircle2, Scale, ContactRound, Printer, ScrollText, TriangleAlert } from 'lucide-vue-next';
 import type { BreadcrumbItem } from '@/types';
 import type { Flash } from '@/types/flash';
 import type { Building } from '@/types/buildings';
@@ -46,9 +46,11 @@ const props = defineProps<{
   /** `Y-m-d`: il giorno a cui la tabella si riferisce. Oggi, finché il riparto non avrà una data sua. */
   oggi: string;
   /** B3a: il prospetto degli oneri accessori, solo se l'unità ha o ha avuto un inquilino; `null` altrimenti. */
-  prospettoOneri?: { url: string; esercizi: { id: number; nome: string }[]; corrente: number | null } | null;
+  prospettoOneri?: { url: string; esercizi: { id: number; nome: string; con_spesa?: boolean }[]; corrente: number | null } | null;
   /** Dopo un salvataggio sulla titolarità: i piani che chiederebbero cifre diverse con la titolarità di oggi (`PianiCheCambiano`); `null` altrimenti. */
   piani_che_cambiano?: PianiCheCambianoDati | null;
+  /** Chi conta dalla sua data al posto di chi è uscito senza un passaggio, quando le righe entrate dopo valgono più della sua quota. */
+  avvisi_buco?: { nome: string; dal: string; al_posto_di: string }[];
 }>();
 
 // --- I piani che cambiano dopo una quota corretta: un elenco in sola lettura, con la strada per ogni piano ---------------------------------------------
@@ -58,6 +60,8 @@ interface PianoCheCambia {
   righe: { anagrafica_id: number; nome: string; prima: number; dopo: number; differenza: number }[];
   totale: { prima: number; dopo: number; differenza: number };
   addebiti: { anagrafica_id: number; nome: string; importo: number }[];
+  /** La frase che ferma «Ricalcola» (la spesa data a una persona che non è più titolare dell'unità); `null` se il ricalcolo va. */
+  fermo?: string | null;
 }
 interface PianiCheCambianoDati {
   riga: { unita: string; persona: string; tipologia: string; dal: string | null; al: string | null; quota_prima: number | null; quota_dopo: number | null };
@@ -83,6 +87,8 @@ const fraseDellaRiga = computed(() => {
 });
 const differenza = (c: number) => (c === 0 ? euroTesto(0) : `${c > 0 ? '+' : '−'} ${euroTesto(Math.abs(c))}`);
 const strada = (p: PianoCheCambia) => {
+  // «Ricalcola» si fermerebbe: la frase del server dice perché e la via, al posto della strada di sempre.
+  if (p.fermo) return `«Ricalcola» si ferma. ${p.fermo}`;
   if (p.stato === 'bozza') return 'Strada: «Ricalcola» dalla pagina del piano.';
   if (p.stato === 'emesso') return 'Strada: annulla l\'emissione delle rate, poi «Ricalcola», poi emetti di nuovo.';
   const a = p.addebiti.map((x) => `di ${euroTesto(x.importo)} a ${x.nome}`).join(', ');
@@ -92,11 +98,20 @@ const urlDelPiano = (p: PianoCheCambia) => route(generateRoute('gestionale.eserc
 const guidaQuotaAperta = ref(false);
 const addebito = ref<OrigineAddebito | null>(null);
 
-// Il prospetto si apre in una scheda nuova, come le altre stampe; l'esercizio va in query.
-const apriProspetto = (esercizioId: number) => {
+// Il prospetto si apre in una scheda nuova, come le altre stampe; l'esercizio e la base vanno in query.
+const apriProspetto = (esercizioId: number, base: 'preventivo' | 'consuntivo') => {
   if (!props.prospettoOneri) return;
-  window.open(`${props.prospettoOneri.url}?esercizio=${esercizioId}`, '_blank');
+  window.open(`${props.prospettoOneri.url}?esercizio=${esercizioId}&base=${base}`, '_blank');
 };
+
+// Due voci per esercizio: sul consuntivo (di serie, per prima, quando c'è la spesa registrata) e sul preventivo.
+const vociDelProspetto = computed(() =>
+  (props.prospettoOneri?.esercizi ?? []).flatMap((e) => {
+    const consuntivo = { chiave: `${e.id}-c`, id: e.id, nome: e.nome, base: 'consuntivo' as const, sotto: 'La spesa registrata, divisa per i giorni' };
+    const preventivo = { chiave: `${e.id}-p`, id: e.id, nome: e.nome, base: 'preventivo' as const, sotto: 'Le cifre del piano rate approvato' };
+    return e.con_spesa === false ? [preventivo, consuntivo] : [consuntivo, preventivo];
+  }),
+);
 
 const { generatePath, generateRoute } = usePermission();
 
@@ -168,6 +183,8 @@ const pageGuides = computed(() => [
 const oggiAParole = computed(() =>
   new Date(props.oggi + 'T00:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }),
 );
+
+const dataAParole = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 
 const ETICHETTE: Record<string, [string, string]> = {
   proprietario: ['proprietario', 'proprietari'],
@@ -246,12 +263,15 @@ function urlPassaggio(tipo: TipoPassaggio) {
                   <ChevronDown class="w-3 h-3 opacity-70" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" class="w-64">
-                <DropdownMenuLabel class="text-[10px] uppercase tracking-widest text-slate-400">Oneri accessori: quale esercizio?</DropdownMenuLabel>
+              <DropdownMenuContent align="end" class="w-72">
+                <DropdownMenuLabel class="text-xs uppercase tracking-widest text-slate-400">Oneri accessori: quale esercizio?</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem v-for="e in props.prospettoOneri.esercizi" :key="e.id" class="cursor-pointer" @click="apriProspetto(e.id)">
-                  <span class="text-sm">{{ e.nome }}</span>
-                  <span v-if="e.id === props.prospettoOneri.corrente" class="ml-auto text-[10px] text-slate-400">corrente</span>
+                <DropdownMenuItem v-for="v in vociDelProspetto" :key="v.chiave" class="cursor-pointer" @click="apriProspetto(v.id, v.base)">
+                  <span class="flex min-w-0 flex-col">
+                    <span class="text-sm">{{ v.nome }} · sul {{ v.base }}</span>
+                    <span class="text-xs text-slate-400">{{ v.sotto }}</span>
+                  </span>
+                  <span v-if="v.id === props.prospettoOneri.corrente" class="ml-auto text-xs text-slate-400">corrente</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -400,7 +420,8 @@ function urlPassaggio(tipo: TipoPassaggio) {
                 </tbody>
               </table>
             </div>
-            <p class="rounded-md border border-sky-200 bg-sky-50 dark:border-sky-800/60 dark:bg-sky-900/10 px-3 py-2 text-[13px] text-sky-900 dark:text-sky-200">{{ strada(p) }}</p>
+            <p v-if="p.fermo" data-testid="strada-ferma" class="rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-200">{{ strada(p) }}</p>
+            <p v-else class="rounded-md border border-sky-200 bg-sky-50 dark:border-sky-800/60 dark:bg-sky-900/10 px-3 py-2 text-[13px] text-sky-900 dark:text-sky-200">{{ strada(p) }}</p>
             <div class="flex flex-wrap gap-2">
               <a :href="urlDelPiano(p)" class="inline-flex h-8 items-center gap-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 text-sm font-medium text-slate-700 dark:text-slate-300 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800">Apri il piano</a>
               <button v-for="a in p.addebiti" :key="a.anagrafica_id" type="button" data-testid="crea-addebito" @click="addebito = { tipo: 'persona', anagraficaId: a.anagrafica_id }"
@@ -446,6 +467,12 @@ function urlPassaggio(tipo: TipoPassaggio) {
               <span>Storico<template v-if="storico.passaggi"> · {{ storico.passaggi }} {{ storico.passaggi === 1 ? 'passaggio' : 'passaggi' }}</template></span>
             </button>
           </div>
+
+          <p v-for="(a, i) in props.avvisi_buco ?? []" :key="i" data-testid="avviso-buco"
+            class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-900/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-200">
+            <TriangleAlert class="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span><span class="font-semibold">{{ a.nome }} conta dal {{ dataAParole(a.dal) }}</span>, al posto di {{ a.al_posto_di }}. Se è comproprietario da prima, correggi la sua data.</span>
+          </p>
 
           <DataTable
             :columns="createColumns(props.condominio, props.immobile)"

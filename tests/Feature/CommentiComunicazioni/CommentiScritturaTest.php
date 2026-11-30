@@ -140,3 +140,10 @@ test('il testo del commento si salva senza HTML', function () {
 
     expect(ccmCommenti($this->palazzi)->first()->corpo)->toBe('Grazie alert(1)');
 });
+
+test('con «Commenti in moderazione» il condòmino legge che il commento sarà visibile quando lo studio lo approva (Coda 820)', function () {
+    ccmModerazione($this->palazzi, true);
+
+    ccmScrivi($this, $this->mario, $this->palazzi, ccmChiaveUnica(), 'Grazie, ci sarò')
+        ->assertSessionHas('message', ['type' => 'success', 'message' => 'Commento inviato. Sarà visibile quando lo studio lo approva.']);
+});

@@ -199,7 +199,7 @@ it('l\'anteprima di una vendita risponde con i blocchi 1, 3 e 4, la frase delle 
     expect($obbligati)->toContain('Bianchi Anna risponde in solido con Rossi Mario')
         ->toContain('esercizio 2026')
         ->toContain('art. 63 co. 4 disp. att. c.c.')
-        ->toContain('per quanto ha pagato al condominio, salvo diverso accordo fra le parti (Cass. 11199/2021)');
+        ->toContain('per quanto ha pagato al condominio, salvo diverso accordo fra le parti.');
 
     // Blocco 4: quattro righe, sempre.
     expect($json['invarianti']['frasi'])->toHaveCount(4)

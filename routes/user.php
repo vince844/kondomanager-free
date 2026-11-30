@@ -22,7 +22,9 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
 
     // La pagina dove chi non ha ancora un'anagrafica completa i suoi dati, e le preferenze delle
     // notifiche: restano fuori dal gruppo qui sotto, che ci rimanda chi non ce l'ha.
-    Route::resource('anagrafiche', AnagraficaController::class);
+    // Solo il primo inserimento dei propri dati: le altre azioni non sono mai state scritte (`RotteSenzaMetodiVuotiTest`).
+    Route::resource('anagrafiche', AnagraficaController::class)
+        ->only(['create', 'store']);
 
     Route::get('settings/notifications', [NotificationPreferenceController::class, 'index'])
         ->name('settings.notifications.index');
@@ -108,6 +110,7 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
         ->name('eventi.report_payment');
 
     Route::resource('eventi', EventoController::class)
+        ->except(['show'])   // mai scritta: gli eventi si leggono dall'agenda
         ->parameters([
             'eventi' => 'evento'
         ]);

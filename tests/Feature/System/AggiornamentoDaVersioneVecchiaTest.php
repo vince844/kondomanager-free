@@ -25,8 +25,8 @@
  *
  * Misurato aprendo la beta.65:
  *
- * - `AggiornaUltimoAccesso` è **l'unico** ascoltatore dell'evento `Login`, e la sua è l'unica
- *   scrittura su quel percorso;
+ * - fra gli ascoltatori dell'evento `Login`, `AggiornaUltimoAccesso` scriveva su una colonna che l'aggiornamento
+ *   aggiunge (l'altro, l'avviso dell'accesso da un dispositivo nuovo, è arrivato dopo, con la sua guardia);
  * - `suspended_at`, che quel listener legge prima di scrivere, viene da una migrazione del **2025**
  *   e precede il salto 1.9.1 → 1.10;
  * - **leggere** una colonna che non c'è non rompe niente — Eloquent restituisce `null` — quindi la

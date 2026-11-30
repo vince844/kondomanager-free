@@ -16,6 +16,7 @@ use App\Models\Documento;
 use App\Models\Evento;
 use App\Models\Segnalazione;
 use App\Services\RecurrenceService;
+use App\Support\Pianificatore\AvvisoDelPianificatore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -82,6 +83,10 @@ class DashboardController extends Controller
             $blocchi['eventi'] = Inertia::scroll(EventoResource::collection($events));
         }
 
-        return Inertia::render('dashboard/Dashboard', ['stats' => $stats] + $blocchi);
+        // Il pianificatore fermo o i lavori in attesa che non partono: l'avviso in cima alla pagina, a tutti quelli del pannello; il rimedio
+        // con il pulsante solo a chi gestisce le impostazioni generali (`AvvisoDelPianificatore`).
+        $pianificatore = AvvisoDelPianificatore::per($request->user());
+
+        return Inertia::render('dashboard/Dashboard', ['stats' => $stats, 'pianificatore' => $pianificatore] + $blocchi);
     }
 }

@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 
 /**
- * Coda 383 — la guida «Registrare un passaggio» (`PassaggioProprietaGuide.vue`) è a sei schede e si apre su quella del tipo di passaggio
+ * Coda 383 — la guida «Registrare un passaggio» (`PassaggioProprietaGuide.vue`) è a sei schede (sette con «Spese assegnate») e si apre su quella del tipo di passaggio
  * scelto nella pagina.
  *
  * Le schede sono «Le basi», «Vendita», «Locazione», «Usufrutto», «Successione», «Dopo»; dentro «Locazione» una seconda fila con tre parti,
@@ -94,16 +94,16 @@ function rimando(w: VueWrapper, testo: string) {
 }
 
 describe('Coda 383 — le schede della guida dei passaggi', () => {
-    test('Coda 383 — la guida ha sei schede nell\'ordine delle basi, dei tipi e di ciò che viene dopo, e la locazione tre parti; ne è aperta una sola', () => {
+    test('Coda 383 — la guida ha sette schede (con le spese assegnate, dopo i tipi) nell\'ordine delle basi, dei tipi e di ciò che viene dopo, e la locazione tre parti; ne è aperta una sola', () => {
         const w = monta();
         const { schede, parti } = etichette(w);
 
-        expect(schede).toEqual(['Le basi', 'Vendita', 'Locazione', 'Usufrutto', 'Successione', 'Dopo']);
+        expect(schede).toEqual(['Le basi', 'Vendita', 'Locazione', 'Usufrutto', 'Successione', 'Spese assegnate', 'Dopo']);
         expect(parti).toEqual(['Inizio', 'Fine', 'Prospetto']);
 
         // Le altre schede restano nel DOM ma nascoste: un solo pannello della fila di sopra è visibile.
         const pannelli = w.findAll('[role="tabpanel"]').filter(p => !dentroUnPannello(p.element.parentElement as Element));
-        expect(pannelli).toHaveLength(6);
+        expect(pannelli).toHaveLength(7);
         expect(pannelli.filter(p => !p.element.hasAttribute('hidden'))).toHaveLength(1);
     });
 

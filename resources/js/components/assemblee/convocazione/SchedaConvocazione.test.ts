@@ -176,7 +176,7 @@ describe('sotto la tabella', () => {
         expect(t).toContain('Avviso anche in bacheca');
         expect(t).toContain('Adesso: pubblicato il 03/12.');
         expect(t).toContain('Chi ha ricevuto, quando e come; chi manca.');
-        expect(t).toContain('L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).');
+        expect(t).toContain('L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3).');
         await pulsante('Stampa la prova')!.trigger('click');
         await flushPromises();
         expect(file.chiesto.at(-1)).toEqual(['/a/1/convocazione/prova', {}, { responseType: 'blob' }]);

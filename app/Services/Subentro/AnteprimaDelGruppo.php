@@ -16,7 +16,6 @@ use App\Models\TitolaritaImmobile;
 use App\Models\User;
 use App\Services\Assemblee\Sala\TesteDellaSala;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,10 +23,9 @@ use Illuminate\Validation\ValidationException;
  *
  * **La prova a secco.** Il pannello deve dire le cifre che si scrivono («anteprima = scrittura»), e quello di chi esce per seconda, calcolato da solo, non
  * basta: dopo una fine di locazione con il conguaglio scritto la sua fermata cambia di un centesimo, e cambiano anche le teste e, con la riserva, le voci
- * dell'ordinaria (le sonde del progetto della tappa 7). Senza un secondo motore, il pannello fa quello che farà la registrazione e lo toglie: in una
- * transazione registra **in prova** un passaggio per persona, nell'ordine, con {@see RegistraSubentroAction::execute()} (`prova`), tiene il pannello che
- * ognuno ha scritto, e alla fine torna indietro. Niente resta (righe, saldi, quote, registro delle modifiche); le funzioni «dopo il commit» non partono.
- * Un rifiuto vero (la quota che sfora, la riga già chiusa) torna con il nome della persona.
+ * dell'ordinaria (le sonde del progetto della tappa 7). Senza un secondo motore, il pannello fa quello che farà la registrazione e lo toglie
+ * ({@see ProvaASecco}): registra **in prova** un passaggio per persona, nell'ordine, con {@see RegistraSubentroAction::execute()} (`prova`), tiene il pannello
+ * che ognuno ha scritto, e alla fine torna indietro. Un rifiuto vero (la quota che sfora, la riga già chiusa) torna con il nome della persona.
  *
  * **Il costo.** Ogni calcolo scrive e toglie N passaggi, con i lock dell'unità per la durata del calcolo, come una registrazione: l'insieme è raro e N piccolo.
  *
@@ -48,35 +46,26 @@ final class AnteprimaDelGruppo
         $giaSua = $this->quotaGiaDiChiEntra($immobile, $dati);
         $teste = $this->teste($condominio, $immobile, $dati, $membri);
         $pannelli = [];
-        $finito = new class('La prova a secco del pannello dell\'insieme si toglie.') extends \RuntimeException {};
 
-        try {
-            DB::transaction(function () use ($condominio, $immobile, $utente, $membri, $nomi, $finito, &$pannelli) {
-                $scritti = [];
-                foreach ($membri as $i => $membro) {
-                    $membro['nomi_uscenti'] = $nomi;
-                    // Coda 786: chi esce con lo stesso atto e i passaggi già scritti dalla prova, per le frasi che non li contano fra «gli altri».
-                    $membro = array_merge($membro, RegistraPassaggiInsiemeAction::datiDelGruppo($membri, $i, $scritti));
-                    $membro['allegato_titolo'] = null;
-                    if ($i > 0) {
-                        $membro['ordinaria_impronta'] = null;
-                    }
-                    try {
-                        $esito = app(RegistraSubentroAction::class)->execute($condominio, $immobile, $membro, $utente, prova: true);
-                    } catch (ValidationException $e) {
-                        throw RegistraPassaggiInsiemeAction::conIlNome($e, $nomi[$i] ?? null, $i, $immobile, $nomi);
-                    }
-                    $pannelli[] = $esito['anteprima'];
-                    $scritti[] = (int) $esito['subentro']->id;
+        ProvaASecco::esegui(function () use ($condominio, $immobile, $utente, $membri, $nomi, &$pannelli) {
+            $scritti = [];
+            foreach ($membri as $i => $membro) {
+                $membro['nomi_uscenti'] = $nomi;
+                // Coda 786: chi esce con lo stesso atto e i passaggi già scritti dalla prova, per le frasi che non li contano fra «gli altri».
+                $membro = array_merge($membro, RegistraPassaggiInsiemeAction::datiDelGruppo($membri, $i, $scritti));
+                $membro['allegato_titolo'] = null;
+                if ($i > 0) {
+                    $membro['ordinaria_impronta'] = null;
                 }
-                // La prova finisce qui: la transazione torna indietro, e con lei tutto ciò che i passaggi hanno scritto.
-                throw $finito;
-            }, 1);
-        } catch (\RuntimeException $e) {
-            if ($e !== $finito) {
-                throw $e;
+                try {
+                    $esito = app(RegistraSubentroAction::class)->execute($condominio, $immobile, $membro, $utente, prova: true);
+                } catch (ValidationException $e) {
+                    throw RegistraPassaggiInsiemeAction::conIlNome($e, $nomi[$i] ?? null, $i, $immobile, $nomi);
+                }
+                $pannelli[] = $esito['anteprima'];
+                $scritti[] = (int) $esito['subentro']->id;
             }
-        }
+        });
 
         return $this->componi($condominio, $immobile, $dati, $pannelli, $giaSua, $teste);
     }
@@ -143,6 +132,8 @@ final class AnteprimaDelGruppo
             'invarianti' => ['frasi' => $this->invarianti($primo, $ultimo, $nomiPertinenze, $teste)],
             // Con la riserva la scelta e le voci che si spostano sono quelle del primo: dopo di lui le voci sono già spostate.
             'ordinaria' => $primo['ordinaria'] ?? ['applicabile' => false],
+            // Le spese date nel piano a ciascuna persona che esce: ognuna nel passaggio della sua persona, nel riquadro una dopo l'altra.
+            'spese_assegnate' => array_values(array_merge(...array_map(fn (array $p) => array_values((array) ($p['spese_assegnate'] ?? [])), array_values($pannelli ?: [[]])))),
             'cancello' => $this->cancello($pannelli, $nomi),
         ];
     }

@@ -1,7 +1,7 @@
 # 💾 Instalación en Synology NAS (Container Manager)
 
 <!-- verifica-documentazione -->
-> **Estado:** Coincide con el código — **reescrita el 04/11/2026 en 1.12.0-beta.1, y todavía no probada en un NAS Synology.** Describe la imagen `ghcr.io/vince844/kondomanager-core` de la 1.11.0, la misma de la [guía de Docker (producción)](https://kondomanager.com/docs/installation-docker-produzione.html) del sitio (escrita en italiano), que se probó en Docker Desktop (macOS, en emulación) y no en un NAS. Los pasos de la interfaz de DSM están escritos a partir de cómo Synology documenta Container Manager (DSM 7.2) y no se han verificado en un aparato real. La versión anterior de esta guía hacía construir el código desde las fuentes con la stack de desarrollo (depuración activada, contraseñas de prueba, puertos abiertos en la red): se ha sustituido.
+> **Estado:** Coincide con el código — **reescrita el 04/11/2026 en 1.12.0-beta.1, actualizada el 30/11/2026 con la 1.12.0-beta.16, y todavía no probada en un NAS Synology.** Las partes sobre el arranque que se detiene y sobre la versión nueva valen desde la 1.12.0. Describe la imagen `ghcr.io/vince844/kondomanager-core` de la 1.11.0, la misma de la [guía de Docker (producción)](https://kondomanager.com/docs/installation-docker-produzione.html) del sitio (escrita en italiano), que se probó en Docker Desktop (macOS, en emulación) y no en un NAS. Los pasos de la interfaz de DSM están escritos a partir de cómo Synology documenta Container Manager (DSM 7.2) y no se han verificado en un aparato real. La versión anterior de esta guía hacía construir el código desde las fuentes con la stack de desarrollo (depuración activada, contraseñas de prueba, puertos abiertos en la red): se ha sustituido.
 <!-- /verifica-documentazione -->
 
 > ⚠️ **Esta guía todavía no se ha probado en un NAS Synology.** Los archivos y los comandos vienen de la imagen de producción, probada en otro sitio; los pasos de la interfaz de DSM no. La primera vez hazla en una carpeta nueva, sin tocar las carpetas compartidas que ya tienes: la sección «Para quitar la prueba», al final, dice cómo quitarlo todo.
@@ -144,7 +144,10 @@ Si prefieres el terminal y tienes acceso SSH, basta `sudo docker compose -f /vol
 
 ## Si algo no funciona
 
-**El contenedor se reinicia constantemente y el registro dice «APP_KEY manca».**
+**El contenedor está encendido pero «unhealthy», y el registro dice «AVVIO FERMO al passo …» (arranque detenido en el paso …).**
+Desde la 1.12.0 un arranque que falla no hace salir el contenedor: el registro dice qué paso se detuvo y por qué, y cada dirección responde 503 con `{"status":"avvio non riuscito"}`. Corrige lo que dicen las líneas anteriores a «AVVIO FERMO» y reinicia el contenedor, o vuelve a crear el proyecto si cambiaste el `.env`. El contenedor no vuelve a intentarlo solo: incluso tras un fallo pasajero (por ejemplo la base de datos que vuelve tarde) hay que reiniciarlo. Los últimos diez arranques están también en `storage/logs/avvio.json`, en el volumen `storage`. Con las versiones anteriores el contenedor se reinicia constantemente, y el motivo está en el registro de todos modos. Si prefieres que un arranque fallido haga salir el contenedor (y que Docker lo reinicie), escribe `KM_DOPO_UN_AVVIO_FERMO: "esci"` en el `environment:` de `app`.
+
+**El registro dice «APP_KEY manca» (falta APP_KEY).**
 La clave no ha llegado al contenedor: escríbela como en el Paso 2 en el archivo `.env`, en la misma carpeta que el `docker-compose.yml`.
 
 **Aparece «invalid reference format» y el proyecto no arranca.**
@@ -156,8 +159,14 @@ No se ha leído el `.env`. Docker Compose escribe estos avisos en el registro de
 **«Mancano i dati dell'amministratore: nessuna scrittura» (faltan los datos del administrador).**
 La base de datos está vacía y los datos del administrador faltan o no son válidos: hace falta un email válido en `INSTALL_ADMIN_EMAIL`, una contraseña de al menos 10 caracteres en `INSTALL_ADMIN_PASSWORD` y, si lo escribes, un nombre de al menos 2. Las líneas anteriores dicen cuál. El contenedor no ha escrito nada: corrige el `.env` y vuelve a crear el proyecto.
 
-**«Il database non risponde: nessuna scrittura» (la base de datos no responde).**
-La base de datos no respondió en 120 segundos. Revisa el registro del contenedor `db`.
+**El registro dice «rifiuta l'accesso (utente o password sbagliati)» (acceso rechazado: usuario o contraseña incorrectos).**
+La base de datos responde, pero el usuario o la contraseña no son los con que nació. MySQL lee `MYSQL_PASSWORD` solo cuando crea el volumen `database` la primera vez: cambiar `DB_PASSWORD` después no cambia la contraseña de la base de datos. Vuelve a poner en el `.env` la anterior y vuelve a crear el proyecto.
+
+**El registro dice «il database non esiste o l'utente non lo vede» (la base de datos no existe o el usuario no la ve).**
+Los nombres del servicio `db` (`MYSQL_DATABASE`, `MYSQL_USER`) y de `app` (`DB_DATABASE`, `DB_USERNAME`) no coinciden: vuelve a ponerlos como en el Paso 1.
+
+**El registro dice «Il database non risponde dopo 600 secondi» (la base de datos no responde tras 600 segundos).**
+El contenedor esperó diez minutos: revisa el registro del contenedor `db`. Si en tu NAS el primer arranque de MySQL tarda más, escribe `KM_ATTESA_DATABASE: "1200"` en el `environment:` de `app` y vuelve a crear el proyecto. Con las versiones anteriores a la 1.12.0 la espera es de 120 segundos.
 
 **`/up` responde 503 y el registro dice «storage/app NON è su un volume separato».**
 Falta el volumen `storage` en el `docker-compose.yml`: vuelve a ponerlo como en el Paso 1. Sin él, documentos y copias de seguridad desaparecerían la primera vez que se vuelva a crear el contenedor.
@@ -195,6 +204,23 @@ Dentro del contenedor la actualización desde el panel está desactivada: actual
    `pull app` descarga solo la imagen de KondoManager: la base de datos se queda como está (un `pull` sin nombre descargaría también un MySQL nuevo). Qué botón de Container Manager hace lo mismo no está verificado.
 
 Al arrancar, el contenedor aplica las migraciones y pone al día permisos, municipios, ATECO y versión, antes de servir una sola página.
+
+Si el arranque de la versión nueva falla, el contenedor sigue encendido y dice dónde se detuvo (ver «Si algo no funciona»). Corregido el problema, reinícialo con `sudo docker compose -f /volume1/docker/kondomanager/docker-compose.yml restart app`; si cambiaste el `.env`, lanza de nuevo `up -d`.
+
+## El aviso de versión nueva
+
+*Desde la 1.12.0.*
+
+- **Qué hace:** una vez al día pide solo el archivo `https://kondomanager.com/packages/latest.json`. Si ha salido una versión nueva, la página de actualizaciones (Ajustes → actualizaciones del sistema) indica que hay que actualizar la imagen. No descarga ni actualiza nada.
+- **Qué sale:** la petición no lleva datos del programa, ni la versión en uso, ni un identificador. Como en cualquier visita, el servidor de kondomanager.com ve la dirección IP de origen; con estas peticiones se cuenta cuántas instalaciones están en uso.
+- **Cómo se desactiva:** está activado por defecto (`CONTROLLO_VERSIONE_NUOVA=true` en la imagen). Para desactivarlo (`CONTROLLO_VERSIONE_NUOVA=false`), en el `environment:` del servicio `app`:
+
+```yaml
+    environment:
+      CONTROLLO_VERSIONE_NUOVA: "false"
+```
+
+- **Dónde no se ejecuta nunca:** donde las actualizaciones las hace quien gestiona la instalación (`KM_UPDATE_CHANNEL=managed`).
 
 ## La copia de seguridad y los volúmenes
 

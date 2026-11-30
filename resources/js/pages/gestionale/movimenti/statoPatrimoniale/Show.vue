@@ -51,7 +51,7 @@ interface Pagina {
         liquidita_totale: number; libera: number; in_fondi: number; vincolata: number; generica: number;
         altra: number; altra_voci: { voce: string; saldo: number }[]; fondi: Fondo[];
         vincolo_registrato: number; vincolo_su_fondi: number; vincolo_non_accantonato: number; scoperto_fondi: number;
-        avanzo_registrato: number; gia_speso_acconto: number; esito_r8: string;
+        avanzo_registrato: number; gia_speso_acconto: number; esito_r8: string; niente_da_confrontare?: boolean;
     };
     movimento_fondi: {
         righe: RigaFondo[];
@@ -63,6 +63,9 @@ interface Pagina {
     debiti: {
         alla: string; fatture: Fattura[]; totale_residui: number; saldo_fornitori: number; saldo_erario: number; erario_su_fatture_non_pagate: number;
         scarto: number; scarto_voci: { voce: string; importo: number; fatture: string[] }[];
+        erario_da_compensazioni?: { fattura_id: number; fattura: string; note: string[]; fornitore: string | null; importo: number; frase: string }[];
+        /** Le ritenute segnate versate fuori dal programma senza registrazioni: ancora sul conto, ma non da versare. */
+        erario_versate_fuori?: { delega_id: number; importo: number; data_versamento: string; frase: string }[];
     };
     per_gestione: {
         righe: RigaGestione[]; senza_voce: number; senza_gestione: { quote_emesse: number; rettifica_esercizi_precedenti?: number; crediti: number; debiti: number }; differenza_debiti: number;
@@ -371,6 +374,18 @@ const pageGuides = [
                                     <span>Debiti verso l'Erario {{ euro(p.debiti.saldo_erario) }}<template v-if="p.debiti.erario_su_fatture_non_pagate !== 0">, di cui {{ euro(p.debiti.erario_su_fatture_non_pagate) }} di ritenute su fatture non ancora pagate: fino al pagamento sono un debito verso il fornitore</template>.</span>
                                     <Button as-child size="sm" variant="outline" class="h-7 px-2.5 text-[11px] font-semibold"><Link :href="hrefF24">F24 <ArrowRight class="w-3 h-3" /></Link></Button>
                                 </p>
+                                <ul v-if="p.debiti.erario_da_compensazioni?.length" class="mt-1 space-y-1" data-test="erario-compensazioni">
+                                    <li v-for="c in p.debiti.erario_da_compensazioni" :key="c.fattura_id" class="text-[12px] text-amber-800 dark:text-amber-300">
+                                        {{ c.frase }}
+                                        <Link :href="generatePath('gestionale/:condominio/fatture/:fattura', { condominio: props.condominio.id, fattura: c.fattura_id })" class="font-semibold underline">Apri la fattura</Link>
+                                    </li>
+                                </ul>
+                                <ul v-if="p.debiti.erario_versate_fuori?.length" class="mt-1 space-y-1" data-test="erario-versate-fuori">
+                                    <li v-for="v in p.debiti.erario_versate_fuori" :key="v.delega_id" class="text-[12px] text-slate-700 dark:text-slate-300">
+                                        {{ v.frase }}.
+                                        <Link :href="generatePath('gestionale/:condominio/f24/:delega', { condominio: props.condominio.id, delega: v.delega_id })" class="font-semibold underline">Apri la delega</Link>
+                                    </li>
+                                </ul>
                                 <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400" data-test="frase-debiti-certi">Contiene i debiti registrati come fatture. Un debito che non è una fattura (un debito da una sentenza, il TFR del portiere, un debito verso l'amministratore di prima) scrivilo nella nota sintetica, nell'elenco «Altri debiti certi»: compare qui sotto la riga, fuori dal giornale e dai totali. <Link :href="hrefNota" class="font-semibold underline">Scrivili nella nota</Link></p>
                                 <div v-if="props.debiti_certi && props.debiti_certi.length" class="mt-2 rounded border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2 text-[12px]" data-test="debiti-certi">
                                     <p class="text-slate-600 dark:text-slate-400 mb-1">Altri debiti certi, che non sono fatture: non sono nel giornale né nei totali, li hai scritti nella nota sintetica.</p>
@@ -478,7 +493,8 @@ const pageGuides = [
                                             </tbody>
                                         </table>
                                         <div class="mt-2 opacity-90">
-                                            <template v-if="p.liquidita.esito_r8 === 'scoperto'">Un fondo ha meno di quanto gli è stato assegnato: mancano {{ euro(p.liquidita.scoperto_fondi) }}. Accantona con un giroconto dalla banca, o correggi il vincolo dichiarato.</template>
+                                            <template v-if="p.liquidita.niente_da_confrontare">Nessuna cassa fondo e nessun vincolo dichiarato: non c'è niente da confrontare.</template>
+                                            <template v-else-if="p.liquidita.esito_r8 === 'scoperto'">Un fondo ha meno di quanto gli è stato assegnato: mancano {{ euro(p.liquidita.scoperto_fondi) }}. Accantona con un giroconto dalla banca, o correggi il vincolo dichiarato.</template>
                                             <template v-else-if="p.liquidita.esito_r8 === 'non_accantonato'">{{ euro(p.liquidita.vincolo_non_accantonato) }} dichiarati vincolati stanno in banca, non in un fondo: il vincolo esiste, l'accantonamento no. È legittimo; se vuoi che sia anche nei conti, accantona in una cassa fondo.</template>
                                             <template v-else-if="p.liquidita.esito_r8 === 'segnalazione'">I vincoli dichiarati si leggono a oggi: questo confronto vale per l'esercizio aperto, non alla data di un esercizio finito. Il programma non dà il residuo vincolato di un fondo alla data di fine, perché i vincoli dichiarati non hanno una data: il saldo di ogni cassa fondo a quella data è nella situazione patrimoniale, e i suoi movimenti nel mastrino del suo conto. Il movimento dei fondi dice per ogni fondo l'iniziale, l'accantonato e l'utilizzato dell'esercizio; il residuo vincolato di un'opera si legge anche con l'importo votato dall'assemblea, che questo prospetto non riporta.</template>
                                             <template v-else-if="p.liquidita.vincolo_registrato === 0">Nessun contributo è dichiarato vincolato: i fondi tengono {{ euro(p.liquidita.in_fondi) }} senza vincoli da coprire.</template>

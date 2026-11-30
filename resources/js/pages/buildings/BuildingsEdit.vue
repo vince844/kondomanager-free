@@ -130,7 +130,7 @@ const submit = () => {
                     </div>
 
                     <div class="sm:col-span-3 sm:col-start-1">
-                        <Label for="codice_fiscale">{{ trans('condomini.label.tax_code') }}</Label>
+                        <Label for="codice_fiscale">{{ trans('condomini.label.tax_code') }} *</Label>
                         <Input 
                             id="codice_fiscale" 
                             v-model="form.codice_fiscale" 

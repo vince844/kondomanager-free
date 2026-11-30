@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Immobile;
 
+use App\Support\TestoDelModulo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -195,24 +196,14 @@ class UpdateImmobileRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge([
-            'interno'        => strtoupper((string) $this->interno),
+            'interno'        => TestoDelModulo::riscrivi($this->input('interno'), fn ($v) => strtoupper((string) $v)),
             'numero_vani'    => \App\Support\DecimaleItaliano::conIlPunto($this->numero_vani),
             'superficie'     => \App\Support\DecimaleItaliano::conIlPunto($this->superficie),
-            'codice_catasto' => $this->codice_catasto
-                ? strtoupper($this->codice_catasto)
-                : null,
-            'sezione_catasto' => $this->sezione_catasto
-                ? strtoupper($this->sezione_catasto)
-                : null,
-            'foglio_catasto' => $this->foglio_catasto
-                ? strtoupper($this->foglio_catasto)
-                : null,
-            'particella_catasto' => $this->particella_catasto
-                ? strtoupper($this->particella_catasto)
-                : null,
-            'subalterno_catasto' => $this->subalterno_catasto
-                ? strtoupper($this->subalterno_catasto)
-                : null,
+            'codice_catasto' => TestoDelModulo::riscrivi($this->input('codice_catasto'), fn ($v) => $v ? strtoupper($v) : null),
+            'sezione_catasto' => TestoDelModulo::riscrivi($this->input('sezione_catasto'), fn ($v) => $v ? strtoupper($v) : null),
+            'foglio_catasto' => TestoDelModulo::riscrivi($this->input('foglio_catasto'), fn ($v) => $v ? strtoupper($v) : null),
+            'particella_catasto' => TestoDelModulo::riscrivi($this->input('particella_catasto'), fn ($v) => $v ? strtoupper($v) : null),
+            'subalterno_catasto' => TestoDelModulo::riscrivi($this->input('subalterno_catasto'), fn ($v) => $v ? strtoupper($v) : null),
 
         ]);
     }

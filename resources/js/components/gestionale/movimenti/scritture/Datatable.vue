@@ -82,11 +82,11 @@ const table = useVueTable({
       <DataTableToolbar :table="table" />
     </div>
 
-    <div class="rounded-md border bg-white overflow-hidden">
+    <div class="rounded-md border bg-white dark:bg-slate-950 overflow-hidden">
 
       <Table v-if="table.getRowModel().rows?.length > 0" class="table-fixed w-full">
         <TableHeader>
-          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50">
+          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50 dark:bg-slate-900/50">
             <!-- Colonna del chevron: fuori dal modello TanStack, è il segnale visivo che la riga
                  è cliccabile e si espande — vedi la nota sopra sul motivo della scelta. -->
             <TableHead class="w-8 px-2" />
@@ -108,7 +108,7 @@ const table = useVueTable({
           <template v-for="row in table.getRowModel().rows" :key="row.id">
             <TableRow
               :data-state="row.getIsSelected() ? 'selected' : undefined"
-              class="hover:bg-gray-50/50 transition-colors cursor-pointer"
+              class="hover:bg-gray-50/50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
               @click="toggleExpanded(row.original.id)"
             >
               <TableCell class="w-8 px-2 py-3">
@@ -124,7 +124,7 @@ const table = useVueTable({
                   @click.stop="toggleExpanded(row.original.id)"
                 >
                   <ChevronRight
-                    class="w-4 h-4 text-slate-400 transition-transform"
+                    class="w-4 h-4 text-slate-400 dark:text-slate-400 transition-transform"
                     :class="{ 'rotate-90': isExpanded(row.original.id) }"
                   />
                 </button>
@@ -140,7 +140,7 @@ const table = useVueTable({
             </TableRow>
             <!-- Il pannello richiesto dal §10.1.1: le righe di partita doppia, senza cambiare
                  pagina. `colspan` include la colonna del chevron: +1 sulle celle visibili. -->
-            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 hover:bg-slate-50/40">
+            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 dark:bg-slate-900/40 hover:bg-slate-50/40 dark:hover:bg-slate-900/40">
               <TableCell :colspan="row.getVisibleCells().length + 1" class="px-4 py-3">
                 <RigheEspanse :righe="row.original.righe" :scrittura-id="row.original.id" :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id" />
               </TableCell>
@@ -149,7 +149,7 @@ const table = useVueTable({
         </TableBody>
       </Table>
 
-      <Empty v-else class="py-12 bg-slate-50/50">
+      <Empty v-else class="py-12 bg-slate-50/50 dark:bg-slate-900/50">
         <EmptyHeader class="max-w-4xl">
           <EmptyMedia variant="icon" class="bg-violet-50/50 dark:bg-violet-900/20 text-violet-500">
             <ScrollText class="w-8 h-8" />

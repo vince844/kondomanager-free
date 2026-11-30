@@ -8,6 +8,9 @@ namespace App\Http\Controllers\Gestionale\PianiRate;
 use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Helpers\MoneyHelper;
+use App\Models\Esercizio;
+use App\Models\Gestione;
+use App\Services\Gestionale\AChiVaLaSpesaVecchia;
 use App\Services\Gestionale\CarrelloDelloStraordinario;
 use App\Services\Gestionale\FatturaPassivaService;
 use Carbon\Carbon;
@@ -23,7 +26,7 @@ use Illuminate\Validation\Rule;
  */
 class FetchFattureStraordinarieController extends Controller
 {
-    public function __invoke(Condominio $condominio, Request $request, CarrelloDelloStraordinario $carrello): JsonResponse
+    public function __invoke(Condominio $condominio, Request $request, CarrelloDelloStraordinario $carrello, AChiVaLaSpesaVecchia $aChiVaLaSpesa): JsonResponse
     {
         // La gestione e l'esercizio del condominio dell'indirizzo: di un altro condominio non si leggono le fatture.
         $request->validate([
@@ -39,6 +42,9 @@ class FetchFattureStraordinarieController extends Controller
             // R2 della Fase 1-bis: una pregressa registrata prima della beta.35 può avere come periodo la data dell'assemblea di quest'anno — la finestra
             // della motivazione la precompilava. Il carrello la segnala con lo stesso confronto della regola di registrazione.
             $inizioEsercizio = DB::table('esercizi')->where('id', $esercizioId)->value('data_inizio');
+            // «A chi va» la spesa di un'unità con la data fuori dal periodo del piano: le righe con il menu, le cifre per persona e la scelta scritta.
+            $aChiVa = $aChiVaLaSpesa->perFatture(array_values(array_map(fn ($f) => (int) $f['id'], array_filter($righe, fn ($f) => $f['residuo'] > 0))),
+                Gestione::findOrFail((int) $request->input('gestione_id')), Esercizio::findOrFail($esercizioId));
 
             $risposta = [];
             foreach ($righe as $f) {
@@ -74,6 +80,7 @@ class FetchFattureStraordinarieController extends Controller
                     // unità (`CalcoloQuoteService::giornoDellaSpesaPersonale`), e il carrello dice come farla pagare a chi era titolare allora.
                     'spesa_vecchia'         => ! $f['is_pregresso'] && ! $conPeriodo && $inizioEsercizio !== null
                         && substr((string) $f['data_documento'], 0, 10) < substr((string) $inizioEsercizio, 0, 10),
+                    'a_chi_va'              => $aChiVa[(int) $f['id']] ?? [],
                     'periodo_nell_esercizio' => $f['is_pregresso'] && $conPeriodo
                         && FatturaPassivaService::periodoChiusoPrimaDellEsercizio($f['competenza_al'], $inizioEsercizio) === false,
                     'competenza'            => $conPeriodo

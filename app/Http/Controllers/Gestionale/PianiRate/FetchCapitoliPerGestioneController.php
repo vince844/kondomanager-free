@@ -152,7 +152,15 @@ class FetchCapitoliPerGestioneController extends Controller
             // Lo speso senza gli incassi da terzi: l'incasso di una voce di entrata non è uno speso negativo da sommare al capitolo.
             $spesoDelleSpese = $spesaPerVoce->perTipo($fatturatoMap, $esercizioDelPiano)['spese'];
 
-            $capitoli = $conti->map(function($c) use ($capitoliFinanziabiliRaw, $spesoDelleSpese, $dichiarate, $pianiDelleNegative, $bloccoDelleNegative, $negativeAlTerzoLivello) {
+            // Il capitolo con un importo suo e delle sottovoci, chiesto con una cifra, ha come tetto il capitolo intero (`TettoSulleVoci::capitoloIntero`): il
+            // modulo dice quanto vale e quanto ne resta dopo gli altri piani, così «Residuo» e «supera il residuo» dicono quello che la creazione accetta.
+            // Il piano in memoria porta la gestione, l'esercizio e l'id del piano da lasciare fuori.
+            $pianoInMemoria = new \App\Models\Gestionale\PianoRate();
+            $pianoInMemoria->forceFill(['gestione_id' => (int) $gestioneId, 'esercizio_id' => (int) $esercizioId, 'condominio_id' => (int) $condominio->id]);
+            $pianoInMemoria->id = $currentPlanId ? (int) $currentPlanId : 0;
+            $tetto = app(\App\Services\Gestionale\TettoSulleVoci::class);
+
+            $capitoli = $conti->map(function($c) use ($capitoliFinanziabiliRaw, $spesoDelleSpese, $dichiarate, $pianiDelleNegative, $bloccoDelleNegative, $negativeAlTerzoLivello, $tetto, $pianoInMemoria, $esercizioDelPiano) {
                 // Troviamo il budget per l'interfaccia
                 // Ogni voce vale il suo valore assoluto, come per il motore e per la copertura: un'entrata scritta con il meno non è uno sforo,
                 // e una spesa scritta con il meno il motore la addebita in positivo.
@@ -175,6 +183,15 @@ class FetchCapitoliPerGestioneController extends Controller
                     $residuo = 0;
                     $isDisabled = true;
                     $isSforo = false; // Se è scudato, non è uno sforo "attivo"
+                }
+
+                $intero = $c->sottoconti->isNotEmpty() && (int) $c->importo !== 0 && in_array($c->tipo, Conto::TIPI_DI_SPESA, true)
+                    ? $tetto->capitoloIntero($pianoInMemoria, $esercizioDelPiano, (int) $c->id) : null;
+                if ($intero !== null) {
+                    $budgetTeorico = $intero['preventivo'];
+                    $residuo = $intero['residuo'];
+                    $isDisabled = $residuo <= 0;
+                    $isSforo = ! $isDisabled && $spesoReale > $budgetTeorico;
                 }
 
                 // Una voce di spesa scritta con il meno non si propone mai: spenta, senza sforo, con la nota che dice la strada (correggerla, o la

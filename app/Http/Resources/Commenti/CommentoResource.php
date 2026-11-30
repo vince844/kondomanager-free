@@ -6,6 +6,7 @@
 namespace App\Http\Resources\Commenti;
 
 use App\Support\Commenti\RegoleCommenti;
+use App\Http\Resources\Documenti\DocumentoResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,7 +26,12 @@ class CommentoResource extends JsonResource
             'modificato_at' => $this->modificato_at?->toISOString(),
             'moderato_at'  => $this->moderato_at?->toISOString(),
             'deleted_at'   => $this->deleted_at?->toISOString(),
-            'autore'       => $this->whenLoaded('autore', function () {
+            // Con l'autore eliminato la relazione è caricata e vuota: il commento resta, con «utente eliminato».
+            'autore'       => $this->when($this->resource->relationLoaded('autore'), function () {
+                if ($this->autore === null) {
+                    return ['id' => null, 'name' => DocumentoResource::AUTORE_ELIMINATO, 'anagrafica' => null];
+                }
+
                 return [
                     'id'         => $this->autore->id,
                     'name'       => $this->autore->name,

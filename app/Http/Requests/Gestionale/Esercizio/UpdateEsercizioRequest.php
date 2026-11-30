@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Esercizio;
 
+use App\Support\EserciziSovrapposti;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -55,6 +56,20 @@ class UpdateEsercizioRequest extends FormRequest
      */
     public function withValidator($validator): void
     {
+        // Coda 525: un giorno sta in un esercizio solo. Solo se le date cambiano: un esercizio già sovrapposto da una versione di prima si deve poter
+        // rinominare, o chiudere, senza toccarle.
+        $validator->after(function ($validator) {
+            $esercizio = $this->route('esercizio');
+            if (! $esercizio instanceof \App\Models\Esercizio || $validator->errors()->hasAny(['data_inizio', 'data_fine'])) {
+                return;
+            }
+            if (Carbon::parse($this->input('data_inizio'))->toDateString() === $esercizio->data_inizio->toDateString()
+                && Carbon::parse($this->input('data_fine'))->toDateString() === $esercizio->data_fine->toDateString()) {
+                return;
+            }
+            EserciziSovrapposti::controlla($validator, (int) $esercizio->condominio_id, $this->input('data_inizio'), $this->input('data_fine'), (int) $esercizio->id);
+        });
+
         $validator->after(function ($validator) {
             $esercizio = $this->route('esercizio');
 

@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ShieldCheck, FileText, Download, Building2, Calendar, FileSignature, Landmark, Banknote, Stamp, Tags, Paperclip, Repeat2, CircleCheckBig, Trash2, Upload, Lock, Zap } from "lucide-vue-next";
+import { ShieldCheck, FileText, Download, Building2, Calendar, FileSignature, Landmark, Banknote, Stamp, Tags, Paperclip, Repeat2, CircleCheckBig, Trash2, Upload, Lock, Zap, AlertTriangle } from "lucide-vue-next";
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue';
 import RatificaDellaSpesa from '@/components/assemblee/RatificaDellaSpesa.vue';
 import PulsanteDaPortareInAssemblea from '@/components/assemblee/PulsanteDaPortareInAssemblea.vue';
@@ -43,7 +43,23 @@ const props = defineProps<{
     ratifica?: RatificaDellaPagina | null;
     /** Coda 689: «Le rate», con «Metti a rate questa spesa» solo se resta qualcosa da mettere a rate; `null` per una nota, una stornata, senza gestione. */
     mettere_a_rate?: SpesaDaMettereARate | null;
+    /** Le righe sui dati già scritti che le regole di oggi non lascerebbero scrivere, ognuna con la via d'uscita (`FatturaPassivaController::avvisiSulDato`). */
+    avvisiSulDato?: string[];
 }>();
+
+/**
+ * La voce da mostrare sotto la descrizione della riga, preceduta dall'unità sulla riga addebitata a una sola unità («Int. 3 · Manutenzione › Serrature»): la voce comune, o sulla riga di un'unità la voce dell'addebito (la voce comune lì è vuota, e la
+ * voce scelta decide chi paga). `null` sulla riga comune senza voce, dove non c'è niente da dire; sulla riga dell'unità senza voce si dice chi paga: il
+ * titolare di diritto reale alla data della spesa (proprietario, o usufruttuario nei casi previsti), mai l'inquilino.
+ */
+const voceDellaRiga = (riga: any): { testo: string; senzaVoce: boolean } | null => {
+    const voce = riga.conto ?? (riga.immobile_id ? riga.conto_addebito : null);
+    if (voce) {
+        return { testo: voce.parent?.nome ? `${voce.parent.nome} › ${voce.nome}` : voce.nome, senzaVoce: false };
+    }
+
+    return riga.immobile_id ? { testo: 'Senza voce: la paga il proprietario alla data della spesa', senzaVoce: true } : null;
+};
 
 const { euro } = useCurrencyFormatter();
 const { generateRoute, generatePath, hasPermission } = usePermission();
@@ -261,6 +277,15 @@ const eliminaDocumento = () => {
 
             <div class="w-full">
                 <section class="w-full space-y-6">
+
+            <!-- I dati già scritti che le regole di oggi non lascerebbero scrivere: una riga ciascuno, con che cosa fare. -->
+            <div v-if="props.avvisiSulDato?.length" data-testid="avvisi-sul-dato" class="space-y-2">
+                <p v-for="(avviso, i) in props.avvisiSulDato" :key="'avviso-dato-' + i"
+                    class="flex items-start gap-2 text-sm text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2">
+                    <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{{ avviso }}</span>
+                </p>
+            </div>
 
             <!-- COPERTURE DA FONDO IN ATTESA DI CONFERMA (beta.19) -->
             <div v-for="cop in coperturePianificate" :key="'cop-p-' + cop.id"
@@ -571,9 +596,13 @@ const eliminaDocumento = () => {
                                 <TableRow v-for="riga in props.fattura.righe" :key="riga.id">
                                     <TableCell>
                                         <div class="font-medium text-sm text-slate-800 dark:text-slate-200 mb-1">{{ riga.descrizione }}</div>
-                                        <div v-if="riga.conto" class="text-[10px] text-slate-500 flex items-center gap-1.5">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-                                            {{ riga.conto.parent?.nome }} &rsaquo; {{ riga.conto.nome }}
+                                        <div v-if="voceDellaRiga(riga)" class="text-xs text-slate-500 flex items-center gap-1.5">
+                                            <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="voceDellaRiga(riga)!.senzaVoce ? 'bg-amber-300' : 'bg-slate-300'"></span>
+                                            <template v-if="riga.immobile?.etichetta">
+                                                <span :data-testid="'unita-della-riga-' + riga.id" class="shrink-0 whitespace-nowrap font-medium text-slate-600 dark:text-slate-300">{{ riga.immobile.etichetta }}</span>
+                                                <span aria-hidden="true"> · </span>
+                                            </template>
+                                            <span :data-testid="'voce-della-riga-' + riga.id">{{ voceDellaRiga(riga)!.testo }}</span>
                                         </div>
                                     </TableCell>
                                     <TableCell class="text-right text-slate-600">{{ euro(riga.importo_imponibile) }}</TableCell>

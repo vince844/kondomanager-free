@@ -14,6 +14,7 @@ use App\Models\Gestionale\DelegaF24;
 use App\Models\Gestionale\PagamentoFornitore;
 use App\Models\Gestionale\RigaF24;
 use App\Services\Gestionale\F24\PromemoriaDelleRitenute;
+use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
 use App\Services\Gestionale\PlafondRitenuteService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -109,7 +110,8 @@ class GeneraDelegheF24Action
     /**
      * Le ritenute operate e non ancora coperte da una delega viva.
      *
-     * Un pagamento stornato non ha più ritenuta da versare: lo storno l'ha annullata.
+     * Un pagamento stornato non ha più ritenuta da versare: lo storno l'ha annullata. Un pagamento rifatto dopo lo storno di uno con la ritenuta
+     * già versata porta solo la parte che l'Erario non ha ancora: la ritenuta di una fattura si versa una volta.
      *
      * È **pubblica** perché serve a due chiamanti: qui, per costruire le deleghe, e allo
      * scadenzario, per sapere se il ricalcolo è necessario — cioè per rispondere alla
@@ -140,6 +142,10 @@ class GeneraDelegheF24Action
             ->pluck('riga_f24_pagamento.pagamento_fornitore_id')
             ->all();
 
+        // La ritenuta di una fattura si versa una volta: la parte già versata con un pagamento poi stornato della stessa fattura si riconosce
+        // al pagamento rifatto, e non entra in una delega nuova ({@see RitenuteGiaVersateDelleFatture}).
+        $riconosciute = app(RitenuteGiaVersateDelleFatture::class)->leggi((int) $condominio->id)['riconosciuta'];
+
         return PagamentoFornitore::query()
             ->with('fornitore')
             ->where('condominio_id', $condominio->id)
@@ -154,10 +160,12 @@ class GeneraDelegheF24Action
             ->get()
             ->map(fn (PagamentoFornitore $p) => [
                 'data_pagamento' => $p->data_pagamento,
-                'importo' => (int) $p->importo_ritenuta,
+                'importo' => max(0, (int) $p->importo_ritenuta - (int) ($riconosciute[$p->id] ?? 0)),
                 'tipo_ritenuta' => $this->tipoRitenuta($p),
                 'pagamento' => $p,
-            ]);
+            ])
+            ->filter(fn (array $r) => $r['importo'] > 0)
+            ->values();
     }
 
     /**

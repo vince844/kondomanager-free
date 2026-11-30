@@ -197,7 +197,7 @@ return [
 
     // Commento in attesa di approvazione
     'pending_ticket_comment' => [
-        'subject' => 'Nuovo commento da moderare su :entity',
+        'subject' => 'Nuovo commento da moderare su «:title»',
         'line_1'  => ':user ha scritto un commento in ":title" che richiede approvazione.',
         'line_2'  => 'Accedi per approvare o rifiutare il commento.',
         'action'  => 'Visualizza Segnalazione',
@@ -220,7 +220,9 @@ return [
 
     'hidden_ticket_comment' => [
         'subject' => 'Un tuo commento è stato nascosto',
+        'subject_pending' => 'Un tuo commento non è stato pubblicato',
         'line_1'  => 'Il tuo commento del :data sulla :entity è stato nascosto dall\'amministratore del condominio: gli altri non lo vedono più.',
+        'line_1_pending' => 'Il tuo commento del :data sulla :entity non è stato approvato dall\'amministratore del condominio e non è stato pubblicato.',
         'action'  => 'Visualizza segnalazione',
     ],
 
@@ -249,7 +251,7 @@ return [
     ],
 
     'pending_communication_comment' => [
-        'subject' => 'Nuovo commento da moderare su :entity',
+        'subject' => 'Nuovo commento da moderare su «:title»',
         'line_1'  => ':user ha scritto un commento in ":title" che richiede approvazione.',
         'line_2'  => 'Accedi per approvare o rifiutare il commento.',
         'action'  => 'Visualizza comunicazione',
@@ -264,7 +266,9 @@ return [
 
     'hidden_communication_comment' => [
         'subject' => 'Un tuo commento è stato nascosto',
+        'subject_pending' => 'Un tuo commento non è stato pubblicato',
         'line_1'  => 'Il tuo commento del :data sulla :entity è stato nascosto dall\'amministratore del condominio: gli altri non lo vedono più.',
+        'line_1_pending' => 'Il tuo commento del :data sulla :entity non è stato approvato dall\'amministratore del condominio e non è stato pubblicato.',
         'action'  => 'Visualizza comunicazione',
     ],
 

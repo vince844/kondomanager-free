@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { X } from 'lucide-vue-next';
 import type { Flash } from '@/types/flash';
 
@@ -28,8 +28,11 @@ const hideFlash = () => {
   showNotification.value = false;
 };
 
-onMounted(() => {
+/** Accende l'avviso e, per un successo o una nota, riparte il tempo della chiusura. */
+const mostra = () => {
   showNotification.value = true;
+  if (timer) clearTimeout(timer);
+  timer = null;
 
   // NB: qui in precedenza si azzerava anche `usePage().props.flash`, mutando lo
   // stato globale condiviso da tutte le pagine. Oltre a essere un effetto
@@ -37,7 +40,13 @@ onMounted(() => {
   if (autoChiude()) {
     timer = setTimeout(hideFlash, 6000);
   }
-});
+};
+
+onMounted(mostra);
+
+// Un messaggio nuovo con la pagina ancora montata (Inertia riusa il componente fra due salvataggi): l'avviso si riaccende, anche se il primo si era
+// già chiuso da solo o con la X.
+watch(() => [props.message, props.type], mostra);
 
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer);

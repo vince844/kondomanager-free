@@ -133,6 +133,29 @@ html.dark {
     --vs-state-disabled-bg: rgb(30 41 59);
     --vs-state-disabled-color: rgb(148 163 184);
 }
+/* Coda 864: i due menu del calendario («Mese», «Anno») sono stretti: la ricerca non toglie spazio alla voce scelta, che si legge intera. */
+.menu-campo.menu-del-calendario .vs__search {
+    width: 0;
+    min-width: 0;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+.menu-campo.menu-del-calendario .vs__actions {
+    padding: 0 4px 0 0;
+}
+.dark .menu-campo.menu-del-calendario .v-select {
+    --vs-border-color: rgb(51 65 85);
+}
+/* L'elenco aperto è largo quanto il suo menu: i 160 px minimi di `vue-select` uscivano dal calendario. */
+.menu-campo.menu-del-calendario .vs__dropdown-menu {
+    min-width: 100%;
+    width: 100%;
+}
+.menu-campo.menu-del-calendario .vs__dropdown-option {
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
+}
 html.dark .vs__search,
 html.dark .vs__search::placeholder {
     color: rgb(148 163 184) !important;
@@ -140,6 +163,46 @@ html.dark .vs__search::placeholder {
 html.dark .vs__dropdown-option--highlight {
     background: rgb(30 41 59) !important;
     color: rgb(241 245 249) !important;
+}
+
+/* Coda 867: i campi di `VueDatePicker` (il campo e il calendario che apre) nel tema scuro. La libreria dà loro la classe `dp__theme_light` quando la
+   pagina non chiede altro: qui se ne ridefiniscono tutte le variabili. `html.dark .dp__theme_light` pesa più del `.dp__theme_light` della libreria, il
+   cui foglio si carica dopo, con le pagine. Il giorno scelto ha il colore primario del programma. */
+html.dark .dp__theme_light {
+    --dp-background-color: rgb(2 6 23);
+    --dp-text-color: rgb(226 232 240);
+    --dp-hover-color: rgb(30 41 59);
+    --dp-hover-text-color: rgb(241 245 249);
+    --dp-hover-icon-color: rgb(203 213 225);
+    --dp-primary-color: var(--primary);
+    --dp-primary-disabled-color: rgb(100 116 139);
+    --dp-primary-text-color: var(--primary-foreground);
+    --dp-secondary-color: rgb(100 116 139);
+    --dp-border-color: rgb(51 65 85);
+    --dp-menu-border-color: rgb(51 65 85);
+    --dp-border-color-hover: rgb(100 116 139);
+    --dp-border-color-focus: rgb(148 163 184);
+    --dp-disabled-color: rgb(30 41 59);
+    --dp-disabled-color-text: rgb(148 163 184);
+    --dp-scroll-bar-background: rgb(15 23 42);
+    --dp-scroll-bar-color: rgb(51 65 85);
+    --dp-success-color: #00701a;
+    --dp-success-color-disabled: #428f59;
+    --dp-icon-color: rgb(148 163 184);
+    --dp-danger-color: #e53935;
+    --dp-marker-color: #e53935;
+    --dp-tooltip-color: rgb(30 41 59);
+    --dp-highlight-color: rgb(148 163 184 / 20%);
+    --dp-range-between-dates-background-color: var(--dp-hover-color);
+    --dp-range-between-dates-text-color: var(--dp-hover-text-color);
+    --dp-range-between-border-color: var(--dp-hover-color);
+    --dp-loader: 5px solid var(--primary);
+}
+
+/* Coda 863: le scelte tonde del browser nel tema scuro. Senza lo schema scuro il browser le disegna per un fondo chiaro, e quelle non scelte sembrano
+   piene. Solo le scelte tonde: lo schema scuro su tutta la pagina cambierebbe anche i campi nativi con il fondo bianco e le barre di scorrimento. */
+html.dark input[type='radio'] {
+    color-scheme: dark;
 }
 
 /* Coda 592 (3), decisione 298: dove il puntatore è un dito il testo delle tendine e dei campi della data è a 16 px. Sotto i 16 px Safari su iPhone

@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, watch, onMounted, ref, nextTick } from 'vue'
+import { computed, watch, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import { Head, useForm, usePage, Link } from '@inertiajs/vue3'
 import { router } from '@inertiajs/core'
 import AppLayout from '@/layouts/AppLayout.vue'
@@ -14,14 +14,16 @@ import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import vSelect from 'vue-select'
 import 'vue-select/dist/vue-select.css'
 import { Input } from '@/components/ui/input'
-import { Globe, ShieldCheck, MessagesSquare } from 'lucide-vue-next'
+import { Clock, RefreshCw, Users } from 'lucide-vue-next'
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue'
+import { BADGE, CLASSI_DEL_BADGE } from '@/lib/assemblee/assemblee'
 import ImpostazioniGeneraliGuide from '@/components/guides/ImpostazioniGeneraliGuide.vue'
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue'
 import Alert from '@/components/Alert.vue'
 import InputError from '@/components/InputError.vue'
 import { trans, wTrans, isLoaded, loadLanguageAsync } from 'laravel-vue-i18n'
 import type { BreadcrumbItem } from '@/types'
-import type { GeneralSettings } from '@/types/GeneralSettings'
+import type { ControlloPerAndareOnline, GeneralSettings, ModoDelPianificatoreInterno } from '@/types/GeneralSettings'
 
 /* -------------------------------------------------
  * Types
@@ -43,11 +45,8 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
   { title: trans('impostazioni.header.general_settings_title'), href: '/impostazioni/generali' },
 ])
 
-const pageGuides = computed(() => [
-  { title: trans('impostazioni.guides.program_access_title'), description: trans('impostazioni.guides.program_access_desc'), icon: Globe, colorVariant: 'blue' as const },
-  { title: trans('impostazioni.guides.reports_communications_title'), description: trans('impostazioni.guides.reports_communications_desc'), icon: MessagesSquare, colorVariant: 'emerald' as const },
-  { title: trans('impostazioni.guides.security_title'), description: trans('impostazioni.guides.security_desc'), icon: ShieldCheck, colorVariant: 'amber' as const }
-])
+/** Niente card che descrivono le sezioni: in testa una fila sola, quella dello stato di questa installazione. */
+const pageGuides: never[] = []
 
 const mostraGuida = ref(false)
 
@@ -135,6 +134,10 @@ const form = useForm({
       : (page.props as Record<string, unknown>).due_fattori_obbligatoria_pannello
   ),
   default_per_page: Number(default_per_page) || 10,
+  // Acceso di serie; senza il valore resta acceso.
+  portale_condomini: page.props.portale_condomini === undefined ? true : Boolean(page.props.portale_condomini),
+  // Spento di serie; senza il valore resta spento.
+  pianificatore_interno: Boolean(page.props.pianificatore_interno),
 })
 
 const confermaCancellazioneAperture = ref(false)
@@ -158,6 +161,70 @@ function eseguiCancellazioneAperture() {
 }
 
 /* -------------------------------------------------
+ * Questa installazione: portale dei condòmini e pianificatore interno
+ * ------------------------------------------------- */
+const modoPianificatore = computed<ModoDelPianificatoreInterno>(() => page.props.pianificatore_interno_modo ?? 'interruttore')
+const controlliPerAndareOnline = computed<ControlloPerAndareOnline[]>(() => page.props.per_andare_online ?? [])
+
+const INSTALLAZIONE = {
+  /** La registrazione la chiude anche il portale spento (`CheckUserRegistration`): l'interruttore lo dice. */
+  registrazione: {
+    spenta_dal_portale: 'Adesso: registrazione chiusa, perché il portale dei condòmini è spento. Quando il portale è acceso, torna a valere la tua scelta.',
+  },
+  portale: {
+    titolo: 'Portale dei condòmini',
+    esempio: 'Per esempio: lavori da solo sul portatile, all\'indirizzo «kondomanager.test». Spento, la comunicazione «Assemblea del 12/12» resta nell\'archivio come bozza e nessun condòmino riceve un\'email con un link che da fuori non si apre.',
+    spiegazione: 'Acceso: i condòmini entrano nel portale, ricevono gli inviti e le comunicazioni. Spento: per chi usa il programma da solo, senza accessi da fuori.',
+    acceso: 'Adesso: acceso. I condòmini entrano nel portale, si invitano e ricevono le comunicazioni pubblicate.',
+    spento: 'Adesso: spento. Una comunicazione si salva come bozza e non parte nessuna email.',
+  },
+  pianificatore: {
+    titolo: 'Pianificatore interno',
+    esempio: 'Per esempio: registri una fattura con scadenza il 10/12. Acceso, la scadenza arriva nell\'Action inbox alla pagina dopo; spento e senza un cron, non arriva.',
+    spiegazione: 'Acceso: scadenze, promemoria e controllo degli aggiornamenti partono mentre usi il programma; quelli saltati a computer spento partono alla prima pagina del pannello che apri. Con «Automazione cloud» accesa non serve. Spento: li fa partire il cron del server.',
+    acceso: 'Adesso: acceso. I lavori partono mentre usi il programma, senza un cron.',
+    spento: 'Adesso: spento. Scadenze, promemoria e controllo degli aggiornamenti partono solo con il cron del server.',
+    contenitore: 'Qui il pianificatore lo fa girare il contenitore: non serve accenderlo.',
+  },
+}
+
+/** «1 minuto fa», «12 minuti fa», «meno di un minuto fa». */
+function quantoFa(iso: string): string {
+  const minuti = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (minuti < 1) return 'meno di un minuto fa'
+
+  return minuti === 1 ? '1 minuto fa' : `${minuti} minuti fa`
+}
+
+/** Le card in alto dicono lo stato salvato, non quello del modulo ancora da salvare. */
+const cardDelPortale = computed(() => page.props.portale_condomini === false
+  ? { valore: 'Spento', nota: 'inviti e registrazione non si vedono' }
+  : { valore: 'Acceso', nota: 'inviti, registrazione e comunicazioni partono' })
+
+const cardDelPianificatore = computed(() => {
+  const giro = page.props.ultimo_giro_del_pianificatore
+  if (modoPianificatore.value === 'contenitore') return { valore: 'Non serve', nota: 'lo fa girare il contenitore' }
+  if (modoPianificatore.value === 'installazione') return { valore: 'Non serve', nota: 'lo fa girare chi gestisce l\'installazione' }
+  if (page.props.pianificatore_interno) return { valore: 'Acceso', nota: giro ? `ultimo giro ${quantoFa(giro)}` : 'gira alla prossima pagina che apri' }
+
+  return { valore: 'Spento', nota: giro ? `il cron gira: ultimo giro ${quantoFa(giro)}` : 'nessun cron fa partire i lavori' }
+})
+
+const cardDeiLavori = computed(() => {
+  const stato = page.props.lavori_in_attesa ?? { quanti: 0, arretrato: false }
+  if (stato.quanti === 0) return { quanti: 0, nota: 'niente è rimasto indietro' }
+  if (stato.gira === false) return { quanti: stato.quanti, nota: 'aspettano il pianificatore, che non gira' }
+
+  return { quanti: stato.quanti, nota: stato.arretrato ? 'aspettano da tempo: non partono' : 'partono fra poco' }
+})
+
+/** Arrivando con «#portale-condomini» o «#pianificatore-interno» (dalla riga di un'altra pagina) la riga dell'interruttore si fa vedere per qualche secondo. */
+const evidenziata = ref<string | null>(null)
+const SECONDI_DI_EVIDENZA = 4
+let fineEvidenza: number | undefined
+onBeforeUnmount(() => window.clearTimeout(fineEvidenza))
+
+/* -------------------------------------------------
  * Le scelte dei menu
  * ------------------------------------------------- */
 const opzioniLingua = computed(() => (['it', 'en', 'pt', 'es'] as SupportedLanguage[]).map((valore) => ({ valore, nome: languageLabels.value[valore].value })))
@@ -168,6 +235,13 @@ const opzioniRuolo = computed(() => (roles ?? []).map((r) => ({ nome: r.name }))
  * Lifecycle
  * ------------------------------------------------- */
 onMounted(async () => {
+  const ancora = typeof window !== 'undefined' ? window.location.hash.replace('#', '') : ''
+  if (ancora === 'portale-condomini' || ancora === 'pianificatore-interno') {
+    evidenziata.value = ancora
+    await nextTick()
+    document.getElementById(ancora)?.scrollIntoView?.({ block: 'center' })
+    fineEvidenza = window.setTimeout(() => { evidenziata.value = null }, SECONDI_DI_EVIDENZA * 1000)
+  }
   if (!isLoaded()) {
     await loadLanguageAsync(form.language)
   }
@@ -221,8 +295,90 @@ const submit = () => {
         <Alert :message="flashMessage.message" :type="flashMessage.type" />
       </div>
 
-      <form @submit.prevent="submit">
-        <Card class="border shadow-none p-4 mt-6">
+      <!-- Le card in alto: lo stato salvato di questa installazione. -->
+      <div class="grid gap-3 sm:grid-cols-3" data-testid="card-installazione">
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="portale">
+          <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Users class="h-3.5 w-3.5" aria-hidden="true" /> Portale dei condòmini</p>
+          <p class="mt-1 text-lg font-bold text-slate-900 dark:text-white">{{ cardDelPortale.valore }}</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelPortale.nota }}</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="pianificatore">
+          <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><RefreshCw class="h-3.5 w-3.5" aria-hidden="true" /> Pianificatore interno</p>
+          <p class="mt-1 text-lg font-bold text-slate-900 dark:text-white">{{ cardDelPianificatore.valore }}</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelPianificatore.nota }}</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="lavori">
+          <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Clock class="h-3.5 w-3.5" aria-hidden="true" /> Lavori in attesa</p>
+          <p class="mt-1 text-lg font-bold tabular-nums" :class="cardDeiLavori.quanti === 0 ? 'text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white'">{{ cardDeiLavori.quanti }}</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDeiLavori.nota }}</p>
+        </div>
+      </div>
+
+      <form @submit.prevent="submit" class="space-y-6">
+        <!-- QUESTA INSTALLAZIONE: i due interruttori, ognuno con la riga «Adesso: …» -->
+        <section class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950" data-testid="sezione-installazione">
+          <h2 class="text-base font-semibold text-slate-900 dark:text-white">Questa installazione</h2>
+          <p class="mb-4 text-sm text-muted-foreground">Come lavora KondoManager dove l'hai installato. Cambiano con «Salva impostazioni».</p>
+
+          <div class="space-y-4">
+            <div id="portale-condomini" data-impostazione="portale_condomini"
+              class="flex flex-row items-center justify-between gap-4 rounded-lg border p-4 transition-shadow dark:border-slate-800"
+              :class="{ 'ring-2 ring-slate-400 dark:ring-slate-500': evidenziata === 'portale-condomini' }">
+              <div class="min-w-0 flex-1">
+                <div class="mb-1 flex items-center gap-1.5">
+                  <label for="interruttore-portale" class="text-sm font-medium leading-none text-slate-900 dark:text-white">{{ INSTALLAZIONE.portale.titolo }}</label>
+                  <SuggerimentoDellaI :testo="INSTALLAZIONE.portale.esempio" testid="info-portale" />
+                </div>
+                <p class="text-sm text-muted-foreground">{{ INSTALLAZIONE.portale.spiegazione }}</p>
+                <p class="mt-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs leading-snug text-slate-700 dark:bg-slate-800/50 dark:text-slate-300" data-testid="adesso-portale">
+                  {{ form.portale_condomini ? INSTALLAZIONE.portale.acceso : INSTALLAZIONE.portale.spento }}
+                </p>
+              </div>
+              <Switch id="interruttore-portale" v-model="form.portale_condomini" data-testid="interruttore-portale" />
+            </div>
+
+            <div v-if="modoPianificatore !== 'installazione'" id="pianificatore-interno" data-impostazione="pianificatore_interno"
+              class="flex flex-row items-center justify-between gap-4 rounded-lg border p-4 transition-shadow dark:border-slate-800"
+              :class="{ 'ring-2 ring-slate-400 dark:ring-slate-500': evidenziata === 'pianificatore-interno' }">
+              <div class="min-w-0 flex-1">
+                <div class="mb-1 flex items-center gap-1.5">
+                  <label for="interruttore-pianificatore" class="text-sm font-medium leading-none text-slate-900 dark:text-white">{{ INSTALLAZIONE.pianificatore.titolo }}</label>
+                  <SuggerimentoDellaI :testo="INSTALLAZIONE.pianificatore.esempio" testid="info-pianificatore" />
+                </div>
+                <p v-if="modoPianificatore === 'interruttore'" class="text-sm text-muted-foreground">{{ INSTALLAZIONE.pianificatore.spiegazione }}</p>
+                <p class="mt-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs leading-snug text-slate-700 dark:bg-slate-800/50 dark:text-slate-300" data-testid="adesso-pianificatore">
+                  {{ modoPianificatore === 'contenitore' ? INSTALLAZIONE.pianificatore.contenitore
+                    : form.pianificatore_interno ? INSTALLAZIONE.pianificatore.acceso : INSTALLAZIONE.pianificatore.spento }}
+                </p>
+              </div>
+              <Switch id="interruttore-pianificatore" :model-value="modoPianificatore === 'contenitore' ? false : form.pianificatore_interno"
+                :disabled="modoPianificatore === 'contenitore'" data-testid="interruttore-pianificatore"
+                @update:model-value="(v: boolean) => { if (modoPianificatore === 'interruttore') form.pianificatore_interno = v }" />
+            </div>
+          </div>
+
+          <!-- PER ANDARE ONLINE: da acceso, i controlli; accenderlo non si blocca, si avvisa. -->
+          <div v-if="form.portale_condomini && controlliPerAndareOnline.length" class="mt-4 rounded-lg border dark:border-slate-800" data-testid="per-andare-online">
+            <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+              <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Per andare online</h3>
+              <p class="text-xs text-slate-600 dark:text-slate-400">I controlli prima di aprire il portale ai condòmini. Si può tenere acceso lo stesso: decidi tu.</p>
+            </div>
+            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+              <li v-for="c in controlliPerAndareOnline" :key="c.chiave" :data-controllo="c.chiave"
+                class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <span :class="[BADGE, CLASSI_DEL_BADGE[c.a_posto ? 'verde' : 'ambra']]">{{ c.a_posto ? 'A posto' : 'Da sistemare' }}</span>
+                  <span class="text-sm text-slate-700 dark:text-slate-300">{{ c.frase }}</span>
+                </div>
+                <Link v-if="c.azione" :href="c.azione.url"
+                  class="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  :data-azione="`controllo-${c.chiave}`">{{ c.azione.etichetta }}</Link>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <Card class="border shadow-none p-4">
           <CardContent class="space-y-4 p-0">
             <!-- LANGUAGE -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-lg p-4">
@@ -309,8 +465,11 @@ const submit = () => {
                 <p class="text-sm text-muted-foreground">
                   {{ trans('impostazioni.dialogs.user_registration_description') }}
                 </p>
+                <p v-if="!form.portale_condomini" class="mt-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs leading-snug text-slate-700 dark:bg-slate-800/50 dark:text-slate-300" data-testid="adesso-registrazione">
+                  {{ INSTALLAZIONE.registrazione.spenta_dal_portale }}
+                </p>
               </div>
-              <Switch v-model="form.user_frontend_registration" />
+              <Switch v-model="form.user_frontend_registration" :disabled="!form.portale_condomini" data-testid="interruttore-registrazione" />
             </div>
 
             <!-- DEFAULT USER ROLE (NUOVO BLOCCO) -->

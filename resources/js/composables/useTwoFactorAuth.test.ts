@@ -13,6 +13,7 @@
  * conferma) resta un errore della pagina.
  */
 
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 
@@ -205,5 +206,48 @@ describe('useTwoFactorAuth', () => {
         expect(visit).not.toHaveBeenCalled();
         expect(confermaPasswordAperta.value).toBe(false);
         expect(c.error.value).toBe('codice non valido');
+    });
+});
+
+describe('Coda 412 (g) — il doppio clic non manda due volte', () => {
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    test.each([
+        ['regenerateRecoveryCodes', (c: Composable) => c.regenerateRecoveryCodes()],
+        ['disable', (c: Composable) => c.disable()],
+    ])('%s: due volte di fila, una richiesta sola; finita la prima, si può rifare', async (_nome, chiama) => {
+        let rispondi!: () => void;
+        globalThis.fetch = vi.fn(() => new Promise((fine) => { rispondi = () => fine(risposta(200, { recovery_codes: ['nuovo'] })); })) as unknown as typeof fetch;
+        const c = useTwoFactorAuth(true, ['codice']);
+
+        const prima = chiama(c);
+        const seconda = chiama(c);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+        rispondi();
+        await Promise.all([prima, seconda]);
+
+        const terza = chiama(c);
+        rispondi();
+        await terza;
+        expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Coda 412 (g) — la pagina «Sicurezza 2FA»', () => {
+    const pagina = readFileSync('resources/js/pages/settings/TwoFactor.vue', 'utf8');
+
+    test('dopo il distintivo «attiva» non resta un «=»', () => {
+        expect(pagina).not.toMatch(/two_factor\.enabled'\) \}\}=/);
+    });
+
+    test('nessun paragrafo dentro un paragrafo', () => {
+        let aperti = 0;
+        for (const [tag] of pagina.matchAll(/<p[\s>]|<\/p>/g)) {
+            aperti += tag === '</p>' ? -1 : 1;
+            expect(aperti).toBeLessThanOrEqual(1);
+        }
     });
 });

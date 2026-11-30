@@ -52,7 +52,7 @@ it('Coda 720 — la scheda di Sendmail non consiglia più Gmail SMTP e dice che 
 
 it('Coda 720 — in italiano la scheda di Sendmail dice la frase nuova', function () {
     expect(trans('impostazioni.dialogs.sendmail_guide_description', [], 'it'))
-        ->toContain('Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: scarica i PDF e mandali dal tuo programma di posta.');
+        ->toContain('Su un hosting condiviso come Altervista i server di posta esterni sono bloccati: usa la posta dell\'hosting.');
 });
 
 it('Coda 720 — con proc_open spenta la prova di Sendmail dice in parole che l\'hosting non permette di lanciare sendmail', function () {

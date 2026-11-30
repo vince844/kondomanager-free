@@ -178,11 +178,9 @@ export const columns: ColumnDef<Documento>[] = [
         id: stabile.id,
         nome: stabile.nome,
         indirizzo: stabile.indirizzo,
-        // ⚠️ **`route()` diretta, non `generateRoute()`.** Le rotte dei condomìni **non** hanno il
-        // prefisso `admin.` — sono `condomini.show` e basta — mentre `generateRoute` lo aggiunge in
-        // base al ruolo. Con il prefisso, Ziggy lancia «route is not in the route list» e la cella
-        // resta **vuota**: non un errore a schermo, una colonna che sparisce.
-        url: route('condomini.show', { condominio: stabile.id }),
+        // La pagina del condominio nel gestionale, come nell'elenco dei condomìni: la scheda `condomini.show` non è mai
+        // stata scritta e rispondeva con una pagina bianca.
+        url: route(generateRoute('gestionale.index'), { condominio: stabile.id }),
       }));
 
       return h(AnagraficheStack, {

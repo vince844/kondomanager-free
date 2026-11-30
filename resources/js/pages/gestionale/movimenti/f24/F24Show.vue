@@ -23,6 +23,8 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import Alert from '@/components/Alert.vue';
+import FinestraVersataFuori from '@/components/gestionale/movimenti/f24/FinestraVersataFuori.vue';
+import RitenuteF24Guide from '@/components/guides/RitenuteF24Guide.vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -32,7 +34,7 @@ import {
     DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-    AlertOctagon, ArrowLeft, ArrowRight, Banknote, Check, ChevronDown, Copy, FileText, Info,
+    AlertOctagon, ArrowLeft, ArrowRight, Banknote, BookOpen, Check, ChevronDown, Copy, FileText, Info,
     Landmark, Lock, Printer, RotateCcw, Users,
 } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
@@ -41,6 +43,8 @@ import { descrizioneMotivo, righeProspetto, testoScadenza, totaleDebito } from '
 import type { Building } from '@/types/buildings';
 import type { Flash } from '@/types/flash';
 import { oggiLocale } from '@/lib/giorno';
+import { ARANCIO } from '@/components/assemblee/verbale/finestra';
+import type { EsercizioDellaFinestra } from '@/lib/gestionale/f24/versataFuori';
 
 const props = defineProps<{
     condominio: Building;
@@ -59,6 +63,12 @@ const props = defineProps<{
      * per fattura, da `DelegaF24::avvisiRitenuteGiaVersate()`.
      */
     avvisi_ritenute_gia_versate?: string[];
+    /** Prima di «Annulla la segnatura» senza scrittura: il giorno del versamento in un esercizio chiuso o col rendiconto approvato. */
+    avviso_annulla_segnatura?: string | null;
+    /** Gli esercizi del condominio, per la finestra «Versata fuori dal programma»: con la data in uno chiuso l'uscita non si registra. */
+    esercizi?: EsercizioDellaFinestra[];
+    /** Le soglie di legge, per la guida. */
+    soglie?: { appalti_cents: number; professionisti_cents: number };
 }>();
 
 const { generatePath, generateRoute } = usePermission();
@@ -88,6 +98,11 @@ const isConfermata = computed(() => props.delega.stato === 'confermata');
 const isVersata = computed(() => props.delega.stato === 'versata');
 const isChiusa = computed(() => ['stornata', 'annullata'].includes(props.delega.stato));
 const puoVersare = computed(() => ['bozza', 'confermata'].includes(props.delega.stato));
+/** Le ritenute segnate versate fuori dal programma: niente modello da stampare, e si torna indietro con «Annulla la segnatura». */
+const isFuori = computed(() => props.delega.origine === 'fuori');
+
+const mostraFuori = ref(false);
+const mostraGuida = ref(false);
 
 /**
  * Che cosa dice la scheda di una delega di un esercizio che non è il corrente (Coda 314).
@@ -196,8 +211,13 @@ const mancantiOltreIlCodiceFiscale = computed(() =>
  * browser fotografa una pagina a metà.
  */
 onMounted(() => {
-    if (new URLSearchParams(window.location.search).get('stampa') === '1') {
+    const parametri = new URLSearchParams(window.location.search);
+    if (parametri.get('stampa') === '1') {
         requestAnimationFrame(() => setTimeout(stampa, 250));
+    }
+    // Dallo scadenzario, «Versata fuori dal programma» apre la delega con la finestra già aperta.
+    if (parametri.get('versata_fuori') === '1' && isBozza.value) {
+        mostraFuori.value = true;
     }
 });
 
@@ -274,6 +294,9 @@ const storna = () => {
                 :condomini="[]"
             >
                 <template #actions>
+                    <Button variant="outline" class="h-9 gap-2 font-medium shadow-sm" data-testid="apri-guida-f24" @click="mostraGuida = true">
+                        <BookOpen class="h-4 w-4" /> Guida
+                    </Button>
                     <!--
                         Un solo pulsante per due documenti, com'è nel piano dei conti: due
                         stampe affiancate in testata sembrano due pulsanti in concorrenza, e
@@ -293,6 +316,7 @@ const storna = () => {
                             </DropdownMenuLabel>
                             <DropdownMenuSeparator class="bg-slate-100" />
                             <DropdownMenuItem
+                                v-if="!isFuori"
                                 class="cursor-pointer flex items-start gap-2.5 px-2 py-2 rounded-lg hover:bg-indigo-50 focus:bg-indigo-50 text-slate-700"
                                 @click="modelloF24"
                             >
@@ -346,10 +370,14 @@ const storna = () => {
                     <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Delega F24 · {{ etichettaPlafond }}
                     </p>
+                    <span class="flex items-center gap-2">
+                    <span v-if="isFuori" class="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900"
+                        data-testid="badge-fuori">Fuori dal programma</span>
                     <Badge v-if="isVersata" class="bg-emerald-600 text-white">Versata</Badge>
                     <Badge v-else-if="props.delega.stato === 'stornata'" variant="destructive">Stornata</Badge>
                     <Badge v-else-if="props.delega.stato === 'annullata'" variant="secondary">Annullata</Badge>
                     <Badge v-else variant="outline">{{ props.delega.stato === 'confermata' ? 'Confermata' : 'Bozza' }}</Badge>
+                    </span>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -366,6 +394,7 @@ const storna = () => {
                     <div v-if="isVersata">
                         <p class="text-[11px] uppercase tracking-wider text-slate-400">Versata il</p>
                         <p class="text-sm font-semibold text-slate-800">{{ dataIt(props.delega.data_versamento) }}</p>
+                        <p v-if="props.delega.protocollo" class="text-xs text-slate-500">Riferimento {{ props.delega.protocollo }}</p>
                     </div>
                     <div class="sm:text-right">
                         <p class="text-[11px] uppercase tracking-wider text-slate-400">Totale a debito</p>
@@ -549,7 +578,7 @@ const storna = () => {
                     </table>
                 </div>
 
-                <p class="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100">
+                <p v-if="!isFuori" class="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100">
                     Questi sono i dati da digitare nell'home banking o sul sito dell'Agenzia delle Entrate.
                     Per pagare allo sportello serve invece il foglio compilato: menu «Stampe» → «Modello F24».
                 </p>
@@ -619,7 +648,9 @@ const storna = () => {
                     </Button>
                 </div>
 
-                <div v-if="!mostraVersamento" class="flex items-center justify-between">
+                <!-- La domanda e, sulle bozze, la riga della versata fuori stanno insieme: il modulo è il loro «altrimenti». -->
+                <template v-if="!mostraVersamento">
+                <div class="flex items-center justify-between">
                     <div>
                         <p class="text-sm font-semibold text-slate-800">Hai già versato questo F24?</p>
                         <p class="text-xs text-slate-500">
@@ -630,6 +661,21 @@ const storna = () => {
                         <Banknote class="w-4 h-4 mr-2" /> Registra versamento
                     </Button>
                 </div>
+
+                <!-- Le ritenute già versate con un altro programma o con la banca: solo sulle bozze. -->
+                <div v-if="isBozza" class="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800"
+                    data-testid="riga-versata-fuori">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">Qualcuna l'avevi già versata con un altro programma?</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            La segni come versata senza rifare l'F24: esce dallo scadenzario e non torna.
+                        </p>
+                    </div>
+                    <Button variant="outline" class="shrink-0" data-testid="apri-versata-fuori" @click="mostraFuori = true">
+                        Versata fuori dal programma
+                    </Button>
+                </div>
+                </template>
 
                 <div v-else class="space-y-4">
                     <h3 class="text-sm font-bold text-slate-800">Registra il versamento</h3>
@@ -669,6 +715,9 @@ const storna = () => {
                     <p v-if="formVersamento.errors.versamento" class="text-sm text-rose-600">
                         {{ formVersamento.errors.versamento }}
                     </p>
+                    <p v-if="formVersamento.errors.cassa_id" class="text-sm text-rose-600">
+                        {{ formVersamento.errors.cassa_id }}
+                    </p>
 
                     <div class="flex items-center justify-end gap-2">
                         <Button variant="ghost" @click="mostraVersamento = false">Annulla</Button>
@@ -685,28 +734,46 @@ const storna = () => {
                     <div class="flex gap-3">
                         <Lock class="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
                         <div>
-                            <p class="text-sm font-semibold text-slate-700">Delega versata: non è più modificabile</p>
-                            <p class="text-xs text-slate-500 mt-1">
-                                {{ props.motivo_blocco_modifica }}
-                                Un versamento all'Erario è un fatto avvenuto: si corregge con uno storno, che scrive
-                                il movimento uguale e contrario invece di riscrivere il passato.
-                            </p>
+                            <template v-if="isFuori">
+                                <p class="text-sm font-semibold text-slate-700">Ritenute versate fuori dal programma</p>
+                                <p class="text-xs text-slate-500 mt-1">
+                                    {{ props.delega.scrittura_contabile_id
+                                        ? 'Il versamento è registrato: annullando la segnatura si storna anche lui, e le ritenute tornano da versare.'
+                                        : 'Il programma non ha scritto niente: annullando la segnatura le ritenute tornano da versare.' }}
+                                </p>
+                            </template>
+                            <template v-else>
+                                <p class="text-sm font-semibold text-slate-700">Delega versata: non è più modificabile</p>
+                                <p class="text-xs text-slate-500 mt-1">
+                                    {{ props.motivo_blocco_modifica }}
+                                    Un versamento all'Erario è un fatto avvenuto: si corregge con uno storno, che scrive
+                                    il movimento uguale e contrario invece di riscrivere il passato.
+                                </p>
+                            </template>
                         </div>
                     </div>
-                    <Button variant="outline" size="sm" class="shrink-0" @click="mostraStorno = true">
-                        <RotateCcw class="w-4 h-4 mr-2" /> Storna
+                    <Button variant="outline" size="sm" class="shrink-0" data-testid="apri-storno" @click="mostraStorno = true">
+                        <RotateCcw class="w-4 h-4 mr-2" /> {{ isFuori ? 'Annulla la segnatura' : 'Storna' }}
                     </Button>
                 </div>
 
                 <div v-else class="space-y-3">
-                    <h3 class="text-sm font-bold text-slate-800">Storna il versamento</h3>
-                    <p class="text-xs text-slate-500">
+                    <h3 class="text-sm font-bold text-slate-800">{{ isFuori ? 'Annulla la segnatura' : 'Storna il versamento' }}</h3>
+                    <p v-if="isFuori" class="text-xs text-slate-500">
+                        Le ritenute tornano da versare e rientrano nel prossimo calcolo delle scadenze.
+                        {{ props.delega.scrittura_contabile_id ? 'Il versamento registrato si storna: il denaro rientra nel conto.' : 'Nessuna scrittura: il programma non ne aveva fatte.' }}
+                    </p>
+                    <!-- L'annullamento senza scrittura non ha una data sua: le stampe di un esercizio chiuso o approvato, rifatte, cambiano. -->
+                    <div v-if="isFuori && props.avviso_annulla_segnatura" :class="ARANCIO" data-testid="avviso-annulla-segnatura">
+                        <span>{{ props.avviso_annulla_segnatura }}</span>
+                    </div>
+                    <p v-if="!isFuori" class="text-xs text-slate-500">
                         Il denaro rientra e il debito verso l'Erario torna aperto: le ritenute rientreranno nel
                         prossimo calcolo delle scadenze. Se l'Erario ha davvero incassato, il recupero va gestito
                         a parte.
                     </p>
                     <div>
-                        <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Motivo dello storno</Label>
+                        <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ isFuori ? 'Motivo' : 'Motivo dello storno' }}</Label>
                         <Input v-model="formStorno.motivo" placeholder="Es. conto di addebito sbagliato" class="mt-1" />
                         <p v-if="formStorno.errors.motivo || formStorno.errors.storno" class="text-xs text-rose-600 mt-1">
                             {{ formStorno.errors.motivo || formStorno.errors.storno }}
@@ -715,7 +782,7 @@ const storna = () => {
                     <div class="flex items-center justify-end gap-2">
                         <Button variant="ghost" @click="mostraStorno = false">Annulla</Button>
                         <Button variant="destructive" :disabled="formStorno.processing" @click="storna">
-                            Conferma storno
+                            {{ isFuori ? 'Annulla la segnatura' : 'Conferma storno' }}
                         </Button>
                     </div>
                 </div>
@@ -726,6 +793,16 @@ const storna = () => {
                 <p class="text-sm text-slate-700">{{ props.delega.motivo_annullamento }}</p>
             </div>
         </div>
+
+        <FinestraVersataFuori
+            v-if="isBozza"
+            v-model:open="mostraFuori"
+            :condominio-id="props.condominio.id"
+            :delega="props.delega"
+            :banche="props.banche"
+            :esercizi="props.esercizi ?? []"
+        />
+        <RitenuteF24Guide v-model:open="mostraGuida" :soglie="props.soglie ?? { appalti_cents: 50000, professionisti_cents: 10000 }" />
     </GestionaleLayout>
 </template>
 

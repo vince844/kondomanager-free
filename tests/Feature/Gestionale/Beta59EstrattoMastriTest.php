@@ -21,8 +21,11 @@
  * test. Ogni operazione passa dalla rotta della sua pagina; la pagina e il PDF si leggono dalle loro rotte, da amministratore e da
  * collaboratore (i ruoli di serie).
  *
- * Che cosa NON copre: il nome della controparte nel Registro e nel dettaglio della voce, che resta la persona (Coda 293, 1.12); la data e
- * l'ordine delle righe (`Beta59EstrattoDataTest.php`); MySQL.
+ * La regolazione immediata non scrive più la persona sulla riga del costo: il fornitore sta sulla registrazione (`scritture_contabili.fornitore_id`,
+ * `RegolazioneFornitoreTest.php`). Le regolazioni registrate prima la portano ancora, e l'estratto le deve scartare: qui la riga del costo prende la
+ * persona a mano, come quelle ({@see b59eRegolazioneComePrima()}).
+ *
+ * Che cosa NON copre: il nome della controparte nel dettaglio della voce; la data e l'ordine delle righe (`Beta59EstrattoDataTest.php`); MySQL.
  */
 
 use App\Models\Anagrafica;
@@ -37,6 +40,12 @@ uses(RefreshDatabase::class);
 
 beforeEach(fn () => $this->withoutVite());
 
+/** Una regolazione come le registrava il programma prima che il fornitore si scrivesse sulla registrazione: la persona del primo rappresentante sulla riga del costo. */
+function b59eRegolazioneComePrima(int $scritturaId, Anagrafica $persona): void
+{
+    DB::table('righe_scritture')->where('scrittura_id', $scritturaId)->where('tipo_riga', 'dare')->update(['anagrafica_id' => $persona->id]);
+}
+
 /** Le tre cifre dell'esempio della riga 288, dopo la correzione (decisione 153.2): la sola rata da € 500,00. */
 const B59E_SOLO_LA_RATA = ['€ 500,00', '€ 500,00', '€ 0,00'];
 
@@ -45,7 +54,7 @@ it('Coda 288 — Mario Rossi, condòmino e rappresentante del fornitore: rata �
     $impianti = b59eFornitore($s, 'Rossi Impianti s.r.l.');
 
     b59eEmetti($s, [1], '2026-01-05');
-    b59eRegolazione($s, $impianti, '2026-03-10', 16.68);
+    b59eRegolazioneComePrima(b59eRegolazione($s, $impianti, '2026-03-10', 16.68), $s['mario']);
     $fattura = b59eFattura($s, $impianti, 'FT-2026/1', '2026-04-10', 1000.00);
     b59ePaga($s, $impianti, $fattura, '2026-05-10');
 
@@ -117,6 +126,7 @@ it('Coda 288 — la regolazione immediata stornata (la riga dello storno copia l
 
     b59eEmetti($s, [1], '2026-01-05');
     $regolazione = b59eRegolazione($s, $impianti, '2026-03-10', 16.68);
+    b59eRegolazioneComePrima($regolazione, $s['mario']);
     $this->actingAs($s['admin'])->post(route('admin.gestionale.regolazioni-immediate.storno', [$s['c'], $regolazione]), ['motivo' => 'Importo sbagliato nella registrazione'])
         ->assertSessionHasNoErrors();
 
@@ -235,6 +245,7 @@ it('Coda 288 — la regolazione su una voce del professionista (mastro «compens
         'gestione_id' => $s['g']->id, 'esercizio_id' => $s['e']->id, 'conto_id' => $voce->id, 'cassa_id' => $s['cassa']->id, 'fornitore_id' => $studio->id,
         'data_operazione' => '2026-03-10', 'causale' => 'Acconto al revisore', 'importo' => 73.20,
     ])->assertSessionHasNoErrors();
+    b59eRegolazioneComePrima((int) ScritturaContabile::where('condominio_id', $s['c']->id)->where('causale', 'Acconto al revisore')->value('id'), $s['mario']);
 
     // Il presupposto: la riga del fornitore, € 73,20 con la persona, sta sul mastro dei compensi dei professionisti, un mastro che nessuna lista di
     // esclusione dei conti del ciclo passivo (costi, debiti verso fornitori e verso l'Erario) nomina.

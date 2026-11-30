@@ -5,15 +5,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts" generic="TData, TValue">
 
-import { ref } from 'vue';
 import { useTabellaServer } from '@/composables/useTabellaServer';
-import { router } from '@inertiajs/vue3';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FlexRender, getCoreRowModel, useVueTable } from '@tanstack/vue-table';
 import DataTablePagination from '@/components/DataTablePagination.vue';
 import DataTableToolbar from '@/components/users/DataTableToolbar.vue';
 import { trans } from 'laravel-vue-i18n';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import type { ColumnDef } from '@tanstack/vue-table';
 import type { User } from '@/types/users';
 
 const props = defineProps<{
@@ -27,7 +25,7 @@ const props = defineProps<{
   }
 }>()
 
-const { inCorso, ordinamento, suPaginazione, suOrdinamento } =
+const { ordinamento, suPaginazione, suOrdinamento } =
   useTabellaServer(() => route('utenti.index'));
 
 const table = useVueTable({

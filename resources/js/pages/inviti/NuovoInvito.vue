@@ -21,10 +21,15 @@ import { trans } from 'laravel-vue-i18n';
 import type { BreadcrumbItem } from '@/types';
 import type { Building } from '@/types/buildings';
 import { erroriDegliIndirizzi } from '@/lib/inviti/erroriDegliIndirizzi';
+import RigaDelPortaleSpento, { type StatoDelPortale } from '@/components/portale/RigaDelPortaleSpento.vue';
 
-defineProps<{
+// Col portale dei condòmini spento, al posto di «Invia invito» la riga che dice perché, con il collegamento all'interruttore.
+const props = defineProps<{
   buildings: Building[];
+  portale?: StatoDelPortale | null;
 }>();
+
+const portaleSpento = computed(() => props.portale?.acceso === false);
 
 const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Impostazioni', href: '/impostazioni' },
@@ -54,6 +59,7 @@ const etichettaPulsante = computed(() => form.emails.length > 1
     : trans('users.actions.send_invite'));
 
 const submit = () => {
+    if (portaleSpento.value) return;
     form.post(route("inviti.store"), {
         preserveScroll: true,
         onSuccess: () => {
@@ -179,7 +185,8 @@ const addCurrentInput = (event: Event) => {
                 </div>
 
                 <div class="pt-5">
-                    <div class="flex">
+                    <RigaDelPortaleSpento v-if="portaleSpento && props.portale" :portale="props.portale" />
+                    <div v-else class="flex">
 
                         <Button :disabled="form.processing">
                             <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />

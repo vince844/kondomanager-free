@@ -4,14 +4,13 @@
 // @vitest-environment jsdom
 
 /**
- * «Configurazione email», l'elenco delle caselle dello studio (decisione 572, bozza approvata `design/impostazioni_posta_pec_bozza.html`), con lo studio di
- * Andrea Costa della bozza.
+ * «Configurazione email»: le caselle dello studio (decisione 572) in due schede, «La posta dello studio» e «La casella PEC», con lo studio di Andrea Costa.
  *
- * - Le tre card in alto (la posta, la PEC, gli invii del mese con «Apri lo storico»), le due righe con lo stato a parole e a colori, «Serve per» e «Adesso».
- * - La PEC da impostare: che cosa serve, che cosa fa il programma, che cosa resta fuori, l'indirizzo della carta dello studio; «Imposta la casella PEC» apre
- *   la casella con l'indirizzo proposto e l'utente uguale; la cifratura è un `v-select` con SSL e TLS soli; la password non c'è mai, solo «Da impostare».
+ * - Le tre card in alto (la posta, la PEC, gli invii del mese con «Apri lo storico»): lo stato si dice lì, e le due card delle caselle aprono la loro scheda.
+ * - Nelle schede il modulo è già in vista, senza «Modifica»; un avviso c'è solo quando c'è qualcosa da fare; «Prova l'invio» e «Salva» stanno nella barra in fondo.
+ * - La PEC: l'indirizzo proposto dalla carta dello studio e l'utente uguale; la cifratura è un `v-select` con SSL e TLS soli; la password non c'è mai.
  * - La prova della PEC va di serie alla stessa casella e passa dalla sua rotta; la prova non andata dice il motivo, l'azione giusta e il testo del server.
- * - Dove la posta la prepara l'installazione, la riga della posta non si apre. Con `apri: 'pec'` la PEC è aperta.
+ * - Dove la posta la prepara l'installazione, la scheda della posta non ha il modulo. Con `apri: 'pec'` è aperta la scheda della PEC.
  * - Nei sorgenti nuovi: nessun `<select>` del browser, nessun `v-html`, niente scritte sotto i 12 pixel, nessun badge a pillola.
  *
  * Che cosa non copre: il server (`tests/Feature/Impostazioni/CaselleDelloStudioTest.php`); l'aspetto a video, nel tema scuro e a 375 pixel.
@@ -90,6 +89,8 @@ const parole = (el: Element | null | undefined) => {
     return pezzi.join(' ').replace(/\s+/g, ' ').trim();
 };
 const qui = (sel: string) => document.body.querySelector(sel);
+/** Le schede restano montate (ciò che si è scritto non si perde): quella non scelta è solo nascosta. */
+const visibile = (sel: string) => (qui(sel) as HTMLElement).style.display !== 'none';
 
 describe('la pagina delle caselle dello studio', () => {
     test('le tre card della bozza, con «Apri lo storico»', async () => {
@@ -100,38 +101,79 @@ describe('la pagina delle caselle dello studio', () => {
         expect(qui('[data-testid="card-invii"] a')?.getAttribute('href')).toBe('/logs');
     });
 
-    test('due righe, una per casella, con lo stato a parole e a colori, «Serve per» e «Adesso»', async () => {
+    test('due schede, «La posta dello studio» e «La casella PEC»: aperta la posta, lo stato non è ripetuto sotto le card', async () => {
         await monta();
-        const stati = [...document.body.querySelectorAll('[data-testid="stato-casella"]')];
-        expect(stati.map(parole)).toEqual(['Provata', 'Da impostare']);
-        expect(stati[0].className).toContain('emerald');
-        expect(stati[1].className).toContain('amber');
-        expect(stati.every((s) => s.className.includes('rounded-md') && !s.className.includes('rounded-full'))).toBe(true);
-        expect(parole(qui('[data-testid="casella-posta"]'))).toContain('Serve per le email normali: avvisi di rata, solleciti, ricevute, comunicazioni, inviti al portale.');
-        // 1.12.0-beta.13: la casella PEC serve anche alle lettere a chi è in ritardo mandate per PEC.
-        expect(parole(qui('[data-testid="casella-pec"]'))).toContain('Serve per le convocazioni delle assemblee e le lettere a chi è in ritardo che scegli di mandare '
+        const schede = [...document.body.querySelectorAll('[role="tab"]')];
+        expect(schede.map(parole)).toEqual(['La posta dello studio', 'La casella PEC']);
+        expect(schede.map((s) => s.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+        expect(schede.every((s) => s.className.includes('rounded-md') && !s.className.includes('rounded-full'))).toBe(true);
+        expect(visibile('#pannello-posta')).toBe(true);
+        expect(visibile('#pannello-pec')).toBe(false);
+        for (const sel of ['[data-testid="stato-casella"]', '[data-testid="adesso-casella"]', '[data-testid="riga-casella"]']) expect(qui(sel)).toBeNull();
+        expect(parole(qui('#pannello-posta'))).toContain('Per le email normali: avvisi di rata, solleciti, ricevute, comunicazioni, inviti al portale.');
+        expect(parole(qui('#pannello-pec'))).toContain('Per le convocazioni delle assemblee e le lettere a chi è in ritardo che scegli di mandare '
             + 'per PEC (sollecito, diffida, messa in mora). Le email normali non partono mai da qui.');
-        expect([...document.body.querySelectorAll('[data-testid="adesso-casella"]')].map(parole)).toEqual([
-            'Adesso: impostata, provata il 12/11 alle 09:30. Le email partono a nome di «Studio Costa, amministrazioni».',
-            'Adesso: da impostare. Le convocazioni e le lettere per PEC non possono ancora partire dal programma.',
-        ]);
+        // Con la casella provata non c'è niente da fare: nessun avviso, e il modulo è già lì, senza «Modifica».
+        expect(qui('[data-testid="consiglio-casella"]')).toBeNull();
+        expect(qui('#posta-server')).not.toBeNull();
+        expect([...document.body.querySelectorAll('button')].map(parole)).not.toContain('Modifica');
     });
 
-    test('la PEC da impostare dice che cosa serve, che cosa fa il programma, che cosa resta fuori, e l\'indirizzo della carta dello studio', async () => {
+    test('si cambia scheda dalle linguette e dalle card in alto, e ciò che si è scritto resta', async () => {
         await monta();
-        const blocchi = parole(qui('[data-testid="pec-da-impostare"]'));
-        expect(blocchi).toContain('Che cosa ti serve');
-        expect(blocchi).toContain('Che cosa fa il programma');
-        expect(blocchi).toContain('La ricevuta di consegna arriva nella casella PEC, dal tuo gestore: il programma non legge quella casella.');
-        expect(parole(qui('[data-testid="pec-dalla-carta"]'))).toBe('L\'indirizzo c\'è già nella carta dello studio: andrea.costa@pec.studiocosta.it (Impostazioni › Stampe). '
-            + 'Si propone da solo quando apri la casella.');
-        expect(parole(qui('[data-testid="pulsante-pec"]'))).toBe('Imposta la casella PEC');
+        await w!.find('#posta-server').setValue('smtp.altro.it');
+
+        await w!.find('[data-testid="scheda-pec"]').trigger('click');
+        expect(visibile('#pannello-pec')).toBe(true);
+        expect(visibile('#pannello-posta')).toBe(false);
+
+        await w!.find('[data-testid="card-posta"]').trigger('click');
+        expect(visibile('#pannello-posta')).toBe(true);
+        expect((qui('#posta-server') as HTMLInputElement).value).toBe('smtp.altro.it');
+
+        await w!.find('[data-testid="card-pec"]').trigger('click');
+        expect(visibile('#pannello-pec')).toBe(true);
+        expect(w!.find('[data-testid="scheda-pec"]').attributes('aria-selected')).toBe('true');
     });
 
-    test('«Imposta la casella PEC» apre la casella: l\'indirizzo dalla carta, l\'utente e la prova uguali, la cifratura SSL o TLS, la password mai', async () => {
+    test('«Prova l\'invio» e «Salva» stanno nella barra in fondo a ogni scheda', async () => {
         await monta();
-        (qui('[data-testid="pulsante-pec"]') as HTMLButtonElement).click();
-        await flushPromises();
+        for (const casella of ['posta', 'pec']) {
+            const barra = qui(`[data-testid="barra-${casella}"]`)!;
+            expect(barra.querySelector(`#${casella}-prova`)).not.toBeNull();
+            expect(barra.querySelector(`[data-testid="prova-${casella}"]`)).not.toBeNull();
+            expect(barra.querySelector(`[data-testid="salva-${casella}"]`)).not.toBeNull();
+            expect(barra.className).toContain('sm:sticky');
+        }
+        // La barra si ferma in fondo allo schermo: nessun contenitore che taglia la deve trattenere.
+        expect(qui('[data-testid="elenco-caselle"]')!.className).not.toContain('overflow-hidden');
+    });
+
+    test('Invio nell\'indirizzo della prova fa la prova, non salva le impostazioni', async () => {
+        await monta();
+        for (const [casella, rotta] of [['posta', '/admin.settings.mail.test'], ['pec', '/admin.settings.pec.prova']]) {
+            post.mockReset();
+            post.mockResolvedValueOnce({ data: { success: true } });
+            const evento = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true });
+            qui(`#${casella}-prova`)!.dispatchEvent(evento);
+            await flushPromises();
+            expect(evento.defaultPrevented).toBe(true);
+            expect(post).toHaveBeenCalledWith(rotta, expect.objectContaining({}));
+        }
+    });
+
+    test('la PEC da impostare ha il modulo già in vista; i riquadri di spiegazione stanno nella Guida, non nella pagina', async () => {
+        await monta({}, 'pec');
+        expect(qui('#pec-server')).not.toBeNull();
+        expect(qui('[data-testid="pec-da-impostare"]')).toBeNull();
+        expect(parole(qui('#pannello-pec'))).not.toContain('Che cosa resta fuori');
+        const guida = readFileSync(resolve(process.cwd(), 'resources/js/components/guides/MailSetupGuide.vue'), 'utf8').replace(/\s+/g, ' ');
+        expect(guida).toContain('il programma ne legge il giorno e l\'ora');
+        expect(guida).toContain('alla voce «posta in uscita» o «SMTP»');
+    });
+
+    test('la scheda della PEC: l\'indirizzo dalla carta, l\'utente e la prova uguali, la cifratura SSL o TLS, la password mai', async () => {
+        await monta({}, 'pec');
 
         expect((qui('#pec-indirizzo') as HTMLInputElement).value).toBe('andrea.costa@pec.studiocosta.it');
         expect(parole(qui('[data-testid="pec-indirizzo-nota"]'))).toBe('Preso dalla carta dello studio (Impostazioni › Stampe). È il mittente delle convocazioni e delle lettere per PEC.');
@@ -140,7 +182,6 @@ describe('la pagina delle caselle dello studio', () => {
         expect((qui('#pec-porta') as HTMLInputElement).value).toBe('465');
         expect((qui('#pec-password') as HTMLInputElement).value).toBe('');
         expect(parole(qui('[data-testid="stato-password-pec"]'))).toBe('Da impostare');
-        expect(parole(qui('[data-testid="pulsante-pec"]'))).toBe('Chiudi');
 
         // La cifratura è un v-select con due voci: «Nessuna» non c'è.
         const menu = qui('[data-testid="cifratura-pec"]')!;
@@ -175,22 +216,18 @@ describe('la pagina delle caselle dello studio', () => {
     });
 
     test('la prova non andata (scena 3): il motivo in parole, che cosa fare, «Riscrivi la password» porta al campo, il testo del server sotto', async () => {
-        await monta({ pec: pecNonAndata() });
-        const stato = qui('[data-testid="casella-pec"] [data-testid="stato-casella"]')!;
-        expect(parole(stato)).toBe('Prova non andata');
-        expect(stato.className).toContain('rose');
-        const pulsante = qui('[data-testid="pulsante-pec"]') as HTMLButtonElement;
-        expect(parole(pulsante)).toBe('Riscrivi la password');
-
-        pulsante.click();
-        await flushPromises();
+        await monta({ pec: pecNonAndata() }, 'pec');
         const nota = qui('[data-testid="modulo-pec"] [data-testid="prova-non-andata"]')!;
         expect(parole(nota.querySelector('[data-testid="motivo-titolo"]'))).toBe('Il gestore non ha accettato l\'utente o la password.');
         expect(parole(nota.querySelector('[data-testid="motivo-fai"]'))).toBe('Riscrivi la password della casella PEC e riprova. Guarda anche l\'utente: di solito è '
             + 'l\'indirizzo PEC intero.');
         expect(parole(nota.querySelector('[data-testid="testo-del-server"]'))).toBe('Il testo del server, per chi ti assiste: 535 5.7.8 Error: authentication failed');
-        expect(document.activeElement?.id).toBe('pec-password');
         expect(parole(qui('[data-testid="stato-password-pec"]'))).toBe('Impostata Quella salvata non è stata accettata: scrivine una nuova.');
+
+        const azione = [...nota.querySelectorAll('button')].find((b) => parole(b) === 'Riscrivi la password')!;
+        azione.click();
+        await flushPromises();
+        expect(document.activeElement?.id).toBe('pec-password');
     });
 
     test('con la password salvata e un altro server, la casella chiede di riscriverla prima di provare', async () => {
@@ -206,17 +243,16 @@ describe('la pagina delle caselle dello studio', () => {
         expect(qui('[data-testid="password-da-riscrivere"]')).toBeNull();
     });
 
-    test('dove la posta la prepara l\'installazione, la riga della posta non si apre e lo dice', async () => {
+    test('dove la posta la prepara l\'installazione, la scheda della posta non ha il modulo e lo dice', async () => {
         await monta({ posta: posta({ stato: 'gia_pronta', parola: 'Già pronta', sola_lettura: true, riga: null,
             adesso: 'Adesso: la posta la prepara chi gestisce questa installazione. Le email partono da lì: qui non c\'è niente da impostare.' }) });
-        expect(qui('[data-testid="pulsante-posta"]')).toBeNull();
         expect(qui('[data-testid="modulo-posta"]')).toBeNull();
-        expect(parole(qui('[data-testid="casella-posta"] [data-testid="adesso-casella"]'))).toContain('qui non c\'è niente da impostare');
-        expect(qui('[data-testid="pulsante-pec"]')).not.toBeNull();
+        expect(parole(qui('[data-testid="posta-pronta"]'))).toContain('qui non c\'è niente da impostare');
+        expect(qui('[data-testid="modulo-pec"]')).not.toBeNull();
     });
 
-    test('la posta aperta: «Cifratura» è un v-select con TLS, SSL e Nessuna, le parole degli standard, la password mai', async () => {
-        await monta({}, 'posta');
+    test('la scheda della posta: «Cifratura» è un v-select con TLS, SSL e Nessuna, le parole degli standard, la password mai', async () => {
+        await monta();
         const modulo = qui('[data-testid="modulo-posta"]')!;
         expect(modulo.querySelector('select')).toBeNull();
         expect(qui('[data-testid="cifratura-posta"]')!.classList.contains('v-select')).toBe(true);
@@ -233,7 +269,7 @@ describe('la pagina delle caselle dello studio', () => {
 
 describe('i sorgenti delle caselle', () => {
     const FILE = ['resources/js/pages/impostazioni/impostazioniMail.vue', 'resources/js/components/impostazioni/caselle/CasellaDellaPosta.vue',
-        'resources/js/components/impostazioni/caselle/CasellaPecDelloStudio.vue', 'resources/js/components/impostazioni/caselle/RigaDellaCasella.vue',
+        'resources/js/components/impostazioni/caselle/CasellaPecDelloStudio.vue',
         'resources/js/components/impostazioni/caselle/EsitoDellaProva.vue', 'resources/js/components/impostazioni/caselle/EtichettaConEsempio.vue',
         'resources/js/components/guides/MailSetupGuide.vue'];
 
@@ -257,8 +293,9 @@ describe('«Togli la casella PEC», il consiglio della posta, lo storico (decisi
 
     test('con la casella impostata «Togli la casella PEC» chiede conferma, poi la toglie con la sua rotta', async () => {
         togli.mockClear();
-        await monta({ pec: pecProvata() });
-        await w!.find('[data-testid="pulsante-pec"]').trigger('click');
+        await monta({ pec: pecProvata() }, 'pec');
+        // Provata: niente da fare, nessun riquadro che ripeta lo stato.
+        expect(qui('[data-testid="prova-andata"]')).toBeNull();
         await w!.find('[data-testid="togli-pec"]').trigger('click');
         await flushPromises();
         expect(document.body.textContent).toContain('Togliere la casella PEC dello studio?');
@@ -285,6 +322,22 @@ describe('«Togli la casella PEC», il consiglio della posta, lo storico (decisi
         // 1.12.0-beta.14: la pagina dei registri si chiama «Registri», e la sua scheda delle email «Email».
         expect(sorgente).toContain('in «Registri», scheda «Email»');
         expect(sorgente).not.toContain('Impostazioni › Log');
-        expect(sorgente).toContain('e il programma ne legge il giorno e l\'ora');
+    });
+});
+
+describe('la password salvata che non si legge più (Coda 760)', () => {
+    test('dalla pagina intera: l\'avviso dice perché e «Riscrivi la password» porta al campo', async () => {
+        w = mount(Pagina, {
+            attachTo: document.body,
+            props: { settings: SETTINGS, password_set: false, password_illeggibile: true, caselle: { posta: posta({ stato: 'da_provare', parola: 'Da provare' }), pec: pecDaImpostare() }, invii: INVII, apri: null },
+            global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, PageHeaderGuide: true, MailSetupGuide: true } },
+        });
+        await flushPromises();
+
+        expect(w.find('[data-testid="password-illeggibile"]').exists()).toBe(true);
+        await w.find('[data-testid="riscrivi-password-posta"]').trigger('click');
+        await flushPromises();
+        expect(document.activeElement?.id).toBe('posta-password');
+        expect(w.find('[data-testid="stato-password-posta"]').text()).toContain('Da riscrivere');
     });
 });

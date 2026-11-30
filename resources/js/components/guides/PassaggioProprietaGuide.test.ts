@@ -42,6 +42,20 @@ function testoDellaGuida(): string {
     return w.text().replace(/\s+/g, ' ');
 }
 
+/**
+ * Coda 812: la guida è a schema, e una frase lunga sta in passi, elenchi e riquadri vicini. I suoi pezzi si cercano tutti, e nell'ordine in cui
+ * si leggono (fra un elemento e l'altro il testo non ha lo spazio).
+ */
+function inOrdine(testo: string, pezzi: string[]): void {
+    let da = 0;
+
+    for (const pezzo of pezzi) {
+        const trovato = testo.indexOf(pezzo, da);
+        expect(trovato, `manca, o è fuori posto: ${pezzo}`).toBeGreaterThanOrEqual(0);
+        da = trovato + pezzo.length;
+    }
+}
+
 describe('PassaggioProprietaGuide — la fine di un conduttore (Coda 254)', () => {
     test('controllo — la guida dice ancora che conta il periodo in cui nessun conduttore era registrato e che i giorni di un conduttore li rimborsa lui', () => {
         expect(testoDellaGuida()).toContain('Conta solo il periodo in cui nessun conduttore era registrato: i giorni di un conduttore li rimborsa lui, con il prospetto.');
@@ -86,7 +100,7 @@ describe('PassaggioProprietaGuide — la chiusura dei subentri', () => {
         expect(testo).toContain('Dopo l\'annullamento di una vendita, di un usufrutto o di una successione');
         expect(testo).toContain('va ricalcolato prima di emettere, di incassare o di rimborsare');
         expect(testo).toContain('Ricalcola prima il piano …');
-        expect(testo).toContain('La locazione resta fuori.');
+        expect(testo).toContain('Un inizio o una fine di locazione annullati non contano: la locazione resta fuori.');
     });
 
     test('l\'inizio di una locazione che sfora le quote si rifiuta già nell\'anteprima, con il testo della registrazione', () => {
@@ -131,7 +145,7 @@ describe('PassaggioProprietaGuide — lo storico della prima vendita dopo la sec
     test('dice quando lo storico della prima vendita dice quanto è passato: se la parte rivenduta viene da quella vendita sola, non con più acquisti o con una parte avuta con la successione nella stessa riga', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('lo storico della prima dice quanto è passato quando la parte rivenduta viene da quella vendita sola');
+        expect(testo).toContain('Lo storico della prima dice quanto è passato quando la parte rivenduta viene da quella vendita sola');
         expect(testo).toContain('non quando chi rivende ha comprato da più persone o ha nella stessa riga anche una parte avuta con la successione');
         expect(testo).toContain('lì la rivendita dice a carico di chi resta, tutte insieme, e il programma non divide la cifra fra loro');
     });
@@ -159,9 +173,12 @@ describe('PassaggioProprietaGuide — la seconda vendita dell\'erede e le righe 
     test('l\'unico erede ha la seconda vendita sua, con il Wallet, solo se nella catena della sua riga non c\'è la fermata di un altro passaggio; con quella resta a carico anche di chi l\'aveva lasciata, senza il Wallet', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('Se chi rivende è l\'unico erede di chi gli aveva venduto, e nella catena della sua riga non c\'è la fermata di un altro passaggio (l\'estinzione di un usufrutto che aveva fatto tornare pieno '
-            + 'chi gli aveva venduto, una quota che questi aveva comprato da un\'altra persona), la seconda vendita è la sua, con il Wallet, come la fermata dell\'erede che non ha comprato niente, e lo storico '
-            + 'della prima non dice quanto è passato; se c\'è, resta a carico anche di chi aveva lasciato quella fermata, senza il Wallet.');
+        inOrdine(testo, [
+            'Se chi rivende è l\'unico erede di chi gli aveva venduto, e nella catena della sua riga non c\'è la fermata di un altro passaggio (l\'estinzione di un usufrutto che aveva fatto tornare pieno '
+                + 'chi gli aveva venduto, una quota che questi aveva comprato da un\'altra persona):',
+            'la seconda vendita è la sua, con il Wallet, come la fermata dell\'erede che non ha comprato niente, e lo storico della prima non dice quanto è passato;',
+            'se c\'è, resta a carico anche di chi aveva lasciato quella fermata, senza il Wallet.',
+        ]);
         expect(testo).toContain('Se gli eredi sono più d\'uno, resta a carico di tutti loro insieme, o di chi rivende se la fermata della prima vendita è già stata regolata, senza il Wallet.');
     });
 
@@ -201,11 +218,13 @@ describe('PassaggioProprietaGuide — il coinquilino che resta e i passaggi dopo
     test('con un coinquilino che resta il conguaglio si sceglie, con la regola del piano; non dice più che il programma non lo propone', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('Dove la locazione continua con un coinquilino (esce uno dei conduttori e l\'altro resta) il conguaglio si sceglie come nelle altre fini, e la regola è quella del piano: '
-            + 'con «Scrivi il conguaglio» la parte dell\'inquilino si ridivide per quota e per giorni fra chi è stato conduttore nell\'anno, come in un piano generato dopo l\'uscita, e le righe in saldi '
-            + 'portano ognuno alla sua parte, salvo chi era già uscito e chi non ha quote del piano né righe, la cui parte il pannello dice con la cifra (di norma chi esce ha un credito e chi resta un '
-            + 'debito; chi paga al posto dell\'inquilino ha la parte dei giorni che nessun conduttore copre). Con «Non scriverlo» le rate restano come sono, e il prospetto degli oneri accessori dice '
-            + 'chi rimborsa chi.');
+        inOrdine(testo, [
+            'Dove la locazione continua con un coinquilino (esce uno dei conduttori e l\'altro resta) il conguaglio si sceglie come nelle altre fini, e la regola è quella del piano:',
+            'Con «Scrivi il conguaglio» la parte dell\'inquilino si ridivide per quota e per giorni fra chi è stato conduttore nell\'anno, come in un piano generato dopo l\'uscita, e le righe in saldi '
+                + 'portano ognuno alla sua parte, salvo chi era già uscito e chi non ha quote del piano né righe, la cui parte il pannello dice con la cifra.',
+            'Di norma chi esce ha un credito e chi resta un debito; chi paga al posto dell\'inquilino ha la parte dei giorni che nessun conduttore copre.',
+            'Con «Non scriverlo» le rate restano come sono, e il prospetto degli oneri accessori dice chi rimborsa chi.',
+        ]);
         // Controprova (Fase 2 della .55, caso 8): detto senza condizione, il pannello invece la dice con la cifra dove una parte resta fuori.
         expect(testo).not.toContain('e le righe in saldi portano ognuno alla sua parte (di norma');
         expect(testo).not.toContain('il programma non propone il conguaglio dei giorni dopo l\'uscita e per quell\'unità non chiede la scelta');
@@ -225,16 +244,23 @@ describe('PassaggioProprietaGuide — il coinquilino che resta e i passaggi dopo
         const testo = testoDellaGuida();
 
         // Caso 6 della Fase 2: scrive la differenza di ognuno, come la prima fine, quando tutti possono avere una riga; la sola coppia di chi esce se qualcuno era già uscito o chi riceve non ha quote.
-        expect(testo).toContain('Dopo una fine così, con l\'una o l\'altra scelta, i passaggi sulla stessa unità seguono la stessa regola, e ognuno dice la sua differenza del piano: la fine di un altro '
-            + 'conduttore scrive la differenza di ognuno, come la prima fine, quando tutti possono avere una riga in saldi; quando qualcuno era già uscito (di norma chi è uscito con la fine di prima), o chi '
-            + 'riceve i giorni non ha quote del piano, scrive solo la sua coppia, verso chi riceve i suoi giorni, e la parte che la regola del piano cambierebbe agli altri la dice il pannello, con la '
-            + 'persona e la cifra, e chiede la spunta; la strada a mano sono i saldi dal Wallet legati al passaggio (se una di quelle persone non ha né quote del piano né righe in saldi è '
-            + 'un\'informazione, e si regola con il prospetto).');
+        inOrdine(testo, [
+            'Dopo una fine così, con l\'una o l\'altra scelta, i passaggi sulla stessa unità seguono la stessa regola, e ognuno dice la sua differenza del piano:',
+            'La fine di un altro conduttore',
+            'Scrive la differenza di ognuno, come la prima fine, quando tutti possono avere una riga in saldi;',
+            'quando qualcuno era già uscito (di norma chi è uscito con la fine di prima), o chi riceve i giorni non ha quote del piano, scrive solo la sua coppia, verso chi riceve i suoi giorni, e la '
+                + 'parte che la regola del piano cambierebbe agli altri la dice il pannello, con la persona e la cifra, e chiede la spunta;',
+            'la strada a mano sono i saldi dal Wallet legati al passaggio.',
+            'Se una di quelle persone non ha né quote del piano né righe in saldi è un\'informazione, e si regola con il prospetto.',
+        ]);
         expect(testo).not.toContain('la fine di un altro conduttore scrive solo la sua coppia, verso chi riceve i suoi giorni');
         expect(testo).not.toContain('se una di quelle persone non ha quote del piano è un\'informazione');
         // Rilievi 1 e 2: la fine senza righe è quella di chi è entrato con un inizio, o con un cambio e «Non scriverlo»; chi è entrato con un cambio e «Scrivi» ha le righe del cambio.
-        expect(testo).toContain('Il cambio d\'inquilino dà a chi entra la differenza di chi esce. L\'inizio di un nuovo conduttore, e la fine di un conduttore senza quote del piano né righe in saldi '
-            + '(entrato con un inizio, o con un cambio e «Non scriverlo»), non scrivono niente: il pannello dice le cifre del piano, e il prospetto chi rimborsa chi.');
+        inOrdine(testo, [
+            'Il cambio d\'inquilino dà a chi entra la differenza di chi esce.',
+            'L\'inizio di un nuovo conduttore, e la fine di un conduttore senza quote del piano né righe in saldi (entrato con un inizio, o con un cambio e «Non scriverlo»), non scrivono niente: il '
+                + 'pannello dice le cifre del piano, e il prospetto chi rimborsa chi.',
+        ]);
         expect(testo).not.toContain('la fine di un conduttore senza quote del piano, non scrivono niente');
     });
 
@@ -245,11 +271,18 @@ describe('PassaggioProprietaGuide — il coinquilino che resta e i passaggi dopo
         // Cambiato con la decisione 111.2 applicata anche alla fine con una coppia: dopo una fine delle beta la fine di dopo non scrive niente, neanche la coppia di chi esce, e il prospetto
         // resta alla regola dei giorni (prima: «quella segue la regola del piano … altrimenti la differenza la regolano le parti con il prospetto degli oneri accessori»).
         // Caso 9: non scrive niente solo se trova una fine con la fermata del coinquilino (le beta .50–.54, RegolaDelPiano::finiConLaFermataDelCoinquilino); una fine di prima della .50 non ha né la fermata né `conguaglio.piano`.
-        expect(testo).toContain('Una fine con un coinquilino che resta registrata da una versione più vecchia, senza la scelta, resta com\'era. Se è una fine con la fermata del coinquilino '
-            + 'e dopo c\'è la fine di un altro conduttore con un coinquilino che resta, il pannello dice la regola del piano a partire dalle rate di allora e che cosa ne resterebbe fra le parti, con le persone e le cifre, ma nei saldi non scrive niente, neanche la '
-            + 'coppia di chi esce, e il prospetto degli oneri accessori resta alla regola dei giorni: per avere la regola del piano anche per la fine di prima si annulla dallo storico dell\'unità la fine '
-            + 'di prima e la si registra di nuovo, prima di quella di dopo (se quella di dopo c\'è già, si annulla prima lei: lo storico lo dice); altrimenti la differenza la regolano le parti. Dove non '
-            + 'resta nessun coinquilino i passaggi dopo seguono la regola dei giorni.');
+        inOrdine(testo, [
+            'Una fine con un coinquilino che resta registrata da una versione più vecchia, senza la scelta, resta com\'era.',
+            'Se è una fine con la fermata del coinquilino e dopo c\'è la fine di un altro conduttore con un coinquilino che resta:',
+            'il pannello dice la regola del piano a partire dalle rate di allora e che cosa ne resterebbe fra le parti, con le persone e le cifre,',
+            'ma nei saldi non scrive niente, neanche la coppia di chi esce,',
+            'e il prospetto degli oneri accessori resta alla regola dei giorni.',
+            'Per avere la regola del piano anche per la fine di prima',
+            'Si annulla dallo storico dell\'unità la fine di prima.',
+            'La si registra di nuovo, prima di quella di dopo (se quella di dopo c\'è già, si annulla prima lei: lo storico lo dice).',
+            'Altrimenti la differenza la regolano le parti.',
+            'Dove non resta nessun coinquilino i passaggi dopo seguono la regola dei giorni.',
+        ]);
         expect(testo).not.toContain('altrimenti la differenza la regolano le parti con il prospetto degli oneri accessori. Dove non resta');
         expect(testo).not.toContain('resta com\'era, e i passaggi dopo seguono la regola dei giorni');
     });
@@ -275,7 +308,7 @@ describe('PassaggioProprietaGuide — il prospetto con la regola del piano (Coda
 
     // Dalla decisione 115.1 il prospetto legge anche il piano generato dalla 1.10, senza il riparto registrato, con le quote delle rate; resta fuori solo dove la regola del piano non si ricalcola più.
     test('il piano generato dalla 1.10 si legge con le quote delle rate, e resta fuori solo dove la regola del piano non si ricalcola più', () => {
-        expect(testoDellaGuida()).toContain('Un piano generato dalla 1.10, senza il riparto registrato, il prospetto lo legge con le quote delle rate; se dopo la fine un inquilino prende un altro ruolo '
+        expect(testoDellaGuida()).toContain('Un piano generato dalla 1.10, senza il riparto registrato, dove la locazione è continuata con un coinquilino il prospetto lo legge con le quote delle rate. Se dopo la fine un inquilino prende un altro ruolo '
             + 'sull\'unità (compra una quota), la regola del piano non si ricalcola più, e il prospetto lascia fuori quel piano e dice perché, con le cifre della fine.');
     });
 });
@@ -302,21 +335,29 @@ describe('PassaggioProprietaGuide — la successione di chi aveva ricevuto e chi
  */
 describe('PassaggioProprietaGuide — il conduttore entrato dopo un cambio d\'inquilino (Code 364 e 366)', () => {
     test('la guida dice chi rimborsa i giorni di un cambio d\'inquilino, con il conguaglio e regolato fra le parti, e quando non li rimborsa nessuno', () => {
-        expect(testoDellaGuida()).toContain('Dopo un cambio d\'inquilino con «Scrivi il conguaglio», un conduttore entrato dopo, anche chi era uscito e rientra, rimborsa a chi è entrato con il cambio '
-            + 'la sua parte dei giorni che questi ha pagato con il conguaglio, e la sua voce dice «pagata da … con il conguaglio del cambio d\'inquilino del …»; non i coinquilini di chi è uscito, '
-            + 'né chi ne ha preso il posto, che hanno i loro giorni nelle loro rate. Lo stesso se le parti avevano regolato quel cambio fra loro e chi era entrato è poi uscito con «Scrivi il '
-            + 'conguaglio»: la voce dice «pagata da … con il cambio d\'inquilino del … regolato fra le parti». Senza quell\'uscita le parti hanno regolato fra loro, e non rimborsa nessuno: '
-            + 'l\'accordo copre i giorni di chi era entrato con il cambio, anche in una voce che comincia dopo. Se chi era uscito aveva quei giorni con il conguaglio di un cambio prima, l\'accordo '
-            + 'finisce quando chi era entrato esce con la sua fine o con un cambio verso chi era uscito: da lì, anche prima del rientro di chi era uscito o senza rientro, chi entra rimborsa la sua '
-            + 'parte a chi ha pagato quei giorni, e se chi era uscito rientra, chi entra nei suoi giorni gli rimborsa la sua parte come senza l\'accordo. Se invece chi era entrato con il cambio '
-            + 'passa i suoi giorni a un altro, l\'accordo prosegue con chi ne prende il posto, e finisce allo stesso modo quando questi esce con la sua fine o con un cambio verso chi era uscito: '
-            + 'chi entra nei giorni dell\'accordo non rimborsa niente, chi entra dopo sì. Se chi era uscito aveva quei giorni nelle sue rate, l\'accordo finisce allo stesso modo, con l\'uscita di chi '
-            + 'era entrato con il cambio o di chi ne ha preso il posto: chi entra nei giorni dell\'accordo non rimborsa niente, chi entra dopo rimborsa a chi era uscito la sua parte dei giorni nelle '
-            + 'sue rate, sui piani che il cambio aveva preso o che non si ricalcolano più. Se a prendere il posto nell\'accordo è chi era uscito (con «Non scriverlo») e poi esce con «Scrivi il '
-            + 'conguaglio», chi entra dopo rimborsa chi ne ha preso la coppia, e lui rimborsa a chi era entrato con il cambio i giorni dopo la sua uscita, che aveva ceduto. L\'uscita dopo di chi è rientrato, quando '
-            + 'chiede la scelta del conguaglio, si legge come ogni uscita: chi entra dopo rimborsa chi ha pagato quei giorni. '
-            + 'Con «Non scriverlo» i giorni sono rimasti a chi è uscito, nelle sue rate o con il conguaglio che aveva, e chi entra li rimborsa a lui; se chi è entrato con quel cambio li aveva ceduti con un cambio prima ed esce poi con '
-            + '«Scrivi il conguaglio», chi entra dopo la sua uscita rimborsa chi ne ha preso la coppia, e lui rimborsa a chi era uscito con «Non scriverlo» tutti i giorni dopo quell\'uscita.');
+        inOrdine(testoDellaGuida(), [
+            'Dopo un cambio d\'inquilino con «Scrivi il conguaglio», un conduttore entrato dopo, anche chi era uscito e rientra, rimborsa a chi è entrato con il cambio la sua parte dei giorni che '
+                + 'questi ha pagato con il conguaglio, e la sua voce dice «pagata da … con il conguaglio del cambio d\'inquilino del …».',
+            'Non rimborsano i coinquilini di chi è uscito, né chi ne ha preso il posto, che hanno i loro giorni nelle loro rate.',
+            'Lo stesso se le parti avevano regolato quel cambio fra loro e chi era entrato è poi uscito con «Scrivi il conguaglio»: la voce dice «pagata da … con il cambio d\'inquilino del … '
+                + 'regolato fra le parti».',
+            'Senza quell\'uscita le parti hanno regolato fra loro, e non rimborsa nessuno: l\'accordo copre i giorni di chi era entrato con il cambio, anche in una voce che comincia dopo.',
+            'Se chi era uscito aveva quei giorni con il conguaglio di un cambio prima, l\'accordo finisce quando chi era entrato esce con la sua fine o con un cambio verso chi era uscito:',
+            'da lì, anche prima del rientro di chi era uscito o senza rientro, chi entra rimborsa la sua parte a chi ha pagato quei giorni,',
+            'e se chi era uscito rientra, chi entra nei suoi giorni gli rimborsa la sua parte come senza l\'accordo.',
+            'Se invece chi era entrato con il cambio passa i suoi giorni a un altro, l\'accordo prosegue con chi ne prende il posto, e finisce allo stesso modo quando questi esce con la sua '
+                + 'fine o con un cambio verso chi era uscito:',
+            'chi entra nei giorni dell\'accordo non rimborsa niente, chi entra dopo sì.',
+            'Se chi era uscito aveva quei giorni nelle sue rate, l\'accordo finisce allo stesso modo, con l\'uscita di chi era entrato con il cambio o di chi ne ha preso il posto:',
+            'chi entra nei giorni dell\'accordo non rimborsa niente, chi entra dopo rimborsa a chi era uscito la sua parte dei giorni nelle sue rate, sui piani che il cambio aveva preso o che '
+                + 'non si ricalcolano più.',
+            'Se a prendere il posto nell\'accordo è chi era uscito (con «Non scriverlo») e poi esce con «Scrivi il conguaglio», chi entra dopo rimborsa chi ne ha preso la coppia, e lui rimborsa '
+                + 'a chi era entrato con il cambio i giorni dopo la sua uscita, che aveva ceduto.',
+            'L\'uscita dopo di chi è rientrato, quando chiede la scelta del conguaglio, si legge come ogni uscita: chi entra dopo rimborsa chi ha pagato quei giorni.',
+            'Con «Non scriverlo» i giorni sono rimasti a chi è uscito, nelle sue rate o con il conguaglio che aveva, e chi entra li rimborsa a lui.',
+            'Se chi è entrato con quel cambio li aveva ceduti con un cambio prima ed esce poi con «Scrivi il conguaglio», chi entra dopo la sua uscita rimborsa chi ne ha preso la coppia, e lui '
+                + 'rimborsa a chi era uscito con «Non scriverlo» tutti i giorni dopo quell\'uscita.',
+        ]);
         // La forma di prima diceva una regola per tutti i cambi, falsa con «Non scriverlo», senza un'uscita dopo l'annullamento e per chi ha preso il posto di un coinquilino.
         expect(testoDellaGuida()).not.toContain('rimborsa a chi è entrato con il cambio la sua parte di quei giorni:');
         // Code 379, 380, 405 e 406: «non rimborsa nessuno» da solo era vero per i giorni dell'accordo ma non diceva fin dove arriva. L'accordo copre i giorni di chi era entrato con il
@@ -365,5 +406,32 @@ describe('PassaggioProprietaGuide — il conduttore entrato dopo un cambio d\'in
         // Il credito di chi ha ceduto i giorni si chiama «a suo credito nel Wallet» e, dove un'entrata supera la spesa, «a suo debito nel Wallet» (la stampa dice le due cose).
         expect(testoDellaGuida()).toContain('«a suo credito nel Wallet»come sopra, se chi era entrato aveva ceduto quei giorni con un cambio e li aveva ripresi con «Non scriverlo»: la coppia '
             + 'della sua uscita gli ha scritto a credito i giorni che rimborsa a chi li ha pagati. Se in quei giorni un\'entrata supera la spesa la riga dice «a suo debito nel Wallet».');
+    });
+});
+
+describe('PassaggioProprietaGuide — i fondi, le pertinenze di più persone, le quote e il prospetto', () => {
+    test('i fondi restano al condominio, e la parte di chi vende si regola nel prezzo', () => {
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('I fondi del condominio');
+        expect(testo).toContain('Chi vende: non riceve indietro ciò che ha versato.');
+        expect(testo).toContain('Fra le parti: si regola nel prezzo.');
+    });
+
+    test('in più persone che escono insieme, il box passa con la parte di chi lo ha', () => {
+        expect(testoDellaGuida()).toContain('Le pertinenze: il box spuntato passa con la parte di chi lo ha. Di una sola: passa solo con lei. Di nessuna: il passaggio si ferma.');
+    });
+
+    test('ogni passaggio che porterebbe un ruolo oltre 100 si rifiuta già nell\'anteprima', () => {
+        expect(testoDellaGuida()).toContain('In ogni passaggio le quote di uno stesso ruolo, sull\'unità e sul box, non possono superare 100');
+    });
+
+    test('il prospetto è sul preventivo o sul consuntivo, e sul consuntivo il rimborso segue la scelta del conguaglio', () => {
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('Sul preventivo: le cifre del piano rate.');
+        expect(testo).toContain('Sul consuntivo: la spesa registrata, divisa per i giorni.');
+        expect(testo).toContain('Chi rimborsa: sul consuntivo lo decide la scelta del conguaglio per persona (si parte dall\'ultima del condominio, o da «Rimborsa»).');
+        expect(testo).not.toContain('È sul preventivo; il conguaglio definitivo si fa sul rendiconto.');
     });
 });

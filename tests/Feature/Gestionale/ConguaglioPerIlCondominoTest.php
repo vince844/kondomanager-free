@@ -212,6 +212,7 @@ it('nel fascicolo la colonna dell\'ultima lettera di sollecito c\'è solo se l\'
 
 it('il frontespizio: i controlli in parole di chi legge, senza «ammanco»; la data in una frase; le tre cifre delle spese legate', function () {
     $s = vrmScenario($this);
+    vrmFondoVuoto($s);
     vrmGiorno($this, '2027-01-15');
     $t = vrmTestiDelFascicolo($s, $s['e']);
     $pagina = collect($t['fascicolo']['indice'])->firstWhere('parte', 'controlli')['pagina'];

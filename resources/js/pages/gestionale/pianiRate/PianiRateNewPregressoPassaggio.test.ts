@@ -103,6 +103,21 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
+describe('senza passaggi, le quote che non fanno 100', () => {
+    test('l\'avviso dice a chi va il pregresso; senza avviso non c\'è il riquadro', async () => {
+        await monta([{ ...SENZA_PASSAGGI, riparto_previsto: { ...SENZA_PASSAGGI.riparto_previsto, avviso_quote: { importo: 18000, a_chi: ['Carla Neri'] } } }]);
+        vm().apriConfigurazioneSaldi();
+        await flushPromises();
+        expect(testoDi('avviso-quote')).toContain('Le quote dell\'unità non fanno 100').toContain('Carla Neri');
+
+        pagina!.unmount(); document.body.innerHTML = '';
+        await monta([SENZA_PASSAGGI]);
+        vm().apriConfigurazioneSaldi();
+        await flushPromises();
+        expect(q('avviso-quote')).toBeNull();
+    });
+});
+
 describe('la riga arancio della pagina', () => {
     test('scena 5 — un pregresso dell\'unità tocca un passaggio: la riga lo dice con l\'unità e la cifra, a chi va, e il pulsante apre la finestra', async () => {
         await monta([DELL_UNITA, SENZA_PASSAGGI, NOMINALE]);

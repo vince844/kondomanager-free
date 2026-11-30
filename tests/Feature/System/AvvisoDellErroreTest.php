@@ -274,3 +274,21 @@ it('il titolo del compito non ha il nome di chi ha avvisato: il registro delle m
         ->and($registro)->not->toContain('Elena Rossi')
         ->and($registro)->not->toContain('int. 4');
 });
+
+it('due avvisi della stessa volta nello stesso istante: il secondo, entrato nella transazione dopo il primo, rilegge la volta e risponde «già avvisato»', function () {
+    $pagina = adePagina($this, $this->elena);
+    $volta = VoltaDellErrore::where('codice', $pagina['codice'])->sole();
+
+    // L'altro avviso scrive la volta mentre questo è già nella transazione, prima della sua prima lettura: come su MySQL quando il blocco lo fa aspettare.
+    $scritto = false;
+    \Illuminate\Support\Facades\DB::listen(function () use (&$scritto, $volta) {
+        if (! $scritto && \Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+            $scritto = true;
+            \Illuminate\Support\Facades\DB::table('errori_volte')->where('id', $volta->id)->update(['avvisato_il' => now(), 'avvisato_da' => $this->mario->id]);
+        }
+    });
+
+    adeAvvisa($this, $this->elena, $pagina)->assertStatus(409)->assertJson(['messaggio' => __('errors.avviso_gia')]);
+    expect(Evento::where('tipo', 'errore_avvisato')->count())->toBe(0)
+        ->and((int) $volta->fresh()->avvisato_da)->toBe($this->mario->id);
+});

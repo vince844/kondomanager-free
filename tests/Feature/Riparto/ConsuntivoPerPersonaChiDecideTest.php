@@ -445,14 +445,14 @@ function cpdSoloInquilino($test, bool $cambia, bool $inquilinoPaga = true): arra
 /**
  * Le cifre dei due casi qui sotto: il già versato dell'unità non usato non entra nel conguaglio, e dove va (alla proprietaria o da decidere) non ne
  * muove nessuna. Per riga a, spese personali, b, conguaglio, posizione, fuori dalle rate, saldo. Con il cambio, il piano
- * (generato a gennaio, con Nora fino al 30/06) chiede a Bianchi anche la parte dell'inquilino da luglio, e Olga, entrata dopo, non ha quote.
+ * (generato a gennaio, con Nora fino al 30/06) chiede a Bianchi anche la parte dell'inquilino da luglio, e Olga, entrata dopo, non ha quote: la sua parte,
+ * € 190,55, senza una scelta salvata la chiede il condominio a Bianchi (88.200 + 19.055 = 107.255, conguaglio 107.255 − 102.148 = 5.107), e Olga non ha una riga.
  */
 const CPD_CIFRE_CAMBIA_INQUILINO = [
     'righe' => [
-        'Bianchi U2' => [88200, 0, 102148, -13948, 0, 0, -13948],
+        'Bianchi U2' => [107255, 0, 102148, 5107, 0, 0, 5107],
         'Neri U1' => [210000, 0, 200000, 10000, 30000, 0, 40000],
         'Nora U2' => [18745, 0, 17852, 893, 17852, 0, 18745],
-        'Olga U2' => [19055, 0, 0, 19055, 0, 0, 19055],
         'Verdi U3' => [84000, 0, 80000, 4000, 0, 0, 4000],
     ],
     'totali' => ['a' => 420000, 'personali' => 0, 'b' => 400000, 'conguaglio' => 20000, 'posizione' => 47852, 'fuori_dalle_rate' => 0, 'saldo' => 67852,

@@ -5,9 +5,9 @@
 
 namespace App\Http\Requests\Gestionale\Immobile\Anagrafica;
 
+use App\Support\DataDelModulo;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Traits\ValidatesImmobileAnagraficaPivot;
-use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -65,14 +65,12 @@ class UpdateImmobileAnagraficaRequest extends FormRequest
     {
         if ($this->filled('data_inizio')) {
             $this->merge([
-                'data_inizio' => Carbon::parse($this->input('data_inizio'))->toDateString(),
+                'data_inizio' => DataDelModulo::leggi($this->input('data_inizio')),
             ]);
         }
 
         $this->merge([
-            'data_fine' => $this->filled('data_fine')
-                ? Carbon::parse($this->input('data_fine'))->toDateString()
-                : null,
+            'data_fine' => DataDelModulo::leggi($this->input('data_fine')),
         ]);
     }
 }

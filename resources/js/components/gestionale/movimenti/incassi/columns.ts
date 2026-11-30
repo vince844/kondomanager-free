@@ -26,11 +26,11 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       const dataReg  = row.original.data_registrazione ? formatDate(row.original.data_registrazione) : '-'
 
       return h('div', { class: 'flex flex-col gap-0.5' }, [
-        h('span', { class: 'text-xs font-bold whitespace-nowrap text-slate-700' },
+        h('span', { class: 'text-xs font-bold whitespace-nowrap text-slate-700 dark:text-slate-200' },
           '#' + row.getValue('numero_protocollo')
         ),
-        h('span', { class: 'text-xs text-slate-600 font-medium whitespace-nowrap' }, dataComp),
-        h('span', { class: 'text-xs text-slate-400 whitespace-nowrap' }, `Reg: ${dataReg}`),
+        h('span', { class: 'text-xs text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap' }, dataComp),
+        h('span', { class: 'text-xs text-slate-400 dark:text-slate-400 whitespace-nowrap' }, `Reg: ${dataReg}`),
       ])
     },
   },
@@ -52,12 +52,12 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       const anagraficaId = haPagato ? haPagato.anagrafica_id : row.original.anagrafica_id_principale
 
       const nameSpan = h('span', {
-        class: 'font-bold text-sm text-blue-600 truncate hover:underline cursor-pointer',
+        class: 'font-bold text-sm text-blue-600 dark:text-blue-400 truncate hover:underline cursor-pointer',
       }, haPagato ? haPagato.nome : pagante.principale)
 
       const altriBadge = !haPagato && pagante.altri_count > 0
         ? h('span', {
-            class: 'inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-100 rounded-full cursor-help ml-1.5 shrink-0',
+            class: 'inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-950/60 rounded-full cursor-help ml-1.5 shrink-0',
             title: pagante.lista_completa,
           }, `+${pagante.altri_count}`)
         : null
@@ -75,7 +75,7 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       return h('div', { class: 'flex flex-col gap-0.5 overflow-hidden' }, [
         nameRow,
         // La riga sotto il nome: il ruolo, o di chi era il debito (una frase, a capo e non troncata).
-        sotto ? h('span', { class: haPagato ? 'text-xs text-slate-500 dark:text-slate-400 leading-tight break-words' : 'text-xs text-slate-400' }, sotto) : null,
+        sotto ? h('span', { class: haPagato ? 'text-xs text-slate-500 dark:text-slate-400 leading-tight break-words' : 'text-xs text-slate-400 dark:text-slate-400' }, sotto) : null,
         // Coda 167: il versamento l'ha fatto un'altra persona per conto di questa posizione. A capo e non troncato (R18):
         // un nome lungo coi puntini non dice più chi ha versato.
         versatoDa
@@ -101,7 +101,7 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
         : 'Acconto / Generico'
 
       const gestioneBadge = h('span', {
-        class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-slate-100 text-slate-500 border border-slate-200 shrink-0 max-w-[200px]',
+        class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0 max-w-[200px]',
       }, [
         h(CalendarDays, { class: 'w-3 h-3 shrink-0' }),
         h('span', { class: 'truncate' }, gestione),
@@ -112,18 +112,18 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
             default: () => [
               h(HoverCardTrigger, { asChild: false }, {
                 default: () => h('span', {
-                  class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-blue-50 text-blue-600 border border-blue-200 cursor-help shrink-0',
+                  class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-900 cursor-help shrink-0',
                 }, [
                   h(Info, { class: 'w-3 h-3 shrink-0' }),
                   riassuntoRate,
                 ]),
               }),
-              h(HoverCardContent, { class: 'w-64 p-0 shadow-xl border-gray-200 z-50', side: 'top', align: 'start', sideOffset: 5 }, {
+              h(HoverCardContent, { class: 'w-64 p-0 shadow-xl border-gray-200 dark:border-slate-800 z-50', side: 'top', align: 'start', sideOffset: 5 }, {
                 default: () => h('div', { class: 'flex flex-col' }, [
-                  h('div', { class: 'px-3 py-2 bg-gray-50 border-b border-gray-100 rounded-t-md flex items-center justify-between' }, [
-                    h('span', { class: 'text-[10px] font-bold text-gray-500 uppercase tracking-wider' }, 'Dettaglio Copertura'),
+                  h('div', { class: 'px-3 py-2 bg-gray-50 dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 rounded-t-md flex items-center justify-between' }, [
+                    h('span', { class: 'text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider' }, 'Dettaglio Copertura'),
                     (haCredito && dettagli.some((d: any) => d.tipo === 'contanti'))
-                      ? h('span', { class: 'text-[9px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded-full font-semibold' }, 'Misto')
+                      ? h('span', { class: 'text-[9px] bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 px-1.5 py-0.5 rounded-full font-semibold' }, 'Misto')
                       : null,
                   ]),
                   h('div', { class: 'p-2 space-y-1.5' },
@@ -137,13 +137,13 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
                             class: `w-3 h-3 shrink-0 ${isCredito ? 'text-blue-500' : 'text-emerald-500'}`,
                           }),
                           h('div', { class: 'flex flex-col' }, [
-                            h('span', { class: 'font-medium text-gray-700' },
+                            h('span', { class: 'font-medium text-gray-700 dark:text-slate-200' },
                               `Rata n.${rata.numero}` + (rata.immobile ? ` · ${rata.immobile}` : '') // `immobile` è già l'etichetta («Int. 3» o il nome)
                             ),
-                            h('span', { class: 'text-[9px] text-gray-400' }, rata.scadenza),
+                            h('span', { class: 'text-[9px] text-gray-400 dark:text-slate-400' }, rata.scadenza),
                             // Coda 167 (R6): la rata di chi ha versato che riceve la parte in più.
                             rata.credito_di
-                              ? h('span', { class: 'text-[9px] text-sky-700' }, `parte in più, sulla rata di ${rata.credito_di}`)
+                              ? h('span', { class: 'text-[9px] text-sky-700 dark:text-sky-400' }, `parte in più, sulla rata di ${rata.credito_di}`)
                               : null,
                           ]),
                         ]),
@@ -163,7 +163,7 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
         : null
 
       return h('div', { class: 'flex flex-col gap-1 overflow-hidden' }, [
-        h('span', { class: 'font-bold text-sm text-slate-900 truncate' }, row.getValue('causale')),
+        h('span', { class: 'font-bold text-sm text-slate-900 dark:text-slate-100 truncate' }, row.getValue('causale')),
         // Sempre impilate verticalmente (mai affiancate): con "flex-wrap" un
         // badge corto come "1 RATA" finiva sulla stessa riga della gestione,
         // mentre uno più lungo come "1 RATA · CREDITO USATO" andava a capo —
@@ -200,19 +200,19 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       const risorsaRow = (cassaNome === 'N/D' && haCredito)
         ? h('div', { class: 'flex items-center gap-1 min-w-0' }, [
             h(Coins, { class: 'w-3 h-3 text-blue-500 shrink-0' }),
-            h('span', { class: 'text-[11px] text-blue-600 font-semibold truncate' }, 'Credito pregresso'),
+            h('span', { class: 'text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate' }, 'Credito pregresso'),
           ])
         : h('div', { class: 'flex items-center gap-1 min-w-0' }, [
-            h(Building2, { class: 'w-3 h-3 text-slate-400 shrink-0' }),
-            h('span', { class: 'text-[11px] text-slate-400 truncate', title: cassaNome }, cassaNome),
+            h(Building2, { class: 'w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0' }),
+            h('span', { class: 'text-[11px] text-slate-400 dark:text-slate-400 truncate', title: cassaNome }, cassaNome),
           ])
 
       return h('div', { class: 'flex flex-col gap-0.5 group cursor-default' }, [
-        h('span', { class: 'font-black text-sm whitespace-nowrap text-slate-900 group-hover:text-emerald-600 transition-colors tabular-nums' },
+        h('span', { class: 'font-black text-sm whitespace-nowrap text-slate-900 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors tabular-nums' },
           formatted
         ),
         risorsaRow,
-        (cassaNome === 'N/D' && haCredito) || tipoRidondante ? null : h('span', { class: 'text-[11px] text-slate-400 whitespace-nowrap' }, cassaTipo),
+        (cassaNome === 'N/D' && haCredito) || tipoRidondante ? null : h('span', { class: 'text-[11px] text-slate-400 dark:text-slate-400 whitespace-nowrap' }, cassaTipo),
       ].filter(Boolean))
     },
   },
@@ -228,12 +228,12 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       const config: Record<string, { label: string; class: string; icon: any }> = {
         registrata: {
           label: 'Confermato',
-          class: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+          class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900',
           icon: CheckCircle,
         },
         annullata: {
           label: 'Stornato',
-          class: 'bg-rose-50 text-rose-700 border border-rose-200',
+          class: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900',
           icon: RotateCcw,
         },
       }

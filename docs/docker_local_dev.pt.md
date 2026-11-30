@@ -3,6 +3,7 @@
 <!-- verifica-documentazione -->
 > **Estado:** Corresponde ao código — relida em 04/11/2026 em 1.12.0-beta.1, conferida com `docker-compose.yml`, `docker-compose-franken.yml` e os scripts de `docker/standard/` e `docker/frankenphp/`. **Reescrita em 04/11/2026:** o clone não aponta mais para o branch de uma versão antiga, e sim para o branch padrão (`main`); as portas da stack estão abertas só em `127.0.0.1`; no início há um aviso de que esta stack serve para desenvolver o KondoManager, não para usá-lo; foram tiradas as referências ao Synology NAS (para um NAS há o [guia do Synology](synology_nas_install.pt.md)) e corrigidas as frases que os scripts de inicialização não confirmavam mais (o que se instala na inicialização e quando se recompila o frontend).
 > Não testada nesta reescrita em um computador limpo: as linhas das portas foram validadas com `docker compose config`, não iniciadas.
+> ➕ 30/11/2026, 1.12.0-beta.16: o FrankenPHP está no modo clássico (o Octane não está instalado), e a seção sobre a versão nova passou para o guia do Synology.
 <!-- /verifica-documentazione -->
 
 > **Plataformas suportadas:** Windows (WSL2), macOS, Linux
@@ -16,9 +17,9 @@
 | Stack | Arquivo Compose | Porta | Recomendado para |
 |-------|----------------|-------|------------------|
 | **Standard** — PHP-FPM + Nginx | `docker-compose.yml` | `8889` | ✅ Windows / macOS / Linux |
-| **FrankenPHP** — Laravel Octane | `docker-compose-franken.yml` | `8889` | 🧪 Experimental |
+| **FrankenPHP** — modo clássico, sem Octane | `docker-compose-franken.yml` | `8889` | 🧪 Experimental |
 
-> ℹ️ O `Dockerfile` na raiz do repositório constrói a **imagem de produção** (`ghcr.io/vince844/kondomanager-core`, publicada a cada versão): para desenvolver não é necessário. As duas stacks de desenvolvimento usam `docker/standard/Dockerfile` e `docker/frankenphp/Dockerfile`.
+> ℹ️ O `Dockerfile` na raiz do repositório constrói a **imagem de produção** (`ghcr.io/vince844/kondomanager-core`, publicada a cada versão): para desenvolver não é necessário. As duas stacks de desenvolvimento usam `docker/standard/Dockerfile` e `docker/frankenphp/Dockerfile`. Como a imagem de produção avisa de uma versão nova, e como desligar, está no [guia do Synology](synology_nas_install.pt.md).
 
 **Por que usar o Standard?**
 A stack PHP-FPM + Nginx é amplamente testada, fácil de depurar e bem documentada. O FrankenPHP atende os pedidos web com um único processo, mas a stack é experimental: se você não tem um motivo para testá-la, use o Standard.

@@ -12,8 +12,9 @@
  * Oggi la distinta somma l'entrata come una riga di spesa («TOTALE PREVENTIVO € 1.440,00» per spese € 1.200,00 ed entrata € 240,00) mentre
  * le stampe del riparto, che leggono le righe con il segno, dicono € 960,00: l'assemblea riceve due documenti che si contraddicono.
  *
- * La forma (decisione 87.3): senza entrate il documento è identico a oggi. Con un'entrata: la riga della voce porta «(entrata)» e il
- * meno, «TOTALE PREVENTIVO» resta sulle sole spese, poi «ENTRATE» e «DA RIPARTIRE (spese meno entrate)», più una nota sulla regola.
+ * La forma (decisione 87.3, rifatta dalla Coda 578, R27): senza entrate il documento è identico a prima. Con un'entrata: le entrate stanno sotto il
+ * loro titolo «ENTRATE (riducono la spesa)», senza il meno, il totale delle spese dice «TOTALE DELLE SPESE (senza le entrate)», poi «ENTRATE» e
+ * «DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate)», più una nota sulla regola: chi somma le righe delle spese trova il totale scritto.
  * Il testo si legge dalla vista resa (`View::composer` sui dati, poi `view()->render()`): il PDF vero è binario.
  *
  * La frase della nota («Le entrate si sottraggono alle spese: il preventivo da ripartire fra i condòmini è la differenza.») detta una regola e si firma
@@ -54,28 +55,31 @@ function b52tTestoVista(string $vista, $test, string $rotta, array $parametri): 
     return [preg_replace('/\s+/u', ' ', trim(strip_tags($html))), $dati];
 }
 
-it('T1.8 la distinta con un\'entrata: «TOTALE PREVENTIVO» sulle spese, «ENTRATE» a parte, «DA RIPARTIRE» il netto', function () {
+it('T1.8 la distinta con un\'entrata: il totale delle spese senza le entrate, «ENTRATE» a parte, «DA RIPARTIRE FRA I CONDÒMINI» il netto', function () {
     $s = b52tScenario($this);
 
     [$testo, $dati] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('TOTALE PREVENTIVO € 1.200,00')
+    expect($testo)->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.200,00')
         ->toContain('ENTRATE € 240,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 960,00')
-        ->not->toContain('1.440,00');
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 960,00')
+        ->not->toContain('1.440,00')
+        ->not->toContain('TOTALE PREVENTIVO');
     expect($dati['totalePreventivo'])->toBe(120000);
 });
 
-it('T1.8b la riga dell\'entrata dice «(entrata)» e porta il meno, come le stampe del riparto, e il totale del gruppo ha il segno', function () {
+it('T1.8b le entrate stanno sotto il loro titolo, senza il meno, e le righe delle spese sommano al totale scritto', function () {
     $s = b52tScenario($this);
 
     [$testo] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('Proventi antenna (entrata) -240,00')
-        ->toContain('Totale Proventi antenna -240,00')
-        ->toContain('Spese generali 1.200,00')
+    expect($testo)->toContain('ENTRATE (riducono la spesa) Proventi antenna 240,00 Totale entrate 240,00')
+        ->toContain('SPESE GENERALI Spese generali 1.200,00 Totale Spese generali 1.200,00')
         ->toContain('Voce Importo (€)')                                  // l'intestazione non dice più «Voce di spesa»
-        ->toContain('Le entrate si sottraggono alle spese: il preventivo da ripartire fra i condòmini è la differenza.');
+        ->toContain('Le entrate si sottraggono alle spese: il preventivo da ripartire fra i condòmini è la differenza.')
+        ->not->toContain('-240,00')
+        ->not->toContain('(entrata)')
+        ->not->toContain('Totale Proventi antenna');                    // il gruppo di sole entrate non è fra le spese
 });
 
 it('T1.8c controprova: la distinta senza entrate è identica a oggi: stessa intestazione, un solo totale, nessuna nota nuova', function () {
@@ -85,6 +89,7 @@ it('T1.8c controprova: la distinta senza entrate è identica a oggi: stessa inte
 
     expect($testo)->toContain('Voce di spesa Importo (€)')
         ->toContain('TOTALE PREVENTIVO € 1.200,00')
+        ->not->toContain('TOTALE DELLE SPESE')
         ->not->toContain('ENTRATE')
         ->not->toContain('DA RIPARTIRE')
         ->not->toContain('(entrata)')
@@ -100,30 +105,32 @@ it('T1.8d la distinta e il riparto dicono lo stesso numero sullo stesso piano: �
 
     // il riparto per capitolo ha tre colonne di totale: spese, entrate (col meno), netto
     expect($riparto)->toContain('Totali generali € 1.200,00 € -240,00 € 960,00');
-    expect($distinta)->toContain('DA RIPARTIRE (spese meno entrate) € 960,00');
+    expect($distinta)->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 960,00');
 });
 
-it('T1.8e la sola entrata: «TOTALE PREVENTIVO» è zero e «DA RIPARTIRE» è −240,00, non una cifra positiva', function () {
+it('T1.8e la sola entrata: il totale delle spese è zero e «DA RIPARTIRE» è −240,00, non una cifra positiva', function () {
     $s = b52tScenario($this, soloEntrata: true);
 
     [$testo] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('TOTALE PREVENTIVO € 0,00')
+    expect($testo)->toContain('TOTALE DELLE SPESE (senza le entrate) € 0,00')
         ->toContain('ENTRATE € 240,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € -240,00');
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € -240,00');
 });
 
-it('T1.8f un capitolo con sottoconti di tipo diverso: ogni riga col suo segno e il totale del gruppo è il netto (−400,00, non 600,00)', function () {
+it('T1.8f un capitolo con sottoconti di tipo diverso: la spesa nel suo gruppo, l\'entrata fra le entrate, il netto in fondo', function () {
     $s = b52tScenarioCapitoloMisto($this);
 
     [$testo] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('Affitto antenna (entrata) -500,00')
-        ->toContain('Manutenzione antenna 100,00')
-        ->toContain('Totale Antenna -400,00')
-        ->toContain('TOTALE PREVENTIVO € 1.300,00')
+    expect($testo)->toContain('ANTENNA Manutenzione antenna 100,00 Totale Antenna 100,00')
+        ->toContain('Affitto antenna Antenna 500,00')                    // fra le entrate, con il suo capitolo
+        ->toContain('Totale entrate 500,00')
+        ->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.300,00')
         ->toContain('ENTRATE € 500,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 800,00');
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 800,00')
+        ->not->toContain('-500,00')
+        ->not->toContain('-400,00');
 });
 
 it('T1.8g un\'entrata con l\'importo scritto negativo (dato di una versione vecchia) si stampa come le altre: in valore assoluto col meno', function () {
@@ -132,9 +139,9 @@ it('T1.8g un\'entrata con l\'importo scritto negativo (dato di una versione vecc
 
     [$testo] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('TOTALE PREVENTIVO € 1.200,00')
+    expect($testo)->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.200,00')
         ->toContain('ENTRATE € 240,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 960,00');
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 960,00');
 });
 
 it('T1.8h le sopravvenienze con un\'entrata: «TOTALE GENERALE» somma le sopravvenienze al netto da ripartire (€ 960,00 + € 300,00 = € 1.260,00), non al preventivo', function () {
@@ -144,8 +151,8 @@ it('T1.8h le sopravvenienze con un\'entrata: «TOTALE GENERALE» somma le soprav
 
     [$testo] = b52tTestoVista('pdf.gestionale.distinta_spese', $this, 'admin.gestionale.esercizi.piani-conti.print-distinta', [$s['c'], $s['e'], $s['pc']]);
 
-    expect($testo)->toContain('TOTALE PREVENTIVO € 1.200,00')
-        ->toContain('DA RIPARTIRE (spese meno entrate) € 960,00')
+    expect($testo)->toContain('TOTALE DELLE SPESE (senza le entrate) € 1.200,00')
+        ->toContain('DA RIPARTIRE FRA I CONDÒMINI (spese meno entrate) € 960,00')
         ->toContain('SOPRAVVENIENZE € 300,00')
         ->toContain('TOTALE GENERALE (da ripartire + sopravvenienze) € 1.260,00')
         ->not->toContain('€ 1.500,00');

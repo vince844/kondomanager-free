@@ -93,13 +93,16 @@ final class CorrispondenzaDellaPersona
                     'righe'             => $sue->map(fn (RegistroInvio $r) => [
                         'id'           => $r->id,
                         'canale'       => $r->canale,
+                        // `zip` o `per_email` per un PDF non uscito con la stampa: la scheda non dice «Stampata».
+                        'formato'      => $r->dati['formato'] ?? null,
                         'destinatario' => $r->destinatario,
                         'stato'        => $r->stato,
                         'quando'       => $r->emesso_il->copy()->setTimezone($fuso)->format('Y-m-d H:i'),
                         'errore'       => ErroreDiPosta::frase($r->errore),
                         // L'esito della consegna (la convocazione e il verbale): «consegnata alle 21:40».
                         'esito'        => $r->esito,
-                        'esito_il'     => $r->esito_il?->copy()->setTimezone($fuso)->format('Y-m-d H:i'),
+                        // È scritto come si legge a Roma: non si converte (vedi il cast in `RegistroInvio`).
+                        'esito_il'     => $r->esito_il?->format('Y-m-d H:i'),
                     ])->values()->all(),
                 ];
             })

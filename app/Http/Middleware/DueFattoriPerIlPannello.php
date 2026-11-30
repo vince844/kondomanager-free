@@ -99,7 +99,7 @@ class DueFattoriPerIlPannello
         }
 
         try {
-            return $user->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+            return $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
         } catch (PermissionDoesNotExist) {
             return false;
         }

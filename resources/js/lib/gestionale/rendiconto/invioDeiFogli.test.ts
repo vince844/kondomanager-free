@@ -42,9 +42,10 @@ describe('l\'ultimo invio di una persona', () => {
 });
 
 describe('il tetto, prima di partire', () => {
-    test('senza il servizio della coda: quante email partono con questo clic, e «Invia le altre»', () => {
+    test('le email partono mentre la pagina aspetta: quante con questo clic, e «Invia le altre»', () => {
         expect(testoTetto({ messaggi: 61, partono: { persone: 50, messaggi: 50 }, tetto_messaggi: 50, tetto_fogli: 200 }))
-            .toBe('Con questo clic partono 50 email a 50 persone: senza il servizio della coda partono al massimo 50 email per volta, a persone intere. Per le altre premi «Invia le altre».');
+            .toBe('Con questo clic partono 50 email a 50 persone: questa installazione manda le email mentre la pagina aspetta, al massimo 50 per volta, '
+                + 'a persone intere. Per le altre premi «Invia le altre».');
     });
 
     test('con la coda, il tetto dei fogli; nessuna frase quando partono tutte', () => {
@@ -97,6 +98,12 @@ test('la frase fissa e i fogli in coda da tempo', () => {
     expect(testoInCodaDaTempo(0)).toBeNull();
     expect(testoInCodaDaTempo(1)).toContain('1 foglio per email è in coda da più di un\'ora: non è ancora partito.');
     expect(testoInCodaDaTempo(2)).toContain('2 fogli per email sono in coda da più di un\'ora: non sono ancora partiti.');
+    expect(testoInCodaDaTempo(1)).toContain('Dopo 3 giorni non partono più da sole: si fermano e decidi tu nell\'Action inbox.');
+    expect(testoInCodaDaTempo(1)).not.toContain('SCHEDULE_QUEUE_WORKER');
+    // Quando le email partono mentre la pagina aspetta, un foglio rimasto in coda non è colpa del pianificatore e non si ferma dopo 3 giorni.
+    expect(testoInCodaDaTempo(1, true)).toContain('1 foglio per email è in coda da più di un\'ora: non è ancora partito. Questa installazione manda le email mentre la pagina aspetta');
+    expect(testoInCodaDaTempo(1, true)).not.toContain('pianificatore');
+    expect(testoInCodaDaTempo(1, true)).not.toContain('3 giorni');
 });
 
 test('lo stato riletto vale per la sua scheda e per i dati della pagina con cui è stato riletto', async () => {

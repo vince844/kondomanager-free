@@ -6,7 +6,6 @@
 namespace App\Services;
 
 use App\Contracts\Commentable;
-use App\Enums\NotificationType;
 use App\Events\Commenti\CommentoCreato;
 use App\Models\Commento;
 use App\Models\Comunicazione;
@@ -115,9 +114,7 @@ class CommentoService
 
         // 1. Notifica autore del commento (se diverso dal moderatore)
         if ($commento->autore && $commento->autore->email && (int) $commento->autore->id !== (int) $moderatore->id) {
-            $prefTipo = $commentable instanceof Segnalazione
-                ? NotificationType::COMMENT_APPROVED->value
-                : NotificationType::COMMUNICATION_COMMENT_APPROVED->value;
+            $prefTipo = CommentoNotificationService::tipoDellaPreferenza('approvato', $commentable instanceof Comunicazione);
 
             if (app(CommentoNotificationService::class)->preferenzaAttiva($commento->autore, $prefTipo)) {
                 $commento->autore->notify(new CommentoApprovatoNotification($commento));
@@ -136,12 +133,15 @@ class CommentoService
     }
 
     /**
-     * Nasconde un commento (moderazione post-pubblicazione).
+     * Nasconde un commento (moderazione post-pubblicazione), o rifiuta uno in attesa senza eliminarlo (Coda 588, punto 4).
      * Il commento non viene eliminato ma diventa invisibile agli utenti normali.
      * Mostrare placeholder "Commento rimosso da un amministratore" in UI.
+     * All'autore di uno in attesa l'avviso dice che non è stato pubblicato.
      */
     public function modera(Commento $commento, User $moderatore): void
     {
+        $eraInAttesa = ($commento->stato === 'in_attesa');
+
         $commento->update([
             'stato'       => 'nascosto',
             'moderato_da' => $moderatore->id,
@@ -151,12 +151,10 @@ class CommentoService
         $commentable = $commento->commentable;
 
         if ($commento->autore && $commento->autore->email && (int) $commento->autore->id !== (int) $moderatore->id) {
-            $prefTipo = $commentable instanceof Segnalazione
-                ? NotificationType::COMMENT_HIDDEN->value
-                : NotificationType::COMMUNICATION_COMMENT_HIDDEN->value;
+            $prefTipo = CommentoNotificationService::tipoDellaPreferenza('nascosto', $commentable instanceof Comunicazione);
 
             if (app(CommentoNotificationService::class)->preferenzaAttiva($commento->autore, $prefTipo)) {
-                $commento->autore->notify(new CommentoNascostoNotification($commento));
+                $commento->autore->notify(new CommentoNascostoNotification($commento, $eraInAttesa));
             }
         }
     }
@@ -179,9 +177,7 @@ class CommentoService
             && (int) $autore->id !== (int) $chi->id
             && ($elemento instanceof Segnalazione || $elemento instanceof Comunicazione)
         ) {
-            $prefTipo = $elemento instanceof Segnalazione
-                ? NotificationType::COMMENT_REMOVED->value
-                : NotificationType::COMMUNICATION_COMMENT_REMOVED->value;
+            $prefTipo = CommentoNotificationService::tipoDellaPreferenza('eliminato', $elemento instanceof Comunicazione);
 
             if (
                 RegoleCommenti::haPermesso($autore, RegoleCommenti::permesso($elemento, 'commenta'))

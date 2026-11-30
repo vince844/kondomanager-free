@@ -262,7 +262,7 @@ class Segnalazione extends Model implements Commentable
             return false;
         }
 
-        if ($autore->hasPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
+        if ($autore->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
             || $autore->hasPermissionTo(Permission::VIEW_OWN_SEGNALAZIONI->value)) {
             return false;
         }

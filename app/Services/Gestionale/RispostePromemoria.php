@@ -71,20 +71,22 @@ final class RispostePromemoria
     /**
      * I tipi di compito in cui il giorno dell'evento è una scadenza (il pagamento di una fattura, l'F24) o lo riscrive il programma a ogni salvataggio della
      * fattura (la convocazione per lo sforo, la ratifica, la sopravvenienza, il deficit ereditato); i commenti e gli allegati, che tornano prima se ne arriva
-     * uno nuovo e allora devono contare con il loro giorno (nel numero della barra, fra gli urgenti); la segnalazione di guasto e il bonifico segnalato, il cui
+     * uno nuovo e allora devono contare con il loro giorno (nel numero della barra, fra gli urgenti); la segnalazione di guasto, il bonifico segnalato e le email ferme, il cui
      * giorno dice da quando aspettano («aperta il», «segnalato il», i più vecchi prima): «Ricordamelo» lascia l'evento al suo giorno e scrive un promemoria a
      * parte. Per gli altri il giorno dell'evento è solo un promemoria, e si sposta. L'errore avvisato ha il promemoria a parte per un'altra ragione, e sta
      * in {@see promemoriaAParte()}: il compito porta il nome di chi ha avvisato e la sua nota, che legge solo chi ha «Gestisci impostazioni generali», e
      * spostato finirebbe nell'agenda dello studio, che legge anche chi non ce l'ha.
      */
     public const COMPITI_CON_IL_PROMEMORIA_A_PARTE = ['pagamento_fornitore', 'versamento_ritenuta', 'convocazione_urgenza', 'ratifica_sforo',
-        'emissione_rata_sopravvenienza', 'pianifica_ripianamento_deficit', 'commento', 'allegato', 'segnalazione_guasto', 'verifica_pagamento', 'da_moderare'];
+        'emissione_rata_sopravvenienza', 'pianifica_ripianamento_deficit', 'commento', 'allegato', 'segnalazione_guasto', 'verifica_pagamento', 'da_moderare', 'email_ferme'];
 
     /** I tipi con la scadenza: se il programma la anticipa, il compito torna quel giorno. */
     public const COMPITI_CON_LA_SCADENZA = ['pagamento_fornitore', 'versamento_ritenuta', 'convocazione_urgenza', 'ratifica_sforo',
         'emissione_rata_sopravvenienza', 'pianifica_ripianamento_deficit'];
 
     public const FRASE_SCADENZA_CAMBIATA = 'La scadenza è cambiata: il compito è tornato.';
+
+    public const FRASE_RIAPERTO = 'Il programma l\'ha riaperto dopo il tuo «Ricordamelo»: il compito è tornato.';
 
     /** «Fatto» sul bonifico segnalato, finché la segnalazione è in verifica: il condòmino resterebbe «in verifica» per sempre. */
     public const FRASE_PRIMA_L_INCASSO = 'Prima registra l\'incasso con «Registra l\'incasso», o rifiuta la segnalazione con «Non serve».';
@@ -200,9 +202,10 @@ final class RispostePromemoria
                 $evento = $compito;
             }
             $dati['evento_id'] = $evento->id;
-            // Ciò che fa tornare prima il compito: per i commenti e gli allegati un arrivo dopo adesso, per i compiti con la scadenza la scadenza di adesso.
+            // Ciò che fa tornare prima il compito: un arrivo dopo adesso (un commento, un allegato, o la riapertura da parte del programma, per ogni tipo),
+            // per i compiti con la scadenza la scadenza di adesso.
             $tipo = self::tipoDelCompito($compito);
-            $tornaPrima = ['aggiornato_il' => isset(self::COMPITI_CHE_TORNANO_PRIMA[$tipo]) ? now()->utc()->format('Y-m-d H:i:s') : null,
+            $tornaPrima = ['aggiornato_il' => now()->utc()->format('Y-m-d H:i:s'),
                 'scadenza' => in_array($tipo, self::COMPITI_CON_LA_SCADENZA, true) ? $compito->start_time?->copy()->utc()->format('Y-m-d H:i:s') : null];
             $r->fill(['stato' => self::RICORDAMELO, 'ricordami_il' => $giorno, 'promemoria_evento_id' => $evento->id, 'nota' => $nota, 'aggiornata_da' => $utente->id]);
             $r->dati = array_merge(array_diff_key((array) ($r->dati ?? []), ['contatore' => true]), ['ricordamelo' => $dati], $tornaPrima);
@@ -290,6 +293,10 @@ final class RispostePromemoria
         $cosa = self::COMPITI_CHE_TORNANO_PRIMA[self::tipoDelCompito($compito)] ?? null;
         $il = $r->dati['aggiornato_il'] ?? null;
         $arrivo = $compito->meta['ultimo_arrivo'] ?? null;
+        $riaperto = $compito->meta['riaperto_il'] ?? null;
+        if ($il !== null && $riaperto !== null && (string) $riaperto > $il && (string) $riaperto === (string) $arrivo) {
+            return self::FRASE_RIAPERTO;
+        }
         if ($cosa !== null && $il !== null && $arrivo !== null && (string) $arrivo > $il) {
             return 'È arrivato ' . $cosa . ' dopo il tuo «Ricordamelo»: il compito è tornato.';
         }

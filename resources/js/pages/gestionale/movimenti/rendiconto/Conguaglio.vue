@@ -21,6 +21,8 @@ import RendicontoSchede from '@/components/gestionale/movimenti/rendiconto/Rendi
 import InvioDeiFogli from '@/components/gestionale/rendiconto/InvioDeiFogli.vue';
 import NuovoAddebitoDialog, { type OrigineAddebito } from '@/components/gestionale/addebiti/NuovoAddebitoDialog.vue';
 import UltimoInvioDelFoglio from '@/components/gestionale/rendiconto/UltimoInvioDelFoglio.vue';
+import InquilinoSenzaRate from '@/components/gestionale/rendiconto/InquilinoSenzaRate.vue';
+import type { SenzaRate } from '@/lib/gestionale/rendiconto/inquilinoSenzaRate';
 import { Button } from '@/components/ui/button';
 import { usePermission } from '@/composables/permissions';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
@@ -40,6 +42,8 @@ interface Riga {
     non_disponibile: string | null; note: string[]; subtotale: boolean; gestione_id: number;
     /** La riga di un'opera in corso: nessuna spesa dell'opera né quota, il conguaglio non si propone. */
     in_corso?: boolean;
+    /** La parte dell'inquilino senza rate che questa riga ha, con la frase e la scelta. */
+    senza_rate?: SenzaRate[];
 }
 interface Totali { a: number; personali: number; b: number; conguaglio: number; posizione: number; fuori_dalle_rate: number; saldo: number; non_disponibili: number; a_non_disponibili?: number; non_emesse?: number }
 interface Gestione {
@@ -155,6 +159,13 @@ const scelte: { valore: Scelta; etichetta: string }[] = [
     { valore: 'con_email', etichetta: 'Con un indirizzo email' },
 ];
 
+/* ─── L'inquilino senza rate: la riga sotto chi ha la cifra, e la finestra ─── */
+const senzaRate = ref<{ riga: SenzaRate; unita: string | null } | null>(null);
+const urlSenzaRate = computed(() => route(generateRoute('gestionale.esercizi.rendiconto.conguaglio.inquilino-senza-rate'), base));
+
+/** La prima riga della spiegazione: a oggi e quando cambia; a esercizio finito, quella di sempre. */
+const primaRiga = computed(() => (k.value.data.finito || !k.value.data.calcolato_il ? k.value.data.frase : `A oggi, ${k.value.data.calcolato_il}: cambia a ogni registrazione.`));
+
 // La guida della scheda, che si apre di lato dal pulsante «Guida» dell'intestazione, come nelle altre pagine.
 const mostraGuida = ref(false);
 const headerBreadcrumbs = computed(() => [
@@ -195,12 +206,12 @@ const pageGuides = [
 
                         <div v-if="flashMessage" class="mb-3" data-test="avviso"><Alert :message="flashMessage.message" :type="flashMessage.type" /></div>
 
-                        <p class="text-[12px] text-slate-600 dark:text-slate-400 mb-1" data-test="data">
-                            {{ k.data.frase }}<template v-if="k.secondi !== null"> La lettura ha chiesto {{ k.secondi.toLocaleString('it-IT') }} secondi.</template>
-                        </p>
-                        <p class="text-[12px] text-slate-500 dark:text-slate-400 mb-4" data-test="come-leggere">
-                            {{ props.frasi.segno }} {{ props.frasi.colonne }} {{ props.frasi.non_emesse }} {{ props.frasi.competenza }} {{ props.frasi.giorni }} {{ props.frasi.centesimi }}
-                            Sono i dati di tutti i condòmini.
+                        <p class="text-xs text-slate-600 dark:text-slate-400 mb-1" data-test="data"
+                            :title="k.secondi !== null ? `La lettura ha chiesto ${k.secondi.toLocaleString('it-IT')} secondi.` : undefined">{{ primaRiga }}</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4" data-test="come-leggere">
+                            <strong class="font-semibold text-slate-700 dark:text-slate-300">Conguaglio</strong> = spese + personali non chieste − quote dei piani ·
+                            <strong class="font-semibold text-slate-700 dark:text-slate-300">Saldo finale</strong> = rate + saldi fuori rate + conguaglio · + da versare · − a credito ·
+                            <button type="button" class="font-semibold underline underline-offset-2" data-test="come-si-legge" @click="mostraGuida = true">Come si legge</button>
                         </p>
 
                         <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -276,6 +287,17 @@ const pageGuides = [
                                                 <span v-if="r.non_emesse && r.saldo !== null" class="block text-[11px] font-normal text-slate-500 dark:text-slate-400" data-test="non-emesse">più le rate non ancora emesse: {{ euro(r.non_emesse) }}</span>
                                             </td>
                                         </tr>
+                                        <tr v-for="x in (r.senza_rate ?? [])" :key="`sr-${x.gestione_id}-${x.immobile_id}-${x.inquilino_id}`" class="border-b border-slate-100 dark:border-slate-800" data-test="senza-rate">
+                                            <td colspan="9" class="py-1.5 pl-4 text-xs text-slate-600 dark:text-slate-400">
+                                                <!-- Al telefono la tabella scorre di lato: la riga resta nella parte visibile e va a capo. -->
+                                                <div class="sticky left-0 flex max-w-[calc(100vw-8rem)] flex-wrap items-center gap-x-2 gap-y-1 sm:max-w-none">
+                                                    <span>{{ x.frase }}</span>
+                                                    <button type="button" class="inline-flex h-7 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                                                        data-test="cambia-senza-rate" @click="senzaRate = { riga: x, unita: r.unita }">Cambia</button>
+                                                    <span v-if="x.nota" class="text-slate-500 dark:text-slate-400">Perché: «{{ x.nota }}»</span>
+                                                </div>
+                                            </td>
+                                        </tr>
                                         <tr v-if="r.non_disponibile || r.note.length" class="border-b border-slate-100 dark:border-slate-800" data-test="note">
                                             <td colspan="9" class="pb-2 pl-4 text-[11.5px] text-amber-800 dark:text-amber-300">
                                                 <p v-if="r.non_disponibile">Non disponibile: {{ r.non_disponibile }}</p>
@@ -334,6 +356,7 @@ const pageGuides = [
                         </p>
                         <p v-for="g in k.gestioni.filter((x) => x.giorno_dell_urgenza && !x.non_calcolabile)" :key="`gu-${g.id}`" class="mt-3 text-[12.5px] text-slate-700 dark:text-slate-300"
                             data-test="giorno-dell-urgenza">{{ g.nome }}: {{ g.giorno_dell_urgenza }}</p>
+                        <InquilinoSenzaRate :riga="senzaRate?.riga ?? null" :unita="senzaRate?.unita ?? null" :url="urlSenzaRate" @chiudi="senzaRate = null" />
                         <NuovoAddebitoDialog :open="addebito !== null" :condominio-id="props.condominio.id" :origine="addebito"
                             @update:open="(v: boolean) => { if (!v) addebito = null; }" @fatto="router.reload({ only: ['conguaglio'] })" />
                     </MovimentiLayout>

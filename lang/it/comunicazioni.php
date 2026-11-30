@@ -204,7 +204,7 @@ return [
         'visibility'  => 'Una bozza, o una comunicazione in attesa di approvazione, non compare ai condòmini; pubblicata e approvata, la vedono i condòmini a cui è indirizzata.',
         'priority'    => 'Seleziona il livello di priorità con cui questa comunicazione deve essere trattata. Le priorità possono influenzare la visibilità o l\'urgenza nella bacheca.',
         'comments'    => 'Quando viene selezionata questa opzione verranno abilitati i commenti per questa comunicazione',
-        'commenti_moderati' => 'I commenti scritti dai destinatari attendono l\'approvazione di un amministratore prima di diventare visibili.',
+        'commenti_moderati' => 'I commenti scritti dai destinatari attendono l\'approvazione dello studio prima di diventare visibili.',
         'ask_acknowledgement' => 'Sotto la comunicazione il condòmino trova il pulsante «Confermo di aver letto», e nella scheda vedi chi ha confermato e chi no. Non ha valore legale.',
         'featured'    => 'Le comunicazioni in evidenza sono evidenziate nella bacheca per attirare maggiore attenzione.',
         'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che la comunicazione è cambiata. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso alla platea la riceve comunque, perché per lui è nuova. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicata e approvata, la ricevono tutti i destinatari.",

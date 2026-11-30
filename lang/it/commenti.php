@@ -42,6 +42,7 @@ return [
     'chiusi' => 'Chiusi',
     'in_moderazione' => 'In moderazione',
     'con_lo_studio' => 'Con lo studio',
+    'prima_del_cambio' => 'Prima del cambio dei destinatari',
     'discussione_privata_portale' => 'Questa discussione la leggete solo tu e lo studio.',
     'discussione_privata_pannello' => 'La leggono solo questa persona e lo studio.',
     'consenti_hint' => 'Spento, nessuno scrive commenti nuovi, nemmeno lo studio. Quelli che ci sono restano visibili.',

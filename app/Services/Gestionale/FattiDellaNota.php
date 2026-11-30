@@ -6,12 +6,15 @@
 namespace App\Services\Gestionale;
 
 use App\Helpers\DateHelper;
+use App\Helpers\MoneyHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\AccordoRientro;
 use App\Models\Gestionale\PianoRate;
+use App\Models\Gestionale\RigaRiparto;
 use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
+use App\Services\Gestionale\Debiti\LetturaDebiti;
 use App\Services\Gestionale\Debiti\SeiMesi;
 use App\Services\Gestionale\Incassi\OrdineImputazione;
 use App\Services\Gestionale\Lettere\RegistroLettere;
@@ -24,24 +27,29 @@ use Illuminate\Support\Facades\DB;
  * schede da cui vengono. Il programma propone; la nota è dell'amministratore, che tiene, toglie o riscrive ogni fatto ({@see NotaSinteticaDelRendiconto}).
  *
  * UNA FONTE PER CIFRA. Ogni cifra viene dalla lettura che la scheda di provenienza fa già: il prospetto e i riquadri della Sintesi, il riepilogo per voce,
- * la situazione patrimoniale (i fondi, le fatture aperte, l'Erario), i controlli, la lettura del conguaglio, i crediti per anzianità. Chi chiama passa le
- * letture che ha (la Sintesi, i controlli, il conguaglio): qui non si rifanno. Le poche cose che nessuna scheda conta (i passaggi, i piani approvati, le
- * lettere, gli accordi, gli incassi imputati in un altro modo, le spese da ratificare) si leggono qui, con le regole dei servizi che le conoscono.
+ * la situazione patrimoniale (i fondi, le fatture aperte, l'Erario), i controlli, la lettura del conguaglio (con la spesa per tabella), i crediti per
+ * anzianità. Chi chiama passa le letture che ha (la Sintesi, i controlli, il conguaglio): qui non si rifanno. Le poche cose che nessuna scheda conta (i
+ * passaggi, i piani approvati, le lettere, gli accordi, gli incassi imputati in un altro modo, le spese da ratificare, le delibere e il pagato delle opere
+ * in corso) si leggono qui, con le regole dei servizi che le conoscono.
  *
  * LE FRASI. Sono per i condòmini: in terza persona, senza pulsanti e senza promesse, senza i nomi delle persone (il nome di un'unità sì), con le parole
- * di tutti («quanto l'assemblea ha approvato con le rate», non «deliberato»), con «in più» e «in meno» al posto del segno. Il simbolo dell'euro è legato
+ * di tutti («quanto l'assemblea ha approvato con le rate», non «deliberato»; per un'opera straordinaria la delibera, con la sua data, e l'importo detto
+ * come quello delle rate: «deliberati dall'assemblea del …; rate per …»), con «in più» e «in meno» al posto del segno. Il simbolo dell'euro è legato
  * alla cifra da uno spazio che non va a capo. Il programma non giudica e non dichiara niente al posto dell'amministratore: niente «regolare», «dovuto»,
  * «rilevante», «moroso», mai «nessuna lite». Ogni fatto si propone solo quando i dati lo rendono vero; dove non può dirlo, tace, e la pagina dice perché.
  */
 final class FattiDellaNota
 {
-    /** Le cinque parti della nota, sempre in quest'ordine, con il loro titolo. */
+    /**
+     * Le cinque parti della nota, sempre in quest'ordine, con il loro titolo: prima la gestione, i rapporti in corso e le questioni pendenti, che la legge chiede
+     * per la nota; i criteri in fondo. Le bozze salvate sono per chiave: l'ordine non le tocca.
+     */
     public const PARTI = [
-        'criteri' => '1. I criteri del rendiconto',
-        'gestione' => '2. La gestione dell\'anno',
-        'rapporti' => '3. I rapporti in corso',
-        'questioni' => '4. Le questioni pendenti',
-        'altre' => '5. Altre informazioni',
+        'gestione' => '1. La gestione dell\'anno',
+        'rapporti' => '2. I rapporti in corso',
+        'questioni' => '3. Le questioni pendenti',
+        'altre' => '4. Altre informazioni',
+        'criteri' => '5. I criteri del rendiconto',
     ];
 
     /** Lo spazio che lega il simbolo dell'euro alla cifra: non va a capo, né a video né nella stampa. */
@@ -121,25 +129,7 @@ final class FattiDellaNota
             }
         };
 
-        // 1. I criteri.
-        $aggiungi(self::fatto('criteri', self::K1, 'I nomi delle schede del rendiconto', 'sintesi'), 'K1');
-        $vincoli = collect($p['liquidita']['fondi'] ?? [])->contains(fn ($f) => (int) ($f['vincolo_registrato'] ?? 0) > 0);
-        $stato = (string) $sintesi['stato']['frase_stampa'];
-        $aggiungi(self::fatto('criteri', $vincoli ? $stato : str_replace(self::FRASE_VINCOLI, '', $stato), 'La frase di stato del frontespizio', 'sintesi'), 'K2');
-        $cg = collect($c['controlli'])->firstWhere('id', 'CG');
-        // I centesimi si dicono divisi solo se il controllo torna e una spesa è stata divisa davvero fra le persone.
-        $diviso = $letto !== null && (int) ConguaglioDelRendiconto::totaliDelCondominio($letto)['a'] !== 0;
-        $aggiungi(($cg['esito'] ?? null) === 'quadra' && $diviso ? self::fatto('criteri', ConguaglioDelRendiconto::FRASE_CENTESIMI, 'Il controllo «'.$cg['nome'].'»', 'controlli') : null,
-            'K3', match (true) {
-                $cg === null || $cg['esito'] === 'non_calcolato' => 'Il conguaglio non è calcolato.',
-                $cg['esito'] !== 'quadra' => 'Il controllo «'.$cg['nome'].'» non torna: i centesimi non si possono dire divisi.',
-                default => 'Nell\'esercizio nessuna spesa è divisa fra le persone.',
-            });
-        $aggiungi(self::k4($esercizio), 'K4', 'Nell\'esercizio non è registrato nessun versamento delle rate.');
-        $conCompetenza = DB::table('fatture_passive')->where('esercizio_id', $esercizio->id)->whereNotNull('competenza_dal')->exists();
-        $aggiungi($conCompetenza ? self::fatto('criteri', self::K5, 'Le fatture dell\'esercizio', 'riepilogo') : null, 'K5', 'Nessuna fattura dell\'esercizio ha i giorni di competenza scritti.');
-
-        // 2. La gestione dell'anno.
+        // 1. La gestione dell'anno.
         $aggiungi(self::g1($sintesi['prospetto']), 'G1');
         [$g2, $perche] = self::g2($r);
         $aggiungi($g2, 'G2', $perche);
@@ -178,15 +168,16 @@ final class FattiDellaNota
         $piani = $this->pianiDellEsercizio($condominio, $esercizio);
         $aggiungi(self::g12($piani), 'G12', 'Nessun piano delle rate dell\'esercizio ha la data della delibera dell\'assemblea.');
 
-        // 3. I rapporti in corso.
-        $aggiungi($letto === null ? null : self::r1($letto), 'R1', $letto === null ? 'Il conguaglio non è calcolato.' : 'Nessuna gestione straordinaria è in corso.');
+        // 2. I rapporti in corso.
+        $aggiungi($letto === null ? null : self::r1($letto, $this->opereInCorso($condominio, $esercizio, $letto, $alla)), 'R1',
+            $letto === null ? 'Il conguaglio non è calcolato.' : 'Nessuna gestione straordinaria è in corso.');
         $aggiungi(self::r2($piani), 'R2', 'Le rate dei piani dell\'esercizio sono tutte emesse.');
         $aggiungi(self::r3((int) $condominio->id, $p['debiti'], $finito, $alla, $oggi), 'R3', 'Non ci sono fatture da pagare.');
         $aggiungi(self::r4($p['debiti']), 'R4', 'Non ci sono ritenute da versare all\'Erario.');
         $aggiungi(self::r5($condominio, $alla, $finito), 'R5', 'Non ci sono accordi di rientro in corso.');
         $aggiungi(self::r6($p['liquidita']['fondi'] ?? []), 'R6', 'Il condominio non ha un fondo per il trattamento di fine rapporto.');
 
-        // 4. Le questioni pendenti.
+        // 3. Le questioni pendenti.
         $crediti = $this->posizioni->crediti($condominio, $esercizio, 'scaduto', $oggi);
         $aggiungi(self::q1($crediti, $sintesi['prospetto'], $finito, $oggi), 'Q1', 'Alla data non ci sono rate scadute e non versate.');
         $aggiungi($this->q2($condominio, $dal, $alla, $finito, $oggi), 'Q2', 'Non risultano lettere di sollecito, diffide o messe in mora partite o spedite.');
@@ -195,10 +186,30 @@ final class FattiDellaNota
         $aggiungi(self::q5($esercizio), 'Q5', 'Nessuna spesa dell\'esercizio ha superato il preventivo con la ratifica da chiedere.');
         $aggiungi($letto === null ? null : self::q6($letto), 'Q6', $letto === null ? 'Il conguaglio non è calcolato.' : 'Non ci sono somme versate in passato per un\'unità e non usate.');
         $aggiungi($letto === null ? null : self::q8($letto), 'Q8', $letto === null ? 'Il conguaglio non è calcolato.' : 'Ogni cambio di titolare dell\'esercizio ha il suo passaggio registrato.');
+        $aggiungi(self::q9($p['debiti']), 'Q9', 'Nessuna ritenuta è rimasta sui debiti verso l\'Erario da una fattura compensata con una nota di credito senza ritenuta.');
 
-        // 5. Altre informazioni.
+        // 4. Altre informazioni.
         $aggiungi(self::fatto('altre', self::N4, 'Il codice civile', 'sintesi'), 'N4');
         $aggiungi(self::fatto('altre', self::N5, 'La parte «Condòmini» del fascicolo', 'condomini'), 'N5');
+
+        // 5. I criteri.
+        $aggiungi(self::fatto('criteri', self::K1, 'I nomi delle schede del rendiconto', 'sintesi'), 'K1');
+        $aggiungi($letto === null ? null : self::k6($letto), 'K6', $letto === null ? 'Il conguaglio non è calcolato.' : 'Nell\'esercizio nessuna spesa è ripartita con una tabella.');
+        $vincoli = collect($p['liquidita']['fondi'] ?? [])->contains(fn ($f) => (int) ($f['vincolo_registrato'] ?? 0) > 0);
+        $stato = (string) $sintesi['stato']['frase_stampa'];
+        $aggiungi(self::fatto('criteri', $vincoli ? $stato : str_replace(self::FRASE_VINCOLI, '', $stato), 'La frase di stato del frontespizio', 'sintesi'), 'K2');
+        $cg = collect($c['controlli'])->firstWhere('id', 'CG');
+        // I centesimi si dicono divisi solo se il controllo torna e una spesa è stata divisa davvero fra le persone.
+        $diviso = $letto !== null && (int) ConguaglioDelRendiconto::totaliDelCondominio($letto)['a'] !== 0;
+        $aggiungi(($cg['esito'] ?? null) === 'quadra' && $diviso ? self::fatto('criteri', ConguaglioDelRendiconto::FRASE_CENTESIMI, 'Il controllo «'.$cg['nome'].'»', 'controlli') : null,
+            'K3', match (true) {
+                $cg === null || $cg['esito'] === 'non_calcolato' => 'Il conguaglio non è calcolato.',
+                $cg['esito'] !== 'quadra' => 'Il controllo «'.$cg['nome'].'» non torna: i centesimi non si possono dire divisi.',
+                default => 'Nell\'esercizio nessuna spesa è divisa fra le persone.',
+            });
+        $aggiungi(self::k4($esercizio), 'K4', 'Nell\'esercizio non è registrato nessun versamento delle rate.');
+        $conCompetenza = DB::table('fatture_passive')->where('esercizio_id', $esercizio->id)->whereNotNull('competenza_dal')->exists();
+        $aggiungi($conCompetenza ? self::fatto('criteri', self::K5, 'Le fatture dell\'esercizio', 'riepilogo') : null, 'K5', 'Nessuna fattura dell\'esercizio ha i giorni di competenza scritti.');
 
         return ['fatti' => $fatti, 'non_proposti' => $non, 'fornitori' => self::fornitori($esercizio), 'banche' => $banche];
     }
@@ -261,6 +272,34 @@ final class FattiDellaNota
         }
 
         return self::fatto('criteri', $frase, 'Gli incassi delle rate dell\'esercizio', 'cassa');
+    }
+
+    /**
+     * K6: le tabelle di riparto usate nell'esercizio, quelle con almeno una quota diversa da zero nella lettura del conguaglio con la spesa per tabella (la
+     * stessa della stampa «Consuntivo per tabella»), in ordine di nome come lì. Senza spese ripartite il fatto non c'è.
+     */
+    public static function k6(array $letto): ?array
+    {
+        $nomi = [];
+        foreach ($letto['per_tabella'] ?? [] as $gestione) {
+            foreach ($gestione['righe'] ?? [] as $perUnita) {
+                foreach ($perUnita as $perTabella) {
+                    foreach ($perTabella as $tabella => $centesimi) {
+                        $nome = trim((string) ($gestione['tabelle'][$tabella]['nome'] ?? ''));
+                        if ((int) $centesimi !== 0 && $nome !== '') {
+                            $nomi[$tabella] = $nome;
+                        }
+                    }
+                }
+            }
+        }
+        if ($nomi === []) {
+            return null;
+        }
+        usort($nomi, 'strnatcasecmp');
+
+        return self::fatto('criteri', 'Le spese sono ripartite con '.(count($nomi) === 1 ? 'la tabella: ' : 'le tabelle: ').implode(', ', $nomi).'.',
+            'Il conguaglio, tabella per tabella', 'conguaglio');
     }
 
     /**
@@ -553,20 +592,134 @@ final class FattiDellaNota
         return self::fatto('gestione', $frase, 'I piani delle rate', 'riepilogo');
     }
 
-    /** R1: le opere straordinarie in corso, con lo speso finora e quanto prevedono le rate. */
-    public static function r1(array $letto): ?array
+    /**
+     * R1: le opere straordinarie in corso, con la delibera dell'assemblea (la data, e quanto chiedono le sue rate: il programma non conosce l'importo
+     * deliberato), lo speso finora, quanto prevedono le rate e quanto è pagato. Con una delibera sola le cui rate sono già tutto il previsto, la cifra si
+     * scrive una volta sola.
+     * Ciò che manca non si dice: senza la data della delibera la riga non la nomina, senza un importo certo dice la sola data, senza fatture non dice il pagato.
+     *
+     * @param  array<int, array{delibere?:list<array{data:string, verbale:?string, importo:?int}>, pagato?:?int, ritenute?:int, fornitori?:int}>  $opere
+     *         per gestione ({@see opereInCorso()})
+     */
+    public static function r1(array $letto, array $opere = []): ?array
     {
         $frasi = [];
-        foreach ($letto['gestioni'] ?? [] as $g) {
+        foreach ($letto['gestioni'] ?? [] as $gid => $g) {
             $i = $g['in_corso'] ?? null;
             if ($i === null) {
                 continue;
             }
+            $opera = $opere[$gid] ?? [];
+            $delibere = array_map(fn (array $d) => 'dall\'assemblea del '.self::data($d['data']).($d['verbale'] ? ' (verbale n. '.$d['verbale'].')' : '')
+                .($d['importo'] === null ? '' : '; rate per '.self::euro($d['importo'])), $opera['delibere'] ?? []);
+            // Con le rate di mezzo ogni delibera è un pezzo a sé («…; rate per …; e dall'assemblea del …»); con le sole date, l'elenco di sempre.
+            $conRate = array_filter(array_column($opera['delibere'] ?? [], 'importo'), fn ($importo) => $importo !== null) !== [];
+            $elencoDelibere = $conRate && count($delibere) > 1 ? implode('; ', array_slice($delibere, 0, -1)).'; e '.end($delibere) : self::elenco($delibere);
+            $pagato = '';
+            if (($opera['pagato'] ?? null) !== null) {
+                $pagato = ', pagati '.(($opera['fornitori'] ?? 1) > 1 ? 'ai fornitori ' : 'all\'impresa ').self::euro($opera['pagato'])
+                    // La ritenuta versata con l'F24 non è andata all'impresa: si dice a parte, e con tutto pagato le due cifre fanno lo speso.
+                    .(($opera['ritenute'] ?? 0) > 0 ? ' (più '.self::euro($opera['ritenute']).' di ritenute versate all\'Erario)' : '');
+            }
+            // «rate per € X» e «previsti con le rate € X» di una delibera sola sono la stessa cosa detta due volte.
+            $giaDetto = count($delibere) === 1 && $opera['delibere'][0]['importo'] === (int) $i['chiesti'];
             $frasi[] = 'Lavori «'.$g['nome'].'» (gestione straordinaria): in corso'.($i['data_fine'] === null ? ' (la gestione non ha la data di fine)' : '')
-                .'; spesi finora '.self::euro((int) $i['spesi']).', previsti con le rate '.self::euro((int) $i['chiesti']).'.';
+                .($delibere === [] ? '' : '; deliberati '.$elencoDelibere)
+                .'; spesi finora '.self::euro((int) $i['spesi']).($giaDetto ? '' : ', previsti con le rate '.self::euro((int) $i['chiesti'])).$pagato.'.';
         }
 
-        return $frasi === [] ? null : self::fatto('rapporti', implode(' ', $frasi), 'La scheda «Conguaglio», l\'opera in corso', 'conguaglio');
+        return $frasi === [] ? null : self::fatto('rapporti', implode(' ', $frasi), 'La scheda «Conguaglio», l\'opera in corso; i piani delle rate e le fatture', 'conguaglio');
+    }
+
+    /** Di ogni opera in corso, ciò che la lettura del conguaglio non ha: le delibere e il pagato. */
+    private function opereInCorso(Condominio $condominio, Esercizio $esercizio, array $letto, string $alla): array
+    {
+        $opere = [];
+        foreach ($letto['gestioni'] ?? [] as $gid => $g) {
+            if (($g['in_corso'] ?? null) !== null) {
+                $opere[$gid] = ['delibere' => $this->delibereDellOpera($condominio, $esercizio, (int) $gid, $alla)]
+                    + $this->pagatoDellOpera((int) $condominio->id, $esercizio, (int) $gid, $alla);
+            }
+        }
+
+        return $opere;
+    }
+
+    /**
+     * Le delibere dell'opera: i piani attivi della gestione con la data della delibera, fino a questo esercizio (la regola dei piani di
+     * {@see DeliberaDellOpera}), raggruppati per data e verbale. L'importo di ognuna è quanto chiedono le rate dei suoi piani, con la lettura delle quote che
+     * fa la cifra «previsti con le rate» (senza i riporti e senza le spese di una sola unità): quando ogni piano ha la sua delibera, le due cifre coincidono.
+     * La riga lo scrive come importo delle rate («rate per …»), e solo quando tutti i piani sono generati, senza il già versato tolto e senza quote non
+     * assegnate: altrimenti le rate sono meno dell'opera deliberata, e resta la sola data.
+     *
+     * @return list<array{data:string, verbale:?string, importo:?int}>
+     */
+    private function delibereDellOpera(Condominio $condominio, Esercizio $esercizio, int $gestioneId, string $alla): array
+    {
+        $inizio = $esercizio->data_inizio->format('Y-m-d');
+        $gruppi = PianoRate::where('condominio_id', $condominio->id)->where('gestione_id', $gestioneId)->delRiparto()->where('attivo', true)
+            ->whereNotNull('data_delibera_assemblea')->orderBy('data_delibera_assemblea')->orderBy('id')->get()
+            ->filter(fn (PianoRate $p) => ($e = $this->competenza->esercizioDelPiano($p)) !== null && $e->data_inizio->format('Y-m-d') <= $inizio)
+            ->groupBy(fn (PianoRate $p) => $p->data_delibera_assemblea->format('Y-m-d').'|'.trim((string) $p->numero_verbale));
+
+        $delibere = [];
+        foreach ($gruppi as $piani) {
+            $ids = $piani->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $intero = $piani->every(fn (PianoRate $p) => $p->quote_non_assegnate === null && $p->rate()->whereHas('rateQuote')->exists())
+                && ! DB::table('righe_riparto')->whereIn('piano_rate_id', $ids)->where('tipo', RigaRiparto::TIPO_NETTING)->exists();
+            $importo = 0;
+            if ($intero) {
+                foreach (app(LetturaDebiti::class)->quoteDeiPianiPerUnita((int) $condominio->id, $ids, $alla) as $perGestione) {
+                    foreach ($perGestione[$gestioneId] ?? [] as $q) {
+                        $importo += $q['spesa'] - $q['personale'];
+                    }
+                }
+            }
+            $delibere[] = ['data' => $piani->first()->data_delibera_assemblea->format('Y-m-d'), 'verbale' => trim((string) $piani->first()->numero_verbale) ?: null,
+                'importo' => $importo > 0 ? $importo : null];
+        }
+
+        return $delibere;
+    }
+
+    /**
+     * Quanto è pagato, alla data, delle fatture dell'opera: le stesse voci e gli stessi esercizi dello «speso finora»
+     * ({@see SpesaPerVoceService::cumulatoDellaGestione()}), con il pagato di ogni fattura diviso fra le sue voci come nel riepilogo per competenza
+     * ({@see PagatoAllaData}). Le contestate fuori, come dallo speso. `pagato` è il denaro andato ai fornitori (una compensazione con una nota di credito non è
+     * denaro: sulla fattura e sulla nota si annulla), `ritenute` quelle versate con l'F24. Senza fatture sulle voci dell'opera `pagato` è null: una spesa
+     * pagata senza fattura il programma non sa a chi è andata.
+     *
+     * @return array{pagato:?int, ritenute:int, fornitori:int}
+     */
+    private function pagatoDellOpera(int $condominioId, Esercizio $esercizio, int $gestioneId, string $alla): array
+    {
+        $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')->where('pc.gestione_id', $gestioneId)->where('conti.tipo', 'spesa')
+            ->pluck('conti.id')->map(fn ($id) => (int) $id)->flip()->all();
+        $esercizi = DB::table('esercizi')->join('esercizio_gestione as eg', 'eg.esercizio_id', '=', 'esercizi.id')->where('eg.gestione_id', $gestioneId)
+            ->where('esercizi.data_inizio', '<', $esercizio->data_inizio->copy()->addDay()->format('Y-m-d'))->pluck('esercizi.id');
+
+        $pagato = 0;
+        $ritenute = 0;
+        $fornitori = [];
+        foreach ($esercizi as $e) {
+            foreach (app(PagatoAllaData::class)->perFatture($condominioId, $alla, (int) $e) as $f) {
+                $sue = array_filter($f['parti'], fn ($chiave) => is_int($chiave) && isset($voci[$chiave]), ARRAY_FILTER_USE_KEY);
+                if ($f['contestata'] || $sue === []) {
+                    continue;
+                }
+                $fornitori[(string) $f['fornitore']] = true;
+                // Nel pagato di una fattura c'è anche la sua ritenuta versata: si toglie, divisa fra le voci come il pagato.
+                $versata = $f['pagato'] - $f['segno'] * $f['allocato'];
+                $perVoce = $versata === 0 ? [] : MoneyHelper::ripartisciPerQuote($versata, array_map(fn ($p) => abs($p['costo']), $f['parti']));
+                foreach ($sue as $chiave => $parte) {
+                    $pagato += $parte['pagato'] - (int) ($perVoce[$chiave] ?? 0);
+                    $ritenute += (int) ($perVoce[$chiave] ?? 0);
+                }
+            }
+        }
+
+        // Sotto zero non è un pagato da dire (una nota compensata con la fattura di un'altra gestione): la riga lo omette.
+        return ['pagato' => $fornitori === [] || $pagato < 0 ? null : $pagato, 'ritenute' => $ritenute, 'fornitori' => count($fornitori)];
     }
 
     /** R2: i piani dell'esercizio con rate non ancora emesse. */
@@ -641,13 +794,18 @@ final class FattiDellaNota
     /** R4: le ritenute da versare all'Erario, con la parte su fatture non ancora pagate. */
     public static function r4(array $debiti): ?array
     {
-        $erario = (int) $debiti['saldo_erario'];
+        // Le ritenute già versate fuori dal programma senza registrazioni che il conto porta ancora: non sono da versare, e si dicono a parte. La
+        // lista ha già la sola parte che il saldo porta oltre le ritenute da versare (StatoPatrimonialePaginaService::versateFuoriSenzaScrittura):
+        // se la registrazione dell'amministratore ha chiuso il debito, è vuota, e la stessa ritenuta non si toglie due volte.
+        $fuori = (int) array_sum(array_column($debiti['erario_versate_fuori'] ?? [], 'importo'));
+        $erario = (int) $debiti['saldo_erario'] - $fuori;
+        $fraseFuori = $fuori > 0 ? ' Sui debiti verso l\'Erario restano anche '.self::euro($fuori).' di ritenute già versate con un altro F24, in attesa che i conti registrino il versamento.' : '';
         if ($erario <= 0) {
-            return null;
+            return $fraseFuori === '' ? null : self::fatto('rapporti', 'Non ci sono ritenute da versare all\'Erario.'.$fraseFuori, 'La situazione patrimoniale, i debiti verso l\'Erario', 'situazione');
         }
         $suNonPagate = (int) $debiti['erario_su_fatture_non_pagate'];
 
-        return self::fatto('rapporti', 'Le ritenute da versare all\'Erario sono '.self::euro($erario).($suNonPagate > 0 ? ', di cui '.self::euro($suNonPagate).' su fatture non ancora pagate' : '').'.',
+        return self::fatto('rapporti', 'Le ritenute da versare all\'Erario sono '.self::euro($erario).($suNonPagate > 0 ? ', di cui '.self::euro($suNonPagate).' su fatture non ancora pagate' : '').'.'.$fraseFuori,
             'La situazione patrimoniale, i debiti verso l\'Erario', 'situazione');
     }
 
@@ -880,6 +1038,36 @@ final class FattiDellaNota
 
         return self::fatto('questioni', (count($nomi) === 1 ? 'Per l\'unità '.$nomi[0] : 'Per le unità '.self::elenco($nomi))
             .' la contabilità ha nell\'esercizio un cambio di titolare senza un passaggio registrato.', 'La scheda «Conguaglio», gli avvisi delle unità', 'conguaglio');
+    }
+
+    /**
+     * Q9: le ritenute rimaste sui debiti verso l'Erario da una fattura con la ritenuta compensata con una nota di credito senza: il pagamento le ha
+     * lasciate lì, e nessun F24 le versa da solo. Le cifre sono quelle della situazione patrimoniale (`erario_da_compensazioni`), fattura per fattura.
+     */
+    public static function q9(array $debiti): ?array
+    {
+        $righe = $debiti['erario_da_compensazioni'] ?? [];
+        if ($righe === []) {
+            return null;
+        }
+
+        return self::fatto('questioni', implode(' ', array_map(fn (array $r) => self::fraseRitenuteDaCompensazione($r), $righe)),
+            'La situazione patrimoniale, i debiti verso l\'Erario', 'situazione');
+    }
+
+    /**
+     * La frase di una fattura con le ritenute rimaste da una compensazione con una nota senza ritenuta, per i condòmini: la stessa nella nota e nella stampa
+     * della situazione patrimoniale. La cifra con lo spazio normale: la nota la lega con `fatto()`.
+     *
+     * @param  array{fattura:string, note:list<string>, importo:int}  $r
+     */
+    public static function fraseRitenuteDaCompensazione(array $r): string
+    {
+        $note = array_values($r['note'] ?? []);
+        $conLeNote = count($note) === 1 ? 'con la nota di credito '.$note[0].', registrata senza ritenuta' : 'con le note di credito '.self::elenco($note).', registrate senza ritenuta';
+
+        return 'Fra i debiti verso l\'Erario, € '.number_format(abs((int) $r['importo']) / 100, 2, ',', '.').' sono ritenute che il pagamento della fattura '.$r['fattura']
+            .' non ha trattenuto: la fattura è stata pagata compensandola '.$conLeNote.'. Nessun F24 le versa da solo.';
     }
 
     /**

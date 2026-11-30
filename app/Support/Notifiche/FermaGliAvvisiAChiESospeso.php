@@ -14,6 +14,7 @@ use App\Notifications\Gestionale\AvvisoCompensazioneNotification;
 use App\Notifications\Gestionale\FoglioConguaglioNotification;
 use App\Notifications\Gestionale\LetteraNotification;
 use App\Notifications\Gestionale\RicevutaIncassoNotification;
+use App\Notifications\Impostazioni\ProvaDellaPostaNotification;
 use App\Notifications\InviteUserNotification;
 use App\Notifications\NewUserEmailNotification;
 use App\Notifications\Users\AvvisoDiSicurezzaNotification;
@@ -42,6 +43,7 @@ final class FermaGliAvvisiAChiESospeso
         AvvisoCompensazioneNotification::class => 'l\'avviso di una compensazione va alla persona, come la ricevuta',
         FoglioConguaglioNotification::class => 'il foglio del conguaglio va alla persona',
         PromemoriaDellAssembleaNotification::class => 'il promemoria della riunione che prosegue va ai convocati',
+        ProvaDellaPostaNotification::class => 'la prova dell\'invio va all\'indirizzo che scrive l\'amministratore',
     ];
 
     /** `false` ferma l'invio; `null` lascia decidere agli altri. */

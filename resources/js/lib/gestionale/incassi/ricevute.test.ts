@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
     alterna,
+    testoDelleEscluse,
     bolliRichiesti,
     indirizziIniziali,
     payloadSelezione,
@@ -21,6 +22,7 @@ import {
     sopraSoglia,
     estremiDaMandare,
     testoTetto,
+    euroTesto,
     testoRestantiBlocco,
     testoRestantiRiprova,
     testoAltriIndirizzi,
@@ -182,6 +184,13 @@ describe('i testi', () => {
         expect(testoEmissione({ canale: 'email', stato: 'non_partita', quando: '2026-11-05 10:30', destinatario: 'a@x.it', errore: 'Casella piena' })).toBe('Non partita il 05/11/2026 alle 10:30, per a@x.it: Casella piena');
         expect(testoEmissione(null)).toBe('Mai emessa');
     });
+
+    test('un PDF dello .zip o di «Prepara l\'email» non si dice stampato', () => {
+        const riga = { canale: 'stampa', stato: 'stampata', quando: '2026-02-03 10:30', destinatario: null, errore: null, bollo: 'non_dovuta' };
+        expect(testoEmissione({ ...riga, formato: 'zip' })).toBe('Scaricata il 03/02/2026 alle 10:30 in un PDF per persona, bollo non dovuto');
+        expect(testoEmissione({ ...riga, formato: 'per_email' })).toBe('PDF preparato per l\'email il 03/02/2026 alle 10:30, bollo non dovuto');
+        expect(testoEmissione({ ...riga, formato: null })).toBe('Stampata il 03/02/2026 alle 10:30, bollo non dovuto');
+    });
 });
 
 describe('come è stato assolto il bollo', () => {
@@ -194,10 +203,11 @@ describe('come è stato assolto il bollo', () => {
     });
 });
 
-describe('il tetto dei messaggi senza il servizio della coda', () => {
+describe('il tetto dei messaggi quando le email partono mentre la pagina aspetta', () => {
     test('l\'anteprima lo dice solo quando lo si supera', () => {
         expect(testoTetto({ tetto_messaggi: 50, email: { messaggi: 52, messaggi_adesso: 50 } })).toBe(
-            'Senza il servizio della coda partono al massimo 50 messaggi per volta: questa volta 50 su 52. Per gli altri, dopo l\'invio, premi «Invia le altre».',
+            'Questa installazione manda le email mentre la pagina aspetta: partono al massimo 50 messaggi per volta, questa volta 50 su 52. '
+            + 'Per gli altri, dopo l\'invio, premi «Invia le altre».',
         );
         // Il tetto taglia per persona intera: con tre indirizzi a testa ne partono 48, e il testo dice 48 (non il tetto).
         expect(testoTetto({ tetto_messaggi: 50, email: { messaggi: 51, messaggi_adesso: 48 } })).toContain('questa volta 48 su 51');
@@ -207,14 +217,21 @@ describe('il tetto dei messaggi senza il servizio della coda', () => {
 
     test('dopo l\'invio dice perché ne sono partite al massimo 50 e come mandare il resto', () => {
         expect(testoRestantiBlocco({ tetto_messaggi: 50, restanti: { persone: [7], incassi: [9], ricevute: 1, messaggi: 2 } })).toBe(
-            'Senza il servizio della coda il programma manda le email mentre la pagina aspetta, e oltre 50 messaggi per volta il server può interrompere l\'invio a metà. '
+            'Questa installazione manda le email mentre la pagina aspetta, e oltre 50 messaggi per volta il server può interrompere l\'invio a metà. '
             + 'Restano 1 ricevuta di 1 persona (2 messaggi): premi «Invia le altre» per mandarle.',
         );
         expect(testoRestantiBlocco({ tetto_messaggi: null, restanti: null })).toBeNull();
         expect(testoRestantiRiprova({ tetto_messaggi: 50, restanti: { messaggi: 3 } })).toBe(
-            'Senza il servizio della coda si riprovano al massimo 50 invii per volta: ne restano 3, premi di nuovo «Riprova le non partite».',
+            'Questa installazione manda le email mentre la pagina aspetta: si riprovano al massimo 50 invii per volta; ne restano 3, premi di nuovo «Riprova le non partite».',
         );
         expect(testoRestantiRiprova({ tetto_messaggi: 50, restanti: null })).toBeNull();
+    });
+});
+
+describe('le cifre dentro le frasi', () => {
+    test('il punto delle migliaia c\'è anche con quattro cifre', () => {
+        expect(euroTesto(174410)).toBe('€ 1.744,10');
+        expect(riassuntoDelleQuote({ quote: 2, piani: 1, imputato: 174410, resta: 100000 })).toBe('€ 1.744,10 su 2 quote. Restano € 1.000,00.');
     });
 });
 
@@ -1048,5 +1065,15 @@ describe('il riassunto delle quote sopra il cassetto della tabella', () => {
         expect(riassuntoDelleQuote({ quote: 6, piani: 3, imputato: 15337, resta: 1742 })).toBe('€ 153,37 su 6 quote di 3 piani. Restano € 17,42.');
         expect(riassuntoDelleQuote({ quote: 1, piani: 1, imputato: 15000, resta: 0 })).toBe('€ 150,00 su 1 quota: pagata per intero.');
         expect(riassuntoDelleQuote({ quote: 2, piani: 1, imputato: 30000, resta: 0 })).toBe('€ 300,00 su 2 quote: pagate per intero.');
+    });
+});
+
+describe('le ricevute che restano fuori (Coda 512)', () => {
+    test('uno al singolare, due al plurale, e niente quando non ce ne sono', () => {
+        expect(testoDelleEscluse({ annullati: 1, senza_versamento: 1, piu_persone: 1 })).toBe(', 1 di un incasso annullato esclusa, 1 senza denaro esclusa '
+            + '(le rate coperte solo dal credito), 1 con le rate di più persone esclusa (si leggono nell\'estratto conto di ciascuna)');
+        expect(testoDelleEscluse({ annullati: 2, senza_versamento: 2, piu_persone: 2 })).toBe(', 2 di incassi annullati escluse, 2 senza denaro escluse '
+            + '(le rate coperte solo dal credito), 2 con le rate di più persone escluse (si leggono nell\'estratto conto di ciascuna)');
+        expect(testoDelleEscluse({ annullati: 0, senza_versamento: 0, piu_persone: 0 })).toBe('');
     });
 });

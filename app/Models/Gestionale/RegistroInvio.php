@@ -156,6 +156,7 @@ class RegistroInvio extends Model
         'emesso_da'        => 'integer',
         'dati'             => 'array',
         'emesso_il'        => 'datetime',
+        // `esito_il` è l'ora come si legge a Roma (la scrivono così le consegne), dentro il fuso del programma: non si converte.
         'esito_il'         => 'datetime',
         'ricevuta_il'      => 'date:Y-m-d',
     ];

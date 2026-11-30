@@ -6,6 +6,7 @@
 namespace App\Notifications\Comunicazioni;
 
 use App\Helpers\RouteHelper;
+use App\Http\Resources\Documenti\DocumentoResource;
 use App\Models\Comunicazione;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
@@ -55,7 +56,7 @@ class NewComunicazioneNotification extends LocalizedNotification implements Shou
                 'name' => self::nomeComeTesto($notifiable->name ?? $notifiable->nome),
             ]))
             ->line(__('notifications.new_communication.line_1', [
-                'user' => self::nomeComeTesto($this->comunicazione->createdBy->name),
+                'user' => self::nomeComeTesto($this->comunicazione->createdBy?->name ?? DocumentoResource::AUTORE_ELIMINATO),
             ]))
             ->line(
                 '**' . __('notifications.new_communication.object') . ':** ' .

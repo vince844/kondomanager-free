@@ -40,7 +40,7 @@ use Illuminate\Support\Facades\DB;
  * ⚠️ **I contributi versati non hanno una data di competenza.** `created_at` è quando sono stati
  * dichiarati — e viene azzerato da un risalvataggio — quindi non si taglia per data: R8 è un
  * controllo «a oggi». Hanno un esercizio (`esercizio_id`), ma i vincoli già scritti senza non ne
- * prendono uno (nessun riempimento): per un esercizio finito R8 resta da leggere, con la nota, e il
+ * prendono uno (nessun riempimento): per un esercizio finito R8 resta da leggere, con la nota (salvo senza casse fondo e senza vincoli, che torna: Coda 556), e il
  * programma non dà il residuo vincolato alla data. Il movimento di ogni fondo nell'esercizio (iniziale,
  * accantonato, utilizzato, finale) la pagina lo mette accanto, con il vincolo e lo scoperto di qui
  * ({@see StatoPatrimonialePaginaService}); il residuo vincolato di un'opera chiede anche l'importo
@@ -157,7 +157,13 @@ class LiquiditaVincolataService
         $vincoloNonAccantonato = $vincoloTotale - $vincoloSuFondi;
         $scopertoFondi = (int) array_sum(array_column($fondi, 'scoperto'));
 
-        if ($statoEsercizio === 'chiuso') {
+        // Coda 556 (decisione 857): senza casse fondo e senza vincoli dichiarati non c'è niente da confrontare, nemmeno a esercizio finito, e il
+        // controllo torna.
+        $nienteDaConfrontare = $statoEsercizio === 'chiuso' && $fondi === [] && $vincolati->isEmpty();
+
+        if ($nienteDaConfrontare) {
+            $esito = 'quadra';
+        } elseif ($statoEsercizio === 'chiuso') {
             $esito = 'segnalazione';
         } elseif ($scopertoFondi > 0) {
             $esito = 'scoperto';
@@ -184,6 +190,7 @@ class LiquiditaVincolataService
             'avanzo_registrato' => (int) $ancoraLiquidi->where('natura', ContributoVersato::NATURA_AVANZO)->sum('importo_cents'),
             'gia_speso_acconto' => (int) $contributi->where('liquidita_stato', ContributoVersato::LIQUIDITA_GIA_SPESO_ACCONTO)->sum('importo_cents'),
             'esito_r8' => $esito,
+            'niente_da_confrontare' => $nienteDaConfrontare,
         ];
     }
 }

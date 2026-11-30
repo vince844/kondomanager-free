@@ -105,6 +105,53 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Il pianificatore lo fa girare chi gestisce l'installazione?
+    |--------------------------------------------------------------------------
+    |
+    | `PIANIFICATORE_DELL_INSTALLAZIONE=1` quando il pianificatore gira già per conto di chi gestisce l'installazione (un processo
+    | sotto supervisor, un cron del server): la scheda «Automazione cloud» sparisce dalle Impostazioni e lo scheduler esterno non si
+    | usa, così i lavori non partono due volte. Il token e l'interruttore già salvati restano nel database: tolta la variabile,
+    | tornano come prima. Di serie spenta.
+    */
+    'pianificatore_dell_installazione' => filter_var(env('PIANIFICATORE_DELL_INSTALLAZIONE', false), FILTER_VALIDATE_BOOL),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Il solo avviso della versione nuova (immagine Docker)
+    |--------------------------------------------------------------------------
+    |
+    | `CONTROLLO_VERSIONE_NUOVA=true` (l'immagine di produzione lo mette di serie): dove l'aggiornamento automatico è spento, una
+    | volta al giorno il programma chiede a kondomanager.com il solo `latest.json` e, se è uscita una versione nuova, lo dice
+    | («aggiorna l'immagine»). Non scarica niente e non aggiorna niente; la richiesta non porta dati del programma. Si spegne con
+    | `CONTROLLO_VERSIONE_NUOVA=false`. Con `KM_UPDATE_CHANNEL=managed`, cioè dove gli aggiornamenti li fa chi gestisce
+    | l'installazione, non gira mai.
+    */
+    'controllo_versione_nuova' => filter_var(env('CONTROLLO_VERSIONE_NUOVA', false), FILTER_VALIDATE_BOOL)
+        && strtolower(trim((string) env('KM_UPDATE_CHANNEL', ''))) !== 'managed',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Gli aggiornamenti li fa chi gestisce l'installazione
+    |--------------------------------------------------------------------------
+    |
+    | `KM_UPDATE_CHANNEL=managed`: la pagina degli aggiornamenti dice che non c'è niente da fare, invece della procedura manuale.
+    */
+    'aggiornamenti_dell_installazione' => strtolower(trim((string) env('KM_UPDATE_CHANNEL', ''))) === 'managed',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Il battito dell'istanza
+    |--------------------------------------------------------------------------
+    |
+    | `KM_SAAS_URL` e `KM_FLEET_TOKEN` le mette nell'ambiente chi ospita l'installazione. Con tutte e due, `kondomanager:battito`
+    | manda a quell'indirizzo (solo https) la versione e pochi numeri: code, migrazioni da applicare, unità immobiliari, spazio dei
+    | documenti. Nessun nome, indirizzo o dominio. Senza, non parte niente: è il caso di ogni installazione autonoma.
+    */
+    'battito_url' => env('KM_SAAS_URL'),
+    'battito_token' => env('KM_FLEET_TOKEN'),
+
+    /*
+    |--------------------------------------------------------------------------
     | È la demo pubblica?
     |--------------------------------------------------------------------------
     |

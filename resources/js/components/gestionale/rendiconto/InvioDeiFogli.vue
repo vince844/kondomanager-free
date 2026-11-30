@@ -28,11 +28,13 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle, Mail } from 'lucide-vue-next';
+import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
+import { FOGLI, testoDelleFerme } from '@/lib/coda/emailFerme';
 import { AVVISO_PEC, TIPI_INDIRIZZO, frasePerErrore } from '@/lib/gestionale/incassi/ricevute';
 import { FRASE_MODELLI_SENZA_PERMESSO, modelliDelTipo, testoAggiorna, testoAggiornato, testoSalvato, type ModelloDellaFinestra, type ModelloRicordato } from '@/lib/gestionale/lettere/modelli';
 import {
     CON_LE_CIFRE_DI_OGGI, FRASE_CAMPI, FRASE_CONSERVATO, FRASE_FATTO, chiaveDegliInvii, email, fraseDellErroreDiInvio, fraseFissa, partonoOra, persone as quantePersone,
-    rileggiStato, statoCorrente, testoDelRinvio, testoEsito, testoInCodaDaTempo, testoTetto, testoUltimoInvio, type PersonaDellAnteprima, type Scelta,
+    rileggiStato, statoCorrente, testoDelRinvio, testoEsito, testoInCodaDaTempo, testoTetto, testoUltimoInvio, type PersonaDellAnteprima, type Scelta, type StatoDegliInvii,
 } from '@/lib/gestionale/rendiconto/invioDeiFogli';
 
 const props = defineProps<{
@@ -48,7 +50,7 @@ const props = defineProps<{
 const TIPO = 'foglio_conguaglio';
 const { generateRoute } = usePermission();
 const page = usePage<{
-    invio_fogli?: { da_rimandare?: number; in_coda_da_tempo?: number };
+    invio_fogli?: { da_rimandare?: number; in_coda_da_tempo?: number; ferme?: StatoDegliInvii['ferme']; email_subito?: boolean };
     conguaglio?: { righe?: Array<{ anagrafica_id: number; subtotale: boolean }> };
 }>();
 const base = () => ({ condominio: props.condominioId, esercizio: props.esercizioId });
@@ -65,6 +67,10 @@ interface Anteprima {
     persone: PersonaDellAnteprima[]; messaggi: number; senza_indirizzo: string[]; non_disponibili?: number; partono: { persone: number; messaggi: number };
     tetto_messaggi: number | null; tetto_fogli: number; data: { frase: string; calcolato_il: string | null };
     esempio: { persona: string; oggetto: string; saluto: string; righe: string[]; chiusura: string } | null; senza_server_posta: boolean;
+    /** Le righe dell'inquilino senza rate non ancora scelte che entrano nei fogli, da confermare prima di mandare (decisione 874). */
+    proposte?: Array<{ chiave: string; inquilino: string; unita: string; cifra: string; frase: string }>;
+    /** Confermate, si salvano: non in un esercizio chiuso. */
+    si_salvano?: boolean;
 }
 
 const aperta = ref(false);
@@ -80,6 +86,10 @@ const mancante = ref<string | null>(null);
 const nuovoModello = ref<{ aperto: boolean; nome: string; valePer: '' | 'condominio' | 'tutti' }>({ aperto: false, nome: '', valePer: '' });
 const indirizzi = ref<string[]>(['email', 'email_secondaria']);
 const anteprima = ref<Anteprima | null>(null);
+/** «Confermo queste scelte»: vale per l'anteprima che si vede. */
+const confermate = ref(false);
+const proposte = computed(() => anteprima.value?.proposte ?? []);
+const daConfermare = computed(() => proposte.value.length > 0 && !confermate.value);
 const escluse = ref<number[]>([]);
 const errore = ref<string | null>(null);
 const esito = ref<string[]>([]);
@@ -96,7 +106,10 @@ let numeroAnteprima = 0;
 const chiave = computed(() => chiaveDegliInvii(props.condominioId, props.esercizioId));
 const stato = computed(() => statoCorrente(chiave.value, page.props.invio_fogli));
 const daRimandare = computed(() => stato.value?.da_rimandare ?? page.props.invio_fogli?.da_rimandare ?? 0);
-const inCodaDaTempo = computed(() => testoInCodaDaTempo(stato.value?.in_coda_da_tempo ?? page.props.invio_fogli?.in_coda_da_tempo ?? 0));
+const inCodaDaTempo = computed(() => testoInCodaDaTempo(stato.value?.in_coda_da_tempo ?? page.props.invio_fogli?.in_coda_da_tempo ?? 0,
+    stato.value?.email_subito ?? page.props.invio_fogli?.email_subito ?? false));
+// I fogli fermi da più di 3 giorni: da quando, e il collegamento all'Action inbox dove si decide.
+const fermi = computed(() => (stato.value ? stato.value.ferme : page.props.invio_fogli?.ferme) ?? null);
 const personeDellaPagina = () => [...new Set((page.props.conguaglio?.righe ?? []).filter((r) => !r.subtotale).map((r) => r.anagrafica_id))];
 async function rileggi() {
     try {
@@ -237,6 +250,7 @@ async function chiediAnteprima() {
             return;
         }
         anteprima.value = r;
+        confermate.value = false;
         fatto.value = false;
         escluse.value = [];
         restanti.value = null;
@@ -270,6 +284,7 @@ async function invia(soloLe?: number[]) {
             // Le persone viste nell'anteprima e rimaste: chi entra nella scelta dopo non riceve niente. E, a parte, tutte quelle dell'anteprima.
             viste: soloLe ?? conIndirizzo.value.map((p) => p.id),
             in_anteprima: personeAnteprima.value.map((p) => p.id),
+            conferma_scelte: confermate.value ? proposte.value.map((p) => p.chiave) : [],
         })).data;
         restanti.value = r.restanti?.persone ?? null;
         esito.value = [...testoEsito(r), FRASE_FATTO];
@@ -309,6 +324,7 @@ async function rimandaTutti() {
         </Button>
     </span>
     <p v-if="inCodaDaTempo" class="text-xs text-amber-900 dark:text-amber-100" data-test="in-coda-da-tempo">{{ inCodaDaTempo }}</p>
+    <p v-if="fermi" class="text-xs text-amber-900 dark:text-amber-100" data-test="fogli-fermi"><FermaNelRegistro :prima="testoDelleFerme(fermi, FOGLI)" :url="fermi.url" /></p>
     <p v-for="(riga, i) in esitoRinvio" :key="`r${i}`" class="text-xs text-slate-600 dark:text-slate-300" data-test="esito-rinvio">{{ riga }}</p>
 
     <Dialog :open="aperta" @update:open="(v: boolean) => (aperta = v)">
@@ -389,6 +405,18 @@ async function rimandaTutti() {
                     <p class="text-xs text-slate-600 dark:text-slate-300" data-test="calcolo">{{ anteprima.data.frase }}</p>
                     <p v-if="indirizzi.length === 0" class="text-xs" data-test="conteggi">Nessun indirizzo scelto: spunta almeno un indirizzo.</p>
                     <p v-else class="text-xs" data-test="conteggi">{{ email(messaggiDaInviare) }} a {{ quantePersone(conIndirizzo.length) }}.</p>
+                    <!-- Finché non è scelta, la riga vale la proposta e il foglio la scriverebbe come cosa fatta: si conferma qui. -->
+                    <div v-if="proposte.length" class="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-test="proposte-non-scelte">
+                        <p class="flex items-start gap-2 font-medium"><AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" />
+                            {{ proposte.length === 1 ? 'Per l\'inquilino senza rate non hai ancora scelto' : 'Per gli inquilini senza rate non hai ancora scelto' }}</p>
+                        <ul class="space-y-1 pl-5">
+                            <li v-for="p in proposte" :key="p.chiave"><span class="block">{{ p.inquilino }}, {{ p.unita }}: {{ p.cifra }}</span><span class="block">{{ p.frase }}</span></li>
+                        </ul>
+                        <label class="flex items-start gap-2 pl-5">
+                            <Checkbox :model-value="confermate" data-test="conferma-proposte" @update:model-value="(v) => (confermate = v === true)" />
+                            <span>{{ anteprima.si_salvano === false ? 'Confermo queste proposte: i fogli partono così.' : 'Confermo queste scelte: si salvano e i fogli partono così.' }}</span>
+                        </label>
+                    </div>
                     <!-- Chi resta senza un indirizzo fra quelli scelti: un riquadro con i nomi, come nella finestra delle ricevute. -->
                     <div v-if="anteprima.senza_indirizzo.length" class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-test="senza-indirizzo-riquadro">
                         <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" />
@@ -446,8 +474,8 @@ async function rimandaTutti() {
             <p v-else-if="errore" class="text-xs text-red-700 dark:text-red-400">{{ errore }}</p>
 
             <DialogFooter v-if="anteprima" class="flex flex-wrap gap-2">
-                <Button size="sm" :disabled="inCorso || fatto || partono.messaggi === 0" data-test="invia" @click="invia()">Invia {{ email(partono.messaggi) }}</Button>
-                <Button v-if="restanti?.length" size="sm" :disabled="inCorso" data-test="invia-le-altre" @click="invia(restanti)">Invia le altre</Button>
+                <Button size="sm" :disabled="inCorso || fatto || partono.messaggi === 0 || daConfermare" data-test="invia" @click="invia()">Invia {{ email(partono.messaggi) }}</Button>
+                <Button v-if="restanti?.length" size="sm" :disabled="inCorso || daConfermare" data-test="invia-le-altre" @click="invia(restanti)">Invia le altre</Button>
             </DialogFooter>
         </DialogContent>
     </Dialog>

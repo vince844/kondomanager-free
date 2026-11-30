@@ -44,7 +44,7 @@ import SuggerimentoDellaI from '@/components/assemblee/convocazione/Suggerimento
 import { usePermission } from '@/composables/permissions';
 import { BADGE, CLASSI_DEL_BADGE, importoNelCampo, MATERIE_DI_SPESA, regolaDellaMaggioranza } from '@/lib/assemblee/assemblee';
 import {
-    avvisoDellaTabellaParziale, chiaveDelPerimetro, rischioDelPunto, tabelleDelGruppo, tabellePerIlPerimetro, type AssembleaDellaPagina, type DatiDelPunto,
+    avvisoDellaTabellaParziale, chiaveDelPerimetro, fraIProposti, rischioDelPunto, tabelleDelGruppo, tabellePerIlPerimetro, type AssembleaDellaPagina, type DatiDelPunto,
     type GruppoDellAssemblea, type PuntoDellaPagina, type ScelteDelleAssemblee,
 } from '@/lib/assemblee/pagine';
 import type { GruppoDiProposte, PuntoProposto } from '@/types/assemblee';
@@ -188,7 +188,7 @@ const controllo = computed(() => tabellaScelta.value?.controlli[chiaveDeiControl
 const rischio = computed(() => {
     if (!gruppo.value) return null;
     const prima = props.punto?.materia ?? (props.bozza?.mettilo_lo_stesso ? props.bozza.materia : null);
-    return prima === materia.value ? null : rischioDelPunto(materia.value);
+    return prima === materia.value || rischioDelPunto(materia.value) === null ? null : rischioDelPunto(materia.value) + fraIProposti(materia.value, props.proposte, gruppo.value.tabella_id, !nuovo.value);
 });
 /** La tabella del punto segnata «di un gruppo» (Coda 734): sul punto votano solo i condòmini delle sue unità, le unità del perimetro con la quota. */
 const delGruppo = computed(() => tabellaScelta.value?.di_un_gruppo === true);

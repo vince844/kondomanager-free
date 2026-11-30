@@ -7,6 +7,7 @@ namespace App\Services\Assemblee;
 
 use App\Enums\Assemblee\MateriaPunto;
 use App\Helpers\MoneyHelper;
+use App\Http\Controllers\Assemblee\RatificaPerLePagine;
 use App\Models\Condominio;
 use App\Models\Gestionale\FatturaPassiva;
 use Illuminate\Database\Eloquent\Model;
@@ -151,8 +152,13 @@ final class PropostaDelPunto
         $conLaNota = $fattura instanceof FatturaPassiva && RatificaDelloSforo::sbloccataPerLUrgenza($fattura);
         if ($inSforo) {
             // Uno sforo non è per forza urgente: è una spesa oltre il preventivo, e il «per …» è la descrizione della prima riga, non il motivo.
-            return ['Ratifica della spesa oltre il preventivo di ' . $euro . $per . $estremi, 'Ratifica della spesa oltre il preventivo di ' . $euro . $per,
-                MateriaPunto::RATIFICA->value];
+            // Se oltre il preventivo è solo una parte, la frase dice il totale e la parte (Coda 774): non tutta la spesa è fuori preventivo.
+            $oltre = $fattura instanceof FatturaPassiva ? RatificaPerLePagine::sforo($fattura)['oltre'] : null;
+            $inizio = $oltre !== null && $oltre < $importo
+                ? 'Ratifica della spesa di ' . $euro . ', di cui ' . MoneyHelper::format($oltre) . ' oltre il preventivo' . ($per !== '' ? ',' : '')
+                : 'Ratifica della spesa oltre il preventivo di ' . $euro;
+
+            return [$inizio . $per . $estremi, $inizio . $per, MateriaPunto::RATIFICA->value];
         }
         if ($conLaNota) {
             // Decisione 561: la spesa urgente si paga subito, e si riferisce alla prima assemblea (art. 1135 c. 2 c.c.).

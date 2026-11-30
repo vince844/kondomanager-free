@@ -38,14 +38,30 @@ defineEmits(['update:open']);
             </h3>
             <p class="mb-3">
               Se scrivi il nome dello studio, lo studio va in testa a tutte le stampe del programma, tranne il modello F24, che è dell'Agenzia delle Entrate.
-              Sulla prima pagina, a sinistra, ci sono il logo e lo studio con i suoi dati; a destra il condominio con il nome, l'indirizzo e il codice fiscale:
-              chi riceve il foglio legge chi lo scrive e di quale condominio è. Dalla seconda pagina c'è una riga sola, con lo studio e il condominio.
             </p>
-            <p class="mb-3">
-              Nelle lettere, nelle ricevute e negli avvisi di compensazione lo studio sta in alto a sinistra e sotto c'è «Amministratore del Condominio …», con
-              la via, la città e il codice fiscale: a destra c'è il destinatario (nelle ricevute, solo quando vanno per posta), con le righe allineate al margine destro. Senza il nome dello studio la
-              testata è quella del solo condominio, con il nome alla misura di quello del destinatario.
-            </p>
+            <div class="mb-4 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+              <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                <p class="font-medium text-slate-900 dark:text-white">Sulla prima pagina</p>
+                <p class="sm:col-span-3">
+                  A sinistra ci sono il logo e lo studio con i suoi dati; a destra il condominio con il nome, l'indirizzo e il codice fiscale: chi riceve il
+                  foglio legge chi lo scrive e di quale condominio è.
+                </p>
+              </div>
+              <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                <p class="font-medium text-slate-900 dark:text-white">Dalla seconda pagina</p>
+                <p class="sm:col-span-3">C'è una riga sola, con lo studio e il condominio.</p>
+              </div>
+              <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                <p class="font-medium text-slate-900 dark:text-white">Nelle lettere, nelle ricevute e negli avvisi di compensazione</p>
+                <div class="space-y-2 sm:col-span-3">
+                  <p>
+                    Lo studio sta in alto a sinistra e sotto c'è «Amministratore del Condominio …», con la via, la città e il codice fiscale: a destra c'è il
+                    destinatario (nelle ricevute, solo quando vanno per posta), con le righe allineate al margine destro.
+                  </p>
+                  <p>Senza il nome dello studio la testata è quella del solo condominio, con il nome alla misura di quello del destinatario.</p>
+                </div>
+              </div>
+            </div>
             <ul class="space-y-3 list-disc pl-5 mb-4">
               <li>
                 <strong>I dati che scrivi</strong> vanno tutti in testa: l'indirizzo con il comune, la partita IVA e il codice fiscale, il telefono, l'email, la
@@ -81,21 +97,39 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
               <LayoutTemplate class="w-5 h-5 text-amber-500" /> Le carte dello studio
             </h3>
+            <p class="mb-2">Una carta dice come esce la testata delle stampe:</p>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li><strong>a campi</strong>, con lo studio e il condominio scritti dal programma;</li>
+              <li>con la <strong>carta intestata</strong> dello studio sotto le stampe verticali.</li>
+            </ul>
+            <p class="mb-2">
+              In ogni carta scegli se c'è il logo e un colore per i titoli, i loro filetti e la testata; senza colore, ogni stampa ha i colori di sempre.
+            </p>
             <p class="mb-3">
-              Una carta dice come esce la testata delle stampe: <strong>a campi</strong>, con lo studio e il condominio scritti dal programma, o con la
-              <strong>carta intestata</strong> dello studio sotto le stampe verticali. In ogni carta scegli se c'è il logo e un colore per i titoli, i loro
-              filetti e la testata; senza colore, ogni stampa ha i colori di sempre. Il testo e le cifre restano del colore di sempre, un colore troppo chiaro
-              sul bianco si rifiuta, e il carattere resta quello di sempre.
+              Il testo e le cifre restano del colore di sempre, un colore troppo chiaro sul bianco si rifiuta, e il carattere resta quello di sempre.
             </p>
             <p class="mb-3">
               La «Carta dello studio» è la <strong>predefinita</strong>: la usano i documenti per cui non scegli un'altra carta. La predefinita non si elimina
               (per eliminarla, segna prima come predefinita un'altra carta), e nemmeno una carta che un gruppo di documenti usa.
             </p>
-            <p class="mb-3">
-              In <strong>«Quale carta per quale documento»</strong> scegli la carta per ognuno dei cinque gruppi (le lettere ai condòmini; le ricevute e gli
-              avvisi di compensazione; il rendiconto e l'assemblea; gli estratti conto e i prospetti per la persona; i registri e gli elenchi dello studio), o
-              «La stessa per tutti», e poi «Salva la scelta delle carte». Sotto ogni gruppo ci sono le sue stampe.
-            </p>
+            <ol class="mb-2 space-y-2">
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">1</span>
+                <span class="pt-0.5">In <strong>«Quale carta per quale documento»</strong> scegli la carta per ognuno dei cinque gruppi, o «La stessa per tutti».</span>
+              </li>
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">2</span>
+                <span class="pt-0.5">Poi «Salva la scelta delle carte».</span>
+              </li>
+            </ol>
+            <p class="mb-1">I cinque gruppi (sotto ognuno ci sono le sue stampe):</p>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>le lettere ai condòmini;</li>
+              <li>le ricevute e gli avvisi di compensazione;</li>
+              <li>il rendiconto e l'assemblea;</li>
+              <li>gli estratti conto e i prospetti per la persona;</li>
+              <li>i registri e gli elenchi dello studio.</li>
+            </ul>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
               <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
               <div>
@@ -112,22 +146,40 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
               <FileImage class="w-5 h-5 text-sky-500" /> La carta intestata
             </h3>
-            <p class="mb-3">
-              Carichi la carta intestata dello studio come <strong>PDF</strong> di una o due pagine A4 verticali (la prima pagina, e quella delle pagine
-              seguenti), o come <strong>immagine A4 verticale in JPG</strong>, larga almeno 1.240 pixel. Il programma prova il PDF quando lo carichi, come se
-              stampasse, e lo salva rifatto, con le sole pagine: una carta della tipografia con l'abbondanza va bene se il PDF segna il formato finito (lo fanno
-              di solito i PDF per la tipografia): si taglia sul foglio A4. Un PDF protetto,
-              o salvato in un formato che il programma non legge, si rifiuta: in quel caso carica la carta come immagine JPG. L'immagine si salva com'è, ma
-              senza i dati della foto (il modello, la data, il luogo), che così non arrivano ai condòmini; una foto girata si rifiuta, se il server ha l'estensione
-              «exif» di PHP: ruotala e salvala di nuovo.
-            </p>
-            <p class="mb-3">
-              <strong>I margini</strong> dicono dove la carta lascia lo spazio al testo. Per una carta nuova il programma propone 45 mm in alto, 25 in basso,
-              20 a sinistra e a destra; i lati arrivano a 50 mm, l'alto e il basso insieme a 150. Sulla carta intestata il programma non scrive lo studio, che è
-              stampato sulla carta: scrive il condominio in cima allo spazio libero e il piede subito sopra il margine basso. Nelle lettere, nelle ricevute e
-              negli avvisi, in alto a sinistra, c'è «Amministratore del Condominio …» con la via, la città e il codice fiscale, e il destinatario sta a
-              destra (nelle ricevute, solo quando vanno per posta), allineato al margine destro della carta.
-            </p>
+            <p class="mb-2">Carichi la carta intestata dello studio come:</p>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li><strong>PDF</strong> di una o due pagine A4 verticali (la prima pagina, e quella delle pagine seguenti);</li>
+              <li><strong>immagine A4 verticale in JPG</strong>, larga almeno 1.240 pixel.</li>
+            </ul>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Il PDF</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>Il programma prova il PDF quando lo carichi, come se stampasse, e lo salva rifatto, con le sole pagine.</li>
+              <li>
+                Una carta della tipografia con l'abbondanza va bene se il PDF segna il formato finito (lo fanno di solito i PDF per la tipografia): si taglia sul
+                foglio A4.
+              </li>
+              <li>Un PDF protetto, o salvato in un formato che il programma non legge, si rifiuta: in quel caso carica la carta come immagine JPG.</li>
+            </ul>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">L'immagine</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>L'immagine si salva com'è, ma senza i dati della foto (il modello, la data, il luogo), che così non arrivano ai condòmini.</li>
+              <li>Una foto girata si rifiuta, se il server ha l'estensione «exif» di PHP: ruotala e salvala di nuovo.</li>
+            </ul>
+            <p class="mb-1"><strong>I margini</strong> dicono dove la carta lascia lo spazio al testo.</p>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>Per una carta nuova il programma propone 45 mm in alto, 25 in basso, 20 a sinistra e a destra.</li>
+              <li>I lati arrivano a 50 mm, l'alto e il basso insieme a 150.</li>
+            </ul>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Sulla carta intestata</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>
+                Il programma non scrive lo studio, che è stampato sulla carta: scrive il condominio in cima allo spazio libero e il piede subito sopra il margine basso.
+              </li>
+              <li>
+                Nelle lettere, nelle ricevute e negli avvisi, in alto a sinistra, c'è «Amministratore del Condominio …» con la via, la città e il codice
+                fiscale, e il destinatario sta a destra (nelle ricevute, solo quando vanno per posta), allineato al margine destro della carta.
+              </li>
+            </ul>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3 mb-4">
               <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
               <div>
@@ -165,10 +217,13 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
               <Info class="w-5 h-5 text-blue-500" /> La nota legale, in fondo alle pagine
             </h3>
+            <p class="mb-2">
+              Il testo del campo «Nota legale» va in fondo alle pagine delle stampe, sotto la data di emissione (le lettere, le ricevute e gli avvisi
+              l'hanno in testa) e con il numero di pagina; è lo stesso con ogni carta.
+            </p>
             <p class="mb-3">
-              Il testo del campo «Nota legale» va in fondo alle pagine delle stampe, sotto la data di emissione (le lettere, le ricevute e gli avvisi la
-              hanno in testa) e con il numero di pagina; è lo stesso con ogni carta. Anche il frontespizio del fascicolo ha il piede,
-              con il numero di pagina del fascicolo; il modello F24 non ha né la nota legale né il numero di pagina.
+              Anche il frontespizio del fascicolo ha il piede, con il numero di pagina del fascicolo; il modello F24 non ha né la nota legale né il numero di
+              pagina.
             </p>
             <ul class="space-y-3 list-disc pl-5 mb-4">
               <li>
@@ -192,12 +247,23 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
               <ImageIcon class="w-5 h-5 text-emerald-500" /> La firma
             </h3>
-            <p class="mb-3">
-              L'immagine della firma esce in fondo ai riparti e alla distinta delle spese, al prospetto delle rate, all'estratto conto, al foglio del conguaglio della persona e al prospetto degli
-              oneri accessori, alla distinta del pagamento e al rapporto dell'importazione; nelle lettere di promemoria e di sollecito (nella diffida e nella
-              messa in mora c'è lo spazio per firmare a mano); su ogni ricevuta e su ogni avviso di compensazione. I registri, gli elenchi e le parti del fascicolo del rendiconto (lo stato patrimoniale, il riepilogo per competenza, le posizioni dei condòmini, il consuntivo per tabella, il conguaglio per persona) non
-              hanno la firma; il frontespizio del fascicolo ha lo spazio per firmare.
-            </p>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Dove esce l'immagine della firma</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>
+                In fondo ai riparti e alla distinta delle spese, al prospetto delle rate, all'estratto conto, al foglio del conguaglio della persona e al
+                prospetto degli oneri accessori, alla distinta del pagamento e al rapporto dell'importazione.
+              </li>
+              <li>Nelle lettere di promemoria e di sollecito (nella diffida e nella messa in mora c'è lo spazio per firmare a mano).</li>
+              <li>Su ogni ricevuta e su ogni avviso di compensazione.</li>
+            </ul>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Dove la firma non c'è</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5">
+              <li>
+                I registri, gli elenchi e le parti del fascicolo del rendiconto (lo stato patrimoniale, il riepilogo per competenza, le posizioni dei condòmini,
+                il consuntivo per tabella, il conguaglio per persona) non hanno la firma.
+              </li>
+              <li>Il frontespizio del fascicolo ha lo spazio per firmare.</li>
+            </ul>
             <p class="mb-3">
               Si carica in PNG o JPG; il programma la salva riscritta, con il lato lungo al massimo di 1.000 pixel e con la sua trasparenza.
             </p>

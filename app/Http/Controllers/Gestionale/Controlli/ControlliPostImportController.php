@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Controlli;
 
+use App\Helpers\DateHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\ImportBatch;
@@ -71,7 +72,7 @@ class ControlliPostImportController extends Controller
             ->get()
             ->map(fn (ImportBatch $b) => [
                 'uuid' => $b->uuid,
-                'quando' => $b->completato_at?->format('d/m/Y H:i'),
+                'quando' => DateHelper::istanteUtente($b->completato_at),
                 'record' => collect($b->rapporto['livelli'] ?? [])->sum('creati'),
             ])
             ->all();

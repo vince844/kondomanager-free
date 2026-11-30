@@ -25,7 +25,7 @@ use Inertia\Response;
 
 /**
  * L'elenco delle commissioni scritte senza voce di un esercizio, con gli storni senza voce di registrazioni di un esercizio chiuso, e «Assegna la voce»
- * in blocco (`CommissioniSenzaVoce`). L'esercizio è nella rotta, dentro il condominio (un esercizio di un altro condominio risponde 404 a tutta la richiesta).
+ * in blocco (`CommissioniSenzaVoce`); sotto, le righe a cui la voce è stata data da qui, con «Cambia la voce» e «Togli la voce». L'esercizio è nella rotta, dentro il condominio (un esercizio di un altro condominio risponde 404 a tutta la richiesta).
  */
 class CommissioniSenzaVoceController extends Controller
 {
@@ -51,7 +51,67 @@ class CommissioniSenzaVoceController extends Controller
             // Le voci di entrata, per lo storno di un incasso da terzi: si assegna a una voce di entrata di un'ordinaria dell'esercizio.
             'voci_di_entrata' => $voci->elenco($condominio->id, entrate: true),
             'proposte' => $voci->proposte($condominio->id),
+            // Le righe a cui la voce è stata data da qui: si cambia o si toglie finché l'esercizio è aperto.
+            'assegnate' => $commissioni->assegnateDaQui($condominio, $esercizio),
+            'rendiconto_approvato' => CommissioniSenzaVoce::fraseRendicontoApprovato($esercizio),
         ]);
+    }
+
+    /** «Cambia la voce» sulle righe scelte fra le assegnate da qui. */
+    public function cambia(Request $request, Condominio $condominio, Esercizio $esercizio, CommissioniSenzaVoce $commissioni): RedirectResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+
+        return $this->riscrivi($request, $condominio, $esercizio, $commissioni, true);
+    }
+
+    /** «Togli la voce» sulle righe scelte fra le assegnate da qui: tornano senza voce, nell'elenco di sopra. */
+    public function togli(Request $request, Condominio $condominio, Esercizio $esercizio, CommissioniSenzaVoce $commissioni): RedirectResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+
+        return $this->riscrivi($request, $condominio, $esercizio, $commissioni, false);
+    }
+
+    private function riscrivi(Request $request, Condominio $condominio, Esercizio $esercizio, CommissioniSenzaVoce $commissioni, bool $cambia): RedirectResponse
+    {
+        $validated = $request->validate([
+            'righe' => ['required', 'array', 'min:1'],
+            'righe.*' => ['integer'],
+            'voce_id' => $cambia ? ['required', 'integer'] : ['prohibited'],
+        ], [
+            'righe.required' => CommissioniSenzaVoce::NESSUNA_RIGA_SCELTA,
+            'righe.min' => CommissioniSenzaVoce::NESSUNA_RIGA_SCELTA,
+            'voce_id.required' => 'Scegli la nuova voce delle righe scelte.',
+            'voce_id.integer' => 'La voce scelta non è valida: scegli una voce dal menu.',
+        ]);
+
+        // Un id che non è una riga di questo condominio è un 404 per tutta la richiesta, come per «Assegna la voce»: nessuna riga cambia.
+        $ids = array_values(array_unique(array_map('intval', $validated['righe'])));
+        $diQuesto = DB::table('righe_scritture as rs')->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
+            ->whereIn('rs.id', $ids)->where('sc.condominio_id', $condominio->id)->count();
+        abort_if($diQuesto !== count($ids), 404);
+
+        try {
+            $esito = $cambia
+                ? $commissioni->cambia($condominio, $esercizio, $ids, (int) $validated['voce_id'])
+                : $commissioni->togli($condominio, $esercizio, $ids);
+        } catch (VoceCommissioneNonAmmessaException $e) {
+            return back()->withErrors(['nuova_voce' => $e->getMessage()]);
+        } catch (\DomainException $e) {
+            return back()->withErrors(['assegnate' => $e->getMessage()]);
+        }
+
+        if ($esito['numero'] === 0) {
+            return back()->with($this->flashInfo("Le righe scelte hanno già la voce «{$esito['voce']}»: niente è cambiato."));
+        }
+        $righe = $esito['numero'] === 1 ? '1 riga' : "{$esito['numero']} righe";
+        $prima = implode('», «', $esito['prima']);
+        Log::info(($cambia ? 'Voce cambiata' : 'Voce tolta')." a {$righe} da utente #".Auth::id()." — condominio #{$condominio->id}, esercizio #{$esercizio->id}");
+
+        return back()->with($this->flashSuccess($cambia
+            ? MoneyHelper::format(abs($esito['importo']))." passano da «{$prima}» a «{$esito['voce']}» ({$righe}), e con loro il riparto."
+            : MoneyHelper::format(abs($esito['importo']))." escono da «{$prima}» ({$righe}): tornano senza voce, fuori dal riparto, nell'elenco qui sopra."));
     }
 
     public function assegna(Request $request, Condominio $condominio, Esercizio $esercizio, CommissioniSenzaVoce $commissioni): RedirectResponse

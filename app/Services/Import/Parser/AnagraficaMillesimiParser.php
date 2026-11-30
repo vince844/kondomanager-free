@@ -10,6 +10,7 @@ use App\Services\Import\Canonical\CanonicalTabella;
 use App\Services\Import\EsitoVerifica;
 use App\Services\Import\Foglio;
 use App\Services\Import\HeaderDetector;
+use App\Services\Import\NumeriConIlPunto;
 use App\Services\Import\Rilievo;
 
 /**
@@ -53,10 +54,30 @@ final class AnagraficaMillesimiParser
             $colonneTabella[$indice] = trim((string) ($etichette[$indice] ?? $normalizzata));
         }
 
+        ksort($colonneTabella);
+        [$colonneTabella, $omonime] = NomiDelleTabelle::distinti($colonneTabella);
+
         $immobili = [];
         $quote = [];
         $rilievi = [];
         $righeDati = 0;
+        /** @var array<string, array<string, int>> $rigaDi tabella → sigla → riga del file in cui è comparsa la prima volta */
+        $rigaDi = [];
+
+        // «1.000» (dal CSV, `MigliaiaComeTesto`) è mille se il file scrive i decimali con la virgola; se no, non si capisce.
+        $mille = NumeriConIlPunto::milleNeiMillesimi((function () use ($foglio, $rigaIntestazione, $colonneTabella) {
+            for ($i = $rigaIntestazione + 1; $i < $foglio->numeroRighe(); $i++) {
+                $riga = $foglio->riga($i);
+                foreach (array_keys($colonneTabella) as $indice) {
+                    yield $riga[$indice] ?? null;
+                }
+            }
+        })());
+
+        foreach ($omonime as $titolo => $nomi) {
+            [$messaggio, $rimedio] = NomiDelleTabelle::frasi('Nel file dei millesimi', $titolo, $nomi);
+            $rilievi[] = Rilievo::avviso('tabella.colonne_omonime', $messaggio, $rimedio, colonna: $titolo);
+        }
 
         for ($i = $rigaIntestazione + 1; $i < $foglio->numeroRighe(); $i++) {
             $riga = $foglio->riga($i);
@@ -99,7 +120,24 @@ final class AnagraficaMillesimiParser
                     continue;
                 }
 
-                $valore = $this->numero($grezzo);
+                // In un CSV con la virgola come separatore la virgola non può essere quella dei decimali: lo è il punto.
+                $migliaia = NumeriConIlPunto::testoDelleMigliaia($riga[$indice]) && $foglio->separatoreCsv !== ',';
+
+                if ($migliaia && ! $mille) {
+                    $rilievi[] = Rilievo::errore(
+                        'tabella.numero_con_il_punto',
+                        sprintf('Nella tabella «%s» il valore «%s» può voler dire %s o %s: il file non dice se il punto separa le migliaia o i decimali.',
+                            $nomeTabella, $grezzo, str_replace('.', '', $grezzo), str_replace('.', ',', $grezzo)),
+                        sprintf('Se vuol dire %s scrivilo senza il punto («%s»); se vuol dire %s scrivilo con la virgola («%s»). Poi ricarica il file.',
+                            str_replace('.', '', $grezzo), str_replace('.', '', $grezzo), str_replace('.', ',', $grezzo), str_replace('.', ',', $grezzo)),
+                        $rigaUtente,
+                        $nomeTabella,
+                    );
+
+                    continue;
+                }
+
+                $valore = $migliaia ? (float) str_replace('.', '', $grezzo) : $this->numero($grezzo);
 
                 if ($valore === null) {
                     $rilievi[] = Rilievo::errore(
@@ -147,7 +185,32 @@ final class AnagraficaMillesimiParser
                     continue;
                 }
 
+                // Due righe della stessa unità: con lo stesso valore è la stessa riga scritta due volte (Danea ne fa una per persona); con
+                // valori diversi non so quale sia giusto, e la tabella si ferma.
+                if (isset($quote[$nomeTabella][$chiave])) {
+                    if ($quote[$nomeTabella][$chiave] !== $valore) {
+                        $rilievi[] = Rilievo::errore(
+                            'tabella.riga_ripetuta',
+                            sprintf(
+                                'Nella tabella «%s» l\'unità «%s» compare due volte con valori diversi: %s alla riga %d e %s alla riga %d.',
+                                $nomeTabella,
+                                $chiave,
+                                $this->leggibile($quote[$nomeTabella][$chiave]),
+                                $rigaDi[$nomeTabella][$chiave],
+                                $this->leggibile($valore),
+                                $rigaUtente,
+                            ),
+                            'Una delle due righe è di troppo o ha la sigla sbagliata: correggi il file e ricaricalo.',
+                            $rigaUtente,
+                            $nomeTabella,
+                        );
+                    }
+
+                    continue;
+                }
+
                 $quote[$nomeTabella][$chiave] = $valore;
+                $rigaDi[$nomeTabella][$chiave] = $rigaUtente;
             }
         }
 
@@ -262,6 +325,12 @@ final class AnagraficaMillesimiParser
         $normalizzato = str_replace(',', '.', str_replace('.', '', $grezzo));
 
         return is_numeric($normalizzato) ? (float) $normalizzato : null;
+    }
+
+    /** Un millesimo come lo scrive un italiano: «600», «166,667». */
+    private function leggibile(float $valore): string
+    {
+        return rtrim(rtrim(number_format($valore, 4, ',', '.'), '0'), ',');
     }
 
     /**

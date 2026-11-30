@@ -67,7 +67,7 @@ export function registrato(piu: Partial<VerbaleDellaPagina> = {}): VerbaleDellaP
         trasmissione: { videoconferenza: false, punti: [{ punto_id: 44, numero: 4, testo: 'Il portone', votazione_id: 404, votata_il: '2026-12-15T18:44:00Z', delibera_id: 77,
             esito: 'approvata', deliberata_il: '2026-12-15' }],
         persone: [
-            persona({ invio: { id: 501, canale: 'pec', mezzo: 'pec', stato: 'inviata', esito: 'consegnata', esito_parola: 'Consegnata', esito_il: '2026-12-15T20:40:00Z',
+            persona({ invio: { id: 501, canale: 'pec', mezzo: 'pec', stato: 'inviata', esito: 'consegnata', esito_parola: 'Consegnata', esito_il: '2026-12-15 21:40',
                 ricevuta_il: '2026-12-15', spedito: true, errore: null, creato_il: '2026-12-15T20:38:00Z' },
                 termini: [{ punti: [3, 4, 6], perche: 'assente', dal: '2026-12-15', fino_al: '2027-01-14', da_consegnare: false }] }),
             persona({ anagrafica_id: 3, nome: 'Rossi Mario', unita: 'Int. 3, box 21', gruppo: 'fuori', perche: 'fuori dalle 19:30: assente ai punti 4 e 6', punti_assente: [4, 6],

@@ -6,7 +6,6 @@
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
 use App\Traits\OrdinaElenco;
-
 use App\Enums\TipoMovimentoContabile;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Condominio\CondominioResource;
@@ -14,6 +13,7 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\ChiDellaScrittura;
 use App\Services\Gestionale\StatoPatrimonialeService;
 use App\Services\PDF\PdfService;
 use App\Traits\HandleFlashMessages;
@@ -89,6 +89,7 @@ class ScritturaContabileController extends Controller
         $paginaRichiesta = min(max((int) $request->input('page', 1), 1), $ultimaPagina);
 
         $scritture = (clone $query)
+            ->with(ChiDellaScrittura::RELAZIONI)
             ->orderByDesc('data_registrazione')
             ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $paginaRichiesta)
@@ -104,6 +105,8 @@ class ScritturaContabileController extends Controller
                 'data_registrazione'   => $s->data_registrazione?->format('d/m/Y'),
                 'causale'              => $s->causale,
                 'descrizione'          => $s->descrizione,
+                // Chi ha pagato, o a chi va il movimento: sotto la causale, solo sui movimenti di una persona (Coda 859).
+                'persona'              => ChiDellaScrittura::di($s),
                 'tipo_movimento'       => $s->tipo_movimento?->value,
                 'tipo_movimento_label' => $s->tipo_movimento?->label(),
                 'stato'                => $s->stato,
@@ -206,6 +209,9 @@ class ScritturaContabileController extends Controller
     {
         $righe = [];
         foreach ($scritture as $scrittura) {
+            // Il nome sotto la causale si ripete su ogni riga della scrittura, come la causale.
+            $persona = ChiDellaScrittura::di($scrittura);
+
             // Dare prima di avere, stessa regola di lettura di RigheEspanse.vue e Show.vue: il
             // backend non la garantisce da solo, quindi qui — dove non c'è un frontend a
             // riordinare — è questo metodo a doverla imporre.
@@ -222,6 +228,7 @@ class ScritturaContabileController extends Controller
                     'data'         => $scrittura->data_registrazione?->format('d/m/Y'),
                     'protocollo'   => $scrittura->numero_protocollo,
                     'causale'      => $scrittura->causale,
+                    'persona'      => $persona,
                     'conto_nome'   => $riga->contoContabile->nome ?? 'Conto non specificato',
                     'conto_codice' => $riga->contoContabile->codice ?? null,
                     'dettaglio'    => $dettaglio !== '' ? $dettaglio : null,
@@ -297,7 +304,7 @@ class ScritturaContabileController extends Controller
 
         $query = ScritturaContabile::where('condominio_id', $condominio->id)
             ->where('esercizio_id', $esercizio->id)
-            ->with(['righe.contoContabile', 'righe.cassa', 'righe.voceSpesa']);
+            ->with(['righe.contoContabile', 'righe.cassa', 'righe.voceSpesa', ...ChiDellaScrittura::RELAZIONI]);
 
         $this->applyFiltri($query, $request);
 
@@ -429,13 +436,39 @@ class ScritturaContabileController extends Controller
                 $q->where(function ($sub) use ($v) {
                     $sub->where('causale', 'like', "%{$v}%")
                         ->orWhere('descrizione', 'like', "%{$v}%")
-                        ->orWhere('numero_protocollo', 'like', "%{$v}%");
+                        ->orWhere('numero_protocollo', 'like', "%{$v}%")
+                        // Il nome che si legge sotto la causale (Coda 859): solo sui movimenti di una persona, non su un'emissione che nel nome ce l'ha ma non lo mostra.
+                        ->orWhere(fn ($persona) => $this->cercaLaPersona($persona, (string) $v));
                 });
             })
             ->when($request->tipo_movimento, fn ($q, $v) => $q->where('tipo_movimento', $v))
             ->when($request->stato, fn ($q, $v) => $q->where('stato', $v))
             ->when($request->data_da, fn ($q, $v) => $q->whereDate('data_registrazione', '>=', $v))
             ->when($request->data_a, fn ($q, $v) => $q->whereDate('data_registrazione', '<=', $v));
+    }
+
+    /**
+     * I movimenti di una persona il cui nome contiene la ricerca: le persone delle righe, chi ha versato (anche dalla scrittura annullata, per una
+     * rettifica). La stessa cerchia di {@see ChiDellaScrittura}: la ricerca trova quello che l'elenco scrive.
+     */
+    private function cercaLaPersona($query, string $testo): void
+    {
+        $nome = fn ($a) => $a->where('nome', 'like', "%{$testo}%");
+        // Chi ha versato: il `riferimento`, o il nome scritto nella riga di cassa («per il debito degli eredi» il riferimento è l'erede coperto).
+        $versante = fn ($r) => $r->where(fn ($w) => $w->whereHasMorph('riferimento', [\App\Models\Anagrafica::class], $nome)
+            ->orWhere(fn ($c) => $c->whereNotNull('cassa_id')->where('note', 'like', "Versamento rate %{$testo}% per conto di %")));
+        $tipi = ChiDellaScrittura::tipi();
+
+        $query->where(function ($q) use ($tipi) {
+            $q->whereIn('tipo_movimento', $tipi)
+                ->orWhere(fn ($r) => $r->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)
+                    ->whereHas('padre', fn ($p) => $p->whereIn('tipo_movimento', $tipi)));
+        })->where(function ($q) use ($nome, $versante) {
+            $q->whereHas('righe.anagrafica', $nome)
+                ->orWhereHas('righe', $versante)
+                ->orWhere(fn ($r) => $r->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)
+                    ->whereHas('padre.righe', $versante));
+        });
     }
 
     /**
@@ -458,6 +491,7 @@ class ScritturaContabileController extends Controller
             'righe.voceSpesa',
             'padre',
             'figlie',
+            ...ChiDellaScrittura::RELAZIONI,
             'esercizio',
             'gestione',
             'pagamentoFornitore.fornitore',
@@ -498,11 +532,12 @@ class ScritturaContabileController extends Controller
                 'numero_protocollo'    => $scrittura->numero_protocollo,
                 'causale'              => $scrittura->causale,
                 'descrizione'          => $scrittura->descrizione,
+                'persona'              => ChiDellaScrittura::di($scrittura),
                 'tipo_movimento'       => $scrittura->tipo_movimento?->value,
                 'tipo_movimento_label' => $scrittura->tipo_movimento?->label(),
                 'stato'                => $scrittura->stato,
                 'note'                 => $scrittura->note,
-                'created_at'           => $scrittura->created_at?->format('d/m/Y H:i'),
+                'created_at'           => \App\Helpers\DateHelper::istanteUtente($scrittura->created_at),
 
                 // Contesto
                 'esercizio' => $scrittura->esercizio ? [
@@ -539,7 +574,7 @@ class ScritturaContabileController extends Controller
                     'tipo_movimento' => $f->tipo_movimento?->value,
                     'tipo_movimento_label' => $f->tipo_movimento?->label(),
                     'stato'   => $f->stato,
-                    'created_at' => $f->created_at?->format('d/m/Y H:i'),
+                    'created_at' => \App\Helpers\DateHelper::istanteUtente($f->created_at),
                 ]),
 
                 // Pagamento fornitore collegato (1:1)

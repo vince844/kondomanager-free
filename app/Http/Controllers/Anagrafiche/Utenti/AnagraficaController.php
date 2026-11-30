@@ -13,21 +13,12 @@ use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Invito;
 use App\Models\User;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class AnagraficaController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-
-    }
-
     /**
      * Show the form for creating a new resource.
      */
@@ -68,37 +59,5 @@ class AnagraficaController extends Controller
 
         return redirect()->intended(RedirectHelper::userHomeRoute());
         
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Anagrafica $anagrafica)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Anagrafica $anagrafica)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Anagrafica $anagrafica)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Anagrafica $anagrafica)
-    {
-        //
     }
 }

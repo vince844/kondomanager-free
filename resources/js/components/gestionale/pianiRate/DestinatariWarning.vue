@@ -38,6 +38,7 @@ import BadgeRuolo from '@/components/gestionale/immobili/BadgeRuolo.vue';
 import FraseConImporti from '@/components/gestionale/immobili/FraseConImporti.vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CalendarClock, ExternalLink } from 'lucide-vue-next';
+import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
 
 /** Una delle due serie di chi ha la parte due volte (`DefuntoNelPiano::dueSerie`): la cifra già detta con il verso («€ 394,52 a credito»). */
 export interface SerieDellaParte {
@@ -67,6 +68,8 @@ export interface DestinatarioCambiato {
   periodo: { dal: string; al: string }[];
   righe?: { riga_id: number; giorni: number; anagrafica_id: number | null; anagrafica_nome: string | null; data_inizio: string | null; data_fine: string | null; quota: number | string | null }[];
   anagrafiche_escluse?: { anagrafica_id: number; anagrafica_nome: string }[];
+  /** Solo per `fuori_periodo`: chi paga la voce su questa unità e ruolo nel piano, e quanto (centesimi), dalle righe del riparto (`GeneratePianoRateAction`). */
+  paganti?: { anagrafica_id: number; anagrafica_nome: string; importo: number }[];
   /** Decisione 22: i giorni del periodo, quelli in cui nessuno del ruolo era in vigore, e dove sono andati. */
   giorni_periodo?: number;
   giorni_scoperti?: number;
@@ -139,6 +142,10 @@ const coppie = computed(() => props.destinatari.filter(d => d.motivo !== 'pregre
 const pregresse = computed(() => props.destinatari.filter(d => d.motivo === 'pregressa_senza_periodo'));
 const defunti = computed(() => props.destinatari.filter(d => d.motivo === 'defunto_nel_piano'));
 const unita = computed(() => new Set(coppie.value.map(d => d.immobile_id)).size);
+// Le due forme delle coppie dicono cose diverse: chi entra o esce dentro il periodo divide per giorni; il periodo che lascia fuori un titolare (una fattura
+// di un giorno solo, scritto o scelto con «A chi va») dà la spesa a chi era titolare quel giorno, per intero. Il riquadro dice quelle che ci sono.
+const conGiorni = computed(() => coppie.value.some(d => d.motivo === 'pro_rata_giorni'));
+const conFuori = computed(() => coppie.value.some(d => d.motivo === 'fuori_periodo'));
 // I defunti sono le persone, non le voci: lo stesso defunto su due unità (l'appartamento e il box) è un defunto.
 const persone = computed(() => new Set(defunti.value.map(d => d.defunto?.id)).size);
 
@@ -199,8 +206,13 @@ const esempioNota = computed(() => {
           <template v-else>{{ persone === 1 ? 'Il piano calcola ancora per un defunto' : `Il piano calcola ancora per ${persone} defunti` }}</template>
         </h3>
         <p v-if="coppie.length" class="text-sm text-amber-800 mt-1">
-          Su queste unità un titolare è entrato o uscito dentro il periodo della spesa: la quota si divide
-          <strong>in proporzione ai giorni</strong> fra chi c'era, e chi era fuori periodo non paga. Le rate
+          <template v-if="conGiorni && conFuori">Su queste unità: dove un titolare è entrato o uscito dentro il periodo della spesa, la quota si divide
+            <strong>in proporzione ai giorni</strong> fra chi c'era; dove il periodo lascia fuori un titolare, la spesa va a chi era titolare in quei
+            giorni. Chi era fuori periodo non paga.</template>
+          <template v-else-if="conFuori">Su queste unità il periodo della spesa lascia fuori un titolare: la spesa va a chi era titolare in quei giorni,
+            e chi era fuori periodo non paga.</template>
+          <template v-else>Su queste unità un titolare è entrato o uscito dentro il periodo della spesa: la quota si divide
+          <strong>in proporzione ai giorni</strong> fra chi c'era, e chi era fuori periodo non paga.</template> Le rate
           già emesse non si toccano. Se procedi, la registrazione lo scrive riga per riga (periodo, gradino,
           giorni), così il riparto stampato dice come è stato deciso.
         </p>
@@ -346,6 +358,10 @@ const esempioNota = computed(() => {
                 </div>
               </template>
               <template v-else>
+                <div v-for="p in d.paganti ?? []" :key="`paga-${p.anagrafica_id}`" data-pagante class="flex flex-wrap items-baseline gap-x-2">
+                  <span class="font-medium text-slate-900">{{ p.anagrafica_nome }}</span>
+                  <span class="tabular-nums font-semibold text-amber-800">paga {{ euroTesto(p.importo) }}</span>
+                </div>
                 <div v-for="a in d.anagrafiche_escluse" :key="a.anagrafica_id" class="flex flex-wrap items-baseline gap-x-2">
                   <span class="font-medium text-slate-900">{{ a.anagrafica_nome }}</span>
                   <span class="text-[11px] text-slate-500">fuori dal periodo: non paga questa voce</span>

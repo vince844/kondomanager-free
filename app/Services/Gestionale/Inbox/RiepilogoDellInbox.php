@@ -60,7 +60,7 @@ final class RiepilogoDellInbox
 
         $counts = ['all' => 0, 'scaduti' => 0, 'settimana' => 0, 'entro_30' => 0, 'bonifici' => 0, 'segnalazioni' => 0, 'segnalazioni_urgenti' => 0, 'da_moderare' => 0, 'piu_vecchio' => null];
         $eta = array_fill_keys(FasceDeiCompiti::DEL_GRAFICO, 0);
-        $fuori = ['segnalazioni' => 0, 'bonifici' => 0, 'da_moderare' => 0, 'oltre_30' => 0];
+        $fuori = ['da_decidere' => 0, 'segnalazioni' => 0, 'bonifici' => 0, 'da_moderare' => 0, 'oltre_30' => 0];
         $tipi = [];
         $perCondominio = [];
         foreach ($righe as $r) {

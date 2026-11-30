@@ -12,7 +12,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
-import { debounce } from 'lodash'; 
+import { useDebounceFn } from '@vueuse/core';
 import {
     Mail,
     Search,
@@ -144,7 +144,7 @@ function applyFilters() {
     });
 }
 
-const handleSearch = debounce(() => {
+const handleSearch = useDebounceFn(() => {
     applyFilters();
 }, 300);
 
@@ -223,6 +223,7 @@ const etichettaStato = computed(() => {
 });
 
 const etichettaMailer = computed(() => {
+    if (mailer.value === 'phpmail') return 'Posta dell\'hosting';
     if (mailer.value !== 'tutti') return mailer.value.toUpperCase();
     return 'Tutti i driver';
 });
@@ -405,8 +406,9 @@ const formatDate = (dateString: string) => {
                                 <SelectItem value="smtp">SMTP</SelectItem>
                                 <SelectItem value="log">LOG</SelectItem>
                                 <SelectItem value="sendmail">SENDMAIL</SelectItem>
+                                <SelectItem value="phpmail">Posta dell'hosting</SelectItem>
                                 <template v-for="m in props.availableMailers" :key="m">
-                                    <SelectItem v-if="!['smtp', 'log', 'sendmail'].includes(m.toLowerCase())" :value="m">
+                                    <SelectItem v-if="!['smtp', 'log', 'sendmail', 'phpmail'].includes(m.toLowerCase())" :value="m">
                                         {{ m.toUpperCase() }}
                                     </SelectItem>
                                 </template>
@@ -485,7 +487,14 @@ const formatDate = (dateString: string) => {
                             <TableBody>
                                 <TableRow v-for="log in mailLogs.data" :key="log.id" class="hover:bg-muted/50">
                                     <TableCell class="text-center p-2">
-                                        <div v-if="log.status === 'sent'" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-green-600">
+                                        <!-- La posta dell'hosting (Coda 720): l'hosting dice solo se ha preso l'email, non se è arrivata. -->
+                                        <div v-if="log.status === 'sent' && log.mailer === 'phpmail'" data-presa-dall-hosting
+                                             title="L'hosting ha preso l'email: non si sa se è arrivata."
+                                             class="inline-flex flex-col items-center justify-center rounded-full text-green-600">
+                                            <CheckCircle2 class="w-4 h-4" />
+                                            <span class="text-xs leading-tight">Presa dall'hosting</span>
+                                        </div>
+                                        <div v-else-if="log.status === 'sent'" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-green-600">
                                             <CheckCircle2 class="w-4 h-4" />
                                         </div>
                                         <!-- Senza un server di posta (trasporto log) il messaggio non è partito: lo dice il registro, come la guida della posta. -->
@@ -511,7 +520,7 @@ const formatDate = (dateString: string) => {
                                         <div class="truncate" :title="log.subject">{{ log.subject }}</div>
                                     </TableCell>
                                     <TableCell class="hidden lg:table-cell">
-                                        <Badge variant="outline" class="text-xs uppercase">{{ log.mailer }}</Badge>
+                                        <Badge variant="outline" :class="['text-xs', log.mailer === 'phpmail' ? '' : 'uppercase']">{{ log.mailer === 'phpmail' ? 'Posta dell\'hosting' : log.mailer }}</Badge>
                                     </TableCell>
                                     <TableCell class="text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
                                         {{ formatDate(log.sent_at) }}

@@ -30,6 +30,7 @@ use App\Support\Commenti\RegoleCommenti;
 use App\Support\Comunicazioni\ContatoriElenco;
 use App\Support\Comunicazioni\LettureComunicazione;
 use App\Support\Comunicazioni\PubblicazioneProgrammata;
+use App\Support\PortaleCondomini;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -132,6 +133,8 @@ class ComunicazioneController extends Controller
             'commenti_moderati_di_serie' => (bool) app(\App\Settings\GeneralSettings::class)->commenti_comunicazioni_moderati_di_serie,
             // «Commenti in moderazione» la sceglie solo chi modera: per gli altri vale il di serie.
             'puo_scegliere_moderazione' => RegoleCommenti::puoScegliereModerazione(request()->user(), 'comunicazioni'),
+            // Portale spento: al posto di «Pubblica» e della programmazione la riga che dice che resta bozza.
+            'portale'          => PortaleCondomini::perLaPagina(PortaleCondomini::COMUNICAZIONE_IN_BOZZA),
             'programmazione'   => [
                 'puo_programmare'      => PubblicazioneProgrammata::puoProgrammare(Auth::user()),
                 'fuso'                 => PubblicazioneProgrammata::fuso(),
@@ -194,6 +197,14 @@ class ComunicazioneController extends Controller
 
         if ($request->hasFile('allegati')) {
             abort_unless($request->user()->hasPermissionTo(RegoleAllegati::permesso('comunicazioni', 'carica')), 403);
+        }
+
+        // Portale spento: la comunicazione si salva come bozza, senza ora di pubblicazione e senza avvisi, anche se il
+        // modulo la chiedeva pubblicata o programmata.
+        $portaleSpento = PortaleCondomini::spento();
+        if ($portaleSpento) {
+            $validated['is_published'] = false;
+            unset($validated['data_programmata']);
         }
 
         $dataProgrammata = $validated['data_programmata'] ?? null;
@@ -261,7 +272,9 @@ class ComunicazioneController extends Controller
         $ritorno = \App\Services\Assemblee\RitornoAllAssemblea::per($request->user(), (int) $request->input('assemblea_id', 0),
             (int) $request->input('cosa_da_fare_id', 0), array_map('intval', (array) ($validated['condomini_ids'] ?? [])));
 
-        if (! $eProgrammata) {
+        // Avvisa solo ciò che esce subito: una bozza o una in approvazione avvisa quando esce. Con la coda ferma il suo avviso la
+        // ritroverebbe uscita, e i destinatari lo riceverebbero due volte.
+        if (! $eProgrammata && ! $portaleSpento && $comunicazione->is_published && $comunicazione->is_approved) {
             try {
 
                 NotifyUserOfCreatedComunicazione::dispatch($validated, $comunicazione);
@@ -279,7 +292,9 @@ class ComunicazioneController extends Controller
         
         // Aperta da un'assemblea (decisione 646): si torna al passo da cui si è partiti, con il messaggio di ciò che è successo.
         if ($ritorno !== null) {
-            if ($eProgrammata) {
+            if ($portaleSpento) {
+                $frase = PortaleCondomini::COMUNICAZIONE_IN_BOZZA;
+            } elseif ($eProgrammata) {
                 $locale = $comunicazione->programmata_per->copy()->setTimezone(PubblicazioneProgrammata::fuso());
                 $frase = 'Avviso in bacheca programmato per il '.$locale->format('d/m/Y').' alle '.$locale->format('H:i').'.';
             } else {
@@ -287,6 +302,10 @@ class ComunicazioneController extends Controller
             }
 
             return redirect($ritorno['url'])->with($this->flashSuccess($frase));
+        }
+
+        if ($portaleSpento) {
+            return to_route('admin.comunicazioni.index')->with($this->flashWarning(PortaleCondomini::COMUNICAZIONE_IN_BOZZA));
         }
 
         if ($eProgrammata) {
@@ -404,6 +423,8 @@ class ComunicazioneController extends Controller
          'puo_scegliere_moderazione' => RegoleCommenti::puoImpostareModerazione(request()->user(), $comunicazione),
          // Coda 695: chi non può pubblicare questa bozza non ha «Pubblicata» nella tendina, e la pagina dice chi può.
          'pubblicazione' => $this->pubblicazionePerLaPagina($comunicazione),
+         // Portale spento: una bozza resta bozza e la modifica non avvisa nessuno; la pagina lo dice con questa riga.
+         'portale'       => PortaleCondomini::perLaPagina(PortaleCondomini::COMUNICAZIONE_IN_BOZZA),
          'programmazione' => [
              'puo_programmare'      => PubblicazioneProgrammata::puoProgrammare(Auth::user(), $comunicazione),
              'fuso'                 => PubblicazioneProgrammata::fuso(),
@@ -454,6 +475,17 @@ class ComunicazioneController extends Controller
             $validated['is_published'] = false;
         }
 
+        // Portale spento: una bozza non si pubblica e non si programma (resta bozza, senza ora), una comunicazione già
+        // pubblicata resta com'è; nessun avviso parte, né ai destinatari nuovi né a quelli di prima.
+        $portaleSpento = PortaleCondomini::spento();
+        $restaBozza = $portaleSpento && ! $comunicazione->is_published;
+        if ($restaBozza) {
+            $validated['is_published'] = false;
+        }
+        if ($portaleSpento) {
+            unset($validated['avvisa_destinatari']);
+        }
+
         // Coda 695: togliere la bozza a una comunicazione approvata chiede il permesso di pubblicare, come la programmazione chiede il suo.
         if (PubblicazioneProgrammata::eBozzaApprovata($comunicazione)
             && ! empty($validated['is_published'])
@@ -480,7 +512,7 @@ class ComunicazioneController extends Controller
             $comunicazione->update($validated + ['updated_by' => Auth::id()]);
 
             if ($haCampoProgrammata) {
-                $dataProgrammata = $request->input('data_programmata');
+                $dataProgrammata = $portaleSpento ? null : $request->input('data_programmata');
                 if (empty($dataProgrammata)) {
                     $comunicazione->programmata_per = null;
                     $comunicazione->programmata_da = null;
@@ -533,7 +565,9 @@ class ComunicazioneController extends Controller
          */
         try {
 
-            $this->avvisaDopoLaModifica($comunicazione, $destinatariPrima, $validated);
+            if (! $portaleSpento) {
+                $this->avvisaDopoLaModifica($comunicazione, $destinatariPrima, $validated);
+            }
 
         } catch (\Exception $emailException) {
 
@@ -546,6 +580,10 @@ class ComunicazioneController extends Controller
         }
 
         $comunicazione->refresh();
+
+        if ($restaBozza) {
+            return to_route('admin.comunicazioni.index')->with($this->flashWarning(PortaleCondomini::COMUNICAZIONE_IN_BOZZA));
+        }
 
         if ($comunicazione->programmata_per !== null) {
             $locale = $comunicazione->programmata_per->copy()->setTimezone(PubblicazioneProgrammata::fuso());

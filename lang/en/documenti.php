@@ -217,6 +217,7 @@ return [
         'edit_document'      => 'Edit',
         'delete_document'    => 'Delete',
         'save_document'      => 'Save',
+        'approve'            => 'Approve',
         'list_documents'     => 'List',
         'cancel'             => 'Cancel',
         'back'               => 'Back',
@@ -322,7 +323,8 @@ return [
     'publication' => [
         'draft'     => 'Draft',
         'published' => 'Published',
-        'needs_approval' => 'It is awaiting approval: choosing «Published» is not enough to show it to residents. They will see it once it is approved, with the shield next to the name in the list of documents.',
+        'pending'   => 'Awaiting approval',
+        'needs_approval' => 'It is awaiting approval: residents will see it once approved, with «Approve» at the top.',
         'waiting_approver' => 'It is awaiting approval: choosing «Published» is not enough to show it to residents. They will see it once it is approved by whoever approves documents.',
     ],
 ];

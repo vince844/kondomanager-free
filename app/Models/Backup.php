@@ -24,6 +24,7 @@ class Backup extends Model
         'status',
         'type',
         'encrypted',
+        'description',
         'progress',
         'checkpoint',
         'manifest',

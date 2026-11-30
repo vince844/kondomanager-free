@@ -92,13 +92,16 @@ function cdcsPdf($test, string $indirizzo): string
     return (string) ($risposta->baseResponse instanceof \Symfony\Component\HttpFoundation\StreamedResponse ? $risposta->streamedContent() : $risposta->getContent());
 }
 
-/** Il colore del primo filetto lungo sotto il testo (il primo che comincia così, o quello che si chiede, dal primo: 0), entro 14 mm: il filetto del titolo. */
+/**
+ * Il colore del primo filetto lungo sotto il testo (il primo che comincia così, o quello che si chiede, dal primo: 0), entro 19 mm: il filetto del
+ * titolo. Sotto il titolo della distinta ci sono due righe, il piano dei conti con l'esercizio e la gestione con il suo periodo (Coda 193).
+ */
 function cdcsFilettoSotto(string $pdf, int $pagina, string $testo, int $quale = 0): ?string
 {
     $pezzi = array_values(array_filter(cdsPagine($pdf)[$pagina - 1] ?? [], fn (array $p) => str_starts_with($p[0], $testo)));
     $y = $pezzi[$quale][2] ?? null;
     foreach ($y === null ? [] : cdsFiletti($pdf, $pagina, 60.0) as [$yFiletto, , $colore]) {
-        if ($yFiletto > $y && $yFiletto - $y <= 14.0) {
+        if ($yFiletto > $y && $yFiletto - $y <= 19.0) {
             return $colore;
         }
     }
@@ -291,7 +294,7 @@ it('un colore scelto entra nei titoli e nei loro filetti, nella testata dello st
     $controlla('la distinta: il titolo', cdsColoreDi($distinta, 1, 'DISTINTA DELLE SPESE'), $c);
     $controlla('la distinta: il filetto del titolo', cdcsFilettoSotto($distinta, 1, 'DISTINTA DELLE SPESE'), $c);
     $controlla('la distinta: il nome di un gruppo di voci', cdsColoreDi($distinta, 1, 'MANUTENZIONI'), '1e3a5f');
-    $controlla('la distinta: il totale', cdsColoreDi($distinta, 1, 'TOTALE PREVENTIVO'), '333333');
+    $controlla('la distinta: il totale', cdsColoreDi($distinta, 1, 'TOTALE DELLE SPESE'), '333333');
     $controlla('la distinta: una voce', cdsColoreDi($distinta, 1, 'Pulizie'), '333333');
 
     $riparto = cdcsPdf($this, route('admin.gestionale.esercizi.piani-rate.print-riparto-tabelle', [$s['c'], $s['e'], $s['piano']]));

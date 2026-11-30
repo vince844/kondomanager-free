@@ -91,6 +91,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     table.p th.n { white-space: normal; }
     table.p td { padding: 3px 4px; }
     table.p tr.sub td { background: #F4F5F7; font-weight: bold; color: #0E2238; }
+    {{-- La riga «Comprende…» sta con la persona sopra: fra loro niente linea. --}}
+    table.p tr.con td { border-bottom: 0; }
     table.p tr.tot td { padding: 5px 4px; }
     .d { font-size: 6.8pt; }
     .nota { font-size: 7.5pt; color: #26313F; margin: 0 0 6px; }

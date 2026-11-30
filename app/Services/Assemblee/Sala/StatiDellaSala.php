@@ -338,12 +338,18 @@ final class StatiDellaSala
         $messaggio = null;
         if ($g->dato('promemoria', true) !== false) {
             try {
-                $pubblica = $g->dato('bacheca', 'pubblica') !== 'bozza';
+                // A portale spento l'avviso in bacheca resta in bozza (decisione 332): come il modulo, l'approvazione e le programmate.
+                $spento = \App\Support\PortaleCondomini::spento();
+                $pubblica = $g->dato('bacheca', 'pubblica') !== 'bozza' && ! $spento;
                 $esito = app(\App\Services\Assemblee\Verbale\PromemoriaDellaSospensione::class)->manda($a, $seduta, $prosegue, $g->utente, $pubblica);
                 $bacheca = $pubblica ? 'l\'avviso è in bacheca.' : 'l\'avviso in bacheca è in bozza: pubblicalo dalla bacheca.';
-                $messaggio = ($esito['senza_posta'] ?? false) ? 'Promemoria: senza un server di posta le email non partono; ' . $bacheca
-                    : 'Promemoria mandato: ' . ($esito['email'] === 1 ? '1 email' : $esito['email'] . ' email') . ($pubblica ? ' e l\'avviso in bacheca.'
-                    : '; l\'avviso in bacheca è in bozza: pubblicalo dalla bacheca.');
+                $quante = $esito['email'] === 1 ? '1 email' : $esito['email'] . ' email';
+                $messaggio = match (true) {
+                    $spento && ($esito['senza_posta'] ?? false) => 'Promemoria: senza un server di posta le email non partono. ' . \App\Support\PortaleCondomini::AVVISO_IN_BOZZA,
+                    $spento => 'Promemoria mandato: ' . $quante . '. ' . \App\Support\PortaleCondomini::AVVISO_IN_BOZZA,
+                    (bool) ($esito['senza_posta'] ?? false) => 'Promemoria: senza un server di posta le email non partono; ' . $bacheca,
+                    default => 'Promemoria mandato: ' . $quante . ($pubblica ? ' e l\'avviso in bacheca.' : '; l\'avviso in bacheca è in bozza: pubblicalo dalla bacheca.'),
+                };
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Promemoria della sospensione non mandato: ' . $e->getMessage());
                 $messaggio = 'La sospensione è registrata; il promemoria ai condòmini non è partito: mandalo dalla bacheca.';

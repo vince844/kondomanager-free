@@ -53,7 +53,7 @@ const props = defineProps<{
     condominio: Building;
     condomini:  Building[];
     fatture:    { data: any[]; meta: any };
-    stats:      { totale_aperte: number; totale_sfori: number; importo_da_pagare: number };
+    stats:      { totale_aperte: number; totale_sfori: number; importo_da_pagare: number; importo_parziali?: number; numero_parziali?: number };
     filters:    { stato_pagamento?: string; stato_approvazione?: string; search?: string; con_unita?: string };
     regolazioniImmediate?: number;
     regolazioniSuVoceDiEntrata?: RegolazioneSuVoceDiEntrata[];
@@ -217,43 +217,46 @@ const filterSfori = () => {
                             <!-- Card: Fatture Aperte -->
                             <button 
                                 @click="router.visit(route(generateRoute('gestionale.fatture.index'), { condominio: props.condominio.id, stato_pagamento: filters.stato_pagamento === 'aperta' ? undefined : 'aperta' }), { preserveState: true })"
-                                class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:border-amber-300 hover:ring-2 hover:ring-amber-100 transition-all text-left outline-none"
-                                :class="filters.stato_pagamento === 'aperta' ? 'ring-2 ring-amber-500 border-amber-500' : ''"
+                                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:border-amber-300 dark:hover:border-amber-700 hover:ring-2 hover:ring-amber-100 dark:hover:ring-amber-900 transition-all text-left outline-none"
+                                :class="filters.stato_pagamento === 'aperta' ? 'ring-2 ring-amber-500 border-amber-500 dark:border-amber-500' : ''"
                             >
-                                <div class="bg-amber-50 p-2.5 rounded-lg border border-amber-100">
-                                    <Clock class="w-5 h-5 text-amber-600" />
+                                <div class="bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-100 dark:border-amber-900">
+                                    <Clock class="w-5 h-5 text-amber-600 dark:text-amber-400" />
                                 </div>
                                 <div class="flex-1">
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Fatture Aperte</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ stats.totale_aperte }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Fatture Aperte</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-50">{{ stats.totale_aperte }}</p>
                                 </div>
                             </button>
 
                             <!-- Card: Importo da Pagare (solo visivo) -->
-                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                                <div class="bg-red-50 p-2.5 rounded-lg border border-red-100">
-                                    <Euro class="w-5 h-5 text-red-600" />
+                            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                                <div class="bg-red-50 dark:bg-red-950/40 p-2.5 rounded-lg border border-red-100 dark:border-red-900">
+                                    <Euro class="w-5 h-5 text-red-600 dark:text-red-400" />
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Importo da Pagare</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ euro(stats.importo_da_pagare) }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Importo da Pagare</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-50">{{ euro(stats.importo_da_pagare) }}</p>
+                                    <p v-if="stats.numero_parziali" class="text-xs text-slate-400 dark:text-slate-500" data-testid="di-cui-parziali">
+                                        di cui {{ euro(stats.importo_parziali ?? 0) }} su {{ stats.numero_parziali }} {{ stats.numero_parziali === 1 ? 'fattura pagata' : 'fatture pagate' }} in parte
+                                    </p>
                                 </div>
                             </div>
 
                             <!-- Card: Da Ratificare (toggle filtro) -->
                             <button 
                                 @click="filterSfori"
-                                class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all text-left outline-none hover:opacity-100 hover:border-orange-300 hover:ring-2 hover:ring-orange-100 cursor-pointer"
-                                :class="sforiFilterActive ? 'ring-2 ring-orange-500 border-orange-500 opacity-100' : 'opacity-80'"
+                                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all text-left outline-none hover:opacity-100 hover:border-orange-300 dark:hover:border-orange-700 hover:ring-2 hover:ring-orange-100 dark:hover:ring-orange-900 cursor-pointer"
+                                :class="sforiFilterActive ? 'ring-2 ring-orange-500 border-orange-500 dark:border-orange-500 opacity-100' : 'opacity-80'"
                             >
-                                <div class="bg-slate-100 p-2.5 rounded-lg border border-slate-200" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'bg-orange-50 border-orange-100' : ''">
-                                    <AlertTriangle class="w-5 h-5 text-slate-500" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'text-orange-600' : ''" />
+                                <div class="p-2.5 rounded-lg border" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-100 dark:border-orange-900' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-800'">
+                                    <AlertTriangle class="w-5 h-5" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'" />
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center gap-2 flex-wrap">
-                                        <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Da Ratificare</p>
+                                        <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Da Ratificare</p>
                                     </div>
-                                    <p class="text-2xl font-black text-slate-900" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'text-orange-700' : ''">
+                                    <p class="text-2xl font-black" :class="stats.totale_sfori > 0 || sforiFilterActive ? 'text-orange-700 dark:text-orange-400' : 'text-slate-900 dark:text-slate-50'">
                                         {{ stats.totale_sfori }}
                                     </p>
                                 </div>
@@ -268,11 +271,11 @@ const filterSfori = () => {
                         <div
                             v-if="regolazioniSuEntrata.length > 0"
                             data-blocco="regolazioni-su-entrata"
-                            class="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3"
+                            class="mb-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-4 py-3"
                         >
                             <div class="flex items-start gap-3">
-                                <AlertTriangle class="w-4 h-4 mt-0.5 text-amber-600 shrink-0" />
-                                <div class="flex-1 min-w-0 space-y-1.5 text-sm text-amber-900">
+                                <AlertTriangle class="w-4 h-4 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <div class="flex-1 min-w-0 space-y-1.5 text-sm text-amber-900 dark:text-amber-100">
                                     <p class="font-semibold" data-testo="titolo">
                                         {{ regolazioniSuEntrata.length }}
                                         {{ unaSola ? 'regolazione immediata è registrata su una voce di entrata' : (suUnaVoce ? 'regolazioni immediate sono registrate su una voce di entrata' : 'regolazioni immediate sono registrate su voci di entrata') }}
@@ -292,13 +295,13 @@ const filterSfori = () => {
                                     </p>
                                     <p v-if="props.esercizio" data-testo="entrata">
                                         Poi registra l'incasso vero da qui:
-                                        <Link :href="linkIncassoDaTerzi" class="font-semibold underline underline-offset-2 hover:text-amber-950">«Incasso da terzi»</Link>,
+                                        <Link :href="linkIncassoDaTerzi" class="font-semibold underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-100">«Incasso da terzi»</Link>,
                                         che va sulla voce di entrata ed entra in banca.
                                     </p>
                                     <p v-else data-testo="entrata">
                                         L'incasso vero, per esempio l'affitto dell'antenna, si registra con «Altro incasso», nella pagina degli incassi, quando il condominio ha un esercizio aperto.
                                     </p>
-                                    <ul class="divide-y divide-amber-200 rounded-lg border border-amber-200 bg-white/70">
+                                    <ul class="divide-y divide-amber-200 dark:divide-amber-800 rounded-lg border border-amber-200 dark:border-amber-800 bg-white/70 dark:bg-slate-950/40">
                                         <li
                                             v-for="r in regolazioniSuEntrata"
                                             :key="r.id"
@@ -311,7 +314,7 @@ const filterSfori = () => {
                                             <span class="tabular-nums font-semibold">{{ euro(r.importo) }}</span>
                                             <Link
                                                 :href="linkScrittura(r.id)"
-                                                class="ml-auto flex h-8 items-center gap-1.5 rounded-lg px-3 font-medium text-amber-800 transition-colors hover:bg-amber-100"
+                                                class="ml-auto flex h-8 items-center gap-1.5 rounded-lg px-3 font-medium text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-100 dark:hover:bg-amber-900/30"
                                             >
                                                 Apri
                                                 <ArrowRight class="w-3.5 h-3.5" />
@@ -375,10 +378,10 @@ const filterSfori = () => {
 
                         <div
                             v-if="mostraPonte && linkRegolazioni"
-                            class="mb-3 flex items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3"
+                            class="mb-3 flex items-center gap-3 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/60 dark:bg-indigo-900/10 px-4 py-3"
                         >
-                            <BookOpen class="w-4 h-4 text-indigo-600 shrink-0" />
-                            <p class="flex-1 text-sm text-indigo-900 min-w-0">
+                            <BookOpen class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <p class="flex-1 text-sm text-indigo-900 dark:text-indigo-100 min-w-0">
                                 <span class="font-semibold">{{ regolazioniImmediate }}</span>
                                 {{ regolazioniImmediate === 1 ? 'regolazione immediata registrata' : 'regolazioni immediate registrate' }}
                                 in questo esercizio. Non compaiono qui perché non generano una fattura: le trovi nel Libro Giornale.
@@ -386,17 +389,17 @@ const filterSfori = () => {
                             <!-- Azione e chiusura come coppia: stessa altezza, stesso raggio,
                                  separate da un filo. Prima erano un testo e un'icona nuda,
                                  di peso visivo diverso. -->
-                            <div class="flex shrink-0 items-center divide-x divide-indigo-200 rounded-lg border border-indigo-200 bg-white/70 overflow-hidden">
+                            <div class="flex shrink-0 items-center divide-x divide-indigo-200 dark:divide-indigo-900 rounded-lg border border-indigo-200 dark:border-indigo-900 bg-white/70 dark:bg-slate-950/40 overflow-hidden">
                                 <Link
                                     :href="linkRegolazioni"
-                                    class="flex h-8 items-center gap-1.5 px-3 text-sm font-medium text-indigo-700 transition-colors hover:bg-indigo-50"
+                                    class="flex h-8 items-center gap-1.5 px-3 text-sm font-medium text-indigo-700 dark:text-indigo-300 transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
                                 >
                                     Apri
                                     <ArrowRight class="w-3.5 h-3.5" />
                                 </Link>
                                 <button
                                     type="button"
-                                    class="flex h-8 w-8 items-center justify-center text-indigo-400 transition-colors hover:bg-indigo-50 hover:text-indigo-700"
+                                    class="flex h-8 w-8 items-center justify-center text-indigo-400 transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-700 dark:hover:text-indigo-300"
                                     title="Nascondi questo avviso (riapparirà tra sei mesi)"
                                     aria-label="Nascondi avviso"
                                     @click="nascondiPonte"

@@ -204,7 +204,7 @@ return [
         'visibility'  => 'Un borrador, o una comunicación pendiente de aprobación, no se muestra a los vecinos; una vez publicada y aprobada, la ven los vecinos a los que va dirigida.',
         'priority'    => 'The priority level may affect the visibility or urgency on the bulletin board.',
         'comments'    => 'When this option is selected, comments will be enabled for this communication.',
-        'commenti_moderati' => 'Los comentarios escritos por los destinatarios esperan la aprobación de un administrador antes de ser visibles.',
+        'commenti_moderati' => 'Los comentarios escritos por los destinatarios esperan la aprobación del despacho antes de ser visibles.',
         'ask_acknowledgement' => 'Debajo del comunicado el residente encontrará el botón «Confirmo que he leído», y en la ficha verás quién ha confirmado y quién no. No tiene valor legal.',
         'featured'    => 'Featured communications are highlighted on the bulletin board to draw more attention.',
         'notify_update' => "Envía un correo a quienes ya eran destinatarios para decirles que la comunicación ha cambiado. Déjala desactivada si estás corrigiendo una errata: quien se añada ahora la recibirá igualmente, porque para él es nueva. Mientras sea un borrador o esté pendiente de aprobación no se envía nada; cuando esté publicada y aprobada, la recibirán todos los destinatarios.",

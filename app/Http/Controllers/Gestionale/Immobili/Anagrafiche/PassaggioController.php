@@ -18,11 +18,13 @@ use App\Http\Requests\Gestionale\Immobile\Anagrafica\AnteprimaPassaggioRequest;
 use App\Http\Resources\Gestionale\Immobili\ImmobileResource;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
+use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
 use App\Models\TitolaritaImmobile;
 use App\Services\Subentro\AnteprimaDelGruppo;
 use App\Services\Subentro\AnteprimaPassaggio;
+use App\Services\Subentro\ProvaASecco;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
 use Carbon\CarbonImmutable;
@@ -113,6 +115,8 @@ class PassaggioController extends Controller
             'pertinenze' => $pertinenze,
             // Le rate emesse dell'unità sono un fatto che il pannello mostra anche prima di compilare.
             'rateEmesseCount' => $this->rateEmesseCount($immobile),
+            // Nella vendita, con almeno un fondo, il pannello dice che i fondi restano al condominio.
+            'haFondi' => Cassa::where('condominio_id', $condominio->id)->where('tipo', 'fondo')->exists(),
         ]);
     }
 
@@ -121,13 +125,18 @@ class PassaggioController extends Controller
         $this->assicuraUnitaDelCondominio($condominio, $immobile);
         $dati = $request->datiPassaggio();
 
-        // Decisione 705: più persone che escono insieme, il pannello dalla prova a secco (`AnteprimaDelGruppo`).
-        $pannello = isset($dati['membri'])
-            ? app(AnteprimaDelGruppo::class)->calcola($condominio, $immobile, $dati, $request->user())
-            : $anteprima->calcola($condominio, $immobile, $dati);
-        // Chi vende e che cosa gli resta nel condominio: la scelta «Togli … dal condominio» del modulo. E gli avvisi sui decessi che la richiesta legge
+        // Decisione 705: più persone che escono insieme, il pannello dalla prova a secco (`AnteprimaDelGruppo`). Anche nella vendita, nella successione e
+        // all'estinzione dell'usufrutto di una persona sola: così il pannello rifiuta come la registrazione (le quote di un ruolo oltre 100). Negli altri
+        // passaggi le guardie stanno già nella richiesta.
+        $pannello = match (true) {
+            isset($dati['membri']) => app(AnteprimaDelGruppo::class)->calcola($condominio, $immobile, $dati, $request->user()),
+            in_array($dati['tipo'], ['vendita', 'successione'], true) || ($dati['tipo'] === 'usufrutto' && $dati['sottotipo'] === 'estinzione')
+                => ProvaASecco::delPassaggio($condominio, $immobile, $dati, $request->user()),
+            default => $anteprima->calcola($condominio, $immobile, $dati),
+        };
+        // Chi esce e che cosa gli resta nel condominio: la scelta «Togli … dal condominio» del modulo. E gli avvisi sui decessi che la richiesta legge
         // senza fermare il passaggio (l'erede con un'estinzione dell'usufrutto prima della successione).
-        $pannello['esce_dal_condominio'] = $request->chiEsceDallaVendita();
+        $pannello['esce_dal_condominio'] = $request->chiEsceDalPassaggio();
         if (isset($pannello['cancello']) && is_array($pannello['cancello'])) {
             $pannello['cancello']['avvisi'] = [...($pannello['cancello']['avvisi'] ?? []), ...$request->avvisiDeiDecessi()];
         }
@@ -157,7 +166,7 @@ class PassaggioController extends Controller
             return $this->registraLInsieme($request, $condominio, $immobile, $dati);
         }
 
-        // Chi vende si toglie dal condominio nella stessa transazione del passaggio: se non riesce, non resta niente a metà.
+        // Chi esce si toglie dal condominio nella stessa transazione del passaggio: se non riesce, non resta niente a metà.
         try {
             [$esito, $tolti] = DB::transaction(function () use ($action, $condominio, $immobile, $dati, $request) {
                 $esito = $action->execute($condominio, $immobile, $dati, $request->user());
@@ -266,10 +275,10 @@ class PassaggioController extends Controller
     }
 
     /**
-     * Dopo la vendita scritta: chi vende e l'amministratore ha scelto di togliere dal condominio (la casella «Togli … dal condominio» del modulo,
-     * `AnteprimaPassaggioRequest::chiEsceDallaVendita`) non è più fra le persone del condominio. Le righe di titolarità e le rate restano: il debito
+     * Dopo il passaggio scritto: chi esce (chi vende, il defunto, il conduttore, l'usufruttuario) e l'amministratore ha scelto di togliere dal
+     * condominio (la casella «Togli … dal condominio» del modulo, `AnteprimaPassaggioRequest::chiEsceDalPassaggio`) non è più fra le persone del condominio. Le righe di titolarità e le rate restano: il debito
      * rimasto si incassa lo stesso (`Anagrafica::delCondominio`), e il registro delle modifiche tiene il legame tolto. Chi è stato tolto si scrive anche
-     * nel registro del passaggio di chi vende (`tolti_dal_condominio`): l'annullamento del passaggio lo rimette (`AnnullaPassaggioAction::rimetti`). La
+     * nel registro del passaggio di chi esce (`tolti_dal_condominio`): l'annullamento del passaggio lo rimette (`AnnullaPassaggioAction::rimetti`). La
      * frase per il messaggio, vuota se nessuno.
      *
      * @param list<Subentro> $passaggi i passaggi appena scritti (uno, o quelli registrati insieme)
@@ -284,7 +293,7 @@ class PassaggioController extends Controller
         $tabella = (new Subentro())->getTable();
         foreach ($persone as $persona) {
             $prima = $persona->condomini()->whereKey($condominio->id)->exists();
-            // Il passaggio di chi vende; con un passaggio solo, quello. Il suo registro tiene chi è stato tolto, nello stesso lavoro del legame.
+            // Il passaggio di chi esce; con un passaggio solo, quello. Il suo registro tiene chi è stato tolto, nello stesso lavoro del legame.
             $suo = collect($passaggi)->first(fn (Subentro $p) => (int) $p->anagrafica_uscente_id === (int) $persona->id) ?? $passaggi[0];
             RegistroModifiche::legame($persona, 'condomini', 'Condomini', function () use ($persona, $condominio, $prima, $suo, $tabella) {
                 $persona->condomini()->detach($condominio->id);

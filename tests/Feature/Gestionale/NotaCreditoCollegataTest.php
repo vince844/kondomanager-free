@@ -401,6 +401,19 @@ test('Coda 165 [beta.36] — lo storno di una fattura con una nota collegata si 
         ->and($fattura->fresh()->motivoBloccoStorno())->toContain('NC-77');
 });
 
+test('il rifiuto dello storno con una nota collegata non propone di scollegarla: dice la parte che resta e di eliminare la nota sbagliata', function () {
+    // «Scollega» e poi lo storno contavano il credito due volte: la fattura annullata per intero e la nota del fornitore rimasta.
+    $base = ncBase();
+    $fattura = ncFatturaFuoriPreventivo($base);
+    ncNota($base, $fattura, [['conto_id' => $base['capitolo']->id, 'importo' => 30000]], 'NC-77');
+
+    expect($fattura->fresh()->motivoBloccoStorno())
+        ->toBe('La fattura ha la nota di credito n. NC-77 del fornitore collegata: lo storno annullerebbe tutta la fattura e la nota resterebbe, e il '
+            . 'credito verso il fornitore conterebbe due volte. Se la fattura va annullata del tutto, registra la nota del fornitore per la parte che resta '
+            . '(€ 700,00). Se la nota è sbagliata, eliminala (non scollegarla), poi storna la fattura.')
+        ->not->toContain('Scollega');
+});
+
 test('Coda 165 [beta.36] — con due note collegate i motivi di storno ed eliminazione le nominano al plurale (visto a video)', function () {
     $base = ncBase();
     $fattura = ncFatturaFuoriPreventivo($base);
@@ -409,7 +422,9 @@ test('Coda 165 [beta.36] — con due note collegate i motivi di storno ed elimin
     $f = $fattura->fresh();
 
     expect($f->motivoBloccoStorno())->toContain('le note di credito n. NC-81 e n. NC-82 del fornitore collegate')
-        ->and($f->motivoBloccoStorno())->toContain('elimina prima le note')
+        ->and($f->motivoBloccoStorno())->toContain('le note resterebbero')
+        ->and($f->motivoBloccoStorno())->toContain('per la parte che resta (€ 889,00)')
+        ->and($f->motivoBloccoStorno())->toContain('Se le note sono sbagliate, eliminale (non scollegarle)')
         ->and($f->motivoBloccoEliminazione())->toContain('collegate: eliminandola le note resterebbero')
         ->and($f->motivoBloccoEliminazione())->not->toContain('collegata');
 });

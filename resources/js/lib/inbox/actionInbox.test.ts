@@ -215,3 +215,17 @@ describe('il gruppo «Da moderare»', () => {
         expect(aspettoDelTipo('da_moderare').icona).toBe('commento');
     });
 });
+
+describe('il gruppo «Da decidere»', () => {
+    test('il titolo del gruppo, «e altri N», la data «dal …»', () => {
+        expect(titoloDelGruppo('da_decidere')).toBe('Da decidere');
+        expect(testoEAltri('da_decidere', 1)).toBe('e un altro da decidere');
+        expect(testoEAltri('da_decidere', 4)).toBe('e altri 4 da decidere');
+        expect(testoDellaData({ gruppo: 'da_decidere', giorno: '2026-11-28' })).toBe('dal 28/11/2026');
+    });
+
+    test('sotto il grafico dice anche i compiti da decidere, che non ci sono, per primi', () => {
+        expect(testoFuoriDalGrafico({ da_decidere: 1, bonifici: 0, oltre_30: 0 })).toBe('Non è nel grafico: 1 compito da decidere.');
+        expect(testoFuoriDalGrafico({ da_decidere: 2, segnalazioni: 1, bonifici: 0, oltre_30: 0 })).toBe('Non sono nel grafico: 2 compiti da decidere e 1 segnalazione aperta.');
+    });
+});

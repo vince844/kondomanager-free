@@ -8,8 +8,8 @@
  *
  * Una fattura è un costo: su un'entrata (l'affitto dell'antenna, € 240,00) crea uno sforo, e l'integrativa che lo recupera accredita ai condòmini
  * invece di chiedere (−3000 a testa su una fattura di € 300,00, al posto di +3000); la regolazione immediata scrive DARE «Costi per Servizi» e
- * AVERE cassa, cioè un'uscita di banca. Il server rifiuta la voce di entrata sul campo che la porta (`righe.N.conto_id`, `conto_id`); la nota di
- * credito del fornitore, le righe a zero e le righe con l'unità non cambiano; lo storno non guarda il tipo; il modulo non offre le entrate, e in
+ * AVERE cassa, cioè un'uscita di banca. Il server rifiuta la voce di entrata sul campo che la porta (`righe.N.conto_id`, `conto_id`), anche sulla riga
+ * di un'unità, dove la voce decide chi paga; la nota di credito del fornitore e le righe a zero non cambiano; lo storno non guarda il tipo; il modulo non offre le entrate, e in
  * modifica mostra la voce che la riga ha già (senza uscire dal condominio).
  *
  * Fonte dell'atteso: i conti a mano di ogni test e la riga 248 di `roadmap.md` («non offrire le entrate nelle fatture e nella regolazione
@@ -75,7 +75,7 @@ it('controprova — una fattura su una voce di spesa si registra come prima', fu
         ->and((int) (app(SpesaPerVoceService::class)->perEsercizio($s['e'])[$s['spesa']->id] ?? 0))->toBe(10000);
 });
 
-it('controprova — le righe a zero, le righe con l\'unità e la nota di credito non cambiano', function () {
+it('controprova — le righe a zero e la nota di credito non cambiano', function () {
     $s = be52Scenario($this);
     $f = be52Fornitore();
 
@@ -84,16 +84,24 @@ it('controprova — le righe a zero, le righe con l\'unità e la nota di credito
         'righe' => [be52Riga($s['spesa']->id, 100.00), be52Riga($s['entrata']->id, 0.00, ['descrizione' => 'Protocollo 10000'])],
     ], 'FT-ZERO'))->assertSessionHasNoErrors();
 
-    // una riga con l'unità: il servizio scarta il capitolo
-    $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]), be52PayloadFattura($s, $f, $s['spesa']->id, 50.00, [
-        'righe' => [be52Riga($s['entrata']->id, 50.00, ['immobile_id' => $s['unita']['A']->id])],
-    ], 'FT-UNITA'))->assertSessionHasNoErrors();
-
     // la nota di credito del fornitore: è il documento che disfa una fattura sbagliata
     $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]), be52PayloadFattura($s, $f, $s['entrata']->id, 100.00, ['tipo_documento' => 'nota_credito'], 'NC-1'))
         ->assertSessionHasNoErrors();
 
-    expect(FatturaPassiva::count())->toBe(3);
+    expect(FatturaPassiva::count())->toBe(2);
+});
+
+it('la riga di un\'unità su una voce di entrata si rifiuta come la riga comune: lì la voce decide chi paga', function () {
+    $s = be52Scenario($this);
+
+    // Fino alla 1.12.0-beta.15 il servizio buttava la voce della riga di un'unità e la richiesta non la guardava; da quando la voce dell'addebito decide
+    // chi paga (proprietario o inquilino), una voce di entrata accettata e poi scartata in silenzio lascia decidere il passaggio.
+    $this->actingAs($this->user)->post(route('admin.gestionale.fatture.store', [$s['c']]), be52PayloadFattura($s, be52Fornitore(), $s['spesa']->id, 50.00, [
+        'righe' => [be52Riga($s['entrata']->id, 50.00, ['immobile_id' => $s['unita']['A']->id])],
+    ], 'FT-UNITA'));
+
+    expect(be52Errori()['righe.0.conto_id'][0] ?? null)->toBe(BE52_TESTO_ENTRATA_IN_REGISTRAZIONE)
+        ->and(FatturaPassiva::count())->toBe(0);
 });
 
 // ─── Modifica ───────────────────────────────────────────────────────────────────────────────────────────────────

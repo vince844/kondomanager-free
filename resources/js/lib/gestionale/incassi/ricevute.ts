@@ -8,6 +8,8 @@
  * le regole vere stanno nel server (`EmissioneRicevute`): qui c'è quello che serve a mostrarle e a non mandare richieste che il server rifiuta.
  */
 
+import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
+
 /** Sopra questa somma la finestra scrive «Importo sopra € 77,47» e il bollo si sceglie a parte: la stessa soglia di `RicevutaIncasso::SOGLIA_BOLLO_CENTS`. */
 export const SOGLIA_BOLLO_CENTS = 7747;
 
@@ -61,6 +63,8 @@ export interface Emissione {
     errore_completo?: string | null;
     bollo?: string | null;
     modo_bollo?: string | null;
+    /** `zip` o `per_email`: il PDF non è uscito con la stampa. */
+    formato?: string | null;
     in_coda_da_tempo?: boolean;
     /** Dove va una email se la si rimanda adesso: l'indirizzo di oggi della persona, o quello scritto a mano; nullo se la persona non ce l'ha più. */
     manda_a?: string | null;
@@ -245,10 +249,8 @@ export function totaliDelleQuote(quote: Array<{ imputato: number; dopo: number; 
 export const TESTO_COPIA_CAMBIATA = 'Dopo l\'originale la situazione di queste rate è cambiata (per esempio lo storno di un incasso registrato prima): '
     + 'la copia riporta le cifre dell\'originale, come deve.';
 
-/** Una cifra in centesimi con l'euro prima: «€ 1.234,56». */
-export function euroTesto(centesimi: number): string {
-    return '€ ' + new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centesimi / 100);
-}
+/** Una cifra in centesimi con l'euro prima, con il punto delle migliaia anche a quattro cifre («€ 1.234,56»): la regola di «Rate scadute». */
+export { euroTesto };
 
 /** La riga sopra il cassetto della tabella delle quote: quanto, su quante quote e di quanti piani, e che cosa resta. Le cifre in centesimi. */
 export function riassuntoDelleQuote(q: { quote: number; piani: number; imputato: number; resta: number }): string {
@@ -374,6 +376,16 @@ export function destinatariScelti(destinatari: Destinatario[], caselle: Record<s
         .filter((d) => d.tipi.length > 0);
 }
 
+/** «, 1 di un incasso annullato esclusa, 2 senza denaro escluse …»: le ricevute che la finestra del blocco lascia fuori, dopo il conteggio. */
+export function testoDelleEscluse(a: { annullati: number; senza_versamento: number; piu_persone: number }): string {
+    const voce = (n: number, uno: string, tanti: string) => (n > 0 ? `, ${n} ${n === 1 ? uno : tanti}` : '');
+
+    return voce(a.annullati, 'di un incasso annullato esclusa', 'di incassi annullati escluse')
+        + voce(a.senza_versamento, 'senza denaro esclusa (le rate coperte solo dal credito)', 'senza denaro escluse (le rate coperte solo dal credito)')
+        + voce(a.piu_persone, 'con le rate di più persone esclusa (si leggono nell\'estratto conto di ciascuna)',
+            'con le rate di più persone escluse (si leggono nell\'estratto conto di ciascuna)');
+}
+
 function conta(n: number, uno: string, tanti: string): string {
     return `${n} ${n === 1 ? uno : tanti}`;
 }
@@ -450,7 +462,7 @@ export function estremiDaMandare(
     return { modo_bollo: modoBollo, estremi_bollo: ammessi && testo !== '' ? testo : null };
 }
 
-/** Nell'anteprima del blocco, senza il servizio della coda: quanti messaggi partiranno questa volta, se sono più del tetto. */
+/** Nell'anteprima del blocco, quando le email partono mentre la pagina aspetta (coda `sync`): quanti messaggi partiranno questa volta, se sono più del tetto. */
 export function testoTetto(a: { tetto_messaggi: number | null; email: { messaggi: number; messaggi_adesso?: number } }): string | null {
     if (a.tetto_messaggi === null || a.email.messaggi <= a.tetto_messaggi) {
         return null;
@@ -458,7 +470,7 @@ export function testoTetto(a: { tetto_messaggi: number | null; email: { messaggi
     // Il tetto taglia per persona intera: i messaggi che partono adesso sono quelli che il server ha contato, spesso meno del tetto.
     const adesso = a.email.messaggi_adesso ?? a.tetto_messaggi;
 
-    return `Senza il servizio della coda partono al massimo ${a.tetto_messaggi} messaggi per volta: questa volta ${adesso} su ${a.email.messaggi}. `
+    return `Questa installazione manda le email mentre la pagina aspetta: partono al massimo ${a.tetto_messaggi} messaggi per volta, questa volta ${adesso} su ${a.email.messaggi}. `
         + 'Per gli altri, dopo l\'invio, premi «Invia le altre».';
 }
 
@@ -471,7 +483,7 @@ export function testoRestantiBlocco(r: {
         return null;
     }
 
-    return `Senza il servizio della coda il programma manda le email mentre la pagina aspetta, e oltre ${r.tetto_messaggi} messaggi per volta il server `
+    return `Questa installazione manda le email mentre la pagina aspetta, e oltre ${r.tetto_messaggi} messaggi per volta il server `
         + 'può interrompere l\'invio a metà. '
         + `Restano ${conta(r.restanti.ricevute, 'ricevuta', 'ricevute')} di ${conta(r.restanti.persone.length, 'persona', 'persone')} `
         + `(${conta(r.restanti.messaggi, 'messaggio', 'messaggi')}): premi «Invia le altre» per mandarle.`;
@@ -483,7 +495,7 @@ export function testoRestantiRiprova(r: { tetto_messaggi: number | null; restant
         return null;
     }
 
-    return `Senza il servizio della coda si riprovano al massimo ${r.tetto_messaggi} invii per volta: ne restano ${r.restanti.messaggi}, premi di nuovo «Riprova le non partite».`;
+    return `Questa installazione manda le email mentre la pagina aspetta: si riprovano al massimo ${r.tetto_messaggi} invii per volta; ne restano ${r.restanti.messaggi}, premi di nuovo «Riprova le non partite».`;
 }
 
 /** Sotto le caselle degli indirizzi: quali tipi spuntare per raggiungere chi resta fuori, con quante persone per tipo. */
@@ -522,6 +534,15 @@ function quando(valore: string | null): string {
     return `${g}/${m}/${a}${ora ? ` alle ${ora}` : ''}`;
 }
 
+/** Un PDF uscito: stampato, scaricato nello .zip, o preparato per l'email che l'amministratore manda dal suo programma di posta. */
+export function testoDelPdfUscito(quandoUscito: string | null, formato: string | null | undefined): string {
+    if (formato === 'zip') {
+        return `Scaricata il ${quando(quandoUscito)} in un PDF per persona`;
+    }
+
+    return formato === 'per_email' ? `PDF preparato per l'email il ${quando(quandoUscito)}` : `Stampata il ${quando(quandoUscito)}`;
+}
+
 /** Un'emissione della ricevuta in una frase, con lo stato del bollo scelto. */
 export function testoEmissione(e: Emissione | null | undefined): string {
     if (!e) {
@@ -532,7 +553,7 @@ export function testoEmissione(e: Emissione | null | undefined): string {
     const conBollo = bollo ? `, ${bollo}` : '';
     switch (e.stato) {
         case 'stampata':
-            return `Stampata il ${quando(e.quando)}${conBollo}`;
+            return `${testoDelPdfUscito(e.quando, e.formato)}${conBollo}`;
         case 'inviata':
             // Il server di posta l'ha accettata: che sia arrivata, il programma non lo sa.
             return `Inviata il ${quando(e.quando)}${e.destinatario ? ` a ${e.destinatario}` : ''}, consegna non provata${conBollo}`;

@@ -217,6 +217,7 @@ return [
         'edit_document'      => 'Editar',
         'delete_document'    => 'Eliminar',
         'save_document'      => 'Guardar',
+        'approve'            => 'Aprovar',
         'list_documents'     => 'Lista',
         'cancel'             => 'Cancelar',
         'back'               => 'Voltar',
@@ -322,7 +323,8 @@ return [
     'publication' => [
         'draft'     => 'Rascunho',
         'published' => 'Publicado',
-        'needs_approval' => 'Está a aguardar aprovação: escolher «Publicado» não basta para o mostrar aos condóminos. Vão vê-lo quando estiver aprovado, com o escudo ao lado do nome na lista de documentos.',
+        'pending'   => 'A aguardar aprovação',
+        'needs_approval' => 'Está a aguardar aprovação: os condóminos vão vê-lo quando estiver aprovado, com «Aprovar» em cima.',
         'waiting_approver' => 'Está a aguardar aprovação: escolher «Publicado» não basta para o mostrar aos condóminos. Vão vê-lo quando for aprovado por quem aprova os documentos.',
     ],
 ];

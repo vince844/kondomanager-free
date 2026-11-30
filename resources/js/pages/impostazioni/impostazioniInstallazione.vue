@@ -4,13 +4,14 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue'
+import InstallazioneGuide from '@/components/guides/InstallazioneGuide.vue'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Building2, HardDrive, ToggleLeft, ExternalLink } from 'lucide-vue-next'
+import { Building2, HardDrive, ToggleLeft, ExternalLink, Power } from 'lucide-vue-next'
 import { trans } from 'laravel-vue-i18n'
 import type { BreadcrumbItem } from '@/types'
 
@@ -30,6 +31,8 @@ interface Props {
   funzioni: Record<string, boolean>
   documenti_stato: 'esterni' | 'su_volume' | 'effimeri'
   gestione_piano_url: string | null
+  // L'ultimo avvio del contenitore; fuori dal contenitore, o senza diario, non arriva.
+  ultimo_avvio?: { esito: 'riuscito' | 'fallito' | 'interrotto'; passo: string | null; data: string; ora: string; secondi: number | null } | null
 }
 
 const props = defineProps<Props>()
@@ -50,9 +53,22 @@ const formattaByte = (byte: number): string => {
 
 const percentuale = (usato: number, limite: number): number => Math.min(100, Math.round((usato / limite) * 100))
 
+const mostraGuida = ref(false)
+
+const fraseUltimoAvvio = computed(() => {
+  const avvio = props.ultimo_avvio
+  if (!avvio) return ''
+  if (avvio.esito === 'riuscito') {
+    return trans('impostazioni.installazione.ultimo_avvio_riuscito', { data: avvio.data, ora: avvio.ora, secondi: String(avvio.secondi ?? 0) })
+  }
+  return trans('impostazioni.installazione.ultimo_avvio_' + avvio.esito, { passo: avvio.passo ?? '', data: avvio.data, ora: avvio.ora })
+})
+
 const funzioniOrdinate = computed(() => [
   'aggiornamenti_in_app',
+  'controllo_versione_nuova',
   'pianificatore_esterno',
+  'pianificatore_dell_installazione',
   'backup',
   'archiviazione_esterna',
   'posta_dell_installazione',
@@ -72,6 +88,9 @@ const funzioniOrdinate = computed(() => [
         back-url="/impostazioni"
         :back-text="trans('impostazioni.label.settings')"
         :video-url="null"
+        :has-text-guide="!!ultimo_avvio"
+        text-guide-title="Guida"
+        @open-text-guide="mostraGuida = true"
       />
 
       <Card class="border shadow-none p-4">
@@ -129,11 +148,25 @@ const funzioniOrdinate = computed(() => [
                   {{ f.attiva ? trans('impostazioni.installazione.si') : trans('impostazioni.installazione.no') }}
                 </dd>
               </div>
+              <!-- Il controllo della versione nuova esce dall'installazione: si dichiara che cosa manda e come si spegne. -->
+              <p v-if="props.funzioni.controllo_versione_nuova === true" class="text-xs text-muted-foreground sm:col-span-2" data-testid="nota-controllo-versione">
+                {{ trans('impostazioni.installazione.controllo_versione_nuova_nota') }}
+              </p>
               <div class="flex items-center justify-between rounded border px-3 py-2 text-sm sm:col-span-2">
                 <dt>{{ trans('impostazioni.installazione.documenti') }}</dt>
                 <dd class="text-muted-foreground">{{ trans('impostazioni.installazione.documenti_' + documenti_stato) }}</dd>
               </div>
             </dl>
+          </div>
+
+          <!-- ULTIMO AVVIO: solo nel contenitore -->
+          <div v-if="ultimo_avvio" class="flex items-start gap-3 border rounded-lg p-4" data-testid="ultimo-avvio">
+            <Power class="h-5 w-5 mt-0.5 shrink-0 text-muted-foreground" />
+            <div class="min-w-0">
+              <p class="text-sm font-medium leading-none mb-1">{{ trans('impostazioni.installazione.ultimo_avvio') }}</p>
+              <p class="text-sm break-words" :class="ultimo_avvio.esito === 'riuscito' ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400'">{{ fraseUltimoAvvio }}</p>
+              <p v-if="ultimo_avvio.esito !== 'riuscito'" class="text-xs text-muted-foreground mt-1">{{ trans('impostazioni.installazione.ultimo_avvio_dettaglio') }}</p>
+            </div>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
@@ -148,5 +181,7 @@ const funzioniOrdinate = computed(() => [
         </CardContent>
       </Card>
     </div>
+
+    <InstallazioneGuide v-model:open="mostraGuida" />
   </AppLayout>
 </template>

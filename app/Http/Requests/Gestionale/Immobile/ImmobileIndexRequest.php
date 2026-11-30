@@ -5,6 +5,9 @@
 
 namespace App\Http\Requests\Gestionale\Immobile;
 
+use App\Models\Palazzina;
+use App\Models\Scala;
+use Illuminate\Support\Facades\DB;
 use App\Traits\OrdinaElenco;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -53,21 +56,38 @@ class ImmobileIndexRequest extends FormRequest
      * «Dati tecnici» monta superficie e vani in una cella sola: ordinarla vorrebbe dire scegliere
      * per quale dei due, ed è la stessa domanda.
      *
-     * Nemmeno «Ubicazione»: monta palazzina, scala e piano, e la chiave più difendibile — il nome
-     * della palazzina — richiede una join che oggi non c'è. Si potrà aggiungere, ma è una
-     * decisione da prendere, non un default.
+     * «Ubicazione» si ordina per palazzina, scala e interno (decisione 860), ed è l'ordine con cui l'elenco si apre. La
+     * palazzina e la scala si leggono con due sottoquery correlate, senza `join`; l'interno è un testo, e si ordina
+     * «a numero» («2» prima di «10»), con gli interni che non cominciano con una cifra («B3») dopo quelli che cominciano.
+     * L'ordine naturale **dentro il nome** non si fa con un'espressione comune a SQLite e MySQL.
      *
      * ⚠️ **Questa lista e le intestazioni cliccabili devono coincidere esattamente.** Una colonna
      * ammessa qui e non offerta a video è configurazione morta; una offerta a video e non ammessa
      * qui manda l'amministratore in un errore di validazione al primo clic. Lo fissa
      * `OrdinamentoElenchiTest`.
      */
-    /** @return array<string, string|\Closure> */
+    /** @return array<string, string|\Closure|list<string|\Closure>> */
     public static function colonneOrdinabili(): array
     {
         return [
-        'nome'    => 'nome',
-        'catasto' => 'codice_catasto',
+        'nome'       => 'nome',
+        'ubicazione' => [
+            fn () => Palazzina::select('name')->whereColumn('palazzine.id', 'immobili.palazzina_id'),
+            fn () => Scala::select('name')->whereColumn('scale.id', 'immobili.scala_id'),
+            fn () => DB::raw('CASE WHEN '.self::internoComeNumero()." = 0 AND ".self::INTERNO." NOT LIKE '0%' THEN 1 ELSE 0 END"),
+            fn () => DB::raw(self::internoComeNumero()),
+            fn () => DB::raw(self::INTERNO),
+        ],
+        'catasto'    => 'codice_catasto',
         ];
+    }
+
+    /** L'interno con il nullo letto come vuoto: così i due stanno nello stesso posto. */
+    private const INTERNO = "COALESCE(immobili.interno, '')";
+
+    /** «7/A» e «7» valgono 7, «B3» vale 0: lo stesso numero su SQLite e MySQL, che chiamano in modo diverso il tipo intero. */
+    private static function internoComeNumero(): string
+    {
+        return 'CAST('.self::INTERNO.' AS '.(DB::connection()->getDriverName() === 'sqlite' ? 'INTEGER' : 'SIGNED').')';
     }
 }

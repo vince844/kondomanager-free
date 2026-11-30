@@ -69,6 +69,8 @@ const props = defineProps<{
   speseNegative?: Array<{ id: number, nome: string, importo: number, piani: Array<{ id: number, nome: string, avviso: boolean }>, bloccano?: Array<{ id: number, nome: string, capitolo: string | null, movimenti?: Array<'incasso' | 'credito' | 'passaggio' | 'passaggio_senza_registro'> }>, terzo_livello?: boolean }>
   /** Coda 680 (decisione 493 (15)): le voci di entrata di questo piano con un mastro di costo, con la frase e le scritture che le hanno usate. */
   vociDiEntrataNeiCosti?: Array<{ id: number, nome: string, mastro: string, frase: string, totale: number, scritture: Array<{ id: number, data: string, causale: string, importo: number, verso: string }> }>
+  /** I codici che nel piano stanno su più voci (`CodiceDellaVoce::ripetuti`), con le voci di ciascuno. */
+  codiciRipetuti?: Array<{ codice: string, voci: Array<{ id: number, nome: string }> }>
 }>()
 
 const { generatePath } = usePermission()
@@ -294,6 +296,29 @@ watch(
 const selezionaConto       = (conto: Conto) => { contoSelezionato.value = conto }
 const modificaConto        = (conto: Conto) => { contoSelezionato.value = conto; showModalEdit.value = true }
 const confermaEliminazione = (conto: Conto) => { contoDaEliminare.value = conto; showModalDelete.value = true }
+
+// Il pulsante di una voce in un riquadro di testa (codici ripetuti, capitoli al contrario): la sua finestra di modifica, cercata nell'albero a ogni livello.
+const apriLaVoce = (id: number) => {
+  const conto = trovaContoInArray(props.conti, id)
+  if (conto) modificaConto(conto)
+}
+
+// I capitoli di entrata con voci di spesa sotto: dicono «Entrata» e le voci si chiedono come spese. La modifica non ne fa di nuovi
+// (`UpdateContoRequest`); quelli già così la pagina li nomina. Il tipo si legge dal segno, come il server («uscita» è una spesa).
+const diSpesa = (tipo: string) => tipo === 'spesa' || tipo === 'uscita'
+const capitoliAlContrario = computed(() => {
+  const trovati: Array<{ id: number, nome: string, spese: string[], ancheEntrate: boolean, bloccato: boolean }> = []
+  const visita = (elenco: Conto[]) => elenco.forEach((conto) => {
+    const figli = conto.sottoconti ?? []
+    const spese = figli.filter((f) => diSpesa(f.tipo))
+    if (!diSpesa(conto.tipo) && spese.length > 0) {
+      trovati.push({ id: conto.id, nome: conto.nome, spese: spese.map((f) => f.nome), ancheEntrate: spese.length < figli.length, bloccato: !!conto.blocco })
+    }
+    visita(figli)
+  })
+  visita(props.conti)
+  return trovati
+})
 
 const confermaRimozioneTabella = (payload: { conto: Conto, tabellaId: number }) => {
   contoSelezionato.value        = payload.conto
@@ -540,6 +565,38 @@ const printRiparto = () => {
               <li v-for="v in props.vociDiEntrataNeiCosti" :key="v.id" data-testid="voce-di-entrata">{{ v.frase }}</li>
             </ul>
             <Button size="sm" variant="outline" class="mt-3" data-testid="sposta-nel-mastro-delle-entrate" @click="correggiVociDiEntrata">Sposta nel mastro delle entrate</Button>
+          </div>
+
+          <!-- I capitoli di entrata con voci di spesa sotto: un pulsante per capitolo apre la sua finestra, dove il tipo si riporta a «Spesa». -->
+          <div v-if="capitoliAlContrario.length > 0" class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200" data-testid="capitoli-al-contrario">
+            <p class="text-sm font-semibold">{{ capitoliAlContrario.length === 1 ? 'Capitolo di entrata' : 'Capitoli di entrata' }} con voci di spesa: correggi il tipo</p>
+            <p class="mt-1">Le voci sotto restano spese, ma il capitolo dice «Entrata».</p>
+            <div v-for="capitolo in capitoliAlContrario" :key="capitolo.id" class="mt-3 flex flex-wrap items-center gap-2" data-testid="capitolo-al-contrario">
+              <button
+                type="button"
+                class="rounded-md border border-amber-200 bg-white px-2 py-1 text-left text-slate-800 shadow-sm transition-colors hover:bg-amber-100 dark:border-amber-900/60 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                @click="apriLaVoce(capitolo.id)"
+              >{{ capitolo.nome }} <span class="text-slate-400">· correggi</span></button>
+              <span>Voci di spesa sotto: {{ capitolo.spese.join(', ') }}.</span>
+              <span v-if="capitolo.bloccato">Un piano approvato lo tiene: prima riportalo in bozza.</span>
+              <span v-else-if="capitolo.ancheEntrate">Ha anche voci di entrata: sposta fuori dal capitolo le voci di spesa.</span>
+            </div>
+          </div>
+
+          <!-- Il codice è unico nel piano: quelli già ripetuti, un badge per codice e un pulsante per voce che apre la sua finestra di modifica. -->
+          <div v-if="(props.codiciRipetuti ?? []).length > 0" class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200" data-testid="codici-ripetuti">
+            <p class="text-sm font-semibold">Codici ripetuti</p>
+            <p class="mt-1">Nel piano ogni codice si usa una volta sola. Scegli quale voce cambiare.</p>
+            <div v-for="gruppo in props.codiciRipetuti" :key="gruppo.codice" class="mt-3 flex flex-wrap items-center gap-2" data-testid="codice-ripetuto">
+              <span class="rounded-md border border-amber-200 bg-white px-2 py-1 font-bold dark:border-amber-900/60 dark:bg-slate-900" data-testid="codice">{{ gruppo.codice }}</span>
+              <button
+                v-for="voce in gruppo.voci"
+                :key="voce.id"
+                type="button"
+                class="rounded-md border border-amber-200 bg-white px-2 py-1 text-left text-slate-800 shadow-sm transition-colors hover:bg-amber-100 dark:border-amber-900/60 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                @click="apriLaVoce(voce.id)"
+              >{{ voce.nome }} <span class="text-slate-400">· cambia</span></button>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">

@@ -263,6 +263,8 @@ class StoreFatturaRequest extends FormRequest
 
             $condominioId = (int) $this->route('condominio')->id;
 
+            PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio($validator, $this->input('gestione_id'), $this->input('esercizio_id'));
+
             // FIX: Se è un debito pregresso, ignoriamo del tutto l'analisi delle righe
             if (!$isPregresso) {
                 $righe = $this->input('righe', []);
@@ -327,9 +329,12 @@ class StoreFatturaRequest extends FormRequest
                         // riquadro della riga). Il campo si chiama `is_sopravvenienza` e il messaggio
                         // ne ricalcava il nome tecnico, mandando a cercare una spunta «imprevista»
                         // che sullo schermo non esiste — segnalato da Vincenzo il 03/09/2026.
+                        // Sulla riga di un'unità la voce decide chi paga: la frase lo dice, perché in modifica la stessa riga si salva senza.
                         $validator->errors()->add(
                             "righe.{$idx}.conto_id",
-                            'Il capitolo di spesa è obbligatorio, oppure segna la riga come «fuori preventivo».'
+                            empty($riga['immobile_id'])
+                                ? 'Il capitolo di spesa è obbligatorio, oppure segna la riga come «fuori preventivo».'
+                                : 'Scegli la voce: per la riga di un\'unità decide chi paga fra proprietario e inquilino, oppure segna la riga come «fuori preventivo».'
                         );
                     }
                 }
@@ -536,6 +541,12 @@ class StoreFatturaRequest extends FormRequest
     {
         $fornitore = Fornitore::find($this->input('fornitore_id'));
         if (! $fornitore || ! $fornitore->soggetto_ritenuta || $fornitore->regime_forfetario || ! $fornitore->tipo_ritenuta) {
+            return;
+        }
+
+        // La natura del percipiente decide il codice tributo solo per l'appalto (1019 o 1020): per il lavoro autonomo e gli altri regimi il codice
+        // non dipende da lei, e la conferma non si chiede (issue 60).
+        if (! \App\Enums\Fiscale\TipoRitenuta::dedotto($fornitore->tipo_ritenuta, $fornitore->perc_ritenuta)->dipendeDallaNatura()) {
             return;
         }
 

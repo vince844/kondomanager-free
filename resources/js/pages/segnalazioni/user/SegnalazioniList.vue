@@ -17,7 +17,7 @@ import ContatoriElenco from '@/components/commenti/ContatoriElenco.vue';
 import { Button } from '@/components/ui/button';
 import Alert from '@/components/Alert.vue';
 import { Pencil, Trash2, Loader2, SearchX, Plus, Tags, Lock } from 'lucide-vue-next';
-import { etichettaPrivacy } from '@/lib/pubblicazione';
+import { etichettaPrivacy, statoNonUscita } from '@/lib/pubblicazione';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationFirst, PaginationLast, PaginationItem, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { useSegnalazioni } from '@/composables/useSegnalazioni';
@@ -205,26 +205,6 @@ function canDelete(s: Segnalazione): boolean {
 /* -------------------------------------------------
    Dialog handling
 ------------------------------------------------- */
-function statoNonUscita(isPublished: unknown, isApproved: unknown): { label: string; dotClass: string } | null {
-  const published = Boolean(Number(isPublished));
-  const approved = Boolean(Number(isApproved));
-
-  if (!published) {
-    return {
-      label: trans('segnalazioni.publication.draft'),
-      dotClass: 'bg-amber-500',
-    };
-  }
-
-  if (!approved) {
-    return {
-      label: trans('segnalazioni.publication.pending'),
-      dotClass: 'bg-slate-400',
-    };
-  }
-
-  return null;
-}
 
 function openDeleteDialog(id: number): void {
   ui.segnalazioneID = id;
@@ -335,14 +315,14 @@ async function confirmDelete(): Promise<void> {
                   </span>
                   <!-- Coda 389: stato delle proprie non ancora uscite («Bozza» o «Da approvare») -->
                   <span
-                    v-if="statoNonUscita(segnalazione.is_published, segnalazione.is_approved)"
+                    v-if="statoNonUscita('segnalazioni', segnalazione.is_published, segnalazione.is_approved)"
                     class="inline-flex items-center gap-1 text-xs font-normal text-gray-500 dark:text-slate-400"
                   >
                     <span
                       class="w-1.5 h-1.5 rounded-full shrink-0"
-                      :class="statoNonUscita(segnalazione.is_published, segnalazione.is_approved)?.dotClass"
+                      :class="statoNonUscita('segnalazioni', segnalazione.is_published, segnalazione.is_approved)?.dotClass"
                     ></span>
-                    {{ statoNonUscita(segnalazione.is_published, segnalazione.is_approved)?.label }}
+                    {{ trans(statoNonUscita('segnalazioni', segnalazione.is_published, segnalazione.is_approved)?.chiave ?? '') }}
                   </span>
                 </Link>
 

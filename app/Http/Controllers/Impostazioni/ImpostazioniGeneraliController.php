@@ -13,6 +13,8 @@ use App\Models\ComunicazioneLettura;
 use App\Models\Condominio;
 use App\Settings\GeneralSettings;
 use App\Support\Comunicazioni\LettureComunicazione;
+use App\Support\Pianificatore\StatoDelPianificatore;
+use App\Support\RilevatoreDelLocale;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -55,6 +57,14 @@ class ImpostazioniGeneraliController extends Controller
             'comunicazioni_registra_aperture' => (bool) $settings->comunicazioni_registra_aperture,
             'errori_avviso_dalla_pagina' => (bool) $settings->errori_avviso_dalla_pagina,
             'due_fattori_obbligatoria_pannello' => (bool) $settings->due_fattori_obbligatoria_pannello,
+            'portale_condomini'        => (bool) $settings->portale_condomini,
+            'pianificatore_interno'    => (bool) $settings->pianificatore_interno,
+            'pianificatore_interno_modo' => self::modoDelPianificatoreInterno(),
+            'ultimo_giro_del_pianificatore' => self::ultimoGiroDelPianificatore(),
+            'per_andare_online'        => self::controlliPerAndareOnline(),
+            // La terza card: i lavori in coda non ancora presi, e se il più vecchio aspetta da troppo.
+            'lavori_in_attesa'         => ['quanti' => StatoDelPianificatore::lavoriInAttesa(), 'arretrato' => StatoDelPianificatore::arretrato(),
+                'gira' => self::qualcosaFaGirareILavori()],
             'aperture_registrate'      => ComunicazioneLettura::whereNotNull('aperta_il')->count(),
             'default_per_page'         => (int) $settings->default_per_page,
             // Il 100 resta fuori: il portale condòmino non ha un selettore per le righe, quindi un
@@ -131,6 +141,14 @@ class ImpostazioniGeneraliController extends Controller
             if (array_key_exists('due_fattori_obbligatoria_pannello', $validated)) {
                 $settings->due_fattori_obbligatoria_pannello = (bool) $validated['due_fattori_obbligatoria_pannello'];
             }
+            // Accendere il portale non pubblica le bozze e non manda niente: cambia che cosa parte da qui in avanti.
+            if (array_key_exists('portale_condomini', $validated)) {
+                $settings->portale_condomini = (bool) $validated['portale_condomini'];
+            }
+            // Dove il pianificatore lo fa girare il contenitore o chi gestisce l'installazione l'interruttore è fermo: il valore salvato non cambia.
+            if (array_key_exists('pianificatore_interno', $validated) && self::modoDelPianificatoreInterno() === 'interruttore') {
+                $settings->pianificatore_interno = (bool) $validated['pianificatore_interno'];
+            }
             $settings->default_per_page = $validated['default_per_page'];
             $settings->save();
 
@@ -159,6 +177,104 @@ class ImpostazioniGeneraliController extends Controller
             $this->flashSuccess(__('impostazioni.success_save_general_settings'))
         );
 
+    }
+
+    /**
+     * Come si mostra l'interruttore «Pianificatore interno»: `interruttore` dove lo sceglie lo studio; `contenitore` dove il pianificatore
+     * lo fa girare il contenitore (fermo, con la frase); `installazione` dove lo gestisce chi gestisce l'installazione (non si mostra).
+     */
+    public static function modoDelPianificatoreInterno(): string
+    {
+        if ((bool) config('kondomanager.pianificatore_dell_installazione', false)) {
+            return 'installazione';
+        }
+
+        return (bool) config('kondomanager.container', false) ? 'contenitore' : 'interruttore';
+    }
+
+    /** L'ultimo giro del pianificatore, in ISO; `null` se non ha girato di recente. */
+    private static function ultimoGiroDelPianificatore(): ?string
+    {
+        return StatoDelPianificatore::battito()?->toIso8601String();
+    }
+
+    /**
+     * I controlli «per andare online» col portale acceso: l'indirizzo pubblico, la posta, il pianificatore e la coda. Ognuno dice se è a posto, la frase e, se serve,
+     * l'azione che lo sistema. Accendere il portale non si blocca: si avvisa.
+     *
+     * @return list<array{chiave: string, a_posto: bool, frase: string, azione: ?array{etichetta: string, url: string}}>
+     */
+    private static function controlliPerAndareOnline(): array
+    {
+        $indirizzo = (string) config('app.url');
+        $host = parse_url(preg_match('#^[a-z][a-z0-9+.-]*://#i', $indirizzo) ? $indirizzo : 'http://'.$indirizzo, PHP_URL_HOST) ?: $indirizzo;
+        $indirizzoLocale = $indirizzo === '' || RilevatoreDelLocale::eLocale($indirizzo);
+
+        $mailer = (string) config('mail.default');
+        $postaSpenta = in_array($mailer, ['log', 'array'], true);
+
+        return [
+            [
+                'chiave' => 'indirizzo',
+                'a_posto' => ! $indirizzoLocale,
+                'frase' => $indirizzoLocale
+                    ? 'L\'indirizzo «'.$host.'» non si raggiunge da fuori: i link nelle email non si aprono.'
+                    : 'L\'indirizzo «'.$host.'» si raggiunge da internet.',
+                'azione' => null,
+            ],
+            [
+                'chiave' => 'posta',
+                'a_posto' => ! $postaSpenta,
+                'frase' => $postaSpenta ? 'La posta non parte: manca il server di posta.' : 'La posta ha il suo server.',
+                'azione' => $postaSpenta ? ['etichetta' => 'Configura la posta', 'url' => route('impostazioni.mail')] : null,
+            ],
+            self::controlloDelPianificatore(),
+            self::controlloDellaCoda(),
+        ];
+    }
+
+    /** @return array{chiave: string, a_posto: bool, frase: string, azione: ?array{etichetta: string, url: string}} */
+    private static function controlloDelPianificatore(): array
+    {
+        $gira = StatoDelPianificatore::vivo();
+        $aPosto = $gira || StatoDelPianificatore::pianificatoreInternoAcceso();
+
+        return [
+            'chiave' => 'pianificatore',
+            'a_posto' => $aPosto,
+            'frase' => $gira ? 'Il pianificatore gira.'
+                : ($aPosto ? 'Il pianificatore gira mentre usi il programma.' : 'Il pianificatore non gira: scadenze e promemoria non si aggiornano.'),
+            'azione' => ! $aPosto && self::modoDelPianificatoreInterno() === 'interruttore'
+                ? ['etichetta' => 'Accendi il pianificatore interno', 'url' => route('impostazioni.generali').'#pianificatore-interno']
+                : null,
+        ];
+    }
+
+    /** Un giro recente, o il pianificatore interno che gira mentre si usa il programma. */
+    private static function qualcosaFaGirareILavori(): bool
+    {
+        return StatoDelPianificatore::vivo() || StatoDelPianificatore::pianificatoreInternoAcceso();
+    }
+
+    /** @return array{chiave: string, a_posto: bool, frase: string, azione: null} */
+    private static function controlloDellaCoda(): array
+    {
+        $quanti = StatoDelPianificatore::lavoriInAttesa();
+        $arretrato = StatoDelPianificatore::arretrato();
+
+        $gira = self::qualcosaFaGirareILavori();
+
+        return [
+            'chiave' => 'coda',
+            'a_posto' => $quanti === 0 || ($gira && ! $arretrato),
+            'frase' => match (true) {
+                $quanti === 0 => 'Nessun lavoro in attesa.',
+                ! $gira => $quanti === 1 ? 'Un lavoro aspetta il pianificatore, che non gira.' : "{$quanti} lavori aspettano il pianificatore, che non gira.",
+                $arretrato => $quanti === 1 ? 'Un lavoro aspetta da tempo: non parte.' : "{$quanti} lavori aspettano da tempo: non partono.",
+                default => $quanti === 1 ? 'Un lavoro in attesa, parte fra poco.' : "{$quanti} lavori in attesa, partono fra poco.",
+            },
+            'azione' => null,
+        ];
     }
 
     /**

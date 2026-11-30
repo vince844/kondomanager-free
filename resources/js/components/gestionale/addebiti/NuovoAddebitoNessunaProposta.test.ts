@@ -50,7 +50,9 @@ describe('nessuna proposta: due delibere diverse dell\'opera', () => {
         expect(pulito(nota?.textContent)).toContain('Nessuna persona proposta.');
         expect(pulito(nota?.textContent)).toContain(FRASE);
         const righe = [...document.body.querySelectorAll('[data-testid="persona"]')];
-        expect(righe.map((r) => pulito(r.textContent))).toEqual(['Ida Romano — titolare oggi', 'Mario Rossi — è stato titolare dal 01/01/2019 al 31/03/2026']);
+        expect(righe.map((r) => pulito(r.textContent))).toEqual(['Ida Romano titolare oggi', 'Mario Rossi è stato titolare dal 01/01/2019 al 31/03/2026']);
+        // L'avviso sta nel riquadro arancio delle finestre.
+        expect(nota?.className).toContain('bg-amber-50');
         expect(righe.map((r) => (r.querySelector('input') as HTMLInputElement).checked)).toEqual([false, false]);
         expect(document.body.querySelector('[data-testid="nessuna-persona"]')).toBeNull();
         expect((document.body.querySelector('[data-testid="registra-addebito"]') as HTMLButtonElement).disabled).toBe(true);
@@ -66,7 +68,7 @@ describe('nessuna proposta: due delibere diverse dell\'opera', () => {
 
         expect(document.body.querySelector('[data-testid="nessuna-proposta"]')).toBeNull();
         const righe = [...document.body.querySelectorAll('[data-testid="persona"]')];
-        expect(pulito(righe[0].textContent)).toBe('Ida Romano — titolare oggi (la proposta)');
+        expect(pulito(righe[0].textContent)).toBe('Ida Romano (la proposta) titolare oggi');
         expect((righe[0].querySelector('input') as HTMLInputElement).checked).toBe(true);
     });
 });

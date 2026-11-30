@@ -103,18 +103,34 @@ defineEmits(['update:open']);
           <!-- 3 — Chi concede cosa -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Chi può concedere quale ruolo</h3>
-            <p class="mb-3">
-              Chi non è amministratore — il collaboratore, o un ruolo su misura con i permessi degli utenti — assegna solo i ruoli <strong>utente</strong> e <strong>fornitore</strong>: creare e correggere le utenze dei condòmini e dei fornitori è il suo mestiere. Gli altri ruoli — amministratore, collaboratore e i ruoli su misura — governano l'installazione: li assegna solo un amministratore, e nella tendina degli altri non compaiono.
-            </p>
-            <p class="mb-3">
-              Per lo stesso motivo chi non è amministratore gestisce solo gli account che hanno i ruoli utente e fornitore e nessun permesso aggiuntivo che lui non ha. Gli altri account li gestisce solo l'amministratore: chi non lo è non ne apre la scheda e non li sospende, non li riattiva, non li reinvita, non li elimina e non ne cambia la verifica dell'email, e nell'elenco quei comandi non compaiono. Vale anche per il proprio account del collaboratore: nome ed email si cambiano nelle impostazioni, in «Profilo», e la password in «Password».
-            </p>
-            <p class="mb-3">
-              Dare poteri chiede la password: concedere un ruolo diverso da utente e fornitore o un permesso aggiuntivo (tranne quelli sui propri contenuti), cambiare l'email di un account che non è solo utente o fornitore o che ha un permesso aggiuntivo (tranne quelli sui propri contenuti), creare o modificare un ruolo su misura, cambiare il ruolo predefinito dei nuovi utenti e accendere la registrazione pubblica quando quel ruolo non è utente o fornitore ti chiedono di ridigitarla, se non l'hai fatto negli ultimi quindici minuti. La password si ridigita in una finestra sulla stessa pagina: quello che hai scritto resta nel modulo e, dopo la conferma, il salvataggio riparte da solo.
-            </p>
-            <p class="mb-3">
-              Un invito del modulo «Inviti» non dà poteri: chi lo accetta riceve il ruolo predefinito dei nuovi utenti solo se è utente o fornitore, altrimenti riceve utente. L'email di attivazione di un account già creato, anche quella di «Reinvita», non cambia il ruolo: l'account tiene quello che ha. Un altro ruolo si assegna dalla sua scheda, con le regole qui sopra.
-            </p>
+            <div class="mb-3 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+              <div class="grid gap-1 p-3 sm:grid-cols-[10rem_1fr] sm:gap-3">
+                <p class="font-bold text-slate-900 dark:text-white">Utente e fornitore</p>
+                <p>Chi non è amministratore — il collaboratore, o un ruolo su misura con i permessi degli utenti — assegna solo questi ruoli: creare e correggere le utenze dei condòmini e dei fornitori è il suo mestiere.</p>
+              </div>
+              <div class="grid gap-1 p-3 sm:grid-cols-[10rem_1fr] sm:gap-3">
+                <p class="font-bold text-slate-900 dark:text-white">Gli altri ruoli</p>
+                <p>Amministratore, collaboratore e i ruoli su misura governano l'installazione: li assegna solo un amministratore, e nella tendina degli altri non compaiono.</p>
+              </div>
+            </div>
+            <ul class="mb-4 list-disc space-y-2 pl-5">
+              <li>Per lo stesso motivo chi non è amministratore gestisce solo gli account che hanno i ruoli <strong>utente</strong> e <strong>fornitore</strong> e nessun permesso aggiuntivo che lui non ha.</li>
+              <li>Gli altri account li gestisce solo l'amministratore: chi non lo è non ne apre la scheda e non li sospende, non li riattiva, non li reinvita, non li elimina e non ne cambia la verifica dell'email, e nell'elenco quei comandi non compaiono.</li>
+              <li>Vale anche per il proprio account del collaboratore: nome ed email si cambiano nelle impostazioni, in «Profilo», e la password in «Password».</li>
+            </ul>
+            <p class="mb-2"><strong>Dare poteri chiede la password.</strong> Queste azioni ti chiedono di ridigitarla, se non l'hai fatto negli ultimi quindici minuti:</p>
+            <ul class="mb-2 list-disc space-y-1 pl-5">
+              <li>concedere un ruolo diverso da utente e fornitore o un permesso aggiuntivo (tranne quelli sui propri contenuti);</li>
+              <li>cambiare l'email di un account che non è solo utente o fornitore o che ha un permesso aggiuntivo (tranne quelli sui propri contenuti);</li>
+              <li>creare o modificare un ruolo su misura;</li>
+              <li>cambiare il ruolo predefinito dei nuovi utenti e accendere la registrazione pubblica quando quel ruolo non è utente o fornitore.</li>
+            </ul>
+            <p class="mb-3">La password si ridigita in una finestra sulla stessa pagina: quello che hai scritto resta nel modulo e, dopo la conferma, il salvataggio riparte da solo.</p>
+            <ul class="mb-3 list-disc space-y-2 pl-5">
+              <li>Un invito del modulo «Inviti» non dà poteri: chi lo accetta riceve il ruolo predefinito dei nuovi utenti solo se è utente o fornitore, altrimenti riceve utente.</li>
+              <li>L'email di attivazione di un account già creato, anche quella di «Reinvita», non cambia il ruolo: l'account tiene quello che ha.</li>
+              <li>Un altro ruolo si assegna dalla sua scheda, con le regole qui sopra.</li>
+            </ul>
             <div class="flex gap-3 p-4 bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-200 dark:border-amber-800">
               <KeyRound class="w-5 h-5 text-amber-600 shrink-0" />
               <div>

@@ -6,6 +6,8 @@
 namespace App\Livewire\Installer;
 
 use App\Services\Installer\ControlloDatabaseVuoto;
+use App\Support\Errori\MessaggioPerLaPagina;
+use App\Support\RilevatoreDelLocale;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Livewire\Attributes\On;
@@ -19,6 +21,15 @@ class FixedEnvironmentSettings extends Component
     public string $appUrl = '';
 
     public string $appLocale = '';
+
+    /**
+     * «Dove installi KondoManager?»: `questo_computer` o `server` (`RilevatoreDelLocale`). Arriva già scelta secondo l'indirizzo, con la ragione; decide chi
+     * installa. Dopo i seeder diventa «Portale dei condòmini» e «Pianificatore interno» (`InstallerWizard::scriviDoveInstalli()`).
+     */
+    public string $doveInstalli = '';
+
+    /** Chi installa l'ha scelta lui: da qui il rilevatore non la cambia più, anche se l'indirizzo cambia. */
+    public bool $doveScelto = false;
 
     // --- DATABASE PROPERTIES ---
     public bool $isDatabaseRequired = false;
@@ -56,6 +67,7 @@ class FixedEnvironmentSettings extends Component
             'appName' => 'required|string|max:255',
             'appUrl' => 'required|string',
             'appLocale' => 'required|string|in:'.implode(',', array_keys(config('installer.available_locales', []))),
+            'doveInstalli' => 'required|in:'.RilevatoreDelLocale::SU_QUESTO_COMPUTER.','.RilevatoreDelLocale::SU_UN_SERVER,
         ];
 
         if ($this->isDatabaseRequired) {
@@ -71,6 +83,7 @@ class FixedEnvironmentSettings extends Component
             'appName' => __('installer.fields.app_name.label'),
             'appUrl' => __('installer.fields.app_url.label'),
             'appLocale' => __('installer.fields.app_locale.label'),
+            'doveInstalli' => __('installer.fields.dove_installi.label'),
             'dbHost' => __('installer.fields.db_host.label'),
             'dbPort' => __('installer.fields.db_port.label'),
             'dbDatabase' => __('installer.fields.db_database.label'),
@@ -110,6 +123,10 @@ class FixedEnvironmentSettings extends Component
                 $this->appName = $data['app_name'] ?? $this->appName;
                 $this->appUrl = $data['app_url'] ?? $this->appUrl;
                 $this->appLocale = $data['app_locale'] ?? $this->appLocale;
+                if (in_array($data['dove_installi'] ?? null, [RilevatoreDelLocale::SU_QUESTO_COMPUTER, RilevatoreDelLocale::SU_UN_SERVER], true)) {
+                    $this->doveInstalli = $data['dove_installi'];
+                    $this->doveScelto = true;
+                }
 
                 $this->dbConnection = $data['db_connection'] ?? $this->dbConnection;
                 $this->dbHost = $data['db_host'] ?? $this->dbHost;
@@ -119,16 +136,25 @@ class FixedEnvironmentSettings extends Component
                 $this->dbPassword = $data['db_password'] ?? $this->dbPassword;
             }
         } catch (\Exception $e) {
-            $this->dispatch('wizard.error', ['message' => "Failed to load progress: {$e->getMessage()}"]);
+            $this->dispatch('wizard.error', ['message' => MessaggioPerLaPagina::guasto($e, 'installazione: lettura dei dati salvati')]);
 
             return;
         }
+
+        $this->proponiDoveInstalli();
 
         $this->dispatch('wizard.canProceed');
     }
 
     public function updated(string $property): void
     {
+        if ($property === 'appUrl') {
+            $this->proponiDoveInstalli();
+        }
+        if ($property === 'doveInstalli') {
+            $this->doveScelto = true;
+        }
+
         $this->validateOnly($property);
         if ($this->getErrorBag()->isEmpty($property)) {
             $this->dispatch('wizard.canProceed');
@@ -145,6 +171,7 @@ class FixedEnvironmentSettings extends Component
             'app_name' => $this->formatEnvValue($this->appName),
             'app_url' => $this->appUrl,
             'app_locale' => $this->appLocale,
+            'dove_installi' => $this->doveInstalli,
         ];
 
         if ($this->isDatabaseRequired) {
@@ -230,6 +257,28 @@ class FixedEnvironmentSettings extends Component
         $progress['pending_app_name'] = $this->appName;
 
         File::put($progressFile, json_encode($progress, JSON_PRETTY_PRINT));
+    }
+
+    /**
+     * La risposta che il rilevatore propone per l'indirizzo scritto, finché chi installa non ha scelto lui. Senza un indirizzo non propone niente.
+     */
+    private function proponiDoveInstalli(): void
+    {
+        if ($this->doveScelto) {
+            return;
+        }
+
+        $this->doveInstalli = RilevatoreDelLocale::dove($this->appUrl)['dove'] ?? '';
+    }
+
+    /** La ragione della risposta proposta («La prima è già scelta perché…»); nessuna quando l'ha scelta chi installa o non c'è un indirizzo. */
+    public function ragioneDiDoveInstalli(): ?string
+    {
+        if ($this->doveScelto) {
+            return null;
+        }
+
+        return RilevatoreDelLocale::dove($this->appUrl)['ragione'] ?? null;
     }
 
     private function sanitizeInputs(): void

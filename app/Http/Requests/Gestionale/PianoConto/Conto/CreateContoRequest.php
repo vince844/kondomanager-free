@@ -7,6 +7,7 @@ namespace App\Http\Requests\Gestionale\PianoConto\Conto;
 
 use App\Models\Gestionale\Conto;
 use App\Services\Gestionale\BloccoDellaVoce;
+use App\Services\Gestionale\CodiceDellaVoce;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -135,6 +136,12 @@ class CreateContoRequest extends FormRequest
                 $siCambia = (Conto::pianiCheBloccanoLaVoce([(int) $padre->id])[(int) $padre->id] ?? []) === []
                     && ! Conto::where('parent_id', $padre->id)->get(['tipo'])->contains(fn (Conto $f) => Conto::segnoDelTipo((string) $f->tipo) === Conto::segnoDelTipo((string) $padre->tipo));
                 $validator->errors()->add('tipo', BloccoDellaVoce::rifiutoDelTipoSottoIlCapitolo((string) $this->input('tipo'), (string) $padre->nome, $siCambia));
+            }
+
+            // Il codice è unico dentro il piano (`CodiceDellaVoce`): il rifiuto nomina la voce che lo usa.
+            if (is_string($this->input('codice'))
+                && ($usataDa = CodiceDellaVoce::usatoDa((int) $this->route('pianoConto')?->id, $this->input('codice'))) !== null) {
+                $validator->errors()->add('codice', CodiceDellaVoce::rifiuto($usataDa));
             }
 
             // Il meno si rifiuta su ogni voce, di spesa o di entrata: il segno lo decide il tipo, e il motore legge il valore assoluto.

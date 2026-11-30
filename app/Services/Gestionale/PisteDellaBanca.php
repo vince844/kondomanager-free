@@ -281,7 +281,9 @@ final class PisteDellaBanca
                 ->whereNull('f.deleted_at'))
             ->orderBy('sc.data_competenza')->orderBy('sc.id')
             ->get(['sc.id as scrittura_id', 'sc.data_competenza', 'sc.numero_protocollo', 'sc.causale', 'sc.tipo_movimento', 'rs.tipo_riga', 'rs.importo', 'ca.nome as cassa',
-                'pf.id as pagamento_id', 'pf.fornitore_id',
+                // Il fornitore del pagamento, o quello scritto sulla registrazione (una regolazione immediata): due regolazioni dello stesso fornitore con la
+                // stessa causale si riconoscono, di due fornitori no.
+                'pf.id as pagamento_id', DB::raw('COALESCE(pf.fornitore_id, sc.fornitore_id) as fornitore_id'),
                 DB::raw('(SELECT MIN(r2.anagrafica_id) FROM righe_scritture r2 WHERE r2.scrittura_id = sc.id) as anagrafica_id'),
                 DB::raw('(SELECT MIN(r3.voce_spesa_id) FROM righe_scritture r3 WHERE r3.scrittura_id = sc.id) as voce_id')])
             ->map(fn ($r) => [

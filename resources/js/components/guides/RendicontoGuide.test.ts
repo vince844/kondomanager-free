@@ -125,10 +125,12 @@ const casi: Caso[] = [
     },
     {
         nome: 'Conguaglio', file: 'RendicontoConguaglioGuide', testid: 'guida-rendiconto-conguaglio',
-        parti: ['Una proposta', 'Come si legge una riga', 'Le gestioni e le uscite che nessuno paga', 'Le stampe e i fogli per i condòmini',
+        parti: ['Una proposta', 'Come si legge una riga', 'L\'inquilino senza rate', 'Le gestioni e le uscite che nessuno paga', 'Le stampe e i fogli per i condòmini',
             'Il conguaglio nelle altre schede'],
         frasi: [
             'da approvare dall\'assemblea: il programma la calcola e la stampa, non la registra',
+            'Sono i dati di tutti i condòmini.',
+            'la chiede il condominio a chi ha le rate; l\'inquilino gliela rimborsa con il prospetto',
             'Il segno più vuol dire da versare, il segno meno a credito.',
             'non c\'è una riga di arrotondamenti',
             'Il programma propone la persona, l\'importo e la causale',
@@ -137,7 +139,8 @@ const casi: Caso[] = [
         sorgenti: [`${PAGINE}/Conguaglio.vue`, SCHEDE, 'resources/js/components/gestionale/rendiconto/InvioDeiFogli.vue',
             'resources/js/components/gestionale/rendiconto/UltimoInvioDelFoglio.vue', 'resources/js/lib/gestionale/rendiconto/invioDeiFogli.ts',
             'resources/js/components/gestionale/addebiti/NuovoAddebitoDialog.vue', `${SERVIZI}/ConguaglioDelRendiconto.php`, `${SERVIZI}/ControlliDelConguaglio.php`,
-            `${PAGINE}/Sintesi.vue`, `${PAGINE}/RiepilogoFinanziario.vue`],
+            `${PAGINE}/Sintesi.vue`, `${PAGINE}/RiepilogoFinanziario.vue`, 'resources/js/components/gestionale/rendiconto/InquilinoSenzaRate.vue',
+            'resources/js/lib/gestionale/rendiconto/inquilinoSenzaRate.ts'],
     },
     {
         nome: 'Controlli', file: 'RendicontoControlliGuide', testid: 'guida-rendiconto-controlli',

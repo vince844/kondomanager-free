@@ -124,7 +124,7 @@ class StatoDellaConvocazione
             'comune' => $mancaAllAvviso !== null && $gestisce ? [
                 'perche' => EmissioneDelleConvocazioni::cheCosaMancaInBreve($assemblea), 'lungo' => $mancaAllAvviso] : null,
             'foglio' => ['quante' => $aMano],
-            'email_semplice' => 'L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3; Cass. 16399/2025).',
+            'email_semplice' => 'L\'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3).',
             'riconvoca' => [
                 'si_puo' => $gestisce && $assemblea->stato === StatoAssemblea::CONVOCATA,
                 'perche' => $assemblea->stato === StatoAssemblea::IN_PREPARAZIONE ? 'Finché non è spedita, le date si cambiano nel passo «Date e ordine del giorno».'

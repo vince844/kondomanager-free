@@ -11,8 +11,10 @@ namespace App\Support;
  *
  * La radice è l'indirizzo configurato dell'installazione (`APP_URL`, senza la barra finale, con la sua
  * sottocartella), qualunque sia l'host della richiesta. Quando `APP_URL` è il valore di serie (vuoto,
- * senza `http://` o `https://` davanti, o con host `localhost`, `127.0.0.1` o `[::1]`) la radice è
- * quella della richiesta, con lo schema che le dà `AppServiceProvider`.
+ * senza `http://` o `https://` davanti) o porta alla macchina stessa (`localhost`, `*.localhost`,
+ * `127.x`, `[::1]`: `RilevatoreDelLocale::eLaMacchinaStessa()`) la radice è quella della richiesta,
+ * con lo schema che le dà `AppServiceProvider`. Un `.test` o un indirizzo della rete locale resta la
+ * radice dei link: l'host della richiesta si può falsificare, e lì non serve fidarsene.
  *
  * Il percorso arriva relativo, con la sua query (`route(..., false)`, `URL::temporarySignedRoute(...,
  * absolute: false)`), e la radice configurata gli si mette davanti come stringa: lo schema e l'host del
@@ -20,9 +22,6 @@ namespace App\Support;
  */
 final class RadiceDeiLink
 {
-    /** Gli host di un `APP_URL` lasciato al valore di serie o puntato sulla macchina stessa. */
-    private const HOST_DI_SERIE = ['localhost', '127.0.0.1', '[::1]'];
-
     /** L'indirizzo intero di un percorso relativo (`/reset-password/…?email=…`). */
     public static function url(string $percorso): string
     {
@@ -42,7 +41,7 @@ final class RadiceDeiLink
         $schema = strtolower((string) parse_url($indirizzo, PHP_URL_SCHEME));
         $host = strtolower((string) parse_url($indirizzo, PHP_URL_HOST));
 
-        if (! in_array($schema, ['http', 'https'], true) || $host === '' || in_array($host, self::HOST_DI_SERIE, true)) {
+        if (! in_array($schema, ['http', 'https'], true) || $host === '' || RilevatoreDelLocale::eLaMacchinaStessa($host)) {
             return null;
         }
 

@@ -8,6 +8,7 @@ namespace App\Console\Commands;
 use App\Services\System\SystemFinalizer;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
+use Symfony\Component\Console\Terminal;
 
 /**
  * Allinea un database già installato al codice in esecuzione: quello che la pagina di
@@ -29,6 +30,9 @@ use Illuminate\Support\Facades\Schema;
  *
  * Idempotente: su un database già allineato non cambia niente. Su un database vuoto si ferma:
  * quello è lavoro per `kondomanager:installa`.
+ *
+ * Un passo che non riesce senza fermare l'aggiornamento (permessi, comuni, ATECO) si scrive «SALTATO», con la frase di che cosa
+ * manca e come rilanciarlo; il comando esce comunque con 0.
  */
 class AggiornaCommand extends Command
 {
@@ -54,10 +58,65 @@ class AggiornaCommand extends Command
 
         // L'elenco è del finalizer, non di questo comando: le due vie d'aggiornamento percorrono
         // gli stessi passi per costruzione (vedi SystemFinalizer::passiDatabase()).
+        $migrazioniDiPrima = $finalizer->migrazioniNelRegistro();
+        $saltati = [];
+
         foreach ($finalizer->passiDatabase() as $nome => $passo) {
-            $this->components->task(self::ETICHETTE[$nome] ?? $nome, $passo);
+            if (! $this->eseguiPasso(self::ETICHETTE[$nome] ?? $nome, $passo)) {
+                $saltati[] = $nome;
+            }
         }
 
+        $finalizer->ricordaPassiSaltati($saltati, $finalizer->migrazioniApplicate($migrazioniDiPrima));
+        $this->spiegaPassiSaltati($saltati);
+
+        // Un passo saltato non è un fallimento: l'entrypoint dell'immagine gira con `set -e`, e un'uscita diversa da zero
+        // fermerebbe l'avvio di un'installazione che funziona.
         return self::SUCCESS;
+    }
+
+    /** Come `components->task`, con «SALTATO» al posto di «DONE» per un passo che restituisce `false`. */
+    private function eseguiPasso(string $etichetta, callable $passo): bool
+    {
+        $this->output->write("  {$etichetta} ", false);
+        $inizio = microtime(true);
+
+        try {
+            $riuscito = $passo() !== false;
+        } catch (\Throwable $e) {
+            $this->chiudiRiga($etichetta, $inizio, '<fg=red;options=bold>FAIL</>');
+
+            throw $e;
+        }
+
+        $this->chiudiRiga($etichetta, $inizio, $riuscito ? '<fg=green;options=bold>DONE</>' : '<fg=yellow;options=bold>SALTATO</>');
+
+        return $riuscito;
+    }
+
+    private function chiudiRiga(string $etichetta, float $inizio, string $esito): void
+    {
+        $tempo = ' '.number_format((microtime(true) - $inizio) * 1000, 2).'ms';
+        $larghezza = min((new Terminal)->getWidth(), 150);
+        $punti = max($larghezza - mb_strlen($etichetta) - mb_strlen($tempo) - 12, 2);
+
+        $this->output->writeln('<fg=gray>'.str_repeat('.', $punti).$tempo.'</> '.$esito);
+    }
+
+    /** @param  list<string>  $saltati */
+    private function spiegaPassiSaltati(array $saltati): void
+    {
+        if ($saltati === []) {
+            return;
+        }
+
+        $descritti = SystemFinalizer::descrivi($saltati);
+        $nomi = implode(', ', array_column($descritti, 'nome'));
+        $quanti = [2 => 'Due', 3 => 'Tre'][count($descritti)] ?? count($descritti);
+
+        $this->newLine();
+        $this->warn(count($descritti) === 1 ? "Un passo non è riuscito: {$nomi}." : "{$quanti} passi non sono riusciti: {$nomi}.");
+        $this->line('L\'installazione funziona, ma '.implode('; ', array_column($descritti, 'conseguenza')).'.');
+        $this->line('Rilancia: php artisan kondomanager:aggiorna (il motivo è nel registro degli errori).');
     }
 }

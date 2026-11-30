@@ -36,7 +36,7 @@ Route::get('/', WelcomeController::class)
 | User Routes
 |--------------------------------------------------------------------------
 */
-Route::resource('/utenti', UserController::class)
+Route::resource('/utenti', UserController::class)->except(['show']) // `show` mai scritta (`RotteSenzaMetodiVuotiTest`)
     ->middleware(['auth', 'verified']);
 
 Route::put('/utenti/{user}/suspend', [UserStatusController::class, 'suspend'])
@@ -64,7 +64,7 @@ Route::put('/utenti/{user}/toggle-verification', UserVerifyController::class)
 | Roles Routes
 |--------------------------------------------------------------------------
 */
-Route::resource('/ruoli', RoleController::class)
+Route::resource('/ruoli', RoleController::class)->except(['show']) // mai scritta
     ->middleware(['auth', 'verified']);
 
 Route::delete('roles/{role}/permissions/{permission}', RevokePermissionFromRoleController::class)
@@ -130,7 +130,7 @@ Route::get('/ateco/cerca', CercaAtecoController::class)
 | Condomini Routes
 |--------------------------------------------------------------------------
 */
-Route::resource('/condomini', CondominioController::class)
+Route::resource('/condomini', CondominioController::class)->except(['show']) // la pagina del condominio è nel gestionale
     ->middleware(['auth', 'verified', 'role_or_permission:amministratore|collaboratore|Visualizza condomini'])
     ->parameters([
         'condomini' => 'condominio',
@@ -348,7 +348,7 @@ Route::get('/system/run-scheduler', function (Request $request) {
     // 1. ATOMIC LOCK (Protezione Anti-Sovrapposizione)
     // Se lo scheduler è lento e dura più di 1 minuto, impediamo che
     // ne parta un secondo in parallelo che impallerebbe la CPU/RAM.
-    // Il lock scade automaticamente dopo 50 secondi.
+    // Il lock scade automaticamente dopo 50 secondi. È lo stesso blocco del pianificatore alle richieste.
     $lock = Cache::lock('scheduler_running', 50);
 
     if (! $lock->get()) {
@@ -359,17 +359,36 @@ Route::get('/system/run-scheduler', function (Request $request) {
         ], 429);
     }
 
+    \App\Services\RegistroModifiche\ContestoDelRegistro::apriAutore(\App\Services\RegistroModifiche\Autore::programma('pianificato', 'lavoro pianificato'));
     try {
-        // Eseguiamo lo scheduler
-        Artisan::call('schedule:run');
+        $inizio = microtime(true);
+
+        // A metà di un aggiornamento (file nuovi, database non migrato) non parte niente: né lo scheduler né la coda.
+        if (\App\Support\Pianificatore\AggiornamentoNonFinito::adesso()) {
+            return response()->json([
+                'status' => 'skipped',
+                'message' => 'Aggiornamento non ancora finito: niente parte finché non è finito.',
+                'coda' => 'aggiornamento',
+                'timestamp' => now()->toDateTimeString(),
+            ]);
+        }
+
+        // Lo scheduler, con la sorgente «webhook» nel battito: al più una volta al minuto, con lo stesso segno del pianificatore alle richieste.
+        \App\Support\Pianificatore\StatoDelPianificatore::unGiroAlMinuto('webhook');
+
+        // Poi la coda, a prescindere da SCHEDULE_QUEUE_WORKER: sotto lo stesso blocco, nel tetto dei 25 secondi della chiamata. Le email ferme da più
+        // di 72 ore non partono: le trattiene l'ascoltatore della coda.
+        $coda = app(\App\Services\Sistema\SvuotaLaCoda::class)->svuota(microtime(true) - $inizio);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Scheduler eseguito (WEB).',
+            'coda' => $coda['esito'],
             'timestamp' => now()->toDateTimeString(),
         ]);
 
     } finally {
+        \App\Services\RegistroModifiche\ContestoDelRegistro::chiudiAutore();
         // Rilasciamo il blocco immediatamente dopo aver finito
         $lock->release();
     }

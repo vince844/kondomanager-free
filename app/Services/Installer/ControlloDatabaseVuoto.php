@@ -29,15 +29,20 @@ class ControlloDatabaseVuoto
     public const CHIAVE_PROGRESSO = 'database_preparato';
 
     /**
-     * I nomi delle tabelle (le viste no) della connessione data.
+     * I nomi delle tabelle (le viste no) del database della connessione data, e di nessun altro.
+     *
+     * Lo schema va detto: `getTables()` senza argomento elenca le tabelle di **tutti** i database che l'utente vede, e con `root` su un server in
+     * locale (o dove un utente ha più database) un database vuoto risultava pieno e l'installazione non partiva (1.12.0-beta.14 e .15).
      *
      * @return list<string>
      */
     public function tabelle(string $connessione): array
     {
+        $schema = Schema::connection($connessione);
+
         return array_values(array_map(
             fn (array $tabella) => (string) $tabella['name'],
-            Schema::connection($connessione)->getTables(),
+            $schema->getTables($schema->getCurrentSchemaListing()),
         ));
     }
 
@@ -88,6 +93,9 @@ class ControlloDatabaseVuoto
         )]);
 
         try {
+            // La connessione si apre sempre, anche sul database preparato dal wizard (dove le tabelle non si contano): una
+            // password cambiata deve fermare qui, prima del `.env` e di `migrate:fresh`.
+            DB::connection('installer_controllo')->getPdo();
             $this->controlla('installer_controllo', $credenziali['database'], $preparatoDalWizard);
         } finally {
             DB::purge('installer_controllo');

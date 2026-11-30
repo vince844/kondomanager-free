@@ -177,7 +177,6 @@ function haGuardiaRiconoscibile(string $classe, string $metodo): bool
  */
 const SCOPERTI_NOTI = [
     'App\Http\Controllers\Gestionale\Casse\CassaController@edit',
-    'App\Http\Controllers\Gestionale\Casse\CassaController@show',
     'App\Http\Controllers\Gestionale\Contributi\ContributoVersatoController@edit',
     'App\Http\Controllers\Gestionale\Contributi\ContributoVersatoController@update',
     'App\Http\Controllers\Gestionale\Esercizi\EsercizioController@edit',
@@ -192,7 +191,6 @@ const SCOPERTI_NOTI = [
     'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@destroy',
     'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@edit',
     'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@index',
-    'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@show',
     'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@store',
     'App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController@update',
     'App\Http\Controllers\Gestionale\Immobili\Documenti\ImmobileDocumentoController@create',

@@ -6,7 +6,8 @@
 /**
  * Coda 187 — nella vendita la pagina chiede «Togli … dal condominio» per chi vende, dal pannello (`esce_dal_condominio`): spuntata di serie se dopo l'atto
  * non gli resta niente nel condominio, senza spunta se gli resta un'unità; toccata, la scelta resta dell'amministratore. Le persone spuntate partono con la
- * registrazione (`togli_dal_condominio`).
+ * registrazione (`togli_dal_condominio`). La stessa casella nella successione (il defunto), alla fine della locazione (il conduttore) e all'estinzione
+ * dell'usufrutto (l'usufruttuario), con la parola del riquadro che segue il tipo; nella costituzione dell'usufrutto non c'è.
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -41,14 +42,14 @@ type Pagina = VueWrapper<InstanceType<typeof PassaggioNew>>;
 
 const MARIO = { id: 10, anagrafica: { id: 1, nome: 'Mario Rossi', codice_fiscale: null }, tipologia: 'proprietario', quota: 100, data_inizio: '2019-01-01', data_fine: null };
 
-function monta(): Pagina {
+function monta(tipo = 'vendita', titolare: typeof MARIO = MARIO): Pagina {
     return shallowMount(PassaggioNew, {
         props: {
             condominio: { id: 1, nome: 'Condominio Demo' } as never,
             immobile: { id: 7, nome: 'Interno 7' } as never,
-            tipo: 'vendita',
+            tipo,
             rigaPreselezionata: 10,
-            titolari: [MARIO],
+            titolari: [titolare],
             anagrafiche: [],
             pertinenze: [],
             rateEmesseCount: 3,
@@ -101,5 +102,49 @@ describe('chi vende e il condominio', () => {
         vm(w).anteprima = pannello(['Interno B']);
         await flushPromises();
         expect(vm(w).form.togli_dal_condominio).toEqual([1]);
+    });
+});
+
+describe('chi esce e il condominio, negli altri passaggi', () => {
+    test.each([
+        ['successione', MARIO, 'Il defunto e il condominio'],
+        ['fine_locazione', { ...MARIO, tipologia: 'inquilino' }, 'Chi lascia l\'affitto e il condominio'],
+        ['usufrutto', { ...MARIO, tipologia: 'usufruttuario' }, 'L\'usufruttuario e il condominio'],
+    ])('%s: la casella c\'è, spuntata di serie, con la parola del tipo, e parte con la registrazione', async (tipo, titolare, titolo) => {
+        const w = monta(tipo, titolare);
+        vm(w).anteprima = pannello([]);
+        await flushPromises();
+
+        const riquadro = w.find('[data-testid="esce-dal-condominio"]');
+        expect(riquadro.text()).toContain(titolo);
+        expect(riquadro.text()).toContain('Togli Mario Rossi dal condominio');
+        expect(vm(w).form.togli_dal_condominio).toEqual([1]);
+        expect((w.vm as unknown as { corpoRegistrazione: () => { togli_dal_condominio: number[] } }).corpoRegistrazione().togli_dal_condominio).toEqual([1]);
+    });
+
+    test('nella costituzione dell\'usufrutto il riquadro non c\'è e niente parte', async () => {
+        const w = monta('usufrutto');
+        vm(w).anteprima = pannello([]);
+        await flushPromises();
+
+        expect(w.find('[data-testid="esce-dal-condominio"]').exists()).toBe(false);
+        expect((w.vm as unknown as { corpoRegistrazione: () => { togli_dal_condominio: number[] } }).corpoRegistrazione().togli_dal_condominio).toEqual([]);
+    });
+});
+
+describe('la guida del passaggio', () => {
+    test('la scheda «Chi esce dal condominio» nomina i quattro passaggi e dice che decide l\'amministratore', async () => {
+        const Guida = (await import('@/components/guides/PassaggioProprietaGuide.vue')).default;
+        const passa = { template: '<div><slot /></div>' };
+        const { mount } = await import('@vue/test-utils');
+        const w = mount(Guida, { props: { open: true }, global: { stubs: { Sheet: passa, SheetContent: passa, SheetHeader: passa, SheetTitle: passa, SheetDescription: passa } } });
+        const testo = w.text().replace(/\s+/g, ' ');
+
+        expect(testo).toContain('Chi esce dal condominio');
+        expect(testo).toContain('il defunto');
+        expect(testo).toContain('il conduttore');
+        expect(testo).toContain('l\'usufruttuario');
+        expect(testo).toContain('Decidi tu');
+        w.unmount();
     });
 });

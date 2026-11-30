@@ -53,11 +53,15 @@ export interface CasellaDellaPosta extends CasellaComune {
     sola_lettura: boolean;
     /** La posta mai provata (dopo l'aggiornamento): «Fai una prova quando puoi: gli invii continuano.». Null altrimenti. */
     consiglio?: string | null;
+    /** La posta dell'hosting: l'email dello studio (Impostazioni › Stampe) è un indirizzo, e le risposte vanno lì. */
+    risposte_allo_studio?: boolean;
 }
 
 export interface CasellaPecDelloStudio extends CasellaComune {
     valori: { indirizzo: string | null; server: string | null; porta: number; cifratura: 'ssl' | 'tls'; utente: string | null };
     password_impostata: boolean;
+    /** La password salvata c'è, ma con la chiave di adesso non si legge (Coda 881). */
+    password_illeggibile?: boolean;
     /** L'indirizzo PEC della carta dello studio (Impostazioni › Stampe), da proporre. */
     dalla_carta: string | null;
 }

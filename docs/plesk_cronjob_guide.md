@@ -1,8 +1,7 @@
 # Configurazione Cron Job su Plesk — KondoManager
 
 <!-- verifica-documentazione -->
-> **Stato:** Contiene affermazioni false — verificato il 31/07/2026 su 1.10.0-beta.32
-> La procedura operativa (due cron nativi, disattivazione di cron-job.org, verifica via heartbeat) è corretta e verificata sul codice; è falso solo il presupposto che `SCHEDULE_QUEUE_WORKER` valga `true` di default — nel codice e in .env.example il default è `false`, quindi il Passo 1 su un'installazione recente conferma un valore già impostato e sono semmai gli hosting condivisi a dover mettere `true` esplicitamente.
+> **Stato:** rivista il 28/11/2026 sulla 1.12.0-beta.16. Il valore di serie di `SCHEDULE_QUEUE_WORKER` è `false` (in `config/app.php` e in `.env.example`): il Passo 1 su un'installazione recente conferma un valore già impostato. La chiamata di cron-job.org fa partire anche i lavori in attesa, con il flag a `false`. La procedura dei due cron nativi resta quella giusta per Plesk.
 <!-- /verifica-documentazione -->
 
 > **Versione applicabile:** KondoManager v1.9.1+  
@@ -15,10 +14,10 @@
 
 KondoManager utilizza due meccanismi separati per le operazioni pianificate:
 
-- **Lo Scheduler Laravel** (`schedule:run`) — gestisce i task di manutenzione: pulizia log, controllo aggiornamenti, aggiornamento IP cron, e facoltativamente il worker delle code.
-- **Il Queue Worker** (`queue:work`) — processa i job asincroni: invio email, generazione PDF, rate programmazione.
+- **Lo Scheduler Laravel** (`schedule:run`) — gestisce i lavori in programma: pulizia, controllo aggiornamenti, comunicazioni programmate, promemoria delle convocazioni.
+- **Il Queue Worker** (`queue:work`) — fa partire i lavori in attesa: le scadenze nella Action inbox, i promemoria F24, le email, i PDF.
 
-Su hosting **senza accesso terminale** (es. Altervista, Netsons), KondoManager usa un unico punto di ingresso via webhook esterno (cron-job.org) e processa le code in modo sincrono dentro lo stesso scheduler. Questo approccio funziona perché quei server hanno timeout HTTP molto permissivi.
+Su hosting **senza accesso terminale** (es. Altervista, Netsons), KondoManager usa un unico punto di ingresso via webhook esterno (cron-job.org): la stessa chiamata fa girare lo scheduler e poi i lavori in attesa, entro un tempo massimo, a prescindere dal flag. Sul proprio computer non serve nessun cron: si accende «Pianificatore interno» in Impostazioni generali.
 
 **Plesk è diverso.** Offre cron job nativi da riga di comando CLI, timeout web ben più severi (30–60 secondi), e gestione dei processi separata. Mischiare i due approcci genera l'`Error 500` che probabilmente stai vedendo. Questa guida ti porta alla configurazione corretta in pochi passi.
 
@@ -34,25 +33,20 @@ Su hosting **senza accesso terminale** (es. Altervista, Netsons), KondoManager u
 
 ## Come funziona il flag `SCHEDULE_QUEUE_WORKER`
 
-KondoManager ha una variabile d'ambiente che controlla se il worker delle code deve girare dentro lo scheduler:
+KondoManager ha una variabile d'ambiente che dice se il worker delle code gira dentro lo scheduler:
 
 ```
 # .env
-SCHEDULE_QUEUE_WORKER=true   # default nella distro → worker sincrono dentro schedule:run
-SCHEDULE_QUEUE_WORKER=false  # corretto per Plesk → worker separato come cron autonomo
+SCHEDULE_QUEUE_WORKER=false  # valore di serie → i lavori in attesa li fa partire un cron separato (o cron-job.org, o Supervisor nelle immagini Docker)
+SCHEDULE_QUEUE_WORKER=true   # lo scheduler lancia un worker sincrono ogni minuto, dentro schedule:run
 ```
 
-<!-- rettifica -->
-> ⚠️ **Non è più vero — verificato il 31/07/2026 su 1.10.0-beta.32.** Il default nel codice è `false` dall'11/02/2026, e anche .env.example distribuisce `SCHEDULE_QUEUE_WORKER=false`. Conseguenze: (a) su Plesk il Passo 1 è già soddisfatto di default (non è la causa dell'Error 500 in un'installazione fresca); (b) le installazioni su hosting condiviso NON hanno il worker sincrono se non lo attivano esplicitamente — il documento afferma l'esatto contrario di quello che serve loro. Nota: anche il commento dentro config/app.php:158-161 dice «TRUE (default distro)» e contraddice il codice due righe sotto — quel commento è stato scritto il 01/07/2026, cinque mesi dopo che il default era già false.
-> *Prova:* config/app.php:169 `'scheduler_queue_worker' => env('SCHEDULE_QUEUE_WORKER', false)`; .env.example:18 `SCHEDULE_QUEUE_WORKER=false`; git blame config/app.php L169 = 7a7ad1d2 (2026-02-11); commento contraddittorio in config/app.php:158-161 introdotto da 82c5bb06 (2026-07-01)
-<!-- /rettifica -->
+Con il flag a `true` su Plesk, il worker gira dentro lo scheduler: se lo scheduler lo chiama cron-job.org, la chiamata dura fino a 55 secondi e il server web la interrompe → **Error 500**.
 
-Con il flag a `true` (default), lo scheduler tenta di processare le code durante la stessa chiamata HTTP di cron-job.org. Su Plesk, questa chiamata dura fino a 55 secondi e viene terminata dal server web → **Error 500**.
-
-La soluzione non richiede modifiche al codice: basta impostare il flag a `false` nel file `.env` e usare due cron nativi separati.
+La soluzione non richiede modifiche al codice: il flag resta (o torna) a `false` nel file `.env`, e si usano due cron nativi separati.
 
 > **⚠️ Importante — non modificare `config/app.php`**  
-> Il default del flag si trova in `config/app.php`, ma **non va toccato**. Quel file fa parte del codice distribuito a tutti gli utenti: cambiarlo romperebbe silenziosamente le installazioni su hosting condivisi (Altervista, Netsons) che dipendono dal valore `true`. La variabile va impostata **solo nel `.env`** della propria installazione.
+> Il valore di serie del flag si trova in `config/app.php`, ma **non va toccato**: quel file fa parte del codice distribuito a tutti, e un aggiornamento lo riscrive. La variabile va impostata **solo nel `.env`** della propria installazione.
 
 ---
 
@@ -282,7 +276,7 @@ cd /var/www/vhosts/tuodominio.it/httpdocs && \
 
 ## Note architetturali
 
-Questa configurazione è quella **nativa di Laravel su server con accesso CLI**: due processi indipendenti, nessun blocco incrociato, nessun timeout web. Gli altri utenti su hosting senza CLI (Altervista, Netsons) continuano a usare il flag a `true` con cron-job.org senza alcuna modifica — l'architettura di KondoManager supporta entrambi gli scenari tramite la stessa variabile d'ambiente.
+Questa configurazione è quella **nativa di Laravel su server con accesso CLI**: due processi indipendenti, nessun blocco incrociato, nessun timeout web. Gli hosting senza CLI (Altervista, Netsons) usano cron-job.org, che con la stessa chiamata fa partire anche i lavori in attesa; sul proprio computer basta «Pianificatore interno».
 
 ### Perché due cron separati e non uno solo
 

@@ -145,7 +145,7 @@ final class NotaSolidarieta
             // «Nessuna quota è intestata a …» lo dice, con la forma delle frasi dello storico.
             $salvo = $this->frasi->saldiIntestatiAllUnita($this->frasi->immobiliDelPassaggio($s)) ? FrasiObbligati::saldiDellUnita(true) : '';
             $testo = $s->riservaUsufrutto() ? sprintf(
-                'Dal %s %s, nudo proprietario, e %s, usufruttuario, rispondono in solido per i contributi di %s (art. 67 ult. co. disp. att. c.c.)%s. Se %s risponda anche di quelli non pagati da %s prima dell\'atto, negli esercizi %s e %s (art. 63 co. 4), la giurisprudenza non l\'ha chiarito: decide l\'amministratore. Nessuna quota è intestata %s per quel periodo%s: %s.%s%s',
+                'Dal %s %s, nudo proprietario, e %s, usufruttuario, rispondono in solido per i contributi di %s (art. 67 ult. co. disp. att. c.c.)%s. Se %s risponda anche di quelli non pagati da %s prima dell\'atto, negli esercizi %s e %s (art. 63 co. 4), la legge non lo dice: decide l\'amministratore. Nessuna quota è intestata %s per quel periodo%s: %s.%s%s',
                 $alGiorno, $s->entrante?->nome ?? 'chi è entrato', $s->uscente?->nome ?? 'chi è uscito', $unita,
                 match (true) {
                     $dopoLAtto > 0 => sprintf(': a nome di %s ne risultano oggi %s non pagati, %s%s', $s->uscente?->nome ?? 'chi è uscito', MoneyHelper::format($dopoLAtto), $criterio ? 'per contributi sorti da quel giorno in poi' : 'con scadenza da quel giorno in poi', $conLaCoppia($allAtto['dopo_lordo'], $allAtto['coperto'])),
@@ -158,7 +158,7 @@ final class NotaSolidarieta
                 ($criterio ? ' Per le spese straordinarie conta la data della delibera, per le altre la scadenza della rata.' : '')
                     . (($allAtto['senza_delibera'] ?? 0) > 0 ? sprintf(' Le spese straordinarie senza data della delibera (%s) sono contate prima dell\'atto.', MoneyHelper::format($allAtto['senza_delibera'])) : ''),
             ) : sprintf(
-                '%s risponde in solido con %s per i contributi di %s relativi agli esercizi %s e %s (art. 63 co. 4 disp. att. c.c.). Nessuna quota è intestata %s per quel periodo%s: %s.%s Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo (Cass. 11199/2021).%s',
+                '%s risponde in solido con %s per i contributi di %s relativi agli esercizi %s e %s (art. 63 co. 4 disp. att. c.c.). Nessuna quota è intestata %s per quel periodo%s: %s.%s Chi paga in forza della solidarietà ha regresso verso il venditore, salvo diverso accordo.%s',
                 $s->entrante?->nome ?? 'Chi è entrato', $s->uscente?->nome ?? 'chi è uscito', $unita, $corrente, $precedente,
                 FrasiObbligati::a($s->entrante?->nome ?? 'chi è entrato'), $salvo,
                 $residuoFrase,

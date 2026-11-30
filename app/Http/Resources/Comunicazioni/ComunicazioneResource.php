@@ -11,6 +11,7 @@ use App\Http\Resources\Condominio\CondominioResource;
 use App\Http\Resources\User\AutoreResource;
 use App\Support\Comunicazioni\PubblicazioneProgrammata;
 use Illuminate\Http\Request;
+use App\Http\Resources\Documenti\DocumentoResource;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
@@ -45,7 +46,12 @@ class ComunicazioneResource extends JsonResource
             'data_programmata' => PubblicazioneProgrammata::perModulo($this->programmata_per),
             'pubblicata_il' => $this->pubblicata_il?->diffForHumans(),
             'created_at'    => $this->created_at->diffForHumans(),
-            'created_by' => $this->whenLoaded('createdBy', function () {
+            // `when` e non `whenLoaded`: con l'autore eliminato la relazione è caricata e vuota, e le pagine leggono `created_by.user`.
+            'created_by' => $this->when($this->resource->relationLoaded('createdBy'), function () {
+                if ($this->createdBy === null) {
+                    return ['user' => ['id' => null, 'name' => DocumentoResource::AUTORE_ELIMINATO], 'anagrafica' => null];
+                }
+
                 return [
                     'user'       => new AutoreResource($this->createdBy),
                     // Della persona in rubrica dell'autore, id e nome (Coda 408): il resto sta nella sua scheda.

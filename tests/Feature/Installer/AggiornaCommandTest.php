@@ -66,7 +66,7 @@ it('le due vie d\'aggiornamento percorrono lo stesso elenco di passi, e l\'elenc
     expect($comando)->toContain('passiDatabase()')
         ->and($comando)->not->toContain('runMigrationsWithRetry(')
         ->and($comando)->not->toContain('caricaElencoComuni(')
-        ->and($finalizer)->toContain('foreach ($this->passiDatabase() as $passo)');
+        ->and($finalizer)->toContain('foreach ($this->passiDatabase() as $nome => $passo)');
 });
 
 it('da tabelle vuote il comando carica comuni e ATECO, non solo i permessi', function () {

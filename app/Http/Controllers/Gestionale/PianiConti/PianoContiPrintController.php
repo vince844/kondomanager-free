@@ -50,7 +50,7 @@ class PianoContiPrintController extends Controller
             $conto->setRelation('sottoconti', OrdinamentoConti::applica($conto->sottoconti, $ordina));
         });
 
-        // «Totale preventivo» è la somma delle sole voci di spesa; le voci di entrata si sommano a parte e il netto da ripartire è la
+        // Il totale preventivo («Totale delle spese (senza le entrate)» sul foglio, quando ci sono entrate) è la somma delle sole voci di spesa; le voci di entrata si sommano a parte e il netto da ripartire è la
         // differenza. Ogni voce conta come la conta il calcolo delle quote, per il valore assoluto dal lato del suo tipo
         // (`Conto::partiDelTipo`): una spesa scritta con il meno da una versione vecchia si addebita in positivo, la sua riga porta il
         // valore del calcolo e una nota in fondo la nomina (`speseNegative`), così righe e totali tornano fra loro.

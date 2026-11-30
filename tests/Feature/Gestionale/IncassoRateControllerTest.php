@@ -82,7 +82,7 @@ test('index filtra gli incassi per stato', function () {
         );
 });
 
-test('index filtra gli incassi per intervallo data_registrazione', function () {
+test('index filtra gli incassi per intervallo di date del versamento', function () {
     $user = adminIncassiRate();
     $ctx = setupContabile();
     [$condominio] = $ctx;

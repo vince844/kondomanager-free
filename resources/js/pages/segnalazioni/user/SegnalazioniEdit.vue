@@ -177,6 +177,7 @@ const submit = () => {
                                         @update:modelValue="form.clearErrors('priority')" 
                                         :reduce="(priority: PriorityType) => priority.value"
                                     >
+                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
                                     <!-- Dropdown list items -->
                                     <template #option="{ label, icon }">
                                         <div class="flex items-center gap-2">
@@ -233,6 +234,7 @@ const submit = () => {
                                         @update:modelValue="form.clearErrors('stato')" 
                                         :reduce="(stato: StatoType) => stato.value"
                                     >
+                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
                                     <!-- Dropdown list items -->
                                     <template #option="{ label, icon }">
                                         <div class="flex items-center gap-2">
@@ -266,7 +268,9 @@ const submit = () => {
                                         :placeholder="trans('segnalazioni.placeholder.building')"
                                         @update:modelValue="form.clearErrors('condominio_id')" 
                                         :reduce="(condominio: Building) => condominio.value"
-                                    />
+                                    >
+                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
+                                    </v-select>
 
                                     <InputError :message="form.errors.condominio_id" />
                         

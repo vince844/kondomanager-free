@@ -6,6 +6,7 @@
 namespace App\Http\Controllers\Import;
 
 use App\Enums\Role as RoleEnum;
+use App\Helpers\DateHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
@@ -116,7 +117,7 @@ class ImportController extends Controller
                 'livello_corrente' => $b->livello_corrente,
                 // Formattata qui e non nel browser: una data ISO che il client deve
                 // interpretare è un modo di sbagliare fuso orario per niente.
-                'iniziata_il' => $b->created_at?->format('d/m/Y H:i'),
+                'iniziata_il' => DateHelper::istanteUtente($b->created_at),
                 'file' => $b->files_count,
                 // ⚠️ **I nomi dei file, non solo quanti sono.** Con più importazioni a metà —
                 // che è il caso normale di uno studio che sta migrando tre condomìni — le schede
@@ -226,9 +227,14 @@ class ImportController extends Controller
         // stringa vuota, quindi la risposta che Laravel costruisce è una scatola vuota con
         // l'intestazione giusta. Nel browser funziona per caso, in un test no — ed è il tipo di
         // differenza che si scopre il giorno in cui qualcuno mette il PDF dietro una coda.
-        return response($mpdf->Output('rapporto-importazione.pdf', 'S'))
+        // Il nome dice di quale importazione è (Coda 153): il condominio (o «lotto»), il giorno e i primi caratteri del riferimento. Prima era
+        // «rapporto-importazione.pdf» per tutte, e scaricandone due la seconda scriveva sopra la prima o prendeva un «(1)».
+        $nomeFile = PdfService::nomeFile('rapporto-importazione', (string) ($batch->condominio?->nome ?? 'lotto'),
+            DateHelper::istanteUtente($batch->completato_at ?? $batch->created_at, 'Y-m-d'), substr((string) $batch->uuid, 0, 8));
+
+        return response($mpdf->Output($nomeFile, 'S'))
             ->header('Content-Type', 'application/pdf')
-            ->header('Content-Disposition', 'inline; filename="rapporto-importazione.pdf"');
+            ->header('Content-Disposition', 'inline; filename="'.$nomeFile.'"');
     }
 
     /**
@@ -618,6 +624,8 @@ class ImportController extends Controller
             ],
             // Coda 646, decisione 707 (4): dopo la conferma resteranno aperti due esercizi, e la schermata lo dice prima.
             'esercizi_aperti' => $this->verifica->eserciziApertiDopo($letto['canonici']),
+            // I saldi il cui numero corrisponde a più unità: l'amministratore sceglie l'unità di ognuno, con l'unità consigliata indicata.
+            'saldi_da_assegnare' => $this->verifica->saldiDaAssegnarePerLaPagina($letto, $batch->decisioni ?? []),
         ]);
     }
 
@@ -630,6 +638,12 @@ class ImportController extends Controller
      */
     public function decidi(Request $request, string $uuid)
     {
+        // La scelta dell'unità di un saldo ha la sua strada: la risposta è una chiave di unità, non una delle parole dell'elenco chiuso.
+        $chiave = $request->input('chiave');
+        if (is_string($chiave) && (str_starts_with($chiave, LivelloSaldi::SCELTA_UNITA) || $chiave === LivelloSaldi::USA_I_CONSIGLI)) {
+            return $this->scegliUnitaDelSaldo($request, $this->lotto($uuid, ['files']));
+        }
+
         $validato = $request->validate([
             'chiave' => ['required', 'string', 'max:190'],
             'scelta' => ['required', 'string', 'in:unisci,salta,crea_nuovo,dividi,lascia'],
@@ -662,6 +676,46 @@ class ImportController extends Controller
         ]);
 
         return back()->with($this->flashSuccess('Decisione registrata.'));
+    }
+
+    /**
+     * L'unità di un saldo il cui numero corrisponde a più unità: la scelta deve essere una delle candidate di quel saldo, lette dalla
+     * verifica come le legge la conferma; altrimenti si rifiuta. «Usa i consigli» (`LivelloSaldi::USA_I_CONSIGLI`) scrive in una volta la
+     * consigliata dei saldi ancora senza unità.
+     */
+    private function scegliUnitaDelSaldo(Request $request, ImportBatch $batch)
+    {
+        $validato = $request->validate([
+            'chiave' => ['required', 'string', 'max:190'],
+            'scelta' => ['required', 'string', 'max:190'],
+        ]);
+
+        $daAssegnare = $this->verifica->verifica($batch)['saldiDaAssegnare'];
+        $decisioni = $batch->decisioni ?? [];
+
+        if ($validato['chiave'] === LivelloSaldi::USA_I_CONSIGLI) {
+            foreach ($daAssegnare as $d) {
+                if ($d['consigliata'] !== null && ! array_key_exists((string) ($decisioni[$d['chiave']] ?? ''), $d['candidate'])) {
+                    $decisioni[$d['chiave']] = $d['consigliata'];
+                }
+            }
+
+            $batch->update(['decisioni' => $decisioni]);
+
+            return back()->with($this->flashSuccess('Ho scelto le unità consigliate.'));
+        }
+
+        $saldo = collect($daAssegnare)->firstWhere('chiave', $validato['chiave']);
+
+        if ($saldo === null || ! array_key_exists($validato['scelta'], $saldo['candidate'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'scelta' => 'Questa unità non è fra quelle che hanno il numero del saldo: scegline una dal menu.',
+            ]);
+        }
+
+        $batch->update(['decisioni' => [...$decisioni, $validato['chiave'] => $validato['scelta']]]);
+
+        return back()->with($this->flashSuccess('Unità del saldo scelta.'));
     }
 
     /**
@@ -883,8 +937,11 @@ class ImportController extends Controller
             return 'Non ho importato niente: i saldi di apertura hanno errori da correggere. Li trovi nella verifica dei file.';
         }
 
+        // Se l'unica cosa che manca è la scelta dell'unità di qualche saldo, non c'è un file da correggere: si sceglie nella schermata.
+        $soloDaScegliere = array_diff(array_column($blocchi, 'codice'), [ImportVerificaService::SALDI_UNITA_DA_SCEGLIERE]) === [];
+
         return 'Non ho importato niente. '.implode(' ', array_column($blocchi, 'motivo'))
-            .' Correggi il file e ricaricalo, oppure scegli «Importa senza i saldi».';
+            .($soloDaScegliere ? ' Oppure scegli «Importa senza i saldi».' : ' Correggi il file e ricaricalo, oppure scegli «Importa senza i saldi».');
     }
 
     /**
@@ -1123,7 +1180,7 @@ class ImportController extends Controller
                 'url_controlli' => $batch->condominio_id === null
                     ? null
                     : route('admin.gestionale.controlli-import.index', $batch->condominio_id),
-                'completato_at' => $batch->completato_at?->format('d/m/Y H:i'),
+                'completato_at' => DateHelper::istanteUtente($batch->completato_at),
                 // Il riferimento del lotto si vede: è quello che si cita scrivendo a noi, e
                 // finora arrivava nei props senza essere reso da nessuna parte.
                 'riferimento' => strtoupper(substr($batch->uuid, 0, 8)),

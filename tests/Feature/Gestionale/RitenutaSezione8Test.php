@@ -401,3 +401,53 @@ it('natura_percipiente mancante: NON blocca se il fornitore ha un codice_tributo
     $this->post(route('admin.gestionale.fatture.store', ['condominio' => $condominio->id]), $payload)
         ->assertSessionHasNoErrors();
 });
+
+/**
+ * Issue 60 (segnalata da eurrag): la natura del percipiente decide il codice tributo solo per l'appalto (1019 o 1020). Per il lavoro autonomo il codice è
+ * 1040 in ogni caso, e la conferma «codice tributo indeterminabile» non va chiesta: il professionista al 20 % senza natura in anagrafica si registra e si
+ * modifica senza la casella.
+ */
+it('natura_percipiente mancante: il professionista al 20 % si registra senza conferma, il codice è 1040 comunque', function () {
+    \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'Accesso pannello amministratore', 'guard_name' => 'web']);
+    $user = \App\Models\User::factory()->create();
+    $user->givePermissionTo('Accesso pannello amministratore');
+    $this->actingAs($user);
+
+    [$condominio, $esercizio, $gestione, $fornitore, $capitolo] = setupContabile();
+    $fornitore->update(['soggetto_ritenuta' => true, 'tipo_ritenuta' => \App\Enums\Fiscale\TipoRitenuta::LAVORO_AUTONOMO_20->value, 'perc_ritenuta' => 20]);
+
+    $this->post(route('admin.gestionale.fatture.store', ['condominio' => $condominio->id]), datiBase([$condominio, $esercizio, $gestione, $fornitore], [
+        'stato_approvazione' => 'approvata',
+        'righe' => [['descrizione' => 'Parcella', 'importo_imponibile' => 1000, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id, 'is_sopravvenienza' => false]],
+    ]))->assertSessionHasNoErrors();
+
+    $fattura = \App\Models\Gestionale\FatturaPassiva::where('condominio_id', $condominio->id)->latest('id')->firstOrFail();
+    expect((int) $fattura->importo_ritenuta)->toBe(20000);
+
+    $this->put(route('admin.gestionale.fatture.update', ['condominio' => $condominio->id, 'fattura' => $fattura->id]), [
+        'gestione_id' => $gestione->id, 'numero_documento' => $fattura->numero_documento, 'data_documento' => now()->format('Y-m-d'),
+        'data_scadenza' => now()->addDays(30)->format('Y-m-d'), 'modalita_pagamento' => 'bonifico', 'applica_ritenuta' => true,
+        'righe' => [['descrizione' => 'Parcella (modificata)', 'importo_imponibile' => 1100, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id]],
+    ])->assertSessionHasNoErrors();
+
+    expect((int) $fattura->fresh()->importo_imponibile)->toBe(110000);
+});
+
+it('controprova: in modifica l\'appalto senza natura chiede ancora la conferma', function () {
+    \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'Accesso pannello amministratore', 'guard_name' => 'web']);
+    $user = \App\Models\User::factory()->create();
+    $user->givePermissionTo('Accesso pannello amministratore');
+    $this->actingAs($user);
+
+    [$condominio, $esercizio, $gestione, $fornitore, $capitolo] = setupContabile();
+    $fornitore->update(['soggetto_ritenuta' => true, 'tipo_ritenuta' => \App\Enums\Fiscale\TipoRitenuta::APPALTO_4->value]);
+    $fattura = (new FatturaPassivaService())->registraFattura(datiBase([$condominio, $esercizio, $gestione, $fornitore], [
+        'righe' => [['descrizione' => 'Appalto', 'importo_imponibile' => 1000, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id, 'is_sopravvenienza' => false]],
+    ]), $condominio->id);
+
+    $this->put(route('admin.gestionale.fatture.update', ['condominio' => $condominio->id, 'fattura' => $fattura->id]), [
+        'gestione_id' => $gestione->id, 'numero_documento' => $fattura->numero_documento, 'data_documento' => now()->format('Y-m-d'),
+        'data_scadenza' => now()->addDays(30)->format('Y-m-d'), 'modalita_pagamento' => 'bonifico', 'applica_ritenuta' => true,
+        'righe' => [['descrizione' => 'Appalto', 'importo_imponibile' => 1000, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id]],
+    ])->assertSessionHasErrors(['dati_extra.fiscal.conferma_codice_tributo_mancante']);
+});

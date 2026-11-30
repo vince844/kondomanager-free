@@ -49,6 +49,10 @@ test('rifiuta un driver di database di famiglia diversa', function () {
     app(RestorePreflight::class)->inspect(manifest(['database' => ['driver' => $foreign]]), 1000);
 })->throws(IncompatibleBackupException::class);
 
+test('rifiuta subito il backup di un\'installazione SQLite, che porta il file del database e si rimette a mano', function () {
+    app(RestorePreflight::class)->inspect(manifest(['database' => ['driver' => 'sqlite', 'dump_file' => 'db/database.sqlite']]), 1000);
+})->throws(IncompatibleBackupException::class, 'Un backup di un\'installazione SQLite si rimette a mano: copia il file db/database.sqlite dell\'archivio al posto del database.');
+
 test('rileva il cambio di dominio senza bloccare', function () {
     config(['app.url' => 'https://nuovo-dominio.test']);
 

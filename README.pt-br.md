@@ -147,7 +147,7 @@ Para instalar o KondoManager, o seu ambiente de servidor deve satisfazer os segu
 
 - **PHP** >= 8.4.1 — *a partir da versão 1.10.0; as anteriores corriam em PHP 8.2*
 - **Base de dados:** MySQL 5.7+ ou MariaDB 10.3+
-- **Extensões PHP:** `zip`, `curl`, `bcmath`, `fileinfo`, `gd`, `intl`, `mbstring`, `openssl`, `dom`, `xml` - `gd` é o que gera os PDF: sem ela o programa instala-se mas não produz nenhum mapa
+- **Extensões PHP:** `bcmath`, `ctype`, `curl`, `dom`, `fileinfo`, `gd`, `iconv`, `intl`, `json`, `mbstring`, `openssl`, `pdo`, `pdo_mysql`, `simplexml`, `tokenizer`, `xml`, `xmlreader`, `xmlwriter`, `zip` - `gd` é o que gera os PDF: sem ela o programa instala-se mas não produz nenhum mapa
 - **Para instalação manual:** Node.js & NPM, Composer
 
 ---

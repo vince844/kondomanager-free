@@ -23,8 +23,6 @@
  *   il test.
  * - `ACCOUNT`: la rotta agisce solo sull'utente collegato (profilo, password, due fattori,
  *   preferenze, verifica dell'email): non c'è nessun record altrui da proteggere.
- * - `VUOTO`: il metodo è uno stub vuoto. Il test verifica che resti vuoto: chi lo riempie deve
- *   decidere il controllo e spostare la voce in `CONTROLLO`.
  * - `DA_VERIFICARE`: debito noto, da chiudere nel giro completo sulle rotte (roadmap).
  *
  * **Cosa resta scoperto**: il test prova che un controllo **c'è**, non che sia **giusto**. Un
@@ -41,7 +39,6 @@ use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 
 const ROTTA_CONTROLLO = 'controllo';
 const ROTTA_ACCOUNT = 'account';
-const ROTTA_VUOTO = 'vuoto';
 const ROTTA_DA_VERIFICARE = 'da verificare';
 
 /**
@@ -83,16 +80,6 @@ function elencoRotteSoloLogin(): array
         // codice a chi ha visto la pagina, un avviso per codice, la demo che non ne manda (`AvvisoDellErroreTest`); cinque all'ora sulla rotta.
         'errori.avviso'                        => [ROTTA_CONTROLLO, 'la firma della pagina d\'errore lega il codice a chi l\'ha vista; un avviso per codice; la demo no'],
 
-        // --- stub vuoti -------------------------------------------------------------------
-        'ruoli.show'               => [ROTTA_VUOTO, 'resource non implementata'],
-        'utenti.show'              => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.eventi.show'         => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.anagrafiche.index'   => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.anagrafiche.show'    => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.anagrafiche.edit'    => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.anagrafiche.update'  => [ROTTA_VUOTO, 'resource non implementata'],
-        'user.anagrafiche.destroy' => [ROTTA_VUOTO, 'resource non implementata'],
-
         // --- debito noto: giro completo sulle rotte ------------------------------------------
         'user.anagrafiche.create' => [ROTTA_DA_VERIFICARE, 'primo accesso di chi non ha un\'anagrafica (CheckHasAnagrafica)'],
         'user.anagrafiche.store'  => [ROTTA_DA_VERIFICARE, 'CreateUserAnagraficaRequest::authorize() dà sempre true: chi ha già un\'anagrafica ne crea un\'altra'],
@@ -119,6 +106,8 @@ function elencoRotteSoloLogin(): array
         'impostazioni.backups.password'        => $gestione,
         'impostazioni.backups.step'            => $gestione,
         'impostazioni.backups.download'        => $gestione,
+        // La descrizione di un backup cambiata dall'elenco (1.12.0-beta.16): lo stesso Gate delle altre rotte dei backup.
+        'impostazioni.backups.update'          => $gestione,
         'impostazioni.backups.destroy'         => $gestione,
         'impostazioni.backups.restore.inspect' => $gestione,
         'impostazioni.backups.restore.start'   => $gestione,
@@ -342,14 +331,6 @@ function istruzioniDiPrimoLivello(string $sorgente): array
     return array_values(array_filter($istruzioni, fn ($i) => $i !== ''));
 }
 
-function eUnMetodoVuoto(ReflectionMethod $metodo): bool
-{
-    $corpo = senzaCommenti(sorgenteDelMetodo($metodo));
-    $corpo = substr($corpo, strpos($corpo, '{') + 1);
-
-    return trim($corpo) === '}';
-}
-
 test('ogni rotta protetta dal solo login è in elenco, con il suo motivo', function () {
     $nuove = array_diff_key(rotteProtetteDalSoloLogin(), elencoRotteSoloLogin());
 
@@ -389,24 +370,6 @@ test('dove l\'elenco dice «controllo nel controller», il controllo c\'è davve
     }
 
     expect($senza)->toBe([], 'Rotte in elenco come «controllo nel controller» il cui metodo non contiene nessun controllo di autorizzazione.');
-});
-
-test('dove l\'elenco dice «metodo vuoto», il metodo è ancora vuoto', function () {
-    $rotte = rotteProtetteDalSoloLogin();
-    $riempiti = [];
-
-    foreach (elencoRotteSoloLogin() as $chiave => [$categoria]) {
-        if ($categoria !== ROTTA_VUOTO || ! isset($rotte[$chiave])) {
-            continue;
-        }
-
-        $metodo = metodoDellaRotta($rotte[$chiave]);
-        if ($metodo === null || ! eUnMetodoVuoto($metodo)) {
-            $riempiti[] = $chiave;
-        }
-    }
-
-    expect($riempiti)->toBe([], 'Metodi non più vuoti: decidere il controllo e spostare la voce in «controllo nel controller».');
 });
 
 test('la guardia stessa: un controllo commentato non conta, uno vero sì', function () {

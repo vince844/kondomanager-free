@@ -88,10 +88,10 @@ const toggleExpanded = (id: number) => {
          colonne al corpo normale mandano a capo descrizione e controparte, e un registro che
          serve a essere consultato a colpo d'occhio non regge righe alte tre linee. Chiesto da
          Vincenzo guardando la pagina accanto al Libro Giornale, che di colonne ne ha meno. -->
-    <div class="rounded-md border bg-white overflow-x-auto">
+    <div class="rounded-md border bg-white dark:bg-slate-950 overflow-x-auto">
       <Table v-if="table.getRowModel().rows?.length > 0" class="table-fixed w-full min-w-[1050px] text-[13px]">
         <TableHeader>
-          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50">
+          <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="bg-gray-50/50 dark:bg-slate-900/50">
             <!-- Colonna del chevron: fuori dal modello TanStack, stesso motivo del Libro
                  Giornale — è solo il segnale visivo che la riga si espande. -->
             <TableHead class="w-6 pl-2 pr-0" />
@@ -112,7 +112,7 @@ const toggleExpanded = (id: number) => {
         <TableBody>
           <template v-for="row in table.getRowModel().rows" :key="row.id">
             <TableRow
-              class="hover:bg-gray-50/50 transition-colors cursor-pointer"
+              class="hover:bg-gray-50/50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
               @click="toggleExpanded(row.original.id)"
             >
               <TableCell class="w-6 pl-2 pr-0 py-3">
@@ -128,7 +128,7 @@ const toggleExpanded = (id: number) => {
                   @click.stop="toggleExpanded(row.original.id)"
                 >
                   <ChevronRight
-                    class="w-4 h-4 text-slate-400 transition-transform"
+                    class="w-4 h-4 text-slate-400 dark:text-slate-400 transition-transform"
                     :class="{ 'rotate-90': isExpanded(row.original.id) }"
                   />
                 </button>
@@ -142,7 +142,7 @@ const toggleExpanded = (id: number) => {
                 <FlexRender :render="cell.column.columnDef.cell" :props="cell.getContext()" />
               </TableCell>
             </TableRow>
-            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 hover:bg-slate-50/40">
+            <TableRow v-if="isExpanded(row.original.id)" class="bg-slate-50/40 dark:bg-slate-900/40 hover:bg-slate-50/40 dark:hover:bg-slate-900/40">
               <TableCell :colspan="row.getVisibleCells().length + 1" class="px-4 py-3">
                 <RigaEspansa :riga="row.original" />
               </TableCell>
@@ -151,7 +151,7 @@ const toggleExpanded = (id: number) => {
         </TableBody>
       </Table>
 
-      <Empty v-else class="py-12 bg-slate-50/50">
+      <Empty v-else class="py-12 bg-slate-50/50 dark:bg-slate-900/50">
         <EmptyHeader class="max-w-4xl">
           <EmptyMedia variant="icon" class="bg-violet-50/50 dark:bg-violet-900/20 text-violet-500">
             <Landmark class="w-8 h-8" />

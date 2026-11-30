@@ -73,8 +73,10 @@ describe('MailSetupGuide — la ricevuta letta, «Togli la casella PEC», la pos
         expect(sorgente).toContain('La casella torna «Da impostare» e «Manda le PEC» lo dice; le PEC già partite restano.');
     });
 
-    test('«Modifica» apre i campi di una casella impostata, anche accanto a «Prova l\'invio»; i dati nuovi prendono il posto dei vecchi', () => {
-        expect(sorgente).toContain('<strong>Cambiare una casella:</strong> «Modifica», sulla sua riga, apre i campi.');
+    test('le due schede, i campi già in vista e la barra in fondo; i dati nuovi prendono il posto dei vecchi', () => {
+        expect(sorgente).toContain('<strong>Le due schede:</strong> «La posta dello studio» e «La casella PEC»; si aprono anche dalle card in alto.');
+        expect(sorgente).toContain('cambi e salvi dalla barra in fondo, dove c\'è anche «Prova l\'invio».');
+        expect(sorgente).not.toContain('«Modifica»');
         expect(sorgente).toContain('Con un gestore nuovo scrivi i suoi dati e salva: prendono il posto dei vecchi, e la prova fatta con i dati di prima non vale per i nuovi.');
     });
 

@@ -16,6 +16,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * mano» è il riparto a mano di sempre.
  */
 
+import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
+
 export interface QuotaDellaScelta { anagrafica_id: number; nome: string; quota: number; importo: number }
 export interface SceltaDelPregresso { alla_data: string; regola: boolean; etichetta: string; ruolo: string; ruolo_label: string; quote: QuotaDellaScelta[] }
 export interface PassaggioDelPregresso { data: string; tipo: string; etichetta: string; riserva: boolean; uscenti: string[]; entranti: string[] }
@@ -38,6 +40,8 @@ export interface RipartoPrevisto {
     successione?: { defunti: string[]; data: string; titolari: string[]; arretrato: 'eredi' | 'defunto' } | null;
     passaggi?: PassaggioDelPregresso[];
     scelte?: SceltaDelPregresso[];
+    /** Le quote dell'unità non fanno 100 quel giorno: il pregresso (`importo`, in centesimi) va tutto a chi è in `a_chi`. Null se fanno 100. */
+    avviso_quote?: { importo: number; a_chi: string[] } | null;
 }
 export type ModoDelPregresso = 'automatica' | 'manuale';
 
@@ -68,6 +72,18 @@ export function elencoDeiNomi(nomi: string[]): string {
     const ultimo = nomi[nomi.length - 1];
 
     return `${nomi.slice(0, -1).join(', ')} ${/^e/i.test(ultimo) ? 'ed' : 'e'} ${ultimo}`;
+}
+
+/**
+ * La frase del riquadro ambra quando le quote dell'unità non fanno 100: a chi va il pregresso, e le due strade. Esportata per la finestra dei saldi senza
+ * passaggi, che dice la stessa cosa. Null senza avviso.
+ */
+export function fraseDelleQuote(avviso: RipartoPrevisto['avviso_quote']): string | null {
+    if (!avviso) {
+        return null;
+    }
+
+    return `Le quote dell'unità non fanno 100: il pregresso di ${euroTesto(Math.abs(avviso.importo))} va a ${elencoDeiNomi(avviso.a_chi)}. Correggi le quote o scegli «Divido a mano».`;
 }
 
 /** Il saldo tocca un passaggio: c'è almeno un passaggio nell'arco della solidarietà, e il server offre le scelte. */
@@ -197,6 +213,11 @@ const titoloGruppo = 'text-xs font-semibold text-slate-500 dark:text-slate-400';
 
         <section :class="gruppo" data-testid="a-chi-va">
             <h4 :class="titoloGruppo">A chi va</h4>
+
+            <p v-if="fraseDelleQuote(riparto.avviso_quote)" data-testid="avviso-quote"
+                class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900 dark:border-amber-800/60 dark:bg-amber-900/10 dark:text-amber-200">
+                {{ fraseDelleQuote(riparto.avviso_quote) }}
+            </p>
 
             <div v-if="!comeMenu" class="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="A chi va il pregresso">
                 <button v-for="s in scelte" :key="s.alla_data" type="button" role="radio" :aria-checked="attiva?.alla_data === s.alla_data"

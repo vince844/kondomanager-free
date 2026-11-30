@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 class NuovoCommentoNotification extends LocalizedNotification implements ShouldQueue
 {
     use Queueable;
+    use RispettaLaPreferenzaDelCommento;
     use TestoScrittoDaAltri;
 
     public function __construct(public Commento $commento)
@@ -45,7 +46,7 @@ class NuovoCommentoNotification extends LocalizedNotification implements ShouldQ
         }
 
         $commentable = $commento->commentable;
-        if (! $commentable) {
+        if (! $commentable || ! $this->preferenzaAncoraAccesa($notifiable, 'nuovo', $commentable instanceof Comunicazione)) {
             return false;
         }
 

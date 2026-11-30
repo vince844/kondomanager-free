@@ -45,7 +45,9 @@ defineEmits(['update:open']);
             <div class="p-4 rounded-lg bg-slate-100 dark:bg-slate-800 flex gap-3 text-[13px]">
               <Info class="w-5 h-5 text-slate-500 shrink-0" />
               <div>
-                <strong>Una Regolazione immediata non compare qui, ed è corretto.</strong> Non genera una fattura: è un movimento diretto, e si trova nel <strong>Libro Giornale</strong>. Il pulsante per crearla sta però in questa barra, quindi è facile registrarne una e poi non ritrovarla — per questo l'avviso in cima alla pagina le conta e ci porta direttamente.
+                <p><strong>Una Regolazione immediata non compare qui, ed è corretto.</strong></p>
+                <p class="mt-1">Non genera una fattura: è un movimento diretto, e si trova nel <strong>Libro Giornale</strong>.</p>
+                <p class="mt-1">Il pulsante per crearla sta però in questa barra, quindi è facile registrarne una e poi non ritrovarla — per questo l'avviso in cima alla pagina le conta e ci porta direttamente.</p>
               </div>
             </div>
           </section>
@@ -86,7 +88,14 @@ defineEmits(['update:open']);
             <div class="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 flex gap-3 text-[13px]">
               <TriangleAlert class="w-5 h-5 text-amber-600 shrink-0" />
               <div>
-                <strong>Registrare non è deliberare.</strong> Uno sforo va portato in assemblea (art. 1135 c.c.). Dal menu della riga, «Paga per l'urgenza» sblocca il pagamento con il motivo dell'urgenza, e la spesa si riferisce alla prima assemblea; «Ratifica» la lega alla delibera dell'assemblea che l'ha ratificata, con il giorno della riunione. Finché non fai l'una o l'altra la fattura resta nel contatore <em>Da ratificare</em> in cima alla pagina, e nella colonna dell'approvazione resta «Da ratificare» fino alla delibera. Il programma propone la spesa fra i punti della prossima assemblea. Vale la pena scriverla per chi la leggerà, non per chiudere il dialogo.
+                <p><strong>Registrare non è deliberare.</strong> Uno sforo va portato in assemblea (art. 1135 c.c.).</p>
+                <p class="mt-2">Dal menu della riga:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5">
+                  <li>«Paga per l'urgenza» sblocca il pagamento con il motivo dell'urgenza, e la spesa si riferisce alla prima assemblea;</li>
+                  <li>«Ratifica» la lega alla delibera dell'assemblea che l'ha ratificata, con il giorno della riunione.</li>
+                </ul>
+                <p class="mt-2">Finché non fai l'una o l'altra la fattura resta nel contatore <em>Da ratificare</em> in cima alla pagina, e nella colonna dell'approvazione resta «Da ratificare» fino alla delibera.</p>
+                <p class="mt-1">Il programma propone la spesa fra i punti della prossima assemblea. Il motivo dell'urgenza va riferito a quell'assemblea: vale la pena scriverlo per chi lo leggerà, non per chiudere il dialogo.</p>
               </div>
             </div>
           </section>
@@ -127,7 +136,13 @@ defineEmits(['update:open']);
               <strong>La fattura nuova al posto di una annullata.</strong> Se la fattura stornata, o corretta da una nota collegata, è in un piano rate che ha già incassato, quel piano continua a chiederla. Il carrello dello straordinario lo dice sulla fattura nuova dello stesso fornitore: mettila a rate per la sola differenza, o correggi prima quel piano.
             </div>
             <div class="mt-4 p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[13px] text-slate-600 dark:text-slate-400">
-              <strong class="text-slate-800 dark:text-slate-200">La nota di credito del fornitore.</strong> Quando è il fornitore a correggere una fattura, registri la sua nota e la colleghi alla fattura che rettifica: nel modulo, o dopo, con <strong>«Collega a una fattura»</strong> dal menu della nota (così si collegano anche le note registrate con una versione più vecchia). <strong>«Scollega»</strong> toglie il collegamento. Collegata, la fattura vale al netto della nota nei piani rate e nel cruscotto, e non si storna né si elimina finché la nota è collegata: prima si scollega o si elimina la nota.
+              <p><strong class="text-slate-800 dark:text-slate-200">La nota di credito del fornitore.</strong> Quando è il fornitore a correggere una fattura, registri la sua nota e la colleghi alla fattura che rettifica:</p>
+              <ul class="mt-1 list-disc space-y-1 pl-5">
+                <li>nel modulo;</li>
+                <li>o dopo, con <strong>«Collega a una fattura»</strong> dal menu della nota (così si collegano anche le note registrate con una versione più vecchia).</li>
+                <li><strong>«Scollega»</strong> toglie il collegamento.</li>
+              </ul>
+              <p class="mt-2">Collegata, la fattura vale al netto della nota nei piani rate e nel cruscotto, e non si storna né si elimina finché la nota è collegata: prima si scollega o si elimina la nota.</p>
             </div>
           </section>
 
@@ -170,18 +185,28 @@ defineEmits(['update:open']);
             <p class="mt-3 text-[13px] text-slate-500 dark:text-slate-400">
               Il motivo che leggi è esattamente quello che applicherebbe il sistema se provassi: non è una previsione, è la stessa regola.
             </p>
-            <p class="mt-3">
-              <strong>«Storna — non consentito»</strong> segue la stessa scala. Una fattura dentro un piano rate che non ha ancora incassato
-              non si storna: le rate del piano la chiederebbero ancora. Prima si toglie dal piano — lo si riporta in bozza, annullando le
-              emissioni se ce ne sono, e lo si elimina — poi si storna la fattura, e le altre fatture del piano tornano disponibili per un
-              piano nuovo.
-            </p>
-            <p class="mt-3">
-              Con gli incassi lo storno resta possibile, tranne un caso: la fattura con righe su unità specifiche (una spesa ad personam) che
-              una rata emessa ha già chiesto non si storna nemmeno così, perché lo storno toglierebbe la spesa dall'unità una seconda volta. Si
-              risale dal piano come dice il motivo: di norma si stornano gli incassi delle sue rate, si annullano le emissioni, si riporta il
-              piano in bozza e lo si elimina; poi si storna la fattura.
-            </p>
+            <p class="mt-3"><strong>«Storna — non consentito»</strong> segue la stessa scala. Una fattura dentro un piano rate che non ha ancora incassato non si storna: le rate del piano la chiederebbero ancora.</p>
+            <p class="mt-2">Prima si toglie dal piano — lo si riporta in bozza, annullando le emissioni se ce ne sono, e lo si elimina — poi si storna la fattura, e le altre fatture del piano tornano disponibili per un piano nuovo.</p>
+            <p class="mt-3">Con gli incassi lo storno resta possibile, tranne un caso: la fattura con righe su unità specifiche (una spesa ad personam) che una rata emessa ha già chiesto non si storna nemmeno così, perché lo storno toglierebbe la spesa dall'unità una seconda volta.</p>
+            <p class="mb-2 mt-3">Si risale dal piano come dice il motivo. Di norma:</p>
+            <ol class="space-y-2">
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">1</span>
+                <span class="pt-0.5">Si stornano gli incassi delle sue rate.</span>
+              </li>
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">2</span>
+                <span class="pt-0.5">Si annullano le emissioni.</span>
+              </li>
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">3</span>
+                <span class="pt-0.5">Si riporta il piano in bozza e lo si elimina.</span>
+              </li>
+              <li class="flex gap-3">
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">4</span>
+                <span class="pt-0.5">Poi si storna la fattura.</span>
+              </li>
+            </ol>
           </section>
 
           <!-- 6 — Coperture -->
@@ -189,9 +214,18 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">
               <Coins class="w-4 h-4 inline-block -mt-0.5 text-emerald-500" /> Coperture da fondo
             </h3>
-            <p>
-              Una fattura può essere coperta, in tutto o in parte, da un fondo già accantonato. Finché la copertura è <strong>in attesa</strong> è solo un'indicazione. Quando la <strong>confermi</strong>, nasce un giroconto vero nel Libro Giornale: da quel momento il fondo è stato consumato, e la fattura non si elimina più senza prima stornare quel giroconto — altrimenti resterebbe un movimento senza più il motivo che lo giustificava.
-            </p>
+            <p class="mb-2">Una fattura può essere coperta, in tutto o in parte, da un fondo già accantonato.</p>
+            <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+              <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                <p class="font-semibold text-slate-900 dark:text-white">Copertura in attesa</p>
+                <p class="mt-1">Finché la copertura è <strong>in attesa</strong> è solo un'indicazione.</p>
+              </div>
+              <div class="border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
+                <p class="font-semibold text-slate-900 dark:text-white">Copertura confermata</p>
+                <p class="mt-1">Quando la <strong>confermi</strong>, nasce un giroconto vero nel Libro Giornale: da quel momento il fondo è stato consumato.</p>
+                <p class="mt-1">La fattura non si elimina più senza prima stornare quel giroconto — altrimenti resterebbe un movimento senza più il motivo che lo giustificava.</p>
+              </div>
+            </div>
           </section>
 
           <!-- 6b — Coda 689: «Metti a rate questa spesa», a schema -->
@@ -225,27 +259,33 @@ defineEmits(['update:open']);
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">
               <ShieldCheck class="w-4 h-4 inline-block -mt-0.5 text-indigo-500" /> La pagina di una fattura: i tre pulsanti della ratifica
             </h3>
-            <p class="mb-3">
-              Una spesa che supera il preventivo aspetta la ratifica dell'assemblea, e finché non c'è non si paga. Il caso: la fattura n. 45 di Idraulica Bianchi,
-              € 1.800,00 per la colonna dell'acqua, va oltre il preventivo della voce, e registrandola hai scritto la motivazione dello sforo. Il programma la propone
-              fra i punti della prossima assemblea, con la sua motivazione sotto. Sulla pagina della fattura trovi tre pulsanti.
-            </p>
-            <ul class="space-y-2">
-              <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span><strong>«Paga per l'urgenza»</strong>: i lavori non potevano aspettare,
-                e la paghi subito. «Perché era urgente» parte con la motivazione che hai scritto registrando la fattura: cambiala solo se serve, e premi «Sblocca il
-                pagamento». Il motivo resta sulla fattura, va sotto il punto che il programma propone per la prossima assemblea e lo leggono anche i condòmini
-                nell'avviso di convocazione. È la regola dei lavori urgenti (art. 1135 c. 2 c.c.): li riferisci alla prima assemblea, e la ratifica arriva dopo, con la
-                sua delibera. Sbloccata, la fattura dice Sbloccata per l'urgenza finché non la paghi, Pagata in parte per l'urgenza fino al saldo, Pagata per l'urgenza
-                dopo: lo stesso dice il punto proposto per la prossima assemblea.</span></li>
-              <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span><strong>«Da portare in assemblea»</strong>: un promemoria per portare la
-                fattura in assemblea prima di pagarla o di decidere che cosa fare: niente si paga, e il punto ti aspetta quando prepari l'assemblea.</span></li>
-              <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span><strong>«Ratifica»</strong>: l'assemblea ne ha parlato e l'ha ratificata.
-              <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se un'assemblea ha respinto, rinviato, revocato o annullato una delibera che riguarda la fattura (per esempio la ratifica respinta), la scheda lo dice in testa con la frase della delibera e il collegamento all'assemblea. Sono frasi: nessun conto cambia da solo.</span></li>
-                Scegli la delibera di quella riunione: la fattura diventa ratificata, con il giorno della riunione e non quello del clic, e i compiti della ratifica si
-                chiudono.</span></li>
-              <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Una fattura <strong>ratificata prima</strong> che le assemblee fossero nel
-                programma resta ratificata, con la sua nota e il giorno in cui l'hai registrata. Se vuoi, «Collega la delibera» la lega alla riunione registrata a mano.</span></li>
-            </ul>
+            <p class="mb-2">Una spesa che supera il preventivo aspetta la ratifica dell'assemblea, e finché non c'è non si paga.</p>
+            <div class="mb-3 rounded-lg bg-slate-100 p-3 text-[13px] dark:bg-slate-800">
+              <p>Il caso: la fattura n. 45 di Idraulica Bianchi, € 1.800,00 per la colonna dell'acqua, va oltre il preventivo della voce, e registrandola hai scritto la motivazione dello sforo.</p>
+              <p class="mt-1">Il programma la propone fra i punti della prossima assemblea, con la sua motivazione sotto.</p>
+            </div>
+            <p class="mb-3">Sulla pagina della fattura trovi tre pulsanti.</p>
+            <div class="space-y-3">
+              <div class="rounded-lg border bg-white p-4 shadow-sm dark:bg-slate-900">
+                <h4 class="mb-1 font-bold text-slate-800 dark:text-slate-200">«Paga per l'urgenza»</h4>
+                <p>I lavori non potevano aspettare, e la paghi subito.</p>
+                <p class="mt-2">«Perché era urgente» parte con la motivazione che hai scritto registrando la fattura: cambiala solo se serve, e premi «Sblocca il pagamento».</p>
+                <p class="mt-2">Il motivo resta sulla fattura, va sotto il punto che il programma propone per la prossima assemblea e lo leggono anche i condòmini nell'avviso di convocazione.</p>
+                <p class="mt-2">È la regola dei lavori urgenti (art. 1135 c. 2 c.c.): li riferisci alla prima assemblea, e la ratifica arriva dopo, con la sua delibera.</p>
+                <p class="mt-2">Sbloccata, la fattura dice Sbloccata per l'urgenza finché non la paghi, Pagata in parte per l'urgenza fino al saldo, Pagata per l'urgenza dopo: lo stesso dice il punto proposto per la prossima assemblea.</p>
+              </div>
+              <div class="rounded-lg border bg-white p-4 shadow-sm dark:bg-slate-900">
+                <h4 class="mb-1 font-bold text-slate-800 dark:text-slate-200">«Da portare in assemblea»</h4>
+                <p>Un promemoria per portare la fattura in assemblea prima di pagarla o di decidere che cosa fare: niente si paga, e il punto ti aspetta quando prepari l'assemblea.</p>
+              </div>
+              <div class="rounded-lg border bg-white p-4 shadow-sm dark:bg-slate-900">
+                <h4 class="mb-1 font-bold text-slate-800 dark:text-slate-200">«Ratifica»</h4>
+                <p>L'assemblea ne ha parlato e l'ha ratificata.</p>
+                <p class="mt-1">Scegli la delibera di quella riunione: la fattura diventa ratificata, con il giorno della riunione e non quello del clic, e i compiti della ratifica si chiudono.</p>
+              </div>
+            </div>
+            <p class="mt-3">Se un'assemblea ha respinto, rinviato, revocato o annullato una delibera che riguarda la fattura (per esempio la ratifica respinta), la scheda lo dice in testa con la frase della delibera e il collegamento all'assemblea. Sono frasi: nessun conto cambia da solo.</p>
+            <p class="mt-3">Una fattura <strong>ratificata prima</strong> che le assemblee fossero nel programma resta ratificata, con la sua nota e il giorno in cui l'hai registrata. Se vuoi, «Collega la delibera» la lega alla riunione registrata a mano.</p>
           </section>
 
         </div>

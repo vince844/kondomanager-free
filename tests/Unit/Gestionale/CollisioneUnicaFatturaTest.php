@@ -31,7 +31,11 @@ function eccezioneConIndice(?string $index, array $columns = []): UniqueConstrai
     return $e;
 }
 
-it('riconosce il nome attuale dell indice, come lo restituisce MySQL', function () {
+it('riconosce il nome attuale dell indice, quello dei soli documenti vivi, come lo restituisce MySQL', function () {
+    expect(CollisioneUnicaFattura::rilevata(eccezioneConIndice('unique_ft_vivi')))->toBeTrue();
+});
+
+it('riconosce il nome dell indice di prima, per la finestra fra il codice nuovo e la migrazione', function () {
     $e = eccezioneConIndice('unique_ft_condominio');
 
     expect(CollisioneUnicaFattura::rilevata($e))->toBeTrue();
@@ -68,6 +72,7 @@ it('CONTROPROVA: senza il vecchio nome nell elenco, la finestra di deploy torner
     // davvero entrambi i nomi, cosi' una futura rimozione disattenta di uno dei due
     // fa fallire questo test invece di scoprirsi in produzione durante un deploy.
     expect(CollisioneUnicaFattura::INDICI)
+        ->toContain('unique_ft_vivi')
         ->toContain('unique_ft_condominio')
         ->toContain('unique_ft');
 });

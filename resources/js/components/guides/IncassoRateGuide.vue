@@ -83,16 +83,15 @@ defineEmits(['update:open']);
                                     <strong>«Usa credito» non compare su nessuna riga</strong> e al suo posto trovi
                                     «N/D». Non manca il credito: manca la persona a cui attribuirlo.
                                 </p>
-                                <p>
-                                    Allocando su una riga che porta anche il debito di un altro, i soldi saldano solo
-                                    le quote del pagante: se sulla riga ne distribuisci più di quanto vale la sua
-                                    quota, la parte che non è sua non ha dove andare e l'incasso <strong>si
-                                    ferma</strong>, senza scrivere niente: sopra il pulsante di conferma un messaggio dice
-                                    quanto deve il pagante e di chi è il resto. Registra un incasso per persona, con
-                                    «Versato da» se ha pagato uno solo, oppure cerca per persona. Se su quella rata il pagante
-                                    non ha proprio nessuna quota, l'incasso viene <strong>rifiutato</strong> e il motivo
-                                    compare sopra il pulsante di conferma.
-                                </p>
+                                <p>Allocando su una riga che porta anche il debito di un altro, i soldi saldano solo le quote del pagante:</p>
+                                <ul class="ml-4 list-disc space-y-1">
+                                    <li>se sulla riga ne distribuisci più di quanto vale la sua quota, la parte che non è sua non ha dove andare e
+                                    l'incasso <strong>si ferma</strong>, senza scrivere niente: sopra il pulsante di conferma un messaggio dice quanto
+                                    deve il pagante e di chi è il resto.</li>
+                                    <li>Registra un incasso per persona, con «Versato da» se ha pagato uno solo, oppure cerca per persona.</li>
+                                    <li>Se su quella rata il pagante non ha proprio nessuna quota, l'incasso viene <strong>rifiutato</strong> e il
+                                    motivo compare sopra il pulsante di conferma.</li>
+                                </ul>
                             </div>
                         </div>
 
@@ -130,27 +129,34 @@ defineEmits(['update:open']);
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Chi ha versato per un altro</h3>
                             <p>
                                 Quando il bonifico l'ha fatto un'altra persona — chi ha comprato che salda l'arretrato di
-                                chi ha venduto, un familiare —, come pagante resta chi deve, e chi ha versato si sceglie in
-                                <strong>«Versato da»</strong>. Il denaro chiude le rate del pagante, come sempre; le note
-                                dell'incasso dicono chi ha versato, e l'estratto conto di chi ha versato lo elenca in
-                                «Versamenti per conto di altri», senza toccare il suo saldo.
+                                chi ha venduto, un familiare —:
                             </p>
-                            <p class="mt-2">
-                                Due cose dipendono da come si sono accordati, e le scegli tu. Se il pagante ha un credito,
-                                il modulo chiede se <strong>resta suo</strong> — il debito si paga prima con i soldi versati
-                                — o <strong>si usa adesso</strong>, prima dei soldi versati: allora quello che avanza è la
-                                parte in più di chi ha versato. E la <strong>parte in più</strong> va su una rata di chi ha
-                                versato: è già proposta la prima ancora da pagare nella gestione dell'incasso, o
-                                l'ultima se sono tutte pagate (lì diventa un suo credito); se in quella gestione non ne
-                                ha, la scegli tu, anche di un'altra gestione.
-                            </p>
-                            <p class="mt-2 text-xs text-slate-500">
-                                Se chi ha versato non ha rate emesse in questo condominio, la parte in più non può
-                                diventare un suo credito: si registra solo il debito e la differenza si restituisce.
-                                «Versato da» si sceglie fra le persone del condominio: chi non ha un'unità si associa prima
-                                al condominio dall'anagrafica. Un bonifico che paga due posizioni si registra come due
-                                incassi.
-                            </p>
+                            <ul class="mt-1 list-disc space-y-1 pl-5">
+                                <li>come pagante resta chi deve, e chi ha versato si sceglie in <strong>«Versato da»</strong>;</li>
+                                <li>il denaro chiude le rate del pagante, come sempre;</li>
+                                <li>le note dell'incasso dicono chi ha versato, e l'estratto conto di chi ha versato lo elenca in «Versamenti per conto
+                                di altri», senza toccare il suo saldo.</li>
+                            </ul>
+                            <p class="mt-3">Due cose dipendono da come si sono accordati, e le scegli tu.</p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Se il pagante ha un credito</p>
+                                    <p class="sm:col-span-3">Il modulo chiede se <strong>resta suo</strong> — il debito si paga prima con i soldi versati — o <strong>si usa
+                                    adesso</strong>, prima dei soldi versati: allora quello che avanza è la parte in più di chi ha versato.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">La <strong>parte in più</strong></p>
+                                    <p class="sm:col-span-3">Va su una rata di chi ha versato: è già proposta la prima ancora da pagare nella gestione dell'incasso, o l'ultima
+                                    se sono tutte pagate (lì diventa un suo credito); se in quella gestione non ne ha, la scegli tu, anche di un'altra gestione.</p>
+                                </div>
+                            </div>
+                            <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-500">
+                                <li>Se chi ha versato non ha rate emesse in questo condominio, la parte in più non può diventare un suo credito: si
+                                registra solo il debito e la differenza si restituisce.</li>
+                                <li>«Versato da» si sceglie fra le persone del condominio: chi non ha un'unità si associa prima al condominio
+                                dall'anagrafica.</li>
+                                <li>Un bonifico che paga due posizioni si registra come due incassi.</li>
+                            </ul>
                         </section>
 
                         <!-- Decisione 529: il pagamento di un erede si registra a nome suo e copre il suo debito ereditato. -->
@@ -158,20 +164,41 @@ defineEmits(['update:open']);
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Il debito ereditato</h3>
                             <p>
                                 Dopo una successione con l'arretrato agli eredi, il debito del defunto è degli eredi, ognuno per la sua parte, finché un piano
-                                non lo mette nelle loro rate. Quando paga un erede, scegli lui come pagante: il modulo mostra la riga
-                                <strong>«Debito ereditato da …»</strong> con quanto resta, anche se non ha altre rate. Scrivi lì la parte del versamento che va al
-                                debito ereditato (con «Tutto» la propone il modulo); il resto va alle sue rate, come sempre.
+                                non lo mette nelle loro rate. Quando paga un erede:
                             </p>
-                            <p class="mt-2">
-                                Per esempio: Elena ha ereditato da Ettore € 150,00 della rata di aprile e versa € 150,00. Il versamento chiude la sua parte della rata
-                                di Ettore, con il suo nome; nel Wallet una riga legata alla successione toglie i € 150,00 dal suo arretrato, così il prossimo piano non
-                                glieli chiede di nuovo. In «Rate scadute» e nella proposta degli interessi Elena non deve più niente, Marco la sua parte.
-                            </p>
+                            <ol class="mt-2 space-y-2">
+                                <li class="flex gap-3">
+                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">1</span>
+                                    <span class="pt-0.5">Scegli lui come pagante: il modulo mostra la riga <strong>«Debito ereditato da …»</strong> con quanto resta, anche se non ha altre rate.</span>
+                                </li>
+                                <li class="flex gap-3">
+                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">2</span>
+                                    <span class="pt-0.5">Scrivi lì la parte del versamento che va al debito ereditato (con «Tutto» la propone il modulo).</span>
+                                </li>
+                                <li class="flex gap-3">
+                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">3</span>
+                                    <span class="pt-0.5">Il resto va alle sue rate, come sempre.</span>
+                                </li>
+                            </ol>
+                            <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                                <p>Per esempio: Elena e Marco sono gli eredi di Ettore. Elena ha ereditato da Ettore € 150,00 della rata di aprile e versa € 150,00.</p>
+                                <ul class="mt-1 list-disc space-y-1 pl-5">
+                                    <li>Il versamento chiude la sua parte della rata di Ettore, con il suo nome.</li>
+                                    <li>Nel Wallet una riga legata alla successione toglie i € 150,00 dal suo arretrato, così il prossimo piano non glieli
+                                    chiede di nuovo.</li>
+                                    <li>In «Rate scadute» e nella proposta degli interessi Elena non deve più niente, Marco deve ancora la sua parte.</li>
+                                </ul>
+                            </div>
                             <p class="mt-2">
                                 Se registri un versamento sulla rata del defunto dopo la successione (un bonifico dal suo conto, o con «Versato da» un erede), il modulo
                                 chiede che cosa copre: <strong>«Per il debito degli eredi»</strong> (di chi ha versato, o di tutti per quota) o
                                 <strong>«Resta a …»</strong>, e in quel caso il prossimo piano chiederà agli eredi l'arretrato intero e al defunto resterà un credito.
                             </p>
+                            <p class="mt-2">Nel totale del modulo e nel dettaglio dell'incasso il versamento si divide in:</p>
+                            <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                                <li><strong>Sul debito ereditato</strong>;</li>
+                                <li><strong>Sulle sue rate</strong>.</li>
+                            </ul>
                             <p class="mt-2 text-xs text-slate-500">
                                 Lo storno dell'incasso toglie anche la riga del Wallet, o ne scrive una rovescia se un piano l'ha già presa; la riga non si
                                 cambia a mano dal Wallet. Dopo che un piano ha messo l'arretrato nelle rate degli eredi, il debito si incassa da quelle rate: un
@@ -237,37 +264,54 @@ defineEmits(['update:open']);
                                 Prima di confermare il modulo chiede al programma se la distribuzione segue l'ordine. Se una
                                 rata più vecchia resta aperta, anche di un'altra unità o di un'altra gestione, sopra
                                 «Conferma incasso» compare quale, e la domanda «Chi ha scelto a che cosa va?»:
-                                <strong>«Indicata da chi ha versato»</strong> (la causale del bonifico, una telefonata) o
-                                <strong>«Scelta da te»</strong>. Niente è già scelto, salvo quando arrivi da un pagamento
+                            </p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100"><strong>«Indicata da chi ha versato»</strong> (la causale del bonifico, una telefonata)</p>
+                                    <p class="sm:col-span-3">La nota va sulla ricevuta: scrivi le parole di chi ha versato.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100"><strong>«Scelta da te»</strong></p>
+                                    <p class="sm:col-span-3">La nota resta nella pagina dell'incasso e non va sulla ricevuta.</p>
+                                </div>
+                            </div>
+                            <p class="mt-2">
+                                La nota è facoltativa per tutte e due. Niente è già scelto, salvo quando arrivi da un pagamento
                                 segnalato dal portale e il versamento va sulla rata segnalata.
                             </p>
-                            <p class="mt-2">
-                                La nota è facoltativa per tutte e due. Quella di «Indicata da chi ha versato» va sulla
-                                ricevuta: scrivi le parole di chi ha versato. Quella di «Scelta da te» resta nella pagina
-                                dell'incasso e non va sulla ricevuta.
-                            </p>
-                            <p class="mt-2 text-xs text-slate-500">
-                                Nel modulo «Conferma incasso» si accende quando hai scelto. Il programma però non rifiuta
-                                l'incasso: se la scelta non arriva (la verifica dell'ordine non è riuscita, o la richiesta
-                                non viene da questo modulo) lo segna «fuori ordine, non dichiarata» nella pagina
-                                dell'incasso. Una dichiarazione sbagliata si corregge stornando l'incasso
-                                (menu della riga, «Storna», «Registrazione sbagliata») e registrandolo di nuovo.
-                            </p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-500">
+                                <li>Nel modulo il pulsante «Conferma incasso» si accende quando hai scelto.</li>
+                                <li>Il programma però non rifiuta l'incasso: se la scelta non arriva (la verifica dell'ordine non è riuscita, o la
+                                richiesta non viene da questo modulo) lo segna «fuori ordine, non dichiarata» nella pagina dell'incasso.</li>
+                                <li>Una dichiarazione sbagliata si corregge stornando l'incasso (menu della riga, «Storna», «Registrazione
+                                sbagliata») e registrandolo di nuovo.</li>
+                            </ul>
                         </section>
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Con un accordo di rientro in corso</h3>
                             <p>
                                 Sopra le rate un riquadro dice l'accordo, quanto è ancora nell'accordo e la prossima rata del
-                                calendario; ogni riga dice la sua parte nell'accordo. Senza una scelta il versamento va alle rate
-                                fuori dall'accordo: la parte coperta esce dall'ordine proposto, e «Paga scadute» non la prende.
-                                Con <strong>«Versamento dell'accordo»</strong> il versamento va prima alle rate che l'accordo copre,
-                                prima gli interessi e le spese, poi il capitale più vecchio, e quello che avanza alle altre rate
-                                nell'ordine di sempre; l'incasso lo dice anche sulla ricevuta. Denaro sulle rate dell'accordo senza la
-                                scelta, o sulle altre rate prima che l'accordo sia pagato con la scelta, è fuori dall'ordine: il modulo
-                                chiede chi ha scelto, come sopra. La scelta c'è cercando la persona; dopo l'ultima rata del calendario
-                                le rate coperte tornano nell'ordine di sempre e la scelta non c'è più.
+                                calendario; ogni riga dice la sua parte nell'accordo.
                             </p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Senza una scelta</p>
+                                    <p class="sm:col-span-3">Il versamento va alle rate fuori dall'accordo: la parte coperta esce dall'ordine proposto, e «Paga scadute» non la prende.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Con <strong>«Versamento dell'accordo»</strong></p>
+                                    <p class="sm:col-span-3">Il versamento va prima alle rate che l'accordo copre, prima gli interessi e le spese, poi il capitale più vecchio, e quello
+                                    che avanza alle altre rate nell'ordine di sempre; l'incasso lo dice anche sulla ricevuta.</p>
+                                </div>
+                            </div>
+                            <p class="mt-2">È fuori dall'ordine, e il modulo chiede chi ha scelto, come sopra:</p>
+                            <ul class="mt-1 list-disc space-y-1 pl-5">
+                                <li>il denaro sulle rate dell'accordo senza la scelta;</li>
+                                <li>quello sulle altre rate prima che l'accordo sia pagato con la scelta.</li>
+                            </ul>
+                            <p class="mt-2">La scelta c'è cercando la persona; dopo l'ultima rata del calendario le rate coperte tornano nell'ordine di sempre e la
+                                scelta non c'è più.</p>
                         </section>
 
                         <section>
@@ -275,8 +319,8 @@ defineEmits(['update:open']);
                             <p>
                                 Svuota l'importo e azzera tutte le righe, ma lascia la pagina in
                                 <strong>manuale</strong>. Da lì digitare un importo non alloca più niente: tutta la
-                                cifra diventa anticipo e la conferma viene rifiutata. Per tornare a distribuire
-                                riclicca <strong>«Automatico»</strong>.
+                                cifra diventa anticipo e «Conferma incasso» resta spento finché non spunti una rata. Per tornare a
+                                distribuire riclicca <strong>«Automatico»</strong>.
                             </p>
                         </section>
 
@@ -310,15 +354,21 @@ defineEmits(['update:open']);
                             </h3>
                             <p>
                                 Nessun credito viene impiegato finché non premi <strong>«Usa credito»</strong> sulla
-                                riga che lo porta — salvo quando ha versato un'altra persona e scegli
-                                <strong>«Si usa adesso»</strong>, che lo include da sé, e quando arrivi da un link che
-                                indica già la rata — una segnalazione di pagamento, «Compensa» dall'estratto conto, il
-                                riquadro «Crediti da compensare» — senza «Versato da»: lì il credito della stessa
-                                gestione della rata è già incluso. Il pulsante non applica l'importo da sé: marca la riga e lascia
-                                fare alla distribuzione automatica, impegnando il credito
-                                <strong>per la parte che il contante lascia scoperta</strong>. Un secondo clic lo
-                                rilascia. Finché non lo usi, il portale lo dice al condòmino: quando non ha altro da versare ma una sua quota da pagare aspetta il credito che ha su un'altra quota della stessa rata, la rata emessa compare <strong>«In attesa della compensazione»</strong>, con la cifra da compensare e la frase che la compensazione la registra l'amministratore.
+                                riga che lo porta, salvo:
                             </p>
+                            <ul class="mt-1 list-disc space-y-1 pl-5">
+                                <li>quando ha versato un'altra persona e scegli <strong>«Si usa adesso»</strong>, che lo include da sé;</li>
+                                <li>quando arrivi da un link che indica già la rata — una segnalazione di pagamento, «Compensa» dall'estratto conto, il
+                                riquadro «Crediti da compensare» — senza «Versato da»: lì il credito della stessa gestione della rata è già incluso.</li>
+                            </ul>
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Che cosa fa il pulsante</h4>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li>Il pulsante non applica l'importo da sé: marca la riga e lascia fare alla distribuzione automatica, impegnando il credito
+                                <strong>per la parte che il contante lascia scoperta</strong>.</li>
+                                <li>Un secondo clic lo rilascia.</li>
+                            </ul>
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Che cosa vede il condòmino</h4>
+                            <p>Finché non lo usi, il portale lo dice al condòmino: quando non ha altro da versare ma una sua quota da pagare aspetta il credito che ha su un'altra quota della stessa rata, la rata emessa compare <strong>«In attesa della compensazione»</strong>, con la cifra da compensare e la frase che la compensazione la registra l'amministratore.</p>
                             <p class="mt-2 text-xs text-slate-500">
                                 Premendolo mentre sei in manuale, la pagina <strong>torna in automatico</strong> e
                                 rifà tutta la distribuzione: gli importi scritti a mano vengono ricalcolati.
@@ -344,20 +394,31 @@ defineEmits(['update:open']);
                             <p>
                                 Un credito riportato da un esercizio precedente — la quota a credito di una rata che porta il
                                 riporto: la rata zero, la prima, o ogni rata con «tutte le rate» — entra nel libro giornale con
-                                l'emissione della sua rata. Finché la sua quota non è a giornale (la rata in bozza, o una quota
-                                rimasta fuori dall'emissione), «Usa credito» lo preleva da <strong>«Passate gestioni»</strong>, e
-                                il credito che avanza ci torna; quando la quota è a giornale lo preleva da <strong>«Crediti verso
-                                condomini»</strong>, dove l'emissione l'ha portato. Il credito di un versamento in eccesso sta
-                                sempre fra i crediti verso condomini.
+                                l'emissione della sua rata.
                             </p>
-                            <p class="mt-2">
-                                Anche le entrate dell'anno possono fare una quota a credito: una voce di tipo «entrata» (i
-                                proventi dell'antenna, per esempio) ripartita su un'unità con poche o nessuna spesa. Quel credito
-                                non viene da un esercizio precedente, e sta fra i crediti verso condomini anche con la rata in
-                                bozza: l'emissione della rata lo chiude. Una quota con tutte e due le parti si usa prima dal
-                                credito riportato, poi dalle entrate. Il portale del condòmino mostra quel credito: se sulla stessa rata non ha
-                                altro da pagare dice che l'amministratore può usarlo o restituirlo, altrimenti che la compensazione la registra l'amministratore.
-                            </p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Finché la sua quota non è a giornale (la rata in bozza, o una quota rimasta fuori dall'emissione)</p>
+                                    <p class="sm:col-span-3">«Usa credito» lo preleva da <strong>«Passate gestioni»</strong>, e il credito che avanza ci torna.</p>
+                                </div>
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Quando la quota è a giornale</p>
+                                    <p class="sm:col-span-3">Lo preleva da <strong>«Crediti verso condomini»</strong>, dove l'emissione l'ha portato.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Il credito di un versamento in eccesso</p>
+                                    <p class="sm:col-span-3">Sta sempre fra i crediti verso condomini.</p>
+                                </div>
+                            </div>
+                            <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Il credito delle entrate dell'anno</h4>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li>Anche le entrate dell'anno possono fare una quota a credito: una voce di tipo «entrata» (i
+                                proventi dell'antenna, per esempio) ripartita su un'unità con poche o nessuna spesa.</li>
+                                <li>Quel credito non viene da un esercizio precedente, e sta fra i crediti verso condomini anche con la rata in
+                                bozza: l'emissione della rata lo chiude.</li>
+                                <li>Una quota con tutte e due le parti si usa prima dal credito riportato, poi dalle entrate.</li>
+                                <li>Il portale del condòmino mostra quel credito: se sulla stessa rata non ha altro da pagare dice che l'amministratore può usarlo o restituirlo, altrimenti che la compensazione la registra l'amministratore.</li>
+                            </ul>
                             <p class="mt-2 text-xs text-slate-500">
                                 Senza il conto «Fondo Passate Gestioni» (2301) la compensazione di un credito riportato con la
                                 quota non ancora a giornale si rifiuta, come il suo rimborso. È un conto di sistema: dalle pagine
@@ -370,11 +431,15 @@ defineEmits(['update:open']);
                             <p>
                                 Il credito di una gestione copre da sé solo le rate della sua gestione. Quando
                                 potrebbe coprire anche rate di un'altra — l'ordinaria che paga il tetto — compare una
-                                fascia ambra con due strade: <strong>«Solo sulla sua gestione»</strong> (il credito
-                                che avanza resta al condòmino) o <strong>«Anche sulle altre gestioni»</strong> (la
-                                nota dell'incasso dirà che l'hai scelto tu). Niente è già scelto, e finché non scegli
-                                <strong>«Conferma incasso» resta spento</strong>: dipende da come sono tenuti i conti
-                                e da cosa ha deliberato l'assemblea.
+                                fascia ambra con due strade:
+                            </p>
+                            <ul class="mt-1 list-disc space-y-1 pl-5">
+                                <li><strong>«Solo sulla sua gestione»</strong> (il credito che avanza resta al condòmino);</li>
+                                <li><strong>«Anche sulle altre gestioni»</strong> (la nota dell'incasso dirà che l'hai scelto tu).</li>
+                            </ul>
+                            <p class="mt-2">
+                                Niente è già scelto, e finché non scegli <strong>«Conferma incasso» resta spento</strong>:
+                                dipende da come sono tenuti i conti e da cosa ha deliberato l'assemblea.
                             </p>
                         </section>
 
@@ -389,6 +454,26 @@ defineEmits(['update:open']);
 
                     <!-- ── CONFERMA ────────────────────────────────────────────── -->
                     <TabsContent value="conferma" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
+                        <section data-testid="guida-pulsante-spento">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Quando «Conferma incasso» è spento</h3>
+                            <ul class="list-disc space-y-0.5 pl-5">
+                                <li>nessuna rata spuntata, nemmeno a credito, e nessuna cifra sul debito ereditato: sotto il pulsante lo dice;</li>
+                                <li>manca l'intestatario;</li>
+                                <li>manca una scelta che tocca a te: sopra il pulsante dice quale.</li>
+                            </ul>
+                        </section>
+
+                        <section data-testid="guida-rata-non-emessa" class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Incassare una rata non ancora emessa</h3>
+                            <p>Si può: sotto le rate un avviso dice che cosa ne segue.</p>
+                            <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                                <li>il piano non si ricalcola più: si emette com'è;</li>
+                                <li>dopo una vendita o una successione la rata resta di chi l'ha pagata, e i giorni si pareggiano nel conguaglio;</li>
+                                <li>finché non la emetti l'estratto conto mostra il versamento e dice «versato su una rata non ancora emessa»;</li>
+                                <li>anche il credito preso da una rata non ancora emessa: il piano non si ricalcola più.</li>
+                            </ul>
+                        </section>
+
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Totale allocato» non è il debito che stai chiudendo</h3>
                             <p>
@@ -435,7 +520,7 @@ defineEmits(['update:open']);
                                 </p>
                                 <p>
                                     Il badge <strong>«No emissione»</strong> avvisa che la rata non ha ancora la sua
-                                    scrittura di emissione, ma non impedisce di incassarla.
+                                    scrittura di emissione, ma non impedisce di incassarla: vedi «Incassare una rata non ancora emessa».
                                 </p>
                                 <p>
                                     Se il server rifiuta, il motivo compare nella fascia rossa sopra il pulsante e
@@ -444,6 +529,14 @@ defineEmits(['update:open']);
                                 </p>
                             </div>
                         </div>
+
+                        <section data-testid="guida-riquadro-crediti">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Nell'elenco degli incassi</h3>
+                            <p>
+                                Il riquadro <strong>«Crediti da riallineare»</strong>, quando non ha niente da scrivere né rate da emettere, si chiude con
+                                <strong>«Chiudi»</strong>: solo per te, e torna da solo quando le voci cambiano. Chiuso, resta la riga con <strong>«Mostra»</strong>.
+                            </p>
+                        </section>
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Dopo la conferma</h3>
@@ -456,17 +549,22 @@ defineEmits(['update:open']);
 
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Se poi l'incasso si storna</h3>
-                            <p>
-                                Lo storno, dall'elenco degli incassi, chiede perché: una registrazione sbagliata (il
-                                versamento non c'è mai stato, o va registrato di nuovo in un altro modo) vale dal giorno del
-                                versamento; un versamento tornato indietro (assegno insoluto, addebito respinto, bonifico
-                                richiamato) vale da oggi. Se l'esercizio che contiene la data del versamento è chiuso, o non c'è,
-                                vale da oggi in tutti e due i casi. Poi scrive lo specchio dell'incasso e della sua compensazione, sugli
-                                stessi conti, e le rate tornano da pagare. Se il credito usato era
-                                riportato da una rata ancora in bozza e nel frattempo quella rata è stata emessa, una seconda
-                                scrittura, legata all'emissione, porta il credito restituito fra i crediti verso condomini,
-                                come l'avrebbe portato l'emissione.
-                            </p>
+                            <p>Lo storno, dall'elenco degli incassi, chiede perché:</p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Una registrazione sbagliata (il versamento non c'è mai stato, o va registrato di nuovo in un altro modo)</p>
+                                    <p class="sm:col-span-3">Vale dal giorno del versamento.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Un versamento tornato indietro (assegno insoluto, addebito respinto, bonifico richiamato)</p>
+                                    <p class="sm:col-span-3">Vale da oggi.</p>
+                                </div>
+                            </div>
+                            <p class="mt-2">Se l'esercizio che contiene la data del versamento è chiuso, o non c'è, vale da oggi in tutti e due i casi.</p>
+                            <p class="mt-2">Poi scrive lo specchio dell'incasso e della sua compensazione, sugli stessi conti, e le rate tornano da pagare.</p>
+                            <p class="mt-2">Se il credito usato era riportato da una rata ancora in bozza e nel frattempo quella rata è stata emessa, una
+                                seconda scrittura, legata all'emissione, porta il credito restituito fra i crediti verso condomini, come l'avrebbe
+                                portato l'emissione.</p>
                             <p class="mt-2">
                                 Se la parte in più dell'incasso è già stata usata in una compensazione o rimborsata, lo storno
                                 non annulla quell'uso: la rata torna da pagare anche per quella parte. La conferma dello storno

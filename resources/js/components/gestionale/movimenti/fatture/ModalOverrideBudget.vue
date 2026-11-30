@@ -101,24 +101,24 @@ const handleConfirm = () => {
 
 <template>
     <Teleport to="body">
-        <div v-if="show" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div v-if="show" class="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden border border-slate-200 dark:border-slate-800">
 
                 <!-- Header -->
                 <div class="bg-rose-50 dark:bg-rose-950/30 p-7 border-b border-rose-100 dark:border-rose-900/30 flex items-start gap-4">
                     <div class="bg-rose-100 dark:bg-rose-900/50 p-2.5 rounded-xl shrink-0">
-                        <ShieldAlert class="w-6 h-6 text-rose-600" />
+                        <ShieldAlert class="w-6 h-6 text-rose-600 dark:text-rose-400" />
                     </div>
                     <div class="min-w-0 flex-1">
                         <h3 class="font-black text-rose-900 dark:text-rose-100 text-lg">Sforamento budget rilevato</h3>
-                        <p class="text-xs text-rose-700/70 mt-1">
+                        <p class="text-xs text-rose-700/70 dark:text-rose-300/80 mt-1">
                             Eccesso complessivo: <span class="font-black">{{ euro(sforoTotale) }}</span>
                         </p>
                         <!-- Dettaglio per voce: una fattura può toccare più capitoli, mostriamo
                              ciascuno invece di nascondere il quadro dietro un unico numero. -->
                         <ul v-if="vociInSforo.length > 1" class="mt-2 space-y-0.5">
                             <li v-for="v in vociInSforo" :key="v.id"
-                                class="text-[11px] text-rose-700/80 flex items-center justify-between gap-3">
+                                class="text-xs text-rose-700/80 dark:text-rose-200/80 flex items-center justify-between gap-3">
                                 <span class="truncate">{{ v.nome }}</span>
                                 <span class="font-bold shrink-0">{{ euro(v.sforoLordoCents) }}</span>
                             </li>
@@ -130,8 +130,8 @@ const handleConfirm = () => {
 
                     <!-- Strategia di rientro -->
                     <div class="space-y-3">
-                        <h4 class="text-[10px] font-black uppercase text-slate-500 tracking-widest flex items-center gap-2">
-                            <TriangleAlert class="w-3 h-3" /> Scegli la strategia di rientro *
+                        <h4 class="text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                            <TriangleAlert class="w-4 h-4 text-slate-500 dark:text-slate-400" /> Scegli la strategia di rientro *
                         </h4>
 
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -143,14 +143,14 @@ const handleConfirm = () => {
                                     : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'">
                                 <div class="flex items-start justify-between w-full mb-3">
                                     <div class="font-black text-sm"
-                                        :class="overrideStrategia === 'conguaglio_fine_anno' ? 'text-blue-800 dark:text-blue-300' : 'text-slate-700 dark:text-slate-300'">
+                                        :class="overrideStrategia === 'conguaglio_fine_anno' ? 'text-blue-800 dark:text-blue-200' : 'text-slate-700 dark:text-slate-200'">
                                         1. Attesa conguaglio
                                     </div>
                                     <input type="radio" v-model="overrideStrategia" value="conguaglio_fine_anno"
-                                        class="w-4 h-4 mt-0.5 text-blue-600 border-slate-300 focus:ring-blue-600 shrink-0" />
+                                        class="w-4 h-4 mt-0.5 text-blue-600 dark:text-blue-400 border-slate-300 dark:border-slate-600 focus:ring-blue-600 shrink-0" />
                                 </div>
-                                <p class="text-[11px] leading-relaxed flex-1"
-                                    :class="overrideStrategia === 'conguaglio_fine_anno' ? 'text-blue-700/80 dark:text-blue-400/80' : 'text-slate-500'">
+                                <p class="text-xs leading-relaxed flex-1"
+                                    :class="overrideStrategia === 'conguaglio_fine_anno' ? 'text-blue-700/80 dark:text-blue-400/80' : 'text-slate-500 dark:text-slate-400'">
                                     Registra lo sforo senza una rata. La differenza entra nel conguaglio per persona, calcolato nel rendiconto, se la voce ha una tabella (in una gestione straordinaria, quando l'opera è finita): è una proposta per l'assemblea, il programma non la chiede da solo.
                                 </p>
                             </label>
@@ -163,13 +163,13 @@ const handleConfirm = () => {
                                 <div class="flex items-start justify-between w-full mb-3">
                                     <div class="font-black text-sm"
                                         :class="overrideStrategia === 'rata_integrativa' ? 'text-amber-800 dark:text-amber-300' : 'text-slate-700 dark:text-slate-300'">
-                                        2. Rata Integrativa
+                                        2. Rata integrativa
                                     </div>
                                     <input type="radio" v-model="overrideStrategia" value="rata_integrativa"
-                                        class="w-4 h-4 mt-0.5 text-amber-600 border-slate-300 focus:ring-amber-600 shrink-0" />
+                                        class="w-4 h-4 mt-0.5 text-amber-600 dark:text-amber-400 border-slate-300 dark:border-slate-600 focus:ring-amber-600 shrink-0" />
                                 </div>
-                                <p class="text-[11px] leading-relaxed flex-1"
-                                    :class="overrideStrategia === 'rata_integrativa' ? 'text-amber-700/80 dark:text-amber-400/80' : 'text-slate-500'">
+                                <p class="text-xs leading-relaxed flex-1"
+                                    :class="overrideStrategia === 'rata_integrativa' ? 'text-amber-700/80 dark:text-amber-400/80' : 'text-slate-500 dark:text-slate-400'">
                                     L'allarme rimarrà acceso in dashboard per ricordarti di emettere in seguito un Piano Rate ordinario integrativo.
                                 </p>
                             </label>
@@ -194,11 +194,11 @@ const handleConfirm = () => {
                                     </div>
                                     <input type="radio" v-model="overrideStrategia" value="fondo_riserva"
                                         :disabled="hasSpesePrivate"
-                                        class="w-4 h-4 mt-0.5 text-emerald-600 border-slate-300 focus:ring-emerald-600 shrink-0 disabled:opacity-50" />
+                                        class="w-4 h-4 mt-0.5 text-emerald-600 dark:text-emerald-400 border-slate-300 dark:border-slate-600 focus:ring-emerald-600 shrink-0 disabled:opacity-50" />
                                 </div>
-                                <p class="text-[11px] leading-relaxed flex-1"
-                                    :class="overrideStrategia === 'fondo_riserva' && !hasSpesePrivate ? 'text-emerald-700/80 dark:text-emerald-400/80' : 'text-slate-500'">
-                                    <span v-if="hasSpesePrivate" class="font-bold text-rose-500 block mb-1">
+                                <p class="text-xs leading-relaxed flex-1"
+                                    :class="overrideStrategia === 'fondo_riserva' && !hasSpesePrivate ? 'text-emerald-700/80 dark:text-emerald-400/80' : 'text-slate-500 dark:text-slate-400'">
+                                    <span v-if="hasSpesePrivate" class="font-bold text-rose-500 dark:text-rose-300 block mb-1">
                                         Bloccato: presenti spese private (ad personam). Non è possibile usare il fondo riserva del condominio.
                                     </span>
                                     <span v-else>
@@ -218,7 +218,7 @@ const handleConfirm = () => {
                         <div v-if="overrideStrategia === 'rata_integrativa' && vociConGiaVersato.length > 0"
                             class="bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/40 rounded-xl p-4 space-y-2.5">
                             <div class="flex items-start gap-2.5">
-                                <Wallet class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                                <Wallet class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                                 <p class="text-xs text-indigo-800 dark:text-indigo-300 leading-relaxed" data-testid="integrativo-gia-versato">
                                     <span v-if="vociConGiaVersato.length === 1">Questa voce ha</span>
                                     <span v-else>Queste voci hanno</span>
@@ -236,14 +236,14 @@ const handleConfirm = () => {
                                 Il piano base va ricalcolato: ha tolto il già versato sulla voce di prima, e senza il ricalcolo una parte della spesa
                                 non la chiede nessun piano.
                             </p>
-                            <p class="text-xs text-indigo-500/80 pl-6 leading-relaxed">
+                            <p class="text-xs text-indigo-500/80 dark:text-indigo-300/70 pl-6 leading-relaxed">
                                 Stima: presume che questa fattura sia tutta la spesa della voce. La cifra esatta la calcola il programma quando generi il piano.
                             </p>
                         </div>
                     </Transition>
 
                     <!-- Citazione legale -->
-                    <p class="text-[11px] text-slate-500 leading-relaxed italic border-l-4 border-rose-200 pl-4">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed italic border-l-4 border-rose-200 dark:border-rose-900 pl-4">
                         "L'amministratore non può ordinare lavori di manutenzione straordinaria, salvo carattere urgente..." — Art. 1135 c.c.
                     </p>
 
@@ -253,7 +253,7 @@ const handleConfirm = () => {
                         enter-from-class="opacity-0 -translate-y-4"
                         enter-to-class="opacity-100 translate-y-0">
                         <div v-if="overrideStrategia === 'fondo_riserva'">
-                            <Label class="text-[10px] font-black uppercase tracking-widest mb-2 block">
+                            <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
                                 Seleziona il fondo da utilizzare *
                             </Label>
                             <v-select
@@ -269,16 +269,16 @@ const handleConfirm = () => {
                                             <span class="font-bold text-sm">{{ nome }}</span>
                                             <div class="mt-1">
                                                 <span v-if="is_override_assemblea"
-                                                    class="inline-flex items-center gap-1 text-[9px] font-bold text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded uppercase tracking-wide">
+                                                    class="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 px-1.5 py-0.5 rounded-md">
                                                     <Unlock class="w-3 h-3" /> Sbloccato (deroga)
                                                 </span>
                                                 <span v-else
-                                                    class="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded uppercase tracking-wide">
+                                                    class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-md">
                                                     <CheckCircle2 class="w-3 h-3" /> Libero
                                                 </span>
                                             </div>
                                         </div>
-                                        <span class="text-[10px] font-bold px-2 py-1 rounded-md border text-emerald-700 bg-emerald-50 border-emerald-200 shadow-sm ml-4">
+                                        <span class="text-xs font-bold px-2 py-1 rounded-md border text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 shadow-sm ml-4">
                                             {{ euro(saldo_attuale) }}
                                         </span>
                                     </div>
@@ -294,7 +294,7 @@ const handleConfirm = () => {
 
                     <!-- Motivazione -->
                     <div>
-                        <Label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2 block">
+                        <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
                             Motivazione dell'urgenza *
                         </Label>
                         <textarea
@@ -302,9 +302,9 @@ const handleConfirm = () => {
                             rows="3"
                             class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm bg-slate-50 dark:bg-slate-800 outline-none resize-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400 transition-all"
                             placeholder="Es: Rottura improvvisa tubazione, necessaria riparazione immediata per evitare danni maggiori..." />
-                        <div class="flex justify-between mt-1 text-[10px]">
-                            <span class="text-slate-400">Minimo 10 caratteri</span>
-                            <span :class="overrideMotivazione.length >= 10 ? 'text-emerald-500' : 'text-rose-500'">
+                        <div class="flex justify-between mt-1 text-xs">
+                            <span class="text-slate-400 dark:text-slate-500">Minimo 10 caratteri</span>
+                            <span :class="overrideMotivazione.length >= 10 ? 'text-emerald-500 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'">
                                 {{ overrideMotivazione.length }}
                             </span>
                         </div>

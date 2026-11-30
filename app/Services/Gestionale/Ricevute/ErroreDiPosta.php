@@ -35,11 +35,14 @@ class ErroreDiPosta
             EmissioneRicevute::SENZA_SERVER_POSTA,
             EmissioneRicevute::NON_PARTITO_SENZA_SERVER,
             RicevutaIncassoNotification::ANNULLATO_PRIMA_DELL_INVIO,
-            // Le lettere: il debito cambiato fra l'accodamento e la partenza, e il server di posta che non c'è.
+            // Le lettere: il debito cambiato fra l'accodamento e la partenza, il termine a data già passato, e il server di posta che non c'è.
             \App\Notifications\Gestionale\LetteraNotification::CAMBIATO_PRIMA_DELL_INVIO,
+            \App\Services\Gestionale\Lettere\EmissioneLettere::TERMINE_PASSATO,
             \App\Services\Gestionale\Lettere\EmissioneLettere::SENZA_SERVER_POSTA,
             // L'avviso di compensazione il cui incasso è stato annullato fra l'accodamento e la partenza.
             \App\Notifications\Gestionale\AvvisoCompensazioneNotification::ANNULLATO_PRIMA_DELL_INVIO,
+            // L'email rimasta «in coda» dopo un ripristino, che ha azzerato la coda.
+            \App\Services\Coda\EmailFerme::AZZERATA_DAL_RIPRISTINO,
         ];
     }
 

@@ -112,6 +112,10 @@ class FatturaPassivaController extends Controller
         // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
         $ordinamento['per_page'] = $this->righePerPagina($request);
 
+        // Le note nate da uno storno: le riconosce il legame sulla fattura stornata (`stornata_da_id`), che hanno anche le note più vecchie senza
+        // `dati_extra.nota_storno`. Una query per tutto l'elenco: serve al filtro delle aperte, alle due cifre in testa e al menu di ogni riga.
+        $idNoteDaStorno = PagamentoFornitoreService::idNoteNateDaStorno($condominio->id);
+
         $fatture = FatturaPassiva::where('condominio_id', $condominio->id)
             // `coperture`, `pianiRate`, `scritture` ed `esercizio` servono a
             // motivoBloccoEliminazione(): caricate qui una volta, invece di
@@ -121,6 +125,9 @@ class FatturaPassivaController extends Controller
             ->with(['fornitore', 'righe', 'documenti', 'coperture', 'pianiRate', 'scritture', 'esercizio',
                 'noteCollegate', 'fatturaRettificata:id,numero_documento,data_documento'])
             ->when($request->stato_pagamento, fn ($q, $v) => $q->where('stato_pagamento', $v))
+            // La nota dello storno nasce «aperta» (lo stato serve all'eliminazione, che riporta in vita la fattura), ma non ha niente da pagare: fuori
+            // dalle aperte.
+            ->when($request->stato_pagamento === StatoPagamentoFattura::APERTA->value && $idNoteDaStorno !== [], fn ($q) => $q->whereNotIn('id', $idNoteDaStorno))
             ->when($request->stato_approvazione, fn ($q, $v) => $q->where('stato_approvazione', $v))
             // Fra parentesi (Code 190 e 595): senza, l'«oppure» del fornitore usciva dal condominio e dai filtri di stato.
             ->when($request->search, fn ($q, $v) => $q->where(fn ($w) => $w->where('numero_documento', 'like', "%{$v}%")
@@ -147,9 +154,8 @@ class FatturaPassivaController extends Controller
         // identifica sta sull'ALTRO documento (`stornata_da_id` sulla fattura originale): un menù
         // che guarda solo la chiave le offre ancora «Registra pagamento», e il form si apre senza
         // trovarle nelle pendenze — il vicolo cieco muto che la Coda 124 dichiarava chiuso.
-        // L'insieme si raccoglie in **una** query per tutto l'elenco, non una per fattura.
+        // L'insieme si raccoglie in **una** query per tutto l'elenco, non una per fattura (`$idNoteDaStorno`, in testa).
         // Trovato dalla Fase 1-bis della beta.20, Coda 133.
-        $idNoteDaStorno = PagamentoFornitoreService::idNoteNateDaStorno($condominio->id);
         // 1.12.0-beta.13 (R12, decisione 561): le fatture con la delibera della ratifica, lette una volta per tutto l'elenco.
         $ratificate = \App\Http\Controllers\Assemblee\RatificaPerLePagine::ratificate((int) $condominio->id);
 
@@ -188,10 +194,17 @@ class FatturaPassivaController extends Controller
                 ->count()
             : 0;
 
+        $daPagare = $this->importoDaPagare((int) $condominio->id, $idNoteDaStorno);
+
         $stats = [
-            'totale_aperte' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_pagamento', StatoPagamentoFattura::APERTA)->count(),
+            // Il clic sulla cifra filtra le aperte: conta le stesse, senza le note dello storno.
+            'totale_aperte' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_pagamento', StatoPagamentoFattura::APERTA)
+                ->when($idNoteDaStorno !== [], fn ($q) => $q->whereNotIn('id', $idNoteDaStorno))->count(),
             'totale_sfori' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_approvazione', 'sforo_motivato')->count(),
-            'importo_da_pagare' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_pagamento', StatoPagamentoFattura::APERTA)->sum('netto_a_pagare'),
+            'importo_da_pagare' => $daPagare['totale'],
+            // Quanta parte di quella cifra resta su fatture pagate in parte: «Fatture aperte» accanto non le conta, e la card lo dice.
+            'importo_parziali' => $daPagare['parziali'],
+            'numero_parziali' => $daPagare['quante_parziali'],
         ];
 
         return Inertia::render('gestionale/movimenti/fatture/FatturaRegisterList', [
@@ -215,6 +228,41 @@ class FatturaPassivaController extends Controller
             ])->values(),
             'filters' => $request->only(['stato_pagamento', 'stato_approvazione', 'search', 'data_da', 'data_a', 'con_unita']),
         ]);
+    }
+
+    /**
+     * «Importo da pagare» in testa all'elenco, in centesimi: il resto di ogni documento aperto o pagato in parte (il netto meno ciò che pagamenti e
+     * compensazioni hanno già chiuso, come `PagamentoFornitoreService::ricalcolaStatoFattura`). Le note di credito vere del fornitore tolgono il loro
+     * resto; le note dello storno no: non hanno niente da pagare, e la fattura che annullano è già fuori perché «stornata».
+     *
+     * @param  list<int>  $idNoteDaStorno
+     * @return array{totale:int, parziali:int, quante_parziali:int}
+     */
+    private function importoDaPagare(int $condominioId, array $idNoteDaStorno): array
+    {
+        $documenti = FatturaPassiva::where('condominio_id', $condominioId)
+            ->whereIn('stato_pagamento', [StatoPagamentoFattura::APERTA, StatoPagamentoFattura::PARZIALE])
+            ->when($idNoteDaStorno !== [], fn ($q) => $q->whereNotIn('id', $idNoteDaStorno))
+            ->get(['id', 'netto_a_pagare', 'dati_extra', 'stato_pagamento'])
+            ->reject(fn (FatturaPassiva $f) => ! empty($f->dati_extra['nota_storno'] ?? null));
+        if ($documenti->isEmpty()) {
+            return ['totale' => 0, 'parziali' => 0, 'quante_parziali' => 0];
+        }
+
+        $chiuso = DB::table('fattura_scrittura')->whereIn('fattura_passiva_id', $documenti->pluck('id')->all())
+            ->whereIn('tipo', [\App\Enums\TipoAllocazioneFattura::PAGAMENTO->value, \App\Enums\TipoAllocazioneFattura::COMPENSAZIONE->value])
+            ->groupBy('fattura_passiva_id')->selectRaw('fattura_passiva_id, SUM(importo_allocato) as chiuso')->pluck('chiuso', 'fattura_passiva_id');
+
+        $resto = function (FatturaPassiva $f) use ($chiuso): int {
+            $netto = (int) $f->netto_a_pagare;
+            $resto = max(0, abs($netto) - abs((int) ($chiuso[$f->id] ?? 0)));
+
+            return $netto < 0 ? -$resto : $resto;
+        };
+        // Le fatture (non le note) pagate in parte, per la riga sotto la cifra.
+        $parziali = $documenti->filter(fn (FatturaPassiva $f) => $f->stato_pagamento === StatoPagamentoFattura::PARZIALE && (int) $f->netto_a_pagare > 0);
+
+        return ['totale' => (int) $documenti->sum($resto), 'parziali' => (int) $parziali->sum($resto), 'quante_parziali' => $parziali->count()];
     }
 
     /**
@@ -274,6 +322,8 @@ class FatturaPassivaController extends Controller
                         'nome' => $gestione->nome,
                         'tipo' => $gestione->tipo,
                         'esercizio_ids' => $gestione->esercizi->pluck('id')->toArray(),
+                        'data_inizio' => $gestione->data_inizio?->toDateString(),
+                        'data_fine' => $gestione->data_fine?->toDateString(),
                     ];
                 }),
 
@@ -532,9 +582,12 @@ class FatturaPassivaController extends Controller
                     // ripulire solo dati_extra la lascerebbe scattare lo stesso e la
                     // fattura resterebbe congelata per sempre. APERTA è solo un valore
                     // di transito: il valore vero lo deriva subito dopo dai pivot.
+                    // Tornata viva, la fattura occupa di nuovo il suo numero nell'indice unico (`chiave_storno` a 0). Se intanto lo stesso documento
+                    // è stato registrato di nuovo, `motivoBloccoRitornoInVita` ha già fermato l'eliminazione qui sopra.
                     $fatturaOriginale->update([
                         'dati_extra' => $datiExtraOriginali,
                         'stato_pagamento' => StatoPagamentoFattura::APERTA,
+                        'chiave_storno' => 0,
                     ]);
                     $fatturaOriginale->refresh();
 
@@ -676,6 +729,8 @@ class FatturaPassivaController extends Controller
                         'nome' => $gestione->nome,
                         'tipo' => $gestione->tipo,
                         'esercizio_ids' => $gestione->esercizi->pluck('id')->toArray(),
+                        'data_inizio' => $gestione->data_inizio?->toDateString(),
+                        'data_fine' => $gestione->data_fine?->toDateString(),
                     ];
                 }),
             'banche' => Cassa::where('condominio_id', $condominio->id)
@@ -964,8 +1019,11 @@ class FatturaPassivaController extends Controller
             $conti->pluck('id')->map(fn ($id) => (int) $id)->all(),
             $conti->mapWithKeys(fn ($c) => [(int) $c->id => $c->parent_id !== null ? (int) $c->parent_id : null])->all(),
         );
+        $giaVersatoDeiPiani = $this->giaVersatoDeiPiani($conti->pluck('id')->filter(fn ($id) => $giaVersatoPerEsercizio->has($id))->all());
+        // Le voci divise fra più ruoli: sotto la riga di una sola unità la pagina dice che dopo un passaggio chi paga lo decide il passaggio.
+        $divise = \App\Services\Riparto\RuoloDellaVoce::divise($conti->pluck('id')->map(fn ($id) => (int) $id)->all());
         $conti = $conti
-            ->map(function ($conto) use ($ultimeSpese, $spesePerConto, $giaVersatoPerConto, $giaVersatoPerEsercizio, $competenzePiano) {
+            ->map(function ($conto) use ($ultimeSpese, $spesePerConto, $giaVersatoPerConto, $giaVersatoPerEsercizio, $competenzePiano, $giaVersatoDeiPiani, $divise) {
                 $budgetApprovato = $conto->importo ?? 0;
                 $spesaAttuale = $spesePerConto->get($conto->id, 0);
                 $residuo = $budgetApprovato - $spesaAttuale;
@@ -997,7 +1055,11 @@ class FatturaPassivaController extends Controller
                     'ultimi_movimenti' => $storicoRecente,
                     'gia_versato_cents' => (int) ($giaVersatoPerConto->get($conto->id) ?? 0),
                     'gia_versato_per_esercizio' => (object) ($giaVersatoPerEsercizio->get($conto->id) ?? []),
+                    // Quello che i piani attivi della voce hanno già fatto, per esercizio del piano: il già versato tolto e il lordo chiesto. La stima del
+                    // modale dello sforo toglie solo il già versato che resta, sulla parte della voce che resta da chiedere (come il motore).
+                    'piani_per_esercizio' => (object) ($giaVersatoDeiPiani[(int) $conto->id] ?? []),
                     'competenza_piano' => $competenzePiano[(int) $conto->id] ?? null,
+                    'divisa_fra_ruoli' => isset($divise[(int) $conto->id]),
                 ];
             })
             ->sortBy('_sort_key')
@@ -1128,9 +1190,12 @@ class FatturaPassivaController extends Controller
                 $this->collegaLeDelibere($request, $aggiornata);
             });
 
+            // La modifica ha tolto una scelta fatta in un passaggio, già nella coppia: la coppia resta nei saldi, e la pagina lo dice.
+            $tolte = $this->service->scelteDelPassaggioTolte();
+
             return redirect()
                 ->route('admin.gestionale.fatture.index', ['condominio' => $condominio->id])
-                ->with($this->flashSuccess('Fattura aggiornata con successo.'));
+                ->with($tolte === [] ? $this->flashSuccess('Fattura aggiornata con successo.') : $this->flashWarning('Fattura aggiornata. ' . implode(' ', $tolte)));
 
         } catch (FatturaModificaVietataException $e) {
             return back()->withErrors(['modifica_vietata' => $e->getMessage()]);
@@ -1293,6 +1358,10 @@ class FatturaPassivaController extends Controller
         $fattura->load([
             'fornitore',
             'righe.conto.parent',
+            // La voce della riga di un'unità, che la scheda mostra al posto della voce comune (vuota su quella riga).
+            'righe.contoAddebito.parent',
+            // L'unità della riga addebitata a una sola unità, che la scheda scrive accanto alla voce con il nome di ogni altra pagina («Int. 3»).
+            'righe.immobile:id,interno,nome,codice_immobile',
             'documenti',
             // Beta.19: le coperture fondo alimentano il banner "conferma con
             // giroconto" (pianificata) / "coperta da GIR-…" (confermata).
@@ -1301,6 +1370,8 @@ class FatturaPassivaController extends Controller
             'fatturaRettificata:id,numero_documento,data_documento',
             'noteCollegate:id,numero_documento,data_documento,totale_documento,tipo_documento,fattura_rettificata_id,stato_approvazione',
         ]);
+
+        $fattura->righe->each(fn ($riga) => $riga->immobile?->append('etichetta'));
 
         // Caricamento del nome utente che ha ratificato se presente
         $utenteRatifica = null;
@@ -1334,7 +1405,50 @@ class FatturaPassivaController extends Controller
             'motivoBloccoModifica' => $this->service->motivoBloccoModifica($fattura),
             // Coda 689: il riquadro «Le rate», con «Metti a rate questa spesa» solo se resta qualcosa da mettere a rate; altrimenti «Apri il piano».
             'mettere_a_rate' => \App\Services\Gestionale\SpesaDaMettereARate::perLaFattura($fattura, request()->user()),
+            // I dati già scritti da strade che ora si chiudono: una riga per ciò che non va, con che cosa fare. Niente si corregge da solo.
+            'avvisiSulDato' => $this->avvisiSulDato($fattura),
         ]);
+    }
+
+    /**
+     * Le righe sulla scheda per i dati già scritti che le regole di oggi non lascerebbero scrivere, ognuna con la via d'uscita:
+     *
+     * - la pregressa con la data dentro la sua gestione (la pagina la spuntava da sola guardando l'inizio dell'esercizio): storno e registrazione nuova;
+     * - la fattura su una gestione che non è del suo esercizio (il server la accettava): Modifica.
+     *
+     * La fattura stornata e la nota di credito no: non c'è niente da fare su di loro.
+     *
+     * @return list<string>
+     */
+    private function avvisiSulDato(FatturaPassiva $fattura): array
+    {
+        if ($fattura->tipo_documento !== 'fattura' || $fattura->stato_pagamento === StatoPagamentoFattura::STORNATA || ($fattura->dati_extra['is_stornata'] ?? false)) {
+            return [];
+        }
+        $gestione = $fattura->gestione_id ? \App\Models\Gestione::query()->find($fattura->gestione_id) : null;
+        if ($gestione === null) {
+            return [];
+        }
+
+        $avvisi = [];
+        $data = $fattura->data_documento;
+        if ($fattura->is_pregresso && $data !== null && $gestione->data_inizio !== null
+            && $data->gte($gestione->data_inizio) && ($gestione->data_fine === null || $data->lte($gestione->data_fine))
+            // Coperta per intero dai saldi iniziali è il debito d'apertura (il condominio preso a metà anno): stornarla conterebbe il costo due volte.
+            && FatturaPassiva::coperteDaiSaldiIniziali([(int) $fattura->id]) === []) {
+            $periodo = $gestione->data_inizio->format('d/m/Y') . ($gestione->data_fine !== null ? ' – ' . $gestione->data_fine->format('d/m/Y') : '');
+            $avvisi[] = "Segnata come pregressa, ma la data è dentro la gestione «{$gestione->nome}» ({$periodo}): se è una spesa di questa gestione, "
+                . 'stornala e registrala di nuovo.';
+        }
+
+        $dellEsercizio = DB::table('esercizio_gestione')->where('esercizio_id', $fattura->esercizio_id)->where('gestione_id', $gestione->id)->exists();
+        if (! $dellEsercizio) {
+            $esercizio = $fattura->esercizio()->value('nome');
+            $avvisi[] = "La gestione «{$gestione->nome}» non è dell'esercizio «{$esercizio}»: la spesa non entra nei conti di questo esercizio. "
+                . 'Correggi la gestione da Modifica.';
+        }
+
+        return $avvisi;
     }
 
     /**
@@ -1461,5 +1575,51 @@ class FatturaPassivaController extends Controller
 
             return back()->with($this->flashError('Errore durante l\'eliminazione del documento.'));
         }
+    }
+
+    /**
+     * Per ogni voce con un già versato, quello che i piani attivi del riparto (non straordinari) ne hanno già fatto, per esercizio del piano, dalle
+     * righe del riparto che hanno scritto: `conto_id => [esercizio_id => ['tolto' => già versato tolto, 'lordo' => lordo chiesto]]`, in centesimi. Il
+     * motore toglie a un piano nuovo solo il già versato che resta, sulla parte della voce che resta da chiedere (`QuotaDellaChiamata::dagliAltriPiani`):
+     * la stima dell'integrativo nel modale dello sforo fa lo stesso conto.
+     *
+     * @param  list<int>  $contiIds
+     * @return array<int, array<string, array{tolto: int, lordo: int}>>
+     */
+    private function giaVersatoDeiPiani(array $contiIds): array
+    {
+        if ($contiIds === []) {
+            return [];
+        }
+        $righe = DB::table('righe_riparto')
+            ->join('piani_rate', 'piani_rate.id', '=', 'righe_riparto.piano_rate_id')
+            ->whereIn('righe_riparto.conto_id', $contiIds)
+            ->whereIn('righe_riparto.tipo', [\App\Models\Gestionale\RigaRiparto::TIPO_RIPARTO, \App\Models\Gestionale\RigaRiparto::TIPO_NETTING])
+            ->where('piani_rate.attivo', true)
+            ->where(fn ($q) => $q->whereNull('piani_rate.tipo')->orWhere('piani_rate.tipo', '!=', 'straordinario'))
+            ->where(fn ($q) => $q->whereNull('piani_rate.natura')->orWhere('piani_rate.natura', '!=', \App\Models\Gestionale\PianoRate::NATURA_ADDEBITI))
+            ->groupBy('righe_riparto.conto_id', 'righe_riparto.piano_rate_id', 'righe_riparto.tipo')
+            ->selectRaw('righe_riparto.conto_id as conto_id, righe_riparto.piano_rate_id as piano_rate_id, righe_riparto.tipo as tipo, SUM(righe_riparto.importo) as totale')
+            ->get();
+        if ($righe->isEmpty()) {
+            return [];
+        }
+        $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+        $esercizi = \App\Models\Gestionale\PianoRate::whereIn('id', $righe->pluck('piano_rate_id')->unique()->all())->get()
+            ->mapWithKeys(fn ($p) => [(int) $p->id => (string) ($competenza->esercizioDelPiano($p)?->id ?? '')]);
+        $esito = [];
+        foreach ($righe as $riga) {
+            $esercizio = $esercizi[(int) $riga->piano_rate_id] ?? '';
+            $voce = &$esito[(int) $riga->conto_id][$esercizio];
+            $voce ??= ['tolto' => 0, 'lordo' => 0];
+            if ($riga->tipo === \App\Models\Gestionale\RigaRiparto::TIPO_NETTING) {
+                $voce['tolto'] += abs((int) $riga->totale);
+            } else {
+                $voce['lordo'] += max(0, (int) $riga->totale);
+            }
+            unset($voce);
+        }
+
+        return $esito;
     }
 }
