@@ -24,6 +24,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { giornoMostrato } from '@/components/campoGiornoDiProva';
 
 const routerGet = vi.fn();
 const axiosGet = vi.fn();
@@ -107,7 +108,7 @@ const scegliScorciatoia = async (nome: string) => {
     ([...corpo().querySelectorAll('[data-testid="scorciatoie-periodo"] [role="radio"]')].find((b) => pulito(b.textContent) === nome) as HTMLElement).click();
     await flushPromises();
 };
-const giorni = () => [pulito(qs('stampa-dal')?.textContent), pulito(qs('stampa-al')?.textContent)];
+const giorni = () => [giornoMostrato(qs('stampa-dal')!), giornoMostrato(qs('stampa-al')!)];
 const riepilogo = () => pulito(qs('riepilogo-stampa')?.textContent);
 const ultimoConto = () => axiosGet.mock.calls.at(-1);
 /** Il campo del giorno «Dal» o «Al» della finestra: lo cambia come il calendario. */
