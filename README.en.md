@@ -183,7 +183,7 @@ For more details, visit the [official installation guide](https://kondomanager.c
 
 ### 2. Automatic Update from Administrator Panel
 
-The automatic update system brings the installation to the new version from the administration panel, in two steps: «Scarica e Installa» (download and install) puts the new files in place, then «Avvia aggiornamento» (start update) updates the database, with the safety copy of the database offered before the migrations, when starting from 1.10.0 or a later version.
+The automatic update system brings the installation to the new version from the administration panel, in two steps: «Scarica e installa» (download and install) puts the new files in place, then, on the confirmation page, «Aggiorna il database» (update the database) brings the database to the new version, with the safety copy of the database offered before the migrations, when starting from 1.10.0 or a later version.
 
 **Warning:** If you don't configure `CronJob` processes, automatic updates will not work.
 
@@ -253,13 +253,13 @@ The steps below do not depend on the version you are coming from: they are the s
 4. Open your browser at: `https://yoursite.com/index.php`.
 5. The system will automatically detect the previously installed version.
 6. Click on **"Update now"** and follow the guided steps.
+7. At the end the confirmation page opens (sign in as administrator if asked): press **"Aggiorna il database"** (update the database).
 
 **What the system does automatically:**
 
 - Automatic backup of the `.env` file.
 - Download and installation of new core files.
 - Restoration of data and configurations.
-- Execution of database migrations.
 - Cache cleanup and optimization.
 
 **Important:** Do not close the browser page during the update process. When it finishes, the `index.php` file you uploaded deletes itself, for security; if it cannot, it is left as a file that answers “410 Gone” and you can delete it by hand. If the update stops with an error, the `index.php` file may stay on the server: delete it by hand.

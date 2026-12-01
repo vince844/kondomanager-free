@@ -14,6 +14,7 @@ use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\DoubleEntryValidator;
 use App\Services\Gestionale\SaldoCassaService;
 use Carbon\CarbonImmutable;
@@ -49,6 +50,9 @@ use Illuminate\Validation\ValidationException;
  * aspettano l'emissione della rata, e il rimborso si ferma con una frase che dice quanto e quando. Il ramo delle entrate non ancora a giornale
  * resta per i rimborsi già scritti così: l'emissione li chiude e lo storno li rovescia come prima.
  *
+ * **E non oltre il credito netto della persona nella gestione** (`CreditoService::tettoDelRimborso()`, decisione 880 (2)): una quota strapagata
+ * o a credito il cui importo la stessa persona deve ancora, su un'altra rata o nel conguaglio di un passaggio, non si rimborsa.
+ *
  * La quota si consuma come fa lo `storno_credito`: pivot `quota_scrittura` con `importo_pagato = −importo`,
  * poi `ricalcolaStato()` — `credito_disponibile` è l'unica verità, lo `stato` della quota non la dice.
  * La riga di cassa porta `cassa_id` e **non** `anagrafica_id`: l'estratto conto della persona filtra le
@@ -68,7 +72,12 @@ final class RimborsaCreditoAction
      */
     public function execute(Condominio $condominio, Esercizio $esercizio, RataQuote $quota, Cassa $cassa, CarbonImmutable $data, int $importoCents, ?string $nota, ?int $utenteId = null): ScritturaContabile
     {
+        // Tre tentativi: un incasso della stessa persona nello stesso momento blocca le stesse quote in un altro ordine, e in uno stallo il database ne
+        // ferma uno, che riparte da capo.
         return DB::transaction(function () use ($condominio, $esercizio, $quota, $cassa, $data, $importoCents, $nota, $utenteId) {
+            // Le quote della persona, bloccate prima di ogni altra lettura: il tetto del rimborso si legge su tutte (`CreditoService::tettoDelRimborso`),
+            // e due rimborsi concorrenti su due quote diverse della stessa gestione non devono passare entrambi.
+            RataQuote::where('anagrafica_id', $quota->anagrafica_id)->orderBy('id')->lockForUpdate()->pluck('id');
             // La quota, bloccata: due rimborsi concorrenti dello stesso credito non devono passare entrambi.
             $quota = RataQuote::whereKey($quota->id)->with(['rata.pianoRate.gestione', 'anagrafica'])->lockForUpdate()->firstOrFail();
             $piano = $quota->rata?->pianoRate;
@@ -96,6 +105,19 @@ final class RimborsaCreditoAction
             $rata = (int) ($quota->rata?->numero_rata ?? 0);
             if ($rimborsabile <= 0) {
                 throw ValidationException::withMessages(['importo' => sprintf('%s di questo credito sono entrate dell\'anno sulla rata %d, ancora da emettere: si rimborsano quando la rata sarà emessa.', MoneyHelper::format($disponibile), $rata)]);
+            }
+            // Non si rimborsa oltre il credito netto della persona nella gestione (decisione 880 (2)): il credito che il suo debito lì copre resta nei conti.
+            $crediti = app(CreditoService::class);
+            $tetto = $crediti->tettoDelRimborso((int) $condominio->id, (int) $quota->anagrafica_id)[(int) ($piano->gestione_id ?? 0)] ?? 0;
+            if ($tetto < $rimborsabile && $importoCents > $tetto) {
+                $chi = $quota->anagrafica?->nome ?? 'La persona';
+                $gestione = $piano->gestione?->nome ? sprintf('nella gestione «%s»', $piano->gestione->nome) : 'in questa gestione';
+                // Il conguaglio di un passaggio si cita solo a chi ne ha uno da versare in questa gestione.
+                $dovuto = in_array((int) ($piano->gestione_id ?? 0), $crediti->gestioniConConguaglioDaVersare((int) $condominio->id, (int) $quota->anagrafica_id), true)
+                    ? 'fra rate non pagate e conguaglio di un passaggio' : 'in rate non pagate';
+                throw ValidationException::withMessages(['importo' => $tetto <= 0
+                    ? sprintf('Non puoi rimborsare questo credito: %s %s ha da versare almeno altrettanto, %s.', $chi, $gestione, $dovuto)
+                    : sprintf('Puoi rimborsare al massimo %s: è il credito di %s %s, tolto quello che ha ancora da versare lì.', MoneyHelper::format($tetto), $chi, $gestione)]);
             }
             if ($importoCents > $rimborsabile && $inAttesa > 0) {
                 throw ValidationException::withMessages(['importo' => sprintf('Puoi rimborsare al massimo %s: gli altri %s sono entrate dell\'anno sulla rata %d, ancora da emettere. Si rimborsano quando la rata sarà emessa.', MoneyHelper::format($rimborsabile), MoneyHelper::format($inAttesa), $rata)]);
@@ -180,6 +202,6 @@ final class RimborsaCreditoAction
             DoubleEntryValidator::validateOrFail($scrittura->id);
 
             return $scrittura;
-        });
+        }, 3);
     }
 }

@@ -246,7 +246,7 @@ const handleConfirm = () => {
                             <p class="mt-2 flex items-start gap-1.5 text-xs text-slate-500 leading-relaxed">
                                 <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                                 Registriamo subito {{ euro(totaleGiaVersato) }} come accantonamento su questa cassa:
-                                lo ritroverai nel saldo e nello stato patrimoniale.
+                                lo ritroverai nel saldo e nella situazione patrimoniale.
                             </p>
                         </div>
                     </Transition>

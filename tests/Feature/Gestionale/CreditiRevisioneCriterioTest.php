@@ -442,12 +442,15 @@ it('K2 — il modulo del rimborso e la nota della scrittura non chiamano «credi
     // Il modulo «Rimborsa il credito» dell'estratto conto di Bice: il credito del box non viene dai saldi (la quota non porta
     // riporto) e sta fra i crediti verso condomini. Oggi: origine «saldi» («da saldi», «Credito riportato da un esercizio
     // precedente, con la sua rata non ancora a giornale: in contabilità esce da «Passate gestioni»»).
-    $nelModulo = collect(crit49Estratto($this, $s, 'bice')['rimborso']['quote'])->firstWhere('id', $box1->id);
+    // Bice deve ancora la quota C della stessa rata: oggi il modulo non offre il box (decisione 880 (2)); le parole del modulo e della nota si leggono
+    // com'era possibile prima.
+    expect(crit49Estratto($this, $s, 'bice')['rimborso']['quote'])->toBe([]);
+    $nelModulo = t4e_rimborsoDiPrima(fn () => collect(crit49Estratto($this, $s, 'bice')['rimborso']['quote'])->firstWhere('id', $box1->id));
     expect($nelModulo)->not->toBeNull()
         ->and($nelModulo['conto'])->toBe('crediti_condomini')
         ->and($nelModulo['origine'])->not->toBe('saldi');
 
-    $rimborso = crit49Rimborsa($this, $s, 'bice', $box1, 1000, '2026-02-20');
+    $rimborso = t4e_rimborsoDiPrima(fn () => crit49Rimborsa($this, $s, 'bice', $box1, 1000, '2026-02-20'));
     $nota = (string) DB::table('scritture_contabili')->where('id', $rimborso)->value('note');
     expect($nota)->not->toContain('riportato da un esercizio precedente')
         ->and($nota)->not->toContain('Passate gestioni');
@@ -732,7 +735,9 @@ it('LDA-1 — il rimborso intero del credito con la rata 0 in bozza, stornato do
 
     // Il modulo del rimborso: la rata 0 è a giornale, il credito di Ugo sta fra i crediti verso condomini. Oggi dice
     // «Credito riportato da un esercizio precedente, con la sua rata non ancora a giornale: in contabilità esce da «Passate gestioni»».
-    $nelModulo = collect(crit49Estratto($this, $s, 'ugo')['rimborso']['quote'])->firstWhere('id', $q0->id);
+    // Ugo deve le rate 1 e 2 (stesso importo): oggi il modulo non offre niente (decisione 880 (2)).
+    expect(crit49Estratto($this, $s, 'ugo')['rimborso']['quote'])->toBe([]);
+    $nelModulo = t4e_rimborsoDiPrima(fn () => collect(crit49Estratto($this, $s, 'ugo')['rimborso']['quote'])->firstWhere('id', $q0->id));
     expect($nelModulo['credito_cents'])->toBe(10000)
         ->and($nelModulo['conto'])->toBe('crediti_condomini');
 });

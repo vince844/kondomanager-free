@@ -255,8 +255,8 @@ final class ImportVerificaService
                         $canonici[LivelloCondominio::CHIAVE]->nome,
                     ),
                     'Ogni unità, persona e tabella entra dentro un esercizio, quindi senza non si '
-                    .'scrive nemmeno la prima riga. Aprine uno dal condominio — «Esercizi» → «Nuovo '
-                    .'esercizio» — e torna qui: i file caricati restano dove sono.',
+                    .'scrive nemmeno la prima riga. Riaprine uno dal condominio — «Esercizi», mettendo lo '
+                    .'stato su «Aperto» — e torna qui: i file caricati restano dove sono.',
                 ));
         }
 

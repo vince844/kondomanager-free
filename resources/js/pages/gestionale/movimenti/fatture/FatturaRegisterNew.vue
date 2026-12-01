@@ -974,9 +974,54 @@ function portaInVistaIlRiepilogo() {
 // si salva di nuovo: senza, il programma continua a segnalare un errore già sistemato.
 usePuliziaErrori(form);
 
-/** Il forfetario esclude la ritenuta per legge, a prescindere da soggetto_ritenuta. */
+/**
+ * Il fornitore scelto è uno su cui **nessuno si è mai pronunciato** (Coda 116).
+ *
+ * ⚠️ Il flag arriva calcolato dal server: la regola — «non soggetto» e «mai chiesto» sono due
+ * cose diverse — vive in `Fornitore::posizioneRitenutaMaiDecisa()` e non va riscritta qui,
+ * altrimenti un giorno il modulo non chiederà ciò che il server pretende.
+ */
+const posizioneDaChiedere = computed(() => selectedFornitore.value?.posizione_ritenuta_mai_decisa === true);
+
+/**
+ * Il fornitore **come sarà dopo che la risposta sarà salvata**, e non com'è adesso.
+ *
+ * ⚠️ **Senza questo l'anteprima mente, ed è stato trovato a video il 04/09/2026.** Rispondendo
+ * «è soggetto a ritenuta, lavoro autonomo 20%» il riquadro dei totali continuava a dire
+ * «Nessuna Ritenuta € 0,00» e il netto restava l'intero, perché `risolviRegimeRitenuta()`
+ * legge `soggetto_ritenuta` **dall'anagrafica salvata** — che per un fornitore mai classificato
+ * è falso per definizione. L'amministratore vedeva un numero e ne salvava un altro.
+ *
+ * ⛔ **I test Pest non potevano prenderlo**: guardano la fattura a database, dove la ritenuta
+ * c'era davvero perché il controller applica la risposta prima di registrare. Il difetto stava
+ * fra la risposta e lo schermo, cioè esattamente dove guarda solo il collaudo a video.
+ *
+ * Fuori dal caso della domanda restituisce il fornitore così com'è: non cambia niente per la
+ * stragrande maggioranza delle registrazioni.
+ */
+const fornitoreConLaRisposta = computed(() => {
+    const f = selectedFornitore.value;
+
+    if (!f || !posizioneDaChiedere.value || !form.posizione_ritenuta) {
+        return f;
+    }
+
+    return {
+        ...f,
+        soggetto_ritenuta: form.posizione_ritenuta.soggetto,
+        tipo_ritenuta: form.posizione_ritenuta.tipo,
+    };
+});
+
+/**
+ * Il forfetario esclude la ritenuta per legge, a prescindere da soggetto_ritenuta.
+ *
+ * ⚠️ Legge il fornitore **con la risposta** (Coda 902): per uno su cui nessuno si era pronunciato, rispondendo «È soggetto a ritenuta» la casella
+ * deve comparire subito, e partire accesa anche su una nota di credito (decisione 784). Letta dall'anagrafica salvata restava nascosta, il modulo
+ * non mandava la scelta e sulla nota il server non applicava niente.
+ */
 const fornitoreRitenutaAttiva = computed(() =>
-    !!selectedFornitore.value?.soggetto_ritenuta && !selectedFornitore.value?.regime_forfetario
+    !!fornitoreConLaRisposta.value?.soggetto_ritenuta && !fornitoreConLaRisposta.value?.regime_forfetario
 );
 
 /**
@@ -1073,13 +1118,6 @@ const confronto = computed(() => confrontaRitenuta({
 }));
 
 /**
- * Il fornitore scelto è uno su cui **nessuno si è mai pronunciato** (Coda 116).
- *
- * ⚠️ Il flag arriva calcolato dal server: la regola — «non soggetto» e «mai chiesto» sono due
- * cose diverse — vive in `Fornitore::posizioneRitenutaMaiDecisa()` e non va riscritta qui,
- * altrimenti un giorno il modulo non chiederà ciò che il server pretende.
- */
-/**
  * I due regimi fra cui si può scegliere rispondendo alla domanda della Coda 116.
  *
  * ⚠️ Sono **due e non cinque**: sono gli unici che un condominio incontra davvero — l'appalto di
@@ -1096,8 +1134,6 @@ const REGIMI_PROPONIBILI = [
     { value: 'lavoro_autonomo_20', label: 'Lavoro autonomo — 20%' },
 ];
 
-const posizioneDaChiedere = computed(() => selectedFornitore.value?.posizione_ritenuta_mai_decisa === true);
-
 /**
  * La proposta, costruita da ciò che il documento dichiara.
  *
@@ -1106,36 +1142,6 @@ const posizioneDaChiedere = computed(() => selectedFornitore.value?.posizione_ri
  * scrive. Serve solo perché nel caso comune la risposta sia una conferma invece che una
  * decisione da zero, e la spiegazione dice sempre da dove viene.
  */
-/**
- * Il fornitore **come sarà dopo che la risposta sarà salvata**, e non com'è adesso.
- *
- * ⚠️ **Senza questo l'anteprima mente, ed è stato trovato a video il 04/09/2026.** Rispondendo
- * «è soggetto a ritenuta, lavoro autonomo 20%» il riquadro dei totali continuava a dire
- * «Nessuna Ritenuta € 0,00» e il netto restava l'intero, perché `risolviRegimeRitenuta()`
- * legge `soggetto_ritenuta` **dall'anagrafica salvata** — che per un fornitore mai classificato
- * è falso per definizione. L'amministratore vedeva un numero e ne salvava un altro.
- *
- * ⛔ **I test Pest non potevano prenderlo**: guardano la fattura a database, dove la ritenuta
- * c'era davvero perché il controller applica la risposta prima di registrare. Il difetto stava
- * fra la risposta e lo schermo, cioè esattamente dove guarda solo il collaudo a video.
- *
- * Fuori dal caso della domanda restituisce il fornitore così com'è: non cambia niente per la
- * stragrande maggioranza delle registrazioni.
- */
-const fornitoreConLaRisposta = computed(() => {
-    const f = selectedFornitore.value;
-
-    if (!f || !posizioneDaChiedere.value || !form.posizione_ritenuta) {
-        return f;
-    }
-
-    return {
-        ...f,
-        soggetto_ritenuta: form.posizione_ritenuta.soggetto,
-        tipo_ritenuta: form.posizione_ritenuta.tipo,
-    };
-});
-
 const propostaPosizione = computed(() => proponiPosizioneRitenuta({
     regime_forfetario: esitoFornitoreXml.value?.letto_da_xml?.regime_forfetario,
     e_persona_fisica: esitoFornitoreXml.value?.letto_da_xml?.e_persona_fisica,
@@ -2571,7 +2577,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                         @change="applicaRitenutaEffective = ($event.target as HTMLInputElement).checked"
                                         class="w-4 h-4 accent-slate-900 dark:accent-slate-300 rounded border-slate-300 focus:ring-amber-500 cursor-pointer shrink-0" />
                                     <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 whitespace-nowrap">
-                                        Applica ritenuta d'acconto {{ aliquotaRitenutaVisualizzata(selectedFornitore) }}%
+                                        Applica ritenuta d'acconto {{ aliquotaRitenutaVisualizzata(fornitoreConLaRisposta) }}%
                                     </span>
                                     <TooltipProvider :delay-duration="200">
                                         <Tooltip>
@@ -2779,7 +2785,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                     Debito esercizio precedente
                                 </label>
                                 <p v-if="form.is_pregresso" class="text-[10px] text-amber-600 dark:text-amber-400 mt-1 font-medium leading-tight">
-                                    Questa spesa non intaccherà il budget corrente. Verrà registrata come debito pregresso nello stato patrimoniale.
+                                    Questa spesa non intaccherà il budget corrente. Verrà registrata come debito pregresso nella situazione patrimoniale.
                                 </p>
                                 <p v-if="form.is_pregresso && pregressaDalProgramma && gestioneDellaSpunta && inizioDellaGestione" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
                                     La data è prima dell'inizio della gestione «{{ gestioneDellaSpunta.nome }}» ({{ dataIt(inizioDellaGestione) }}): la spesa va fra i debiti del periodo precedente, non sul preventivo. Se è una spesa di questa gestione, togli la spunta.
@@ -3032,8 +3038,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                         applica per legge: le due cose si contraddicono. Controlla il documento, o il regime in anagrafica, prima di registrare.
                                     </p>
                                     <p v-else-if="confronto.motivo === 'nota_credito'">
-                                        Su una nota di credito il modulo non applica la ritenuta, salvo spunta esplicita: è il comportamento previsto.
-                                        Controlla che sia quello che vuoi.
+                                        Su questa nota di credito la ritenuta è spenta. Di serie è accesa, come sulla fattura: se è dovuta, riaccendi
+                                        «Applica ritenuta d'acconto»; se resta spenta, indica il motivo.
                                     </p>
                                     <p v-else-if="confronto.motivo === 'esclusa_a_mano'">
                                         L'hai esclusa su questo documento, e resta esclusa: la scelta sul singolo documento vale più di quanto dichiara

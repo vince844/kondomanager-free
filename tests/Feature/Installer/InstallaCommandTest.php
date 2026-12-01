@@ -167,6 +167,8 @@ it('installa da un database vuoto con i dati dell\'amministratore, senza l\'uten
         ->and(Hash::check('segreta-01', $admin->password))->toBeTrue()
         ->and($admin->email_verified_at)->not->toBeNull()
         ->and($admin->hasRole('amministratore'))->toBeTrue()
+        // Decisione 884 (1): l'amministratore installato nasce con «Nuovo utente registrato» accesa.
+        ->and($admin->notificationPreferences()->where('type', 'new_user')->value('enabled'))->toBeTrue()
         ->and(User::where('email', 'admin@km.com')->exists())->toBeFalse()
         ->and(User::count())->toBe(1)
         ->and(app(GeneralSettings::class)->app_name)->toBe('Studio Rossi')

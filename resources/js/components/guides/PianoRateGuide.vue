@@ -168,7 +168,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             </h3>
                             <div class="space-y-3" data-testid="guida-tre-modi">
                                 <p>
-                                    <strong class="text-emerald-700 dark:text-emerald-400">Rata separata (Rata 0)</strong> —
+                                    <strong class="text-emerald-700 dark:text-emerald-400">Crea rata separata (Rata 0)</strong> —
                                     consigliata. I pregressi restano una riga a sé, distinta dalle rate dell'anno,
                                     e si vede a colpo d'occhio cosa viene da prima.
                                 </p>

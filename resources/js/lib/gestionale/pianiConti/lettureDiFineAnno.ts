@@ -4,8 +4,12 @@
 
 /**
  * Le letture di fine anno di una voce, calcolate nella pagina mentre si scrivono: la stessa regola del server (`LettureDiFineAnno::calcola`), che resta
- * quella che decide al salvataggio. Dalle letture le percentuali (lettura / contatore generale), una percentuale scritta vale com'è, al più una tabella
- * «per differenza» (100 meno le altre); a due decimali, con il resto del centesimo di punto sulla tabella per differenza o sull'ultima.
+ * quella che decide al salvataggio. Il consumo è la lettura finale (`lettura`) meno quella iniziale (`lettura_iniziale`); dai consumi le percentuali
+ * (consumo / consumo del contatore generale), una percentuale scritta vale com'è, al più una tabella «per differenza» (100 meno le altre); a due
+ * decimali, con il resto del centesimo di punto sulla tabella per differenza o sull'ultima.
+ *
+ * Con `inizialeRichiesta` (quello che si sta per salvare) la finale vuole la sua iniziale; senza (le letture salvate prima che l'iniziale si
+ * scrivesse) la finale senza iniziale è già il consumo. I casi comuni con il server: `tests/Fixtures/letture_di_fine_anno.json`.
  */
 
 export type ModoLettura = 'lettura' | 'percentuale' | 'differenza'
@@ -14,6 +18,7 @@ export interface RigaLettura {
   tabella_id: number
   nome: string
   modo: ModoLettura
+  lettura_iniziale: number | null
   lettura: number | null
   percentuale: number | null
 }
@@ -21,13 +26,18 @@ export interface RigaLettura {
 /** Un campo ancora da scrivere: `tabella_id` nullo è il contatore generale. La frase è la stessa che sta fra gli errori. */
 export interface CampoMancante {
   tabella_id: number | null
+  campo: 'iniziale' | 'finale' | 'percentuale'
   frase: string
 }
 
 export interface EsitoLetture {
   percentuali: Record<number, number>
   errori: string[]
+  /** Il consumo della tabella «per differenza», quando le altre sono tutte per lettura. */
   differenzaLettura: number | null
+  /** Il consumo delle tabelle per lettura, dove si può dire. */
+  consumi: Record<number, number>
+  consumoGenerale: number | null
   mancanti: CampoMancante[]
 }
 
@@ -50,11 +60,24 @@ export const quantita = (v: number, unita = 'kWh') => `${numeroItaliano(v)} ${un
 /** «99,99 %». */
 export const percento = (v: number) => `${numeroItaliano(v, 2)} %`
 
-export function calcolaLetture(generale: number | null, righe: RigaLettura[], unita = 'kWh'): EsitoLetture {
+/** Un campo non scritto, o scritto con qualcosa che non è un numero. */
+const scritto = (v: number | null): number | null => v === null || Number.isNaN(v) ? null : v
+
+/** Finale meno iniziale, ai tre decimali delle letture; senza iniziale (le letture salvate prima) la finale è il consumo. */
+const consumo = (iniziale: number | null, finale: number) => arrotonda(finale - (iniziale ?? 0), 3)
+
+export function calcolaLetture(
+  generale: number | null,
+  righe: RigaLettura[],
+  unita = 'kWh',
+  generaleIniziale: number | null = null,
+  inizialeRichiesta = true,
+): EsitoLetture {
   const errori: string[] = []
   const mancanti: CampoMancante[] = []
-  const manca = (tabella_id: number | null, frase: string) => {
-    mancanti.push({ tabella_id, frase })
+  const consumi: Record<number, number> = {}
+  const manca = (tabella_id: number | null, campo: CampoMancante['campo'], frase: string) => {
+    mancanti.push({ tabella_id, campo, frase })
     errori.push(frase)
   }
   const nome = (r: RigaLettura) => `«${r.nome}»`
@@ -64,41 +87,69 @@ export function calcolaLetture(generale: number | null, righe: RigaLettura[], un
     errori.push(`Al più una tabella si calcola «per differenza»: ${perDifferenza.map(nome).join(' e ')} lo sono tutte e due.`)
   }
   for (const r of righe) {
-    const valore = r.modo === 'lettura' ? r.lettura : r.modo === 'percentuale' ? r.percentuale : 0
-    if (valore === null || Number.isNaN(valore)) {
-      manca(r.tabella_id, `Manca ${r.modo === 'lettura' ? 'la lettura' : 'la percentuale'} di ${nome(r)}: scrivila, o scegli «per differenza».`)
+    if (r.modo === 'percentuale' && scritto(r.percentuale) === null) {
+      manca(r.tabella_id, 'percentuale', `Manca la percentuale di ${nome(r)}: scrivila, o scegli «per differenza».`)
+    }
+    if (r.modo !== 'lettura') continue
+    const iniziale = scritto(r.lettura_iniziale)
+    const finale = scritto(r.lettura)
+    if (inizialeRichiesta && iniziale === null) {
+      manca(r.tabella_id, 'iniziale', `Manca la lettura iniziale di ${nome(r)}: scrivila, 0 se hai già il consumo.`)
+    }
+    if (finale === null) {
+      manca(r.tabella_id, 'finale', `Manca la lettura finale di ${nome(r)}: scrivila, o scegli «per differenza».`)
+    } else if (iniziale !== null && finale < iniziale) {
+      errori.push(`La lettura finale di ${nome(r)}, ${quantita(finale, unita)}, è minore di quella iniziale, ${quantita(iniziale, unita)}: controlla le due letture.`)
+    } else if (!inizialeRichiesta || iniziale !== null) {
+      consumi[r.tabella_id] = consumo(iniziale, finale)
     }
   }
-  if (conLettura.length > 0 && (generale === null || !(generale > 0))) {
-    manca(null, 'Manca la lettura del contatore generale: senza, le letture delle tabelle non diventano percentuali.')
-  }
-  if (errori.length > 0) return { percentuali: {}, errori, differenzaLettura: null, mancanti }
 
-  const g = generale ?? 0
-  const sommaLetture = conLettura.reduce((s, r) => s + (r.lettura ?? 0), 0)
-  if (conLettura.length > 0 && sommaLetture > g + 0.0005) {
-    return { percentuali: {}, errori: [`Le letture delle tabelle fanno ${quantita(sommaLetture, unita)} e superano il contatore generale, ${quantita(g, unita)}: controlla le letture.`], differenzaLettura: null, mancanti }
+  const g = scritto(generale)
+  const gi = scritto(generaleIniziale)
+  const consumoGenerale = g !== null && (!inizialeRichiesta || gi !== null) && (gi === null || g >= gi) ? consumo(gi, g) : null
+  if (conLettura.length > 0) {
+    if (inizialeRichiesta && gi === null) {
+      manca(null, 'iniziale', 'Manca la lettura iniziale del contatore generale: scrivila, 0 se hai già il consumo.')
+    }
+    if (g === null || (g <= 0 && !(gi !== null && gi > 0))) {
+      manca(null, 'finale', 'Manca la lettura finale del contatore generale: senza, le letture delle tabelle non diventano percentuali.')
+    } else if (gi !== null && g < gi) {
+      errori.push(`La lettura finale del contatore generale, ${quantita(g, unita)}, è minore di quella iniziale, ${quantita(gi, unita)}: controlla le due letture.`)
+    } else if (consumoGenerale !== null && consumoGenerale <= 0) {
+      errori.push('Il contatore generale non ha consumo: la lettura finale è uguale a quella iniziale, e le letture delle tabelle non diventano percentuali.')
+    }
+  }
+
+  const esito = (percentuali: Record<number, number>, quali: string[], differenzaLettura: number | null = null): EsitoLetture =>
+    ({ percentuali, errori: quali, differenzaLettura, consumi, consumoGenerale, mancanti })
+  if (errori.length > 0) return esito({}, errori)
+
+  const cg = consumoGenerale ?? 0
+  const sommaConsumi = arrotonda(Object.values(consumi).reduce((s, v) => s + v, 0), 3)
+  if (conLettura.length > 0 && sommaConsumi > cg + 0.0005) {
+    return esito({}, [`I consumi delle tabelle fanno ${quantita(sommaConsumi, unita)} e superano quello del contatore generale, ${quantita(cg, unita)}: controlla le letture.`])
   }
 
   const grezze: Record<number, number> = {}
   for (const r of righe) {
-    if (r.modo === 'lettura') grezze[r.tabella_id] = 100 * (r.lettura ?? 0) / g
+    if (r.modo === 'lettura') grezze[r.tabella_id] = 100 * consumi[r.tabella_id] / cg
     else if (r.modo === 'percentuale') grezze[r.tabella_id] = r.percentuale ?? 0
   }
   const altre = Object.values(grezze).reduce((s, v) => s + v, 0)
   let differenzaLettura: number | null = null
   if (perDifferenza.length === 1) {
     if (arrotonda(altre) > 100) {
-      return { percentuali: {}, errori: [`${nome(perDifferenza[0])} per differenza resterebbe sotto zero: le altre tabelle fanno già ${percento(altre)}.`], differenzaLettura: null, mancanti }
+      return esito({}, [`${nome(perDifferenza[0])} per differenza resterebbe sotto zero: le altre tabelle fanno già ${percento(altre)}.`])
     }
     grezze[perDifferenza[0].tabella_id] = 100 - altre
-    if (conLettura.length === righe.length - 1) differenzaLettura = arrotonda(g - sommaLetture, 3)
+    if (conLettura.length === righe.length - 1) differenzaLettura = arrotonda(cg - sommaConsumi, 3)
   } else if (Math.abs(arrotonda(altre) - 100) > 0.0001) {
-    const errore = conLettura.length > 0 && conLettura.length === righe.length && sommaLetture < g
-      ? `Le letture delle tabelle fanno ${quantita(sommaLetture, unita)}, il contatore generale ${quantita(g, unita)}: ${quantita(g - sommaLetture, unita)} non sono di nessuna tabella. Scegli una tabella «per differenza», o controlla le letture.`
+    const errore = conLettura.length > 0 && conLettura.length === righe.length && sommaConsumi < cg
+      ? `I consumi delle tabelle fanno ${quantita(sommaConsumi, unita)}, quello del contatore generale ${quantita(cg, unita)}: ${quantita(cg - sommaConsumi, unita)} non sono di nessuna tabella. Scegli una tabella «per differenza», o controlla le letture.`
       : `Le percentuali fanno ${percento(altre)}, non 100 %: correggi una tabella, o scegline una «per differenza».`
 
-    return { percentuali: {}, errori: [errore], differenzaLettura: null, mancanti }
+    return esito({}, [errore])
   }
 
   const percentuali: Record<number, number> = {}
@@ -107,5 +158,5 @@ export function calcolaLetture(generale: number | null, righe: RigaLettura[], un
   const somma = Object.values(percentuali).reduce((s, v) => s + v, 0)
   percentuali[suDiLei] = Math.max(0, arrotonda(percentuali[suDiLei] + 100 - somma))
 
-  return { percentuali, errori: [], differenzaLettura, mancanti }
+  return esito(percentuali, [], differenzaLettura)
 }

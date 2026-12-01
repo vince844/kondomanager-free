@@ -183,7 +183,7 @@ Per maggiori dettagli, visita la [guida ufficiale all'installazione](https://kon
 
 ### 2. Aggiornamento automatico da pannello amministratore
 
-Il sistema di aggiornamento automatico porta l'installazione alla versione nuova dal pannello di amministrazione, in due passaggi: «Scarica e Installa» mette i file nuovi, poi «Avvia aggiornamento» aggiorna il database, con la copia di sicurezza del database proposta prima delle migrazioni, se si parte dalla 1.10.0 o da una versione successiva.
+Il sistema di aggiornamento automatico porta l'installazione alla versione nuova dal pannello di amministrazione, in due passaggi: «Scarica e installa» mette i file nuovi, poi, nella pagina di conferma, «Aggiorna il database» porta il database alla versione nuova, con la copia di sicurezza del database proposta prima delle migrazioni, se si parte dalla 1.10.0 o da una versione successiva.
 
 **Attenzione:** Se non configuri i processi `CronJob`, l'aggiornamento automatico non funzionerà.
 
@@ -253,13 +253,13 @@ I passaggi non dipendono dalla versione di partenza: sono gli stessi per qualunq
 4. Apri il browser all'indirizzo: `https://tuosito.com/index.php`
 5. Il sistema rileverà automaticamente la versione precedente installata.
 6. Clicca su **"Aggiorna ora"** e segui i passaggi guidati.
+7. Alla fine si apre la pagina di conferma (se serve, accedi come amministratore): premi **"Aggiorna il database"**.
 
 **Cosa fa il sistema automaticamente:**
 
 - Backup automatico del file `.env`
 - Scaricamento e installazione dei nuovi file core
 - Ripristino dei dati e delle configurazioni
-- Esecuzione delle migrazioni del database
 - Pulizia e ottimizzazione cache
 
 **Importante:** Non chiudere la pagina del browser durante il processo di aggiornamento. Al termine il file `index.php` che hai caricato si cancella da solo, per sicurezza; se non ci riesce, resta un file che risponde «410 Gone» e puoi eliminarlo a mano. Se l'aggiornamento si interrompe con un errore, il file `index.php` può restare sul server: eliminalo a mano.

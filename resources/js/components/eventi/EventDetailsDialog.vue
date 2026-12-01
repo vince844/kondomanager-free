@@ -460,7 +460,7 @@ const reportPaymentWithCredit = () => {
                                     <div>
                                         <h4 class="text-sm font-bold text-amber-800 mb-1">Pagamento in verifica</h4>
                                         <p class="text-xs text-amber-700 leading-relaxed">
-                                            Hai segnalato di aver effettuato il pagamento. L'amministratore sta verificando l'incasso. Riceverai una notifica a conferma avvenuta.
+                                            Hai segnalato di aver effettuato il pagamento. L'amministratore sta verificando l'incasso: l'esito lo vedi qui, aprendo di nuovo questa scadenza.
                                         </p>
                                     </div>
                                 </div>

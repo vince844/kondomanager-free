@@ -170,7 +170,7 @@ const handleConfirm = () => {
                                 </div>
                                 <p class="text-xs leading-relaxed flex-1"
                                     :class="overrideStrategia === 'rata_integrativa' ? 'text-amber-700/80 dark:text-amber-400/80' : 'text-slate-500 dark:text-slate-400'">
-                                    L'allarme rimarrà acceso in dashboard per ricordarti di emettere in seguito un Piano Rate ordinario integrativo.
+                                    Resta un avviso in Dashboard per ricordarti di creare poi il piano rate «Dalle voci del preventivo» (la rata integrativa).
                                 </p>
                             </label>
 

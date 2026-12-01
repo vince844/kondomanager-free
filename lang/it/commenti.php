@@ -16,10 +16,10 @@ return [
     'autore_sconosciuto' => 'Utente Sconosciuto',
     'conferma_elimina' => 'Sei sicuro di voler eliminare questo commento?',
     'conferma_nascondi' => 'Sei sicuro di voler nascondere questo commento?',
-    'rimosso_da_moderatore' => 'Questo commento è stato rimosso da un moderatore.',
+    'rimosso_da_moderatore' => 'Questo commento è stato rimosso dallo studio.',
     'stato_nascosto' => 'Nascosto',
     'stato_eliminato' => 'Eliminato',
-    'in_attesa_approvazione' => 'Il tuo commento è in attesa di approvazione da parte di un moderatore.',
+    'in_attesa_approvazione' => 'Il tuo commento è in attesa di approvazione da parte dello studio.',
     'modificato' => 'Modificato il :date',
     'modificato_breve' => 'modificato',  // sulla riga del nome; la data nel suggerimento (decisione 472)
     'approva' => 'Approva',

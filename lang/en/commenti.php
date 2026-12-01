@@ -16,10 +16,10 @@ return [
     'autore_sconosciuto' => 'Unknown User',
     'conferma_elimina' => 'Are you sure you want to delete this comment?',
     'conferma_nascondi' => 'Are you sure you want to hide this comment?',
-    'rimosso_da_moderatore' => 'This comment has been removed by a moderator.',
+    'rimosso_da_moderatore' => 'This comment has been removed by the office.',
     'stato_nascosto' => 'Hidden',
     'stato_eliminato' => 'Deleted',
-    'in_attesa_approvazione' => 'Your comment is pending approval from a moderator.',
+    'in_attesa_approvazione' => 'Your comment is pending approval from the office.',
     'modificato' => 'Edited on :date',
     'modificato_breve' => 'edited',  // sulla riga del nome; la data nel suggerimento (decisione 472)
     'approva' => 'Approve',

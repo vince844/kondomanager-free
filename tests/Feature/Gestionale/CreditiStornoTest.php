@@ -55,6 +55,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/GestionaleTestHelpers.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -156,11 +157,12 @@ function cstIncassa($test, array $s, array $righe, int $parteInPiu, string $il):
     return (int) DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'incasso_rata')->max('id');
 }
 
+/** Il rimborso dalla rotta; con le rate della persona ancora da pagare, com'era possibile prima del tetto al credito netto (decisione 880 (2)). */
 function cstRimborsa($test, array $s, int $importo, int $daRata, string $il): int
 {
-    $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['v']]), [
+    t4e_rimborsoDiPrima(fn () => $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['v']]), [
         'rata_quote_id' => cstQuota($s, $daRata), 'cassa_id' => $s['cassa']->id, 'data_rimborso' => $il, 'importo' => number_format($importo / 100, 2, ',', ''),
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 
     return (int) DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'rimborso_condomino')->max('id');
 }
@@ -316,9 +318,9 @@ it('P2/DC1 — senza il conto «Passate gestioni» la compensazione di un credit
     DB::table('conti_contabili')->where('condominio_id', $s['c']->id)->where('ruolo', 'passate_gestioni')->delete();
 
     // Il rimborso dello stesso credito si rifiuta già oggi (RimborsaCreditoAction): la sua frase è il riferimento (76.3, «come già il rimborso»).
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['v']]), [
+    t4e_rimborsoDiPrima(fn () => $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['v']]), [
         'rata_quote_id' => cstQuota($s, 0), 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-09', 'importo' => '50,00',
-    ])->assertSessionHasErrors('rata_quote_id');
+    ]))->assertSessionHasErrors('rata_quote_id');
     $fraseDelRimborso = session('errors')->first('rata_quote_id');
     // Il nome del conto è quello che gli dà il programma, uno solo (giro stretto sulle correzioni della Fase 1-bis, LT-2).
     expect($fraseDelRimborso)->toStartWith('Manca il conto di sistema «Fondo Passate Gestioni» (2301)');

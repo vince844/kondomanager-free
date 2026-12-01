@@ -50,7 +50,8 @@ const passi = computed<{ prima: string; grassetto?: string; dopo?: string }[]>((
             { prima: 'Scarica il file ', grassetto: 'index.php', dopo: ' dal sito ufficiale di KondoManager.' },
             { prima: 'Caricalo nella cartella principale del sito, via FTP o dal gestore dei file.' },
             { prima: 'Apri ', grassetto: 'tuodominio.com/index.php', dopo: '.' },
-            { prima: "L'aggiornamento si completa da solo." },
+            { prima: 'Premi «Aggiorna ora» e non chiudere la pagina: i file vengono sostituiti.' },
+            { prima: 'Si apre la pagina di conferma (se serve, accedi come amministratore): premi ', grassetto: 'Aggiorna il database', dopo: '.' },
         ];
     }
     if (caso.value === 'immagine_nuova') {

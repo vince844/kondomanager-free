@@ -144,11 +144,16 @@ describe('la pagina delle novità', () => {
 describe('gli aggiornamenti dal pannello spenti', () => {
     const monta = (props: Record<string, unknown>) => mount(Disabled, { props: props as never, global: { stubs: stub, mocks: { route } } });
 
-    test('installazione manuale: la procedura, a quattro passi', () => {
+    test('installazione manuale: la procedura, a cinque passi, fino alla conferma del database', () => {
         const w = monta({ reason: 'manual_installation', message: 'x', versione_nuova: null });
         expect(w.find('[data-testid="titolo"]').text()).toBe('Aggiornamenti automatici non disponibili');
-        expect(w.findAll('[data-testid="passi"] li')).toHaveLength(4);
+        const passi = w.findAll('[data-testid="passi"] li').map((li) => li.text().replace(/\s+/g, ' '));
+        expect(passi).toHaveLength(5);
         expect(w.text()).toContain('index.php');
+        // Il file di setup mette i file nuovi, poi manda alla pagina di conferma: il database si aggiorna solo con il pulsante, non da solo.
+        expect(passi[3]).toContain('Premi «Aggiorna ora» e non chiudere la pagina');
+        expect(passi[4]).toContain('Si apre la pagina di conferma (se serve, accedi come amministratore): premi Aggiorna il database.');
+        expect(w.text()).not.toContain('si completa da solo');
     });
 
     test('contenitore con la versione nuova: «È uscita la 1.12.1», due passi, niente procedura manuale', () => {

@@ -236,10 +236,16 @@ defineEmits(['update:open']);
                                     <li>il «Credito da rimborsare»;</li>
                                     <li>la «Cassa» (le banche e le casse contanti attive, con il loro saldo);</li>
                                     <li>la «Data del rimborso»;</li>
-                                    <li>l'«Importo», al massimo il credito di quella quota.</li>
+                                    <li>l'«Importo», al massimo quello che la finestra offre per quella quota.</li>
                                 </ul>
                                 <p>La nota è facoltativa. La quota si chiude per l'importo rimborsato; le rate emesse non cambiano.</p>
-                                <p>Se la persona ha ancora da versare, il programma chiede «Rimborsi lo stesso?»: il credito potrebbe andare prima sulle sue rate, e decidi tu.</p>
+                                <p><strong>Mai oltre il credito netto della gestione.</strong></p>
+                                <ul class="list-disc space-y-1 pl-5">
+                                    <li>Il credito che copre una rata non pagata, o il conguaglio di un passaggio, della stessa gestione non si rimborsa.</li>
+                                    <li>Se ne resta una parte, la finestra offre solo quella e lo dice.</li>
+                                    <li>Con più quote a credito nella stessa gestione, quella parte si divide fra loro, dalla rata che scade prima: la somma di quello che la finestra offre non la supera.</li>
+                                </ul>
+                                <p>Se la persona ha ancora da versare in un'altra gestione, il programma chiede «Rimborsi lo stesso?», e decidi tu.</p>
                             </div>
                             <div class="space-y-2 border-b border-slate-200 p-4 dark:border-slate-700">
                                 <p class="font-semibold text-slate-900 dark:text-white">Si rimborsa ciò che è già nei conti.</p>

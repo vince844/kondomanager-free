@@ -9,8 +9,8 @@
  *
  * Il restante del promemoria quando il netto della rata è un credito (zero o negativo) ma una quota è ancora da pagare.
  *
- * Rata 1 di Bice: la quota C è da pagare (+€ 50,00) e il box D è un credito (−€ 75,00), il netto è −€ 25,00. Il credito si può rimborsare per intero: il
- * rimborso non guarda le quote da pagare della stessa persona (`RimborsaCreditoAction`), e dopo il rimborso la quota C deve ancora € 50,00 senza nessun credito
+ * Rata 1 di Bice: la quota C è da pagare (+€ 50,00) e il box D è un credito (−€ 75,00), il netto è −€ 25,00. Oggi il rimborso si ferma al credito netto
+ * (decisione 880 (2)); i rimborsi per intero registrati prima restano (`t4e_rimborsoDiPrima`), e dopo di loro la quota C deve ancora € 50,00 senza nessun credito
  * a compensarla. Il netto con il segno non dice più che cosa la persona deve: se con il netto ≤ 0 il restante di `EventiRataCondomino::stato()` non
  * salisse mai sopra zero, il portale direbbe «non resta niente da versare né da ricevere» a chi deve ancora € 50,00, e «non devi versare altro» a chi,
  * dopo un rimborso di € 40,00, deve € 15,00.
@@ -31,6 +31,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 require_once __DIR__.'/Beta52TotaliScenari.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -53,12 +54,12 @@ function b52mMisto($test, string $entrata = '900,00'): array
     return [$s, $piano, b52tQuotaId($s, $piano, 'bice', 'C', 1), b52tQuotaId($s, $piano, 'bice', 'D', 1)];
 }
 
-/** Il rimborso, dalla rotta, di una parte del credito di una quota di Bice. */
+/** Il rimborso, dalla rotta, di una parte del credito di una quota di Bice, com'era possibile prima della decisione 880 (2). */
 function b52mRimborsa($test, array $s, int $quotaId, string $euro): void
 {
-    $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+    t4e_rimborsoDiPrima(fn () => $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $quotaId, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => $euro, 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 }
 
 /** Il promemoria di Bice con il versato e le quote, oltre a ciò che dà `b52tBice()`. */

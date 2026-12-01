@@ -146,7 +146,7 @@ class Cassa extends Model
         if ($this->hasMovimentiOperativi()) {
             return 'Questa risorsa ha movimenti contabili registrati: eliminandola le scritture '
                 . 'resterebbero senza la loro cassa e il saldo non sarebbe più ricostruibile. '
-                . 'Se non la usi più, disattivala invece di eliminarla.';
+                . 'Se non la usi più, lasciala in elenco con il suo storico: l\'eventuale saldo lo sposti con un giroconto.';
         }
 
         if ((int) $this->saldo_iniziale !== 0) {
@@ -163,7 +163,7 @@ class Cassa extends Model
         if ($inUnChiuso) {
             return 'Questa risorsa ha la sua apertura di ' . \App\Helpers\MoneyHelper::format($this->importoDellApertura($inUnChiuso))
                 . ' del ' . $inUnChiuso->data_competenza?->format('d/m/Y') . " nell'esercizio «" . $inUnChiuso->esercizio->nome . '», che è chiuso: '
-                . "eliminandola, l'apertura andrebbe stornata in un esercizio chiuso. Se non la usi più, disattivala invece di eliminarla.";
+                . "eliminandola, l'apertura andrebbe stornata in un esercizio chiuso. Se non la usi più, lasciala in elenco con il suo storico: il saldo lo sposti con un giroconto.";
         }
 
         // Rilievo 5 dello scettico della tappa 6 della 1.12.0-beta.14: un fondo che copre una fattura con il giroconto ancora da confermare (la pregressa

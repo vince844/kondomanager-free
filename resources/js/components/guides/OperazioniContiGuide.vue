@@ -256,8 +256,12 @@ defineEmits(['update:open']);
             </p>
             <ul class="list-disc list-inside space-y-1.5 text-[13px] text-slate-600 dark:text-slate-400 pl-2">
               <li><strong>Dove:</strong> nel dettaglio della voce, il riquadro «Le letture di fine anno».</li>
-              <li><strong>Che cosa si scrive:</strong> il contatore generale e, per ogni tabella, la lettura o la percentuale; al più una tabella «per differenza».</li>
-              <li><strong>Esempio:</strong> generale 10.000 kWh, ascensore 5.000, impianto termico 2.000, luci per differenza: 50 %, 20 %, 30 %.</li>
+              <li><strong>Che cosa si scrive:</strong> per il contatore generale e per ogni tabella, la lettura iniziale e quella finale. In alternativa, per una tabella, la percentuale; al più una tabella «per differenza».</li>
+              <li><strong>Il consumo:</strong> lo calcola il programma, finale meno iniziale. La spesa si divide sui consumi.</li>
+              <li><strong>Hai già il consumo?</strong> Scrivi 0 come iniziale e il consumo come finale. Lo stesso se il contatore è stato sostituito durante l'anno: il consumo lo sommi tu.</li>
+              <li><strong>L'anno dopo:</strong> per la stessa voce e tabella, come iniziale trovi già la finale salvata nell'esercizio di prima; la puoi cambiare. Non compare se allora l'iniziale era 0 o mancava.</li>
+              <li><strong>Esempio:</strong> generale da 40.000 a 50.000 kWh (consumo 10.000), ascensore da 12.000 a 17.000 (5.000), impianto termico da 3.000 a 5.000 (2.000), luci per differenza (3.000): 50 %, 20 %, 30 %.</li>
+              <li><strong>Letture senza iniziale:</strong> quelle salvate prima si calcolano come prima, il numero scritto vale come consumo. Il riquadro lo dice.</li>
               <li><strong>Che cosa cambia:</strong> il conguaglio divide la spesa con queste percentuali; le rate del preventivo restano.</li>
               <li><strong>Con il piano approvato:</strong> si scrivono lo stesso. In un esercizio chiuso no.</li>
               <li><strong>Dove si vede:</strong> nella scheda «Controlli» del conguaglio, con quanto si sposta fra le tabelle.</li>

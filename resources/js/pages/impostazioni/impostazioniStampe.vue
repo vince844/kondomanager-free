@@ -112,7 +112,7 @@ const campiStudio = [
   { campo: 'studio_indirizzo', etichetta: 'Indirizzo', tipo: 'text' },
   { campo: 'studio_partita_iva', etichetta: 'Partita IVA (11 cifre)', tipo: 'text' },
   { campo: 'studio_codice_fiscale', etichetta: 'Codice fiscale', tipo: 'text' },
-  { campo: 'studio_email', etichetta: 'Email (le risposte alle lettere arrivano qui)', tipo: 'email' },
+  { campo: 'studio_email', etichetta: 'Email', tipo: 'email', nota: 'Qui arrivano le risposte a lettere, ricevute, avvisi di compensazione, conguagli e promemoria delle assemblee.' },
   { campo: 'studio_pec', etichetta: 'PEC', tipo: 'email' },
   { campo: 'studio_telefono', etichetta: 'Telefono', tipo: 'text' },
   { campo: 'studio_sito', etichetta: 'Sito', tipo: 'text' },
@@ -329,6 +329,7 @@ const submit = () => {
                 <label v-for="c in campiStudio" :key="c.campo" class="space-y-1">
                   <span class="block text-xs text-slate-500 dark:text-slate-400">{{ c.etichetta }}</span>
                   <Input v-model="(form as any)[c.campo]" :type="c.tipo" class="h-9 text-sm" :data-testid="c.campo" />
+                  <span v-if="'nota' in c" class="block text-xs text-slate-500 dark:text-slate-400" :data-testid="`nota-${c.campo}`">{{ c.nota }}</span>
                   <span v-if="(form.errors as any)[c.campo]" class="block text-sm text-red-500">{{ (form.errors as any)[c.campo] }}</span>
                 </label>
               </div>

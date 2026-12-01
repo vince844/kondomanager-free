@@ -45,7 +45,7 @@ const headerBreadcrumbs = computed(() => [
 const pageGuides = [
   {
     title: 'Conti Correnti',
-    description: 'Censire correttamente l\'IBAN e i dati della banca è fondamentale per automatizzare la riconciliazione e i pagamenti',
+    description: 'Scrivi con cura l\'IBAN e i dati della banca: l\'IBAN si può mettere nelle lettere, per il bonifico, e compare nella distinta dei pagamenti.',
     icon: Landmark,
     colorVariant: 'blue' as const
   },

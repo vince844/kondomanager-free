@@ -66,7 +66,7 @@ function rgvPaga(array $ctx, FatturaPassiva $fattura, ?array $allocazioni = null
     $righe = $allocazioni === null ? [[$fattura->id, (int) $fattura->fresh()->netto_a_pagare]] : $allocazioni;
 
     return (new PagamentoFornitoreService)->registraPagamento(datiPagamento($ctx, $fattura->fresh(), [
-        'data_pagamento' => $data ?? now()->toDateString(),
+        'data_pagamento' => $data ?? \App\Helpers\DateHelper::oggiUtente(),
         'esercizio_id' => $ctx[1]->id,
         'allocazioni' => array_map(fn ($r) => ['fattura_id' => $r[0], 'tipo' => TipoAllocazioneFattura::PAGAMENTO->value, 'importo_allocato_cents' => $r[1]], $righe),
     ]));
@@ -90,7 +90,7 @@ function rgvGeneraEVersa($test, array $ctx): DelegaF24
 function rgvVersa($test, array $ctx, DelegaF24 $delega): void
 {
     $test->actingAs($test->admin)->post(route('admin.gestionale.f24.versa', [$ctx[0]->id, $delega->id]), [
-        'data_versamento' => now()->toDateString(), 'conto_corrente_id' => $ctx[4],
+        'data_versamento' => \App\Helpers\DateHelper::oggiUtente(), 'conto_corrente_id' => $ctx[4],
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect($delega->fresh()->stato)->toBe(StatoDelegaF24::VERSATA);
 }
@@ -139,7 +139,7 @@ it('versata, stornata, rifatta per intero: nessuna delega nuova, l\'Erario resta
     ]);
 
     // Fra lo storno e il pagamento rifatto: la ritenuta è all'Erario, la fattura non ne ha da versare; il pagato è la ritenuta versata.
-    $oggi = now()->toDateString();
+    $oggi = \App\Helpers\DateHelper::oggiUtente();
     $pagato = app(PagatoAllaData::class)->perFatture($ctx[0]->id, $oggi)[$fattura->id];
     expect($pagato['ritenute_da_versare'])->toBe(0)->and($pagato['pagato'])->toBe(80000)
         ->and(rgvScoperte($ctx))->toBe(0)
@@ -186,7 +186,7 @@ it('una bozza nata prima con la ritenuta intera del pagamento rifatto si rifà c
             'plafond' => 'soglia_500_tre_finestre', 'data_scadenza' => now()->addMonth()->day(16)->toDateString(), 'cf_contribuente' => '80012345678', 'denominazione_contribuente' => 'X',
             'totale_debito' => 80000, 'saldo' => 80000, 'motivo_codice' => 'termine_di_legge']);
         $riga = \App\Models\Gestionale\RigaF24::create(['delega_f24_id' => $d->id, 'ordine' => 1, 'sezione' => 'erario', 'codice_tributo' => '1019',
-            'rateazione_mese_rif' => sprintf('00%02d', now()->month), 'anno_riferimento' => (string) now()->year, 'importo_debito' => 80000]);
+            'rateazione_mese_rif' => sprintf('00%02d', (int) substr(\App\Helpers\DateHelper::oggiUtente(), 5, 2)), 'anno_riferimento' => substr(\App\Helpers\DateHelper::oggiUtente(), 0, 4), 'importo_debito' => 80000]);
         $riga->pagamenti()->attach($rifatto->id, ['importo' => 80000]);
 
         return $d;
@@ -243,7 +243,7 @@ it('stornato il versamento F24 dopo il pagamento rifatto, il riconoscimento cade
     expect($delega->fresh()->stato)->toBe(StatoDelegaF24::STORNATA)
         ->and(rgvScoperte($ctx))->toBe(80000)
         ->and(rgvErario($ctx[0]->id))->toBe(80000)
-        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, now()->toDateString())[$fattura->id]['ritenute_da_versare'])->toBe(80000);
+        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, \App\Helpers\DateHelper::oggiUtente())[$fattura->id]['ritenute_da_versare'])->toBe(80000);
     rgvGenera($this, $ctx);
     expect(rgvAperte($ctx))->toBe([['bozza', 80000]]);
 });
@@ -277,14 +277,14 @@ it('la stessa ritenuta già versata due volte prima di questa regola: lo scadenz
         'stato' => StatoDelegaF24::BOZZA, 'plafond' => 'soglia_500_tre_finestre', 'data_scadenza' => now()->addMonth()->day(16)->toDateString(), 'cf_contribuente' => '80012345678',
         'denominazione_contribuente' => 'X', 'totale_debito' => 80000, 'saldo' => 80000, 'motivo_codice' => 'termine_di_legge']);
     \App\Models\Gestionale\RigaF24::create(['delega_f24_id' => $seconda->id, 'ordine' => 1, 'sezione' => 'erario', 'codice_tributo' => '1019',
-        'rateazione_mese_rif' => sprintf('00%02d', now()->month), 'anno_riferimento' => (string) now()->year, 'importo_debito' => 80000])
+        'rateazione_mese_rif' => sprintf('00%02d', (int) substr(\App\Helpers\DateHelper::oggiUtente(), 5, 2)), 'anno_riferimento' => substr(\App\Helpers\DateHelper::oggiUtente(), 0, 4), 'importo_debito' => 80000])
         ->pagamenti()->attach($rifatto->id, ['importo' => 80000]);
     rgvVersa($this, $ctx, $seconda);
     expect(rgvErario($ctx[0]->id))->toBe(-80000);
 
     // Nessun altro credito: niente da versare, e la fattura ha la ritenuta versata una volta.
     expect(rgvScoperte($ctx))->toBe(0)
-        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, now()->toDateString())[$fattura->id]['pagato'])->toBe(2440000);
+        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, \App\Helpers\DateHelper::oggiUtente())[$fattura->id]['pagato'])->toBe(2440000);
 
     $indice = $this->actingAs($this->admin)->get(route('admin.gestionale.f24.index', $ctx[0]->id))->assertOk()->viewData('page')['props'];
     expect($indice['avvisi_ritenute_gia_versate'])->toBe([[
@@ -403,7 +403,7 @@ it('la fattura stornata e registrata di nuovo con lo stesso numero e la stessa d
     expect(rgvAperte($ctx))->toBe([])->and(rgvErario($ctx[0]->id))->toBe(0);
 
     // La fattura viva: pagata, con la ritenuta all'Erario; la situazione patrimoniale non ha ritenute da versare.
-    $pagato = app(PagatoAllaData::class)->perFatture($ctx[0]->id, now()->toDateString());
+    $pagato = app(PagatoAllaData::class)->perFatture($ctx[0]->id, \App\Helpers\DateHelper::oggiUtente());
     expect($pagato[$nuova->id]['pagato'])->toBe(2440000)->and($pagato[$nuova->id]['ritenute_da_versare'])->toBe(0)
         // La stornata e la sua nota si annullano: niente pagato, niente ritenuta da versare (la nota toglie la ritenuta dall'Erario).
         ->and($pagato[$fattura->id]['pagato'])->toBe(0)->and($pagato[$fattura->id]['ritenute_da_versare'])->toBe(0)
@@ -422,7 +422,7 @@ it('una delega nata prima con la ritenuta intera del pagamento della fattura reg
         'plafond' => 'soglia_500_tre_finestre', 'data_scadenza' => now()->addMonth()->day(16)->toDateString(), 'cf_contribuente' => '80012345678', 'denominazione_contribuente' => 'X',
         'totale_debito' => 80000, 'saldo' => 80000, 'motivo_codice' => 'termine_di_legge']);
     \App\Models\Gestionale\RigaF24::create(['delega_f24_id' => $bozza->id, 'ordine' => 1, 'sezione' => 'erario', 'codice_tributo' => '1019',
-        'rateazione_mese_rif' => sprintf('00%02d', now()->month), 'anno_riferimento' => (string) now()->year, 'importo_debito' => 80000])
+        'rateazione_mese_rif' => sprintf('00%02d', (int) substr(\App\Helpers\DateHelper::oggiUtente(), 5, 2)), 'anno_riferimento' => substr(\App\Helpers\DateHelper::oggiUtente(), 0, 4), 'importo_debito' => 80000])
         ->pagamenti()->attach($pagamento->id, ['importo' => 80000]);
 
     expect($bozza->avvisiRitenuteGiaVersate())->toBe(["La ritenuta della fattura n. FT-1 di {$ctx[3]->ragione_sociale} è già stata versata con la delega del "
@@ -447,7 +447,7 @@ it('registrata di nuovo con una ritenuta più bassa: si riconosce la ritenuta de
         'messaggio' => "La ritenuta della fattura n. FT-1 di {$ctx[3]->ragione_sociale} è di € 400,00, e con la delega del ".$delega->data_versamento->format('d/m/Y')
             .' ne sono stati versati € 800,00 per la stessa fattura registrata prima e poi stornata: € 400,00 in più all\'Erario. È un credito verso l\'Erario: si recupera in compensazione con un F24.',
     ]]);
-    expect(app(PagatoAllaData::class)->perFatture($ctx[0]->id, now()->toDateString())[$nuova->id]['ritenute_da_versare'])->toBe(0);
+    expect(app(PagatoAllaData::class)->perFatture($ctx[0]->id, \App\Helpers\DateHelper::oggiUtente())[$nuova->id]['ritenute_da_versare'])->toBe(0);
 });
 
 it('registrata di nuovo con una ritenuta più alta: si riconoscono gli € 800,00 versati, e la delega nuova porta solo i € 400,00 che mancano', function () {
@@ -462,7 +462,7 @@ it('registrata di nuovo con una ritenuta più alta: si riconoscono gli € 800,0
         ->and(rgvScoperte($ctx))->toBe(40000);
     rgvGenera($this, $ctx);
     expect(rgvAperte($ctx))->toBe([['bozza', 40000]])
-        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, now()->toDateString())[$nuova->id]['ritenute_da_versare'])->toBe(40000);
+        ->and(app(PagatoAllaData::class)->perFatture($ctx[0]->id, \App\Helpers\DateHelper::oggiUtente())[$nuova->id]['ritenute_da_versare'])->toBe(40000);
 });
 
 it('due volte di fila storno e registrazione di nuovo: la ritenuta si riconosce una volta sola, al pagamento della terza', function () {
@@ -520,7 +520,7 @@ it('due metà, la prima versata e stornata, la seconda non ancora in una delega:
     rgvGeneraEVersa($this, $ctx);
     $p2 = rgvPaga($ctx, $fattura, [[$fattura->id, $meta]], now()->subDays(5)->toDateString());
     rgvStorna($this, $ctx, $p1);
-    $p1b = rgvPaga($ctx, $fattura, [[$fattura->id, $meta]], now()->toDateString());
+    $p1b = rgvPaga($ctx, $fattura, [[$fattura->id, $meta]], \App\Helpers\DateHelper::oggiUtente());
 
     expect(app(\App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture::class)->leggi($ctx[0]->id)['riconosciuta'])->toBe([$p1b->id => 40000]);
     $scoperte = app(GeneraDelegheF24Action::class)->ritenuteDaVersare($ctx[0]);

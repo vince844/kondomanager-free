@@ -12,6 +12,10 @@
  * La catena: la voce → le letture → il motore del consuntivo → il conguaglio per persona → il controllo nella scheda «Controlli» → la stampa del
  * consuntivo per tabella.
  *
+ * In fondo, la lettura iniziale e quella finale (il consumo è la differenza): il salvataggio e i suoi rifiuti, le letture salvate senza iniziale (le
+ * percentuali di prima), la colonna aggiunta senza riscrivere niente, e le iniziali proposte dall'esercizio di prima. Il calcolo da solo, con le sue
+ * frasi: `tests/Unit/Gestionale/LettureDiFineAnnoCalcoloTest.php`.
+ *
  * Che cosa non copre: MySQL (la suite gira su SQLite); la pagina (la prova a video).
  */
 
@@ -82,15 +86,16 @@ function b15lfScenario($test, int $speso = 300000): array
     return $s;
 }
 
-/** Il corpo delle letture del caso, con le modifiche date per tabella. */
+/** Il corpo delle letture del caso, con le modifiche date per tabella. I numeri del caso sono i consumi: l'iniziale è 0, come per chi ha già il consumo. */
 function b15lfCorpo(array $s, array $per = [], ?float $generale = 10000): array
 {
     $tabelle = [];
     foreach (['ascensore' => ['modo' => 'lettura', 'lettura' => 5000], 'termico' => ['modo' => 'lettura', 'lettura' => 2000], 'luci' => ['modo' => 'differenza']] as $chiave => $riga) {
-        $tabelle[] = ['tabella_id' => $s[$chiave]->id] + ($per[$chiave] ?? $riga);
+        $data = $per[$chiave] ?? $riga;
+        $tabelle[] = ['tabella_id' => $s[$chiave]->id] + $data + ($data['modo'] === 'lettura' ? ['lettura_iniziale' => 0] : []);
     }
 
-    return ['unita' => 'kWh', 'generale' => $generale, 'tabelle' => $tabelle];
+    return ['unita' => 'kWh', 'generale_iniziale' => 0, 'generale' => $generale, 'tabelle' => $tabelle];
 }
 
 function b15lfRotta(array $s, string $azione): string
@@ -170,13 +175,13 @@ it('Coda 746 — le letture si rifiutano, sul campo e con la frase: oltre il con
     expect(session('errors')->get('letture')[0])->toContain($frase)
         ->and(DB::table('letture_consuntivo')->count())->toBe(0);
 })->with([
-    'oltre il generale' => [fn ($s) => b15lfCorpo($s, ['termico' => ['modo' => 'lettura', 'lettura' => 6000]]), 'Le letture delle tabelle fanno 11.000 kWh e superano il contatore generale, 10.000 kWh'],
+    'oltre il generale' => [fn ($s) => b15lfCorpo($s, ['termico' => ['modo' => 'lettura', 'lettura' => 6000]]), 'I consumi delle tabelle fanno 11.000 kWh e superano quello del contatore generale, 10.000 kWh'],
     'la differenza di nessuno' => [fn ($s) => b15lfCorpo($s, ['luci' => ['modo' => 'lettura', 'lettura' => 2500]]), '500 kWh non sono di nessuna tabella. Scegli una tabella «per differenza»'],
     'due per differenza' => [fn ($s) => b15lfCorpo($s, ['termico' => ['modo' => 'differenza']]), 'Al più una tabella si calcola «per differenza»'],
-    'senza il generale' => [fn ($s) => b15lfCorpo($s, generale: null), 'Manca la lettura del contatore generale'],
+    'senza il generale' => [fn ($s) => b15lfCorpo($s, generale: null), 'Manca la lettura finale del contatore generale'],
     'le percentuali non fanno 100' => [fn ($s) => b15lfCorpo($s, ['ascensore' => ['modo' => 'percentuale', 'percentuale' => 40], 'termico' => ['modo' => 'percentuale', 'percentuale' => 20],
         'luci' => ['modo' => 'percentuale', 'percentuale' => 39.99]]), 'Le percentuali fanno 99,99 %, non 100 %'],
-    'una tabella che manca' => [fn ($s) => ['unita' => 'kWh', 'generale' => 10000, 'tabelle' => array_slice(b15lfCorpo($s)['tabelle'], 0, 2)], 'Le tabelle delle letture devono essere quelle della voce, tutte'],
+    'una tabella che manca' => [fn ($s) => ['unita' => 'kWh', 'generale_iniziale' => 0, 'generale' => 10000, 'tabelle' => array_slice(b15lfCorpo($s)['tabelle'], 0, 2)], 'Le tabelle delle letture devono essere quelle della voce, tutte'],
 ]);
 
 it('Coda 746 — si scrivono anche con il piano approvato, che blocca le tabelle della voce: non toccano le rate', function () {
@@ -286,4 +291,186 @@ it('Coda 746 — le letture salvate e tolte sono due gesti nel registro delle mo
         'Letture di fine anno della voce «' . $s['voce']->nome . '» salvate, esercizio «' . $s['e']->nome . '»',
         'Letture di fine anno della voce «' . $s['voce']->nome . '» tolte, esercizio «' . $s['e']->nome . '»',
     ])->and(\App\Services\RegistroModifiche\CatalogoDelRegistro::SOLO_GESTO)->toHaveKey(\App\Models\Gestionale\LetturaConsuntivo::class);
+});
+
+/*
+ * La lettura iniziale e quella finale: il programma fa la sottrazione e divide sul consumo.
+ */
+
+/** Il corpo con le due letture di un contatore vero: generale 40.000 → 50.000, ascensore 12.000 → 17.000, impianto termico 3.000 → 5.000, luci per differenza. */
+function b15lfCorpoConLeDue(array $s, array $per = [], ?float $generale = 50000, ?float $generaleIniziale = 40000): array
+{
+    $per += ['ascensore' => ['modo' => 'lettura', 'lettura_iniziale' => 12000, 'lettura' => 17000], 'termico' => ['modo' => 'lettura', 'lettura_iniziale' => 3000, 'lettura' => 5000],
+        'luci' => ['modo' => 'differenza']];
+    $tabelle = [];
+    foreach (['ascensore', 'termico', 'luci'] as $chiave) {
+        $tabelle[] = ['tabella_id' => $s[$chiave]->id] + $per[$chiave];
+    }
+
+    return ['unita' => 'kWh', 'generale_iniziale' => $generaleIniziale, 'generale' => $generale, 'tabelle' => $tabelle];
+}
+
+/** Le righe come le scriveva il programma quando l'iniziale non c'era: il numero è il consumo. */
+function b15lfRigheSenzaIniziale(array $s): void
+{
+    foreach ([[null, 10000, false], [$s['ascensore']->id, 5000, false], [$s['termico']->id, 2000, false], [$s['luci']->id, null, true]] as [$tabella, $lettura, $differenza]) {
+        DB::table('letture_consuntivo')->insert(['conto_id' => $s['voce']->id, 'tabella_id' => $tabella, 'esercizio_id' => $s['e']->id, 'lettura' => $lettura,
+            'per_differenza' => $differenza, 'unita' => 'kWh', 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
+
+it('le due letture: si salvano iniziale e finale, la spesa si divide sui consumi (50/20/30) e il conguaglio è quello del caso', function () {
+    $s = b15lfScenario($this);
+
+    $this->actingAs($this->user)->put(b15lfRotta($s, 'update'), b15lfCorpoConLeDue($s))->assertSessionHasNoErrors()->assertRedirect();
+
+    $righe = DB::table('letture_consuntivo')->where('conto_id', $s['voce']->id)->get()->keyBy(fn ($r) => $r->tabella_id ?? 0);
+    expect([(float) $righe[0]->lettura_iniziale, (float) $righe[0]->lettura])->toBe([40000.0, 50000.0])
+        ->and([(float) $righe[$s['ascensore']->id]->lettura_iniziale, (float) $righe[$s['ascensore']->id]->lettura])->toBe([12000.0, 17000.0])
+        ->and($righe[$s['luci']->id]->lettura_iniziale)->toBeNull()
+        ->and(LettureDiFineAnno::coefficienti([$s['voce']->id], $s['e']->id))->toBe([$s['voce']->id => [$s['ascensore']->id => 50.0, $s['termico']->id => 20.0, $s['luci']->id => 30.0]])
+        ->and(b15lfConguaglio($this, $s))->toBe(['Neri' => [150000, 30000], 'Bianchi' => [60000, 0], 'Verdi' => [90000, -30000]]);
+
+    $pagina = $this->actingAs($this->user)->getJson(b15lfRotta($s, 'show'))->assertOk();
+    expect($pagina->json('senza_lettura_iniziale'))->toBeFalse()
+        ->and($pagina->json('generale_iniziale'))->toEqual(40000)
+        ->and($pagina->json('generale'))->toEqual(50000)
+        ->and($pagina->json('differenza_lettura'))->toEqual(3000)
+        ->and($pagina->json('proposta'))->toBeNull()
+        ->and(collect($pagina->json('tabelle'))->map(fn ($t) => [$t['lettura_iniziale'], $t['lettura'], $t['consuntivo']])->all())
+        ->toEqual([[12000, 17000, 50], [3000, 5000, 20], [null, null, 30]]);
+
+    expect(ControlliDelConguaglio::frasiDelleLetture(app(ConguaglioDelRendiconto::class)->leggi($s['e']->fresh(), [], true))[0] ?? '')
+        ->toContain('Ascensore 50 % invece di 40 %, Luci scale 30 % invece di 40 %');
+});
+
+it('le due letture si rifiutano con la frase che dice quale contatore: manca l\'iniziale, la finale è minore, i consumi superano quello del generale', function (Closure $corpo, string $frase) {
+    $s = b15lfScenario($this);
+
+    $r = $this->actingAs($this->user)->from('/piano')->put(b15lfRotta($s, 'update'), $corpo($s));
+
+    $r->assertRedirect('/piano')->assertSessionHasErrors('letture');
+    expect(implode(' | ', session('errors')->get('letture')))->toContain($frase)
+        ->and(DB::table('letture_consuntivo')->count())->toBe(0);
+})->with([
+    'tabella senza iniziale' => [fn ($s) => b15lfCorpoConLeDue($s, ['ascensore' => ['modo' => 'lettura', 'lettura' => 17000]]), 'Manca la lettura iniziale di «Ascensore»: scrivila, 0 se hai già il consumo.'],
+    'generale senza iniziale' => [fn ($s) => b15lfCorpoConLeDue($s, generaleIniziale: null), 'Manca la lettura iniziale del contatore generale'],
+    'tabella con la finale minore' => [fn ($s) => b15lfCorpoConLeDue($s, ['termico' => ['modo' => 'lettura', 'lettura_iniziale' => 1000, 'lettura' => 800]]),
+        'La lettura finale di «Impianto termico», 800 kWh, è minore di quella iniziale, 1.000 kWh: controlla le due letture.'],
+    'generale con la finale minore' => [fn ($s) => b15lfCorpoConLeDue($s, generale: 39000), 'La lettura finale del contatore generale, 39.000 kWh, è minore di quella iniziale, 40.000 kWh'],
+    // Le finali delle tabelle stanno tutte sotto quella del generale: a superarlo sono i consumi.
+    'consumi oltre il generale' => [fn ($s) => b15lfCorpoConLeDue($s, ['termico' => ['modo' => 'lettura', 'lettura_iniziale' => 1000, 'lettura' => 7000]]),
+        'I consumi delle tabelle fanno 11.000 kWh e superano quello del contatore generale, 10.000 kWh'],
+]);
+
+it('una lettura iniziale negativa si rifiuta sul suo campo', function () {
+    $s = b15lfScenario($this);
+
+    $this->actingAs($this->user)->from('/piano')->put(b15lfRotta($s, 'update'), b15lfCorpoConLeDue($s, ['ascensore' => ['modo' => 'lettura', 'lettura_iniziale' => -1, 'lettura' => 5]]))
+        ->assertSessionHasErrors(['tabelle.0.lettura_iniziale' => 'Una lettura non può essere negativa.']);
+    expect(DB::table('letture_consuntivo')->count())->toBe(0);
+});
+
+it('le letture salvate senza iniziale si calcolano come prima, e la pagina dice che sono senza lettura iniziale', function () {
+    $s = b15lfScenario($this);
+    b15lfRigheSenzaIniziale($s);
+
+    expect(LettureDiFineAnno::coefficienti([$s['voce']->id], $s['e']->id))->toBe([$s['voce']->id => [$s['ascensore']->id => 50.0, $s['termico']->id => 20.0, $s['luci']->id => 30.0]])
+        ->and(b15lfConguaglio($this, $s))->toBe(['Neri' => [150000, 30000], 'Bianchi' => [60000, 0], 'Verdi' => [90000, -30000]]);
+
+    $pagina = $this->actingAs($this->user)->getJson(b15lfRotta($s, 'show'))->assertOk();
+    expect($pagina->json('salvate'))->toBeTrue()
+        ->and($pagina->json('senza_lettura_iniziale'))->toBeTrue()
+        ->and($pagina->json('da_riscrivere'))->toBeFalse()
+        ->and($pagina->json('generale_iniziale'))->toBeNull()
+        ->and($pagina->json('differenza_lettura'))->toEqual(3000)
+        ->and(collect($pagina->json('tabelle'))->map(fn ($t) => [$t['lettura_iniziale'], $t['lettura'], $t['consuntivo']])->all())
+        ->toEqual([[null, 5000, 50], [null, 2000, 20], [null, null, 30]]);
+});
+
+it('la colonna della lettura iniziale si aggiunge senza riscrivere le letture che c\'erano, e la migrazione si riesegue', function () {
+    // Che cosa non copre: MySQL (la suite gira su SQLite).
+    $s = b15lfScenario($this);
+    $migrazione = require database_path('migrations/2026_11_30_220000_add_lettura_iniziale_to_letture_consuntivo.php');
+    $migrazione->down();
+    $migrazione->down();
+    expect(\Illuminate\Support\Facades\Schema::hasColumn('letture_consuntivo', 'lettura_iniziale'))->toBeFalse();
+    b15lfRigheSenzaIniziale($s);
+    $prima = DB::table('letture_consuntivo')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+
+    $migrazione->up();
+    $migrazione->up();
+
+    expect(DB::table('letture_consuntivo')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all())
+        ->toEqual(array_map(fn (array $r) => $r + ['lettura_iniziale' => null], $prima))
+        ->and(LettureDiFineAnno::coefficienti([$s['voce']->id], $s['e']->id))->toBe([$s['voce']->id => [$s['ascensore']->id => 50.0, $s['termico']->id => 20.0, $s['luci']->id => 30.0]]);
+});
+
+/** Un esercizio del condominio del caso con la stessa gestione, quindi con la stessa voce. */
+function b15lfEsercizio(array $s, string $nome, string $dal, string $al): Esercizio
+{
+    $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => $nome, 'data_inizio' => $dal, 'data_fine' => $al, 'stato' => 'aperto']);
+    legaAEsercizio($e, $s['g']->id);
+
+    return $e;
+}
+
+/** La pagina della voce per l'esercizio del caso. */
+function b15lfProposta($test, array $s): mixed
+{
+    return $test->actingAs($test->user)->getJson(b15lfRotta($s, 'show'))->assertOk()->json('proposta');
+}
+
+it('senza letture salvate, come iniziali si propongono le finali dell\'esercizio di prima della stessa voce e tabella', function () {
+    $s = b15lfScenario($this);
+    $prima = ['e' => b15lfEsercizio($s, 'Esercizio 2025', '2025-01-01', '2025-12-31')] + $s;
+    expect(b15lfProposta($this, $s))->toBeNull();
+
+    $this->actingAs($this->user)->put(b15lfRotta($prima, 'update'), ['unita' => 'm³'] + b15lfCorpoConLeDue($s))->assertSessionHasNoErrors();
+
+    $pagina = $this->actingAs($this->user)->getJson(b15lfRotta($s, 'show'))->assertOk();
+    expect($pagina->json('salvate'))->toBeFalse()
+        ->and($pagina->json('unita'))->toBe('m³')
+        ->and($pagina->json('proposta.esercizio'))->toBe('Esercizio 2025')
+        ->and($pagina->json('proposta.generale'))->toEqual(50000)
+        ->and($pagina->json('proposta.tabelle'))->toEqual([$s['ascensore']->id => 17000, $s['termico']->id => 5000])
+        // Una proposta, non una lettura salvata: i campi dell'esercizio restano vuoti nel database e le percentuali sono quelle del preventivo.
+        ->and($pagina->json('generale_iniziale'))->toBeNull()
+        ->and(LettureDiFineAnno::coefficienti([$s['voce']->id], $s['e']->id))->toBe([]);
+
+    // Salvate le letture dell'anno, non si propone più niente.
+    $this->actingAs($this->user)->put(b15lfRotta($s, 'update'), b15lfCorpoConLeDue($s))->assertSessionHasNoErrors();
+    expect(b15lfProposta($this, $s))->toBeNull();
+});
+
+it('non si propone da letture senza iniziale o con lo 0 di chi ha già il consumo: quel numero può essere un consumo', function () {
+    $s = b15lfScenario($this);
+    $prima = ['e' => b15lfEsercizio($s, 'Esercizio 2025', '2025-01-01', '2025-12-31')] + $s;
+
+    b15lfRigheSenzaIniziale($prima);
+    expect(b15lfProposta($this, $s))->toBeNull();
+
+    $this->actingAs($this->user)->put(b15lfRotta($prima, 'update'), b15lfCorpo($s))->assertSessionHasNoErrors();
+    expect(b15lfProposta($this, $s))->toBeNull();
+});
+
+it('si propone solo dall\'esercizio di prima, finito prima che questo cominci, e mai in un esercizio chiuso', function () {
+    $s = b15lfScenario($this);
+    $dueAnniFa = ['e' => b15lfEsercizio($s, 'Esercizio 2024', '2024-01-01', '2024-12-31')] + $s;
+    $this->actingAs($this->user)->put(b15lfRotta($dueAnniFa, 'update'), b15lfCorpoConLeDue($s))->assertSessionHasNoErrors();
+    expect(b15lfProposta($this, $s)['esercizio'] ?? null)->toBe('Esercizio 2024');
+
+    // Con l'esercizio 2025 in mezzo, senza letture, il 2024 non si guarda più.
+    $annoScorso = b15lfEsercizio($s, 'Esercizio 2025', '2025-01-01', '2025-12-31');
+    expect(b15lfProposta($this, $s))->toBeNull();
+
+    // Un esercizio di prima che si sovrappone a questo non è «finito prima».
+    $this->actingAs($this->user)->put(b15lfRotta(['e' => $annoScorso] + $s, 'update'), b15lfCorpoConLeDue($s))->assertSessionHasNoErrors();
+    expect(b15lfProposta($this, $s)['esercizio'] ?? null)->toBe('Esercizio 2025');
+    $annoScorso->update(['data_fine' => '2026-03-31']);
+    expect(b15lfProposta($this, $s))->toBeNull();
+
+    $annoScorso->update(['data_fine' => '2025-12-31']);
+    $s['e']->update(['stato' => 'chiuso']);
+    expect(b15lfProposta($this, $s))->toBeNull();
 });

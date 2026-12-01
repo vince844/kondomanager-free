@@ -182,7 +182,7 @@ class ActionInboxController extends Controller
 
         $risposte->nonServeDelCompito($task, (string) $request->input('reason'), $request->user());
 
-        return back()->with('success', 'Segnalazione rifiutata e condòmino notificato.');
+        return back()->with('success', RispostePromemoria::eUnBonificoSegnalato($task) ? 'Segnalazione rifiutata: il condòmino legge il motivo nel portale.' : 'Non serve: il compito è chiuso.');
     }
 
     /**

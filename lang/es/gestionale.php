@@ -611,7 +611,7 @@ return [
             ],
             'guides' => [
                 'bank_accounts_title' => 'Bank accounts',
-                'bank_accounts_description' => 'Correctly registering IBAN and bank data is essential to automate reconciliations and payments.',
+                'bank_accounts_description' => 'Registra con cuidado el IBAN y los datos del banco: el IBAN se puede poner en las cartas, para la transferencia, y aparece en el justificante de pago.',
                 'funds_title' => 'Funds and reserves',
                 'funds_description' => 'In addition to the main account, you can manage cashboxes and set-aside funds (e.g.: reserve fund).',
                 'opening_balances_title' => 'Initial balances',

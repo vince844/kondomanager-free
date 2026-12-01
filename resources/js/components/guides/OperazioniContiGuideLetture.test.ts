@@ -35,8 +35,12 @@ describe('OperazioniContiGuide — le letture di fine anno', () => {
         const t = testoDellaGuida();
         expect(t).toContain('Le letture di fine anno');
         expect(t).toContain('Dove: nel dettaglio della voce, il riquadro «Le letture di fine anno».');
-        expect(t).toContain('Che cosa si scrive: il contatore generale e, per ogni tabella, la lettura o la percentuale; al più una tabella «per differenza».');
-        expect(t).toContain('Esempio: generale 10.000 kWh, ascensore 5.000, impianto termico 2.000, luci per differenza: 50 %, 20 %, 30 %.');
+        expect(t).toContain('Che cosa si scrive: per il contatore generale e per ogni tabella, la lettura iniziale e quella finale. In alternativa, per una tabella, la percentuale; al più una tabella «per differenza».');
+        expect(t).toContain('Il consumo: lo calcola il programma, finale meno iniziale. La spesa si divide sui consumi.');
+        expect(t).toContain('Hai già il consumo? Scrivi 0 come iniziale e il consumo come finale.');
+        expect(t).toContain('L\'anno dopo: per la stessa voce e tabella, come iniziale trovi già la finale salvata nell\'esercizio di prima; la puoi cambiare. Non compare se allora l\'iniziale era 0 o mancava.');
+        expect(t).toContain('Esempio: generale da 40.000 a 50.000 kWh (consumo 10.000), ascensore da 12.000 a 17.000 (5.000), impianto termico da 3.000 a 5.000 (2.000), luci per differenza (3.000): 50 %, 20 %, 30 %.');
+        expect(t).toContain('Letture senza iniziale: quelle salvate prima si calcolano come prima, il numero scritto vale come consumo. Il riquadro lo dice.');
         expect(t).toContain('Che cosa cambia: il conguaglio divide la spesa con queste percentuali; le rate del preventivo restano.');
         expect(t).toContain('Con il piano approvato: si scrivono lo stesso. In un esercizio chiuso no.');
     });

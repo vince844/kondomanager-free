@@ -1399,11 +1399,11 @@ const submit = () => {
                           </h4>
                           <div class="space-y-2">
                             <p class="text-xs text-slate-600">
-                              <strong class="text-emerald-700">Crea rata separata (Saldi iniziali):</strong><br>
+                              <strong class="text-emerald-700">Crea rata separata (Rata 0):</strong><br>
                               <span class="opacity-90">Opzione consigliata. Crea una rata iniziale dedicata solo ai debiti/crediti dell'anno precedente. Fondamentale per la massima trasparenza e per gestire correttamente i subentri.</span>
                             </p>
                             <p class="text-xs text-slate-600">
-                              <strong class="text-slate-700">Aggiungi alla prima rata:</strong><br>
+                              <strong class="text-slate-700">Somma alla prima rata:</strong><br>
                               <span class="opacity-90">Somma i vecchi debiti alla Rata 1 del nuovo preventivo. Metodo tradizionale, ma rende difficile distinguere la competenza.</span>
                             </p>
                             <p class="text-xs text-slate-600">
@@ -1419,8 +1419,8 @@ const submit = () => {
                   <v-select
                     :options="[
                       { label: 'Crea rata separata (Rata 0 - Consigliata)', value: 'rata_zero' },
-                      { label: 'Somma alla prima rata ordinaria', value: 'prima_rata' },
-                      { label: 'Spalma matematicamente su tutte le rate', value: 'tutte_rate' }
+                      { label: 'Somma alla prima rata', value: 'prima_rata' },
+                      { label: 'Spalma su tutte le rate', value: 'tutte_rate' }
                     ]"
                     class="bg-white dark:bg-slate-950 text-sm w-full v-select-custom"
                     v-model="form.metodo_distribuzione"

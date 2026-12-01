@@ -104,3 +104,16 @@ describe('MailSetupGuide — il promemoria per email delle convocazioni da spedi
     });
 });
 
+describe('MailSetupGuide — la verifica in due passaggi dopo un cambio di chiave (decisione 844, Coda 902)', () => {
+    test('dice che si entra con la password e la verifica si toglie, non che si resta fuori', () => {
+        expect(sorgente).toContain('Chi ce l\'ha attiva entra con la password: il programma toglie la verifica, lo avvisa per email (se la posta funziona) e si può riattivare.');
+        expect(sorgente).not.toContain('non entra finché non torna la chiave di prima');
+    });
+
+    test('la riga di codice citata c\'è', () => {
+        const prova = sorgente.match(/<!-- prova: (app\/Http\/Controllers\/Auth\/AuthenticatedSessionController\.php):(\d+) «([^»]+)» -->/);
+        expect(prova).not.toBeNull();
+        expect(fs.readFileSync(prova![1], 'utf8').split('\n')[Number(prova![2]) - 1]).toContain(prova![3]);
+    });
+});
+

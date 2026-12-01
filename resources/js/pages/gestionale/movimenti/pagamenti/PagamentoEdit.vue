@@ -1214,7 +1214,7 @@ const pageGuides: never[] = [];
                                 <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Come risolvere</p>
                                 <ol class="text-[11px] text-emerald-700 dark:text-emerald-400 space-y-1.5 list-decimal list-inside leading-relaxed">
                                     <li>Torna al form e seleziona un <strong>esercizio aperto</strong> nel campo "Esercizio"</li>
-                                    <li>Se non esiste un esercizio aperto, crea un nuovo esercizio dalla gestione condominio</li>
+                                    <li>Se non esiste un esercizio aperto, riaprine uno da «Esercizi», mettendo lo stato su «Aperto»</li>
                                     <li>Una fattura di competenza 2025 può essere pagata in un esercizio 2026 aperto</li>
                                 </ol>
                             </div>

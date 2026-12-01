@@ -99,8 +99,8 @@ function motivoDellaMancanza(input: IngressoConfrontoRitenuta): MotivoNessunaTra
     if (input.fornitore.regime_forfetario) return 'forfetario';
     if (!input.fornitore.soggetto_ritenuta) return 'non_soggetto';
     if (!input.applicaRitenuta) {
-        // La nota di credito ha un default suo (niente ritenuta salvo spunta esplicita):
-        // dirlo come «l'hai esclusa tu» sarebbe falso.
+        // La nota di credito ha una frase sua: nel modulo la sua casella parte accesa come sulla fattura (decisione 784), anche quando
+        // la posizione del fornitore è indicata adesso (Coda 902), quindi qui la ritenuta manca perché è stata spenta.
         return input.tipoDocumento === 'nota_credito' ? 'nota_credito' : 'esclusa_a_mano';
     }
 

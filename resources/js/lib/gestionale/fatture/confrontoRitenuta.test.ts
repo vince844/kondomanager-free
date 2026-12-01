@@ -109,7 +109,7 @@ describe('il file dichiara, il modulo no — e il perché cambia il rimedio', ()
         expect(esito).toEqual({ stato: 'file_dichiara_modulo_no', fileCents: 4200, motivo: 'forfetario' });
     });
 
-    test('nota di credito: il default è non applicare, ed è previsto', () => {
+    test('nota di credito senza ritenuta: ha un motivo suo, la frase la sceglie la pagina', () => {
         const esito = confrontaRitenuta(ingresso({
             tipoDocumento: 'nota_credito',
             applicaRitenuta: false,

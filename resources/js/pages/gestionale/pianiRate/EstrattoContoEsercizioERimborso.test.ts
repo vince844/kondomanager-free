@@ -39,7 +39,7 @@ const Intestazione = { name: 'PageHeaderGuide', props: ['esercizio'], template: 
 const ESERCIZI = [{ id: 6, nome: 'Esercizio 2026', stato: 'aperto' }, { id: 5, nome: 'Esercizio 2025', stato: 'chiuso' }];
 const QUOTA = { id: 11, rata: 1, piano: 'Preventivo 2026', gestione: 'Ordinaria', immobile: 'Box B', origine: 'misto', conto: 'passate_gestioni', a_giornale: false,
     credito_cents: 500, credito_formattato: '€ 5,00', credito_euro: '5,00', in_attesa_cents: 1000,
-    frase_in_attesa: '€ 10,00 delle entrate dell\'anno sulla rata 1 si potranno rimborsare quando la rata sarà emessa.' };
+    frase_in_attesa: '€ 10,00 delle entrate dell\'anno sulla rata 1: dopo l\'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.' };
 
 function monta(extra: Record<string, unknown> = {}, rimborso: Record<string, unknown> = {}) {
     return shallowMount(EstrattoContoAnagrafica, {
@@ -99,9 +99,9 @@ describe('il rimborso solo di ciò che è già nei conti, e solo nell\'esercizio
         const w = monta();
 
         expect(w.find('[data-testid="rimborsa"]').exists()).toBe(true);
-        expect(w.get('[data-testid="quota-in-attesa"]').text()).toBe('€ 10,00 delle entrate dell\'anno sulla rata 1 si potranno rimborsare quando la rata sarà emessa.');
+        expect(w.get('[data-testid="quota-in-attesa"]').text()).toBe('€ 10,00 delle entrate dell\'anno sulla rata 1: dopo l\'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.');
         expect(w.get('[data-testid="credito-in-attesa"]').text().replace(/\s+/g, ' '))
-            .toBe('€ 120,00 delle entrate dell\'anno, su rate non ancora emesse, si potranno rimborsare quando le rate saranno emesse.');
+            .toBe('€ 120,00 delle entrate dell\'anno, su rate non ancora emesse: dopo l\'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.');
     });
 
     test('su un altro esercizio «Rimborsa» non c\'è, e la «i» dice dove si rimborsa', () => {
@@ -111,3 +111,29 @@ describe('il rimborso solo di ciò che è già nei conti, e solo nell\'esercizio
         expect(w.get('[data-testid="rimborso-esercizio-aperto"]').text()).toBe('Il credito si rimborsa dall\'esercizio aperto: qui si legge un altro esercizio.');
     });
 });
+
+describe('il rimborso entro il credito netto della gestione (decisione 880 (2))', () => {
+    const LIMITATA = { ...QUOTA, credito_cents: 1452, credito_formattato: '€ 14,52', credito_euro: '14,52', in_attesa_cents: 0, frase_in_attesa: null,
+        frase_limite: 'Di questo credito di € 20,00 si rimborsano € 14,52: il resto copre quello che Bice ha ancora da versare nella stessa gestione.' };
+
+    test('la finestra dice perché la quota offre meno del suo credito, e il massimo non lo chiama «il credito della quota»', () => {
+        const w = monta({}, { quote: [LIMITATA], in_attesa_cents: 0 });
+
+        expect(w.get('[data-testid="quota-limite"]').text()).toBe(LIMITATA.frase_limite);
+        expect(w.get('[data-testid="importo-massimo"]').text().replace(/\s+/g, ' ')).toBe('Al massimo € 14,52.');
+    });
+
+    test('senza limite la riga di prima resta, e la «i» dice il credito che il debito copre quando c\'è', () => {
+        const w = monta({}, { quote: [QUOTA] });
+
+        expect(w.find('[data-testid="quota-limite"]').exists()).toBe(false);
+        expect(w.get('[data-testid="importo-massimo"]').text().replace(/\s+/g, ' ')).toBe('Al massimo € 5,00, il credito disponibile su questa quota.');
+        expect(w.find('[data-testid="credito-coperto"]').exists()).toBe(false);
+
+        const frase = '€ 5,48 di credito sulle quote non si rimborsano: coprono quello che Bice ha ancora da versare nella stessa gestione (rate non pagate o conguaglio di un passaggio).';
+        const coperto = monta({}, { quote: [], frase_coperto: frase });
+        expect(coperto.find('[data-testid="rimborsa"]').exists()).toBe(false);
+        expect(coperto.get('[data-testid="credito-coperto"]').text()).toBe(frase);
+    });
+});
+

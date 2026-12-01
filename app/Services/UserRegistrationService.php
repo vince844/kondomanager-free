@@ -6,9 +6,11 @@
 namespace App\Services;
 
 use App\Services\RegistroModifiche\AttiSulleUtenze;
+use App\Enums\NotificationType;
 use App\Models\User;
 use App\Notifications\Users\RegisteredUserNotification;
 use App\Settings\GeneralSettings;
+use App\Traits\FilterByNotificationPreference;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -19,6 +21,8 @@ use Spatie\Permission\Models\Role as RoleModel;
 
 class UserRegistrationService
 {
+    use FilterByNotificationPreference;
+
     /**
      * Crea l'account di chi si registra dal sito o accetta un invito, con il ruolo dei nuovi iscritti.
      *
@@ -71,12 +75,14 @@ class UserRegistrationService
             //    con la registrazione pubblica accesa bastava l'email di un invito per consumarlo
             //    (resto del flusso di prima della 1.8.0, Coda 223).
 
-            // 3. Notifica agli amministratori (escludendo l'utente appena registrato)
-            $admins = User::role([Role::AMMINISTRATORE->value])
-                ->where('id', '!=', $user->id)
-                ->get();
+            // 3. Notifica agli amministratori (escludendo l'utente appena registrato) che hanno acceso la preferenza «Nuovo utente registrato»:
+            //    come per le altre notifiche, senza la riga della preferenza vale spenta (è ciò che mostra la pagina «Notifiche»).
+            $admins = $this->filterByNotificationPreference(
+                User::role([Role::AMMINISTRATORE->value])->where('id', '!=', $user->id),
+                NotificationType::NEW_USER->value
+            )->get();
 
-            // 4. Invia la notifica solo se ci sono altri amministratori
+            // 4. Invia la notifica solo se qualcuno la vuole
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new RegisteredUserNotification());
             }

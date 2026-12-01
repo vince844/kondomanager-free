@@ -131,6 +131,8 @@ return [
                 'label'       => 'Nuovo utente registrato',
                 'description' => 'Ricevi una notifica quando un nuovo utente si registra',
                 'permission'  => Permission::VIEW_USERS,
+                // Decisione 884 (2): l'avviso va solo agli amministratori, quindi la voce è solo loro: il permesso da solo non basta.
+                'solo_amministratori' => true,
             ],
             NotificationType::COMMENT_UNDER_MODERATION->value => [
                 'label'       => 'Commento da moderare (segnalazioni)',

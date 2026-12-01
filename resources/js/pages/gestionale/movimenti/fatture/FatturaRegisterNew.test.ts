@@ -1702,6 +1702,14 @@ describe('reperto B — il campo aliquota del pannello pregresso torna a comanda
         return { wrapper, vm };
     }
 
+    test('la spunta del debito pregresso nomina la situazione patrimoniale, il nome che la pagina ha (Coda 902)', async () => {
+        const { wrapper } = await conPannelloPregresso();
+        const testo = wrapper.text().replace(/\s+/g, ' ');
+
+        expect(testo).toContain('Verrà registrata come debito pregresso nella situazione patrimoniale.');
+        expect(testo).not.toContain('nello stato patrimoniale');
+    });
+
     test("l'imposta dichiarata vince sull'aliquota media, finché nessuno tocca i campi", async () => {
         const { vm } = await conPannelloPregresso();
 

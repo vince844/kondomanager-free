@@ -85,9 +85,9 @@ const resetFilters = () => {
         <Search class="h-4 w-4" />
       </div>
       <Input
-        placeholder="Cerca protocollo o causale..."
+        placeholder="Cerca protocollo, causale o nome..."
         v-model="search"
-        class="pl-9 h-8 w-[200px] lg:w-[240px]"
+        class="pl-9 h-8 w-[260px] lg:w-[290px]"
       />
     </div>
 

@@ -107,8 +107,15 @@ it('le rotte di oggi danno lo stesso di prima e scrivono la risposta: «Completa
     expect(irtRisposta($e)->registro)->toHaveCount(1);
 
     [$compito, $rata] = icsBonifico($this);
+    // Coda 901: il rifiuto cambia lo stato che il portale mostra e non manda nessun avviso; la frase non lo promette.
+    \Illuminate\Support\Facades\Notification::fake();
     $this->actingAs($this->admin)->from(route('admin.inbox'))->post(route('admin.inbox.reject', $compito), ['reason' => 'Non arrivato'])
-        ->assertRedirect()->assertSessionHas('success', 'Segnalazione rifiutata e condòmino notificato.');
+        ->assertRedirect()->assertSessionHas('success', 'Segnalazione rifiutata: il condòmino legge il motivo nel portale.');
+    \Illuminate\Support\Facades\Notification::assertNothingSent();
+    // Su un compito che non è un bonifico segnalato non c'è un condòmino che legge un motivo.
+    $altro = icsCompito($this, 'controllo_incassi');
+    $this->actingAs($this->admin)->from(route('admin.inbox'))->post(route('admin.inbox.reject', $altro), ['reason' => 'Non serve'])
+        ->assertRedirect()->assertSessionHas('success', 'Non serve: il compito è chiuso.');
     expect($compito->fresh()->is_completed)->toBeTrue()
         ->and($rata->fresh()->meta['status'])->toBe('rejected')
         ->and($rata->fresh()->meta['rejection_reason'])->toBe('Non arrivato')

@@ -60,6 +60,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/GestionaleTestHelpers.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -470,9 +471,10 @@ it('LDA-7 — senza il conto «Passate gestioni» il rifiuto della compensazione
     ])->assertSessionHasErrors('dettaglio_pagamenti');
     $fraseIncasso = session('errors')->first('dettaglio_pagamenti');
 
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['ugo']]), [
+    // Ugo ha ancora le rate 1 e 2 da pagare: il rimborso si fermerebbe al credito netto (decisione 880 (2)). Qui si guarda la frase del conto che manca.
+    t4e_rimborsoDiPrima(fn () => $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['ugo']]), [
         'rata_quote_id' => lda49Quota($s, 'ugo', 0), 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-11', 'importo' => '50,00',
-    ])->assertSessionHasErrors('rata_quote_id');
+    ]))->assertSessionHasErrors('rata_quote_id');
     $fraseRimborso = session('errors')->first('rata_quote_id');
 
     expect($fraseIncasso)->toContain('«Fondo Passate Gestioni»')

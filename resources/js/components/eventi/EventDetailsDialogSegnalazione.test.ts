@@ -6,7 +6,8 @@
 /**
  * La rata segnalata dal portale dopo la chiusura della segnalazione: se il versamento è andato, tutto o in parte, su altre rate, la finestra della rata lo
  * dice con le rate e le cifre (la frase del server, `meta.esito_segnalazione`); la rata tornata da versare ha di nuovo «Ho pagato», non «In attesa di
- * conferma…». Una rata ancora in verifica resta come prima.
+ * conferma…». Una rata ancora in verifica resta come prima. In verifica la finestra non promette una notifica: l'incasso e il rifiuto non ne mandano, e
+ * l'esito si vede qui (Coda 901).
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -60,5 +61,11 @@ describe('la rata dopo la chiusura della segnalazione', () => {
         await monta(rata({ status: 'reported', importo_pagato: 0, importo_restante: 10000 }));
         expect(testo()).toContain('Pagamento in verifica');
         expect(document.body.querySelector('[data-testid="esito-segnalazione"]')).toBeNull();
+    });
+
+    test('in verifica: dice dove si vede l\'esito, senza promettere una notifica (Coda 901)', async () => {
+        await monta(rata({ status: 'reported', importo_pagato: 0, importo_restante: 10000 }));
+        expect(testo()).toContain('L\'amministratore sta verificando l\'incasso: l\'esito lo vedi qui, aprendo di nuovo questa scadenza.');
+        expect(testo()).not.toContain('Riceverai una notifica');
     });
 });

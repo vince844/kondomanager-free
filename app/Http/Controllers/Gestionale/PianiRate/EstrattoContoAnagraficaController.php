@@ -82,7 +82,7 @@ class EstrattoContoAnagraficaController extends Controller
             'timeline'   => $timeline,
             'stats'      => $stats,
             'rimborso'   => $altroEsercizio
-                ? ['quote' => [], 'casse' => [], 'credito_in_saldi' => 0, 'rate_da_pagare' => 0, 'in_attesa_cents' => 0, 'altro_esercizio' => true]
+                ? ['quote' => [], 'casse' => [], 'credito_in_saldi' => 0, 'rate_da_pagare' => 0, 'in_attesa_cents' => 0, 'frase_coperto' => null, 'altro_esercizio' => true]
                 : $this->datiRimborso($condominio, $anagrafica) + ['altro_esercizio' => false],
             // B2, S7: la solidarietà dell'art. 63 co. 4 verso chi è entrato — una nota, non una quota.
             'solidarieta' => app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica),
@@ -214,7 +214,7 @@ class EstrattoContoAnagraficaController extends Controller
      * casse da cui il denaro può uscire, col saldo. Finché nessun piano ha assorbito la coppia del
      * passaggio, il credito di chi esce vive in `saldi` e qui non c'è una quota: il box lo dice.
      *
-     * @return array{quote: list<array<string,mixed>>, casse: list<array<string,mixed>>, credito_in_saldi: int, rate_da_pagare: int, in_attesa_cents: int}
+     * @return array{quote: list<array<string,mixed>>, casse: list<array<string,mixed>>, credito_in_saldi: int, rate_da_pagare: int, in_attesa_cents: int, frase_coperto: ?string}
      */
     private function datiRimborso(Condominio $condominio, Anagrafica $anagrafica): array
     {
@@ -229,8 +229,25 @@ class EstrattoContoAnagraficaController extends Controller
         // Si rimborsa ciò che è già nei conti (`RataQuote::creditoRimborsabile`): le entrate dell'anno di una quota non ancora a giornale
         // aspettano l'emissione della rata. Una quota che oggi non rimborsa niente non si offre; quanto aspetta si somma e il riquadro lo dice.
         $inAttesa = (int) $aCredito->sum(fn (RataQuote $q) => (int) $q->credito_disponibile - $q->creditoRimborsabile($contoPassate));
+        // E mai oltre il credito netto della persona nella gestione (decisione 880 (2)), la stessa lettura della card «Credito disponibile»: quel netto si
+        // distribuisce fra le quote della gestione, dalla rata che scade prima, così la somma di quello che si offre non lo supera. Ogni quota riceve il
+        // minore fra il suo rimborsabile e quello che del netto resta; quanto il debito copre si somma e il riquadro lo dice.
+        $crediti = app(CreditoService::class);
+        $tetto = $crediti->tettoDelRimborso((int) $condominio->id, (int) $anagrafica->id);
+        $gestioneDi = fn (RataQuote $q) => (int) ($q->rata?->pianoRate?->gestione_id ?? 0);
+        $resta = $tetto;
+        $offerti = $coperti = [];
+        foreach ($aCredito->sortBy(fn (RataQuote $q) => [$q->rata?->data_scadenza?->format('Y-m-d'), (int) $q->rata?->numero_rata, (int) $q->id]) as $q) {
+            $g = $gestioneDi($q);
+            $rimborsabile = $q->creditoRimborsabile($contoPassate);
+            $offerti[$q->id] = min($rimborsabile, $resta[$g] ?? 0);
+            $resta[$g] = ($resta[$g] ?? 0) - $offerti[$q->id];
+            $coperti[$g] = ($coperti[$g] ?? 0) + $rimborsabile - $offerti[$q->id];
+        }
+        $coperto = (int) array_sum($coperti);
+        $offerto = fn (RataQuote $q) => $offerti[$q->id] ?? 0;
         $quote = $aCredito
-            ->filter(fn (RataQuote $q) => $q->creditoRimborsabile($contoPassate) > 0)
+            ->filter(fn (RataQuote $q) => $offerto($q) > 0)
             ->map(fn (RataQuote $q) => [
                 'id'                   => $q->id,
                 'rata'                 => $q->rata?->numero_rata,
@@ -247,14 +264,23 @@ class EstrattoContoAnagraficaController extends Controller
                 // quota mista, «passate_gestioni» finché ne resta una parte lì.
                 'conto'                => $q->creditoSuPassate($contoPassate) > 0 ? 'passate_gestioni' : 'crediti_condomini',
                 'a_giornale'           => $q->scrittura_contabile_id !== null,
-                'credito_cents'        => $q->creditoRimborsabile($contoPassate),
-                'credito_formattato'   => MoneyHelper::format($q->creditoRimborsabile($contoPassate)),
+                'credito_cents'        => $offerto($q),
+                'credito_formattato'   => MoneyHelper::format($offerto($q)),
                 // Come stringa italiana: è il valore che il campo importo propone, e la conversione in
                 // centesimi avviene una volta sola, nella Request.
-                'credito_euro'         => number_format($q->creditoRimborsabile($contoPassate) / 100, 2, ',', '.'),
+                'credito_euro'         => number_format($offerto($q) / 100, 2, ',', '.'),
                 // La parte della quota che aspetta l'emissione della rata (le entrate dell'anno), con la riga che il modulo mostra.
                 'in_attesa_cents'      => $attesa = (int) $q->credito_disponibile - $q->creditoRimborsabile($contoPassate),
-                'frase_in_attesa'      => $attesa > 0 ? sprintf('%s delle entrate dell\'anno sulla rata %d si potranno rimborsare quando la rata sarà emessa.', MoneyHelper::format($attesa), (int) $q->rata?->numero_rata) : null,
+                'frase_in_attesa'      => $attesa > 0 ? sprintf('%s delle entrate dell\'anno sulla rata %d: dopo l\'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.', MoneyHelper::format($attesa), (int) $q->rata?->numero_rata) : null,
+                // La parte che il debito della stessa gestione copre (decisione 880 (2)). Quando il netto è diviso fra più quote, la frase dice che il
+                // massimo è della gestione: su questa quota da sola se ne potrebbe leggere uno più basso del vero.
+                'frase_limite'         => match (true) {
+                    $offerto($q) >= $q->creditoRimborsabile($contoPassate) => null,
+                    $offerto($q) < ($tetto[$gestioneDi($q)] ?? 0) => sprintf('Di questo credito di %s qui si offrono %s: fra tutte le sue quote in questa gestione si rimborsano al massimo %s, perché il resto del credito copre quello che %s ha ancora da versare lì.',
+                        MoneyHelper::format($q->creditoRimborsabile($contoPassate)), MoneyHelper::format($offerto($q)), MoneyHelper::format($tetto[$gestioneDi($q)]), $anagrafica->nome),
+                    default => sprintf('Di questo credito di %s si rimborsano %s: il resto copre quello che %s ha ancora da versare nella stessa gestione.',
+                        MoneyHelper::format($q->creditoRimborsabile($contoPassate)), MoneyHelper::format($offerto($q)), $anagrafica->nome),
+                },
             ])->values()->all();
 
         $saldoCassa = app(SaldoCassaService::class);
@@ -303,7 +329,15 @@ class EstrattoContoAnagraficaController extends Controller
         $rateDaPagare = (int) collect(app(\App\Services\Gestionale\Debiti\LetturaDebiti::class)->perPersona((int) $condominio->id, (int) $anagrafica->id)['rate'])
             ->sum(fn ($r) => max(0, (int) $r['residuo']));
 
-        return ['quote' => $quote, 'casse' => $casse, 'credito_in_saldi' => abs($creditoInSaldi), 'rate_da_pagare' => $rateDaPagare, 'in_attesa_cents' => $inAttesa];
+        // Il conguaglio si cita solo se in una di quelle gestioni ce n'è uno da versare.
+        $fraseCoperto = $coperto > 0
+            ? sprintf('%s di credito sulle quote non si rimborsano: coprono quello che %s ha ancora da versare nella stessa gestione (%s).', MoneyHelper::format($coperto), $anagrafica->nome,
+                array_intersect(array_keys(array_filter($coperti)), $crediti->gestioniConConguaglioDaVersare((int) $condominio->id, (int) $anagrafica->id)) !== []
+                    ? 'rate non pagate o conguaglio di un passaggio' : 'rate non pagate')
+            : null;
+
+        return ['quote' => $quote, 'casse' => $casse, 'credito_in_saldi' => abs($creditoInSaldi), 'rate_da_pagare' => $rateDaPagare, 'in_attesa_cents' => $inAttesa,
+            'frase_coperto' => $fraseCoperto];
     }
 
     /** @return 'saldi'|'entrate'|'misto'|'eccedenza' */

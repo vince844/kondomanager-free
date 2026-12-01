@@ -611,7 +611,7 @@ return [
             ],
             'guides' => [
                 'bank_accounts_title' => 'Contas bancárias',
-                'bank_accounts_description' => 'Registe corretamente o IBAN e os dados bancários para automatizar reconciliações e pagamentos.',
+                'bank_accounts_description' => 'Registe com cuidado o IBAN e os dados do banco: o IBAN pode ser colocado nas cartas, para a transferência, e aparece na nota de pagamento.',
                 'funds_title' => 'Fundos e reservas',
                 'funds_description' => 'Para além da conta principal, pode gerir caixas em numerário e fundos acumulados (ex.: Fundo de Reserva).',
                 'opening_balances_title' => 'Saldos iniciais',

@@ -107,6 +107,16 @@ describe('impostazioniStampe — lo studio in testa alle stampe', () => {
         expect(wrapper.text()).not.toContain('diventa bianco');
     });
 
+    test('sotto l\'email dello studio sta scritto di quali email arrivano lì le risposte, non solo delle lettere (Coda 900)', () => {
+        const wrapper = monta();
+
+        expect(wrapper.find('[data-testid="nota-studio_email"]').text())
+            .toBe('Qui arrivano le risposte a lettere, ricevute, avvisi di compensazione, conguagli e promemoria delle assemblee.');
+        expect(wrapper.find('[data-testid="studio-delle-stampe"]').text()).not.toContain('le risposte alle lettere arrivano qui');
+        // La nota sta solo sotto l'email.
+        expect(wrapper.findAll('[data-testid^="nota-studio_"]')).toHaveLength(1);
+    });
+
     test('aperta e mandata senza toccare niente, rimanda i dati come li ha ricevuti', () => {
         const [indirizzo, corpo] = invia(monta());
 

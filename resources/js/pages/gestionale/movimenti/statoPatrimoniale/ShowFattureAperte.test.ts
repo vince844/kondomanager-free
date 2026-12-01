@@ -291,3 +291,14 @@ describe('la guida della scheda', () => {
         expect(w.find('[data-testid="guida-aperta"]').exists()).toBe(true);
     });
 });
+
+describe('che cosa la pagina non fa (Coda 902)', () => {
+    test('non dice più che non dichiara mai i conti «in pari», perché a zero il risultato di gestione dice «in pareggio»', () => {
+        const t = testo(monta({ risultato_gestione: { quote_emesse: 413100, costi: 413100, risultato: 0, cumulato: 0 } }).text());
+
+        expect(t).toContain('(in pareggio)');
+        expect(t).toContain('Non ha conti di ricavo: le quote chieste ai condòmini sono un debito della gestione, e le entrate da terzi riducono i costi.');
+        expect(t).not.toContain('in pari»');
+    });
+});
+

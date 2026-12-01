@@ -684,7 +684,7 @@ function submitAddModal() {
                       <span class="font-bold text-sm">Intero immobile</span>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      Solidale. Verrà ripartito in automatico fra chi ha un diritto reale sull'unità — mai l'inquilino — al momento della generazione del piano rate (Art. 63).
+                      Solidale. Il piano rate lo divide fra chi aveva un diritto reale sull'unità il primo giorno dell'esercizio del saldo, mai l'inquilino; prima di generarlo vedi chi pagherà (Art. 63).
                     </p>
                   </div>
                 </label>

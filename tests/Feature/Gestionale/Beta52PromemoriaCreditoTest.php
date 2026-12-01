@@ -170,9 +170,9 @@ it('T2.5 il rimborso del credito del box dopo il versamento del netto: restano �
     b52tIncasso($this, $s, 'bice', [$qC => 4000], 4000);
     $quotaD = RataQuote::find(b52tQuotaId($s, $piano, 'bice', 'D', 1));
 
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+    t4e_rimborsoDiPrima(fn () => $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $quotaD->id, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => '10,00', 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 
     $b = b52tBice($s, $piano);
     expect($b)->toMatchArray(['status' => 'partial', 'originale' => 4000, 'pagato' => 3000, 'restante' => 1000, 'da_compensare' => 0]);
@@ -196,9 +196,9 @@ it('T2.5c un promemoria segnalato dalla persona resta «reported» dopo il rimbo
     $evento = b52tEvento($s, $piano, 'bice', 1);
     $evento->update(['meta' => array_merge($evento->meta, ['status' => 'reported', 'reported_at' => now()->toIso8601String()])]);
 
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+    t4e_rimborsoDiPrima(fn () => $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $qD, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => '10,00', 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 
     $b = b52tBice($s, $piano);
     expect([$b['status'], $b['originale'], $b['pagato'], $b['restante'], $b['da_compensare']])->toBe(['reported', 4000, 3000, 1000, 0]);
@@ -220,9 +220,9 @@ it('T2.2e lo storno di «Usa credito» riporta il promemoria in attesa della com
 it('T2.5d lo storno del rimborso del credito del box riporta il promemoria in attesa della compensazione: dopo il rimborso restano € 10,00 da versare, dopo lo storno nulla da versare e € 10,00 da compensare', function () {
     [$s, $piano, $qC, $qD] = b52tK3($this);
     b52tIncasso($this, $s, 'bice', [$qC => 4000], 4000);
-    $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+    t4e_rimborsoDiPrima(fn () => $this->actingAs($this->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $qD, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => '10,00', 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
     $dopoIlRimborso = b52tBice($s, $piano);
     expect([$dopoIlRimborso['status'], $dopoIlRimborso['pagato'], $dopoIlRimborso['restante'], $dopoIlRimborso['da_compensare']])->toBe(['partial', 3000, 1000, 0]);
     $rimborso = App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'rimborso_condomino')->firstOrFail();

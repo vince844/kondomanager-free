@@ -13,7 +13,8 @@
  * (decisione 71) l'emissione porta a giornale anche la quota a credito, e da lì il credito sta fra i crediti
  * verso condomini: il rimborso lo rovescia su quel conto (CreditiStornoTest, DC1). La quota si consuma come
  * con lo `storno_credito` (pivot −importo), lo storno è una `rettifica` con l'originale `annullata`, e un
- * piano con un credito rimborsato non si ricalcola.
+ * piano con un credito rimborsato non si ricalcola. Il rimborso si ferma al credito netto della persona nella gestione
+ * (decisione 880 (2), `RimborsoEntroIlCreditoNettoTest`): qui, dove il debito non c'entra, la rata 1 si paga prima.
  */
 
 use App\Actions\Gestionale\Movimenti\StoreIncassoRateAction;
@@ -96,6 +97,16 @@ function rcQuotaDaSaldi(object $s): RataQuote
     ]);
 }
 
+/** La rata 1 da € 100,00 pagata per intero: senza, la persona la deve ancora e il suo credito la copre (decisione 880 (2)). */
+function rcPagaRata1(object $s): void
+{
+    app(StoreIncassoRateAction::class)->execute([
+        'pagante_id' => $s->persona->id, 'cassa_id' => $s->cassa->id, 'gestione_id' => $s->gestione->id,
+        'data_pagamento' => '2026-02-01', 'importo_totale' => 100.00, 'descrizione' => 'Rata 1',
+        'dettaglio_pagamenti' => [['rata_id' => $s->quota->id, 'importo' => 100.00]],
+    ], $s->condominio, $s->esercizio);
+}
+
 function rcRotta(object $s): string
 {
     return route('admin.gestionale.anagrafiche.rimborsi.store', [$s->condominio, $s->persona]);
@@ -133,6 +144,7 @@ it('rimborsa un credito da versamento in eccesso: DARE Crediti verso condomini, 
 it('rimborsa un credito nato da saldi (quota a credito della rata zero): la contropartita è Passate gestioni, non Crediti verso condomini', function () {
     $s = rcScenario();
     $quota = rcQuotaDaSaldi($s);
+    rcPagaRata1($s);
     expect($quota->credito_disponibile)->toBe(5000);
 
     $this->actingAs($this->user)->post(rcRotta($s), ['rata_quote_id' => $quota->id, 'cassa_id' => $s->cassa->id, 'data_rimborso' => '2026-03-05', 'importo' => '50,00'])
@@ -144,7 +156,8 @@ it('rimborsa un credito nato da saldi (quota a credito della rata zero): la cont
         ->and($scrittura->note)->toContain('Passate gestioni');
     $quota->refresh();
     expect((int) $quota->importo_pagato)->toBe(-5000)->and($quota->credito_disponibile)->toBe(0)
-        ->and(app(SaldoCassaService::class)->saldoDisponibile($s->cassa))->toBe(5000);
+        // € 100,00 di apertura, € 100,00 della rata 1, meno i € 50,00 rimborsati.
+        ->and(app(SaldoCassaService::class)->saldoDisponibile($s->cassa))->toBe(15000);
 });
 
 it('rifiuta più del credito disponibile, una cassa senza capienza, una data futura, e il credito di un\'altra persona — e non scrive nulla', function () {
@@ -198,6 +211,9 @@ it('un piano con un credito rimborsato (importo_pagato negativo) ha movimenti: n
     $s = rcScenario();
     $quota = rcQuotaDaSaldi($s);
     expect($s->piano->haIncassiRegistrati())->toBeFalse();
+    // La rata 1 della persona diventa di un'altra: così il piano non ha altri movimenti che il rimborso, e il suo debito non lo ferma.
+    $altro = Anagrafica::forceCreate(['nome' => 'Verdi Luca', 'email' => 'rc-verdi@test.it', 'indirizzo' => 'Via Roma 3', 'codice_fiscale' => 'RCVERDI000000001']);
+    $s->quota->update(['anagrafica_id' => $altro->id]);
 
     $this->actingAs($this->user)->post(rcRotta($s), ['rata_quote_id' => $quota->id, 'cassa_id' => $s->cassa->id, 'data_rimborso' => '2026-03-05', 'importo' => '50,00'])->assertSessionHasNoErrors();
     expect((int) $quota->fresh()->importo_pagato)->toBe(-5000)->and($s->piano->haIncassiRegistrati())->toBeTrue();
@@ -213,13 +229,19 @@ it('l\'estratto conto mostra il rimborso come addebito pieno, e il box del credi
     $quota = rcQuotaDaSaldi($s);
     $pagina = fn () => $this->actingAs($this->user)->get(route('admin.gestionale.anagrafiche.estratto-conto', [$s->condominio, $s->persona]))->assertOk()->viewData('page')['props'];
 
-    $prima = $pagina();
     // Il riquadro dice il netto della persona (decisione 732 (2)): € 50,00 di credito sulla rata 0 contro € 100,00 della rata 1 da pagare, € 50,00 da
-    // versare; il credito lordo di € 50,00 sta sotto, e la quota si rimborsa lo stesso.
-    expect($prima['stats']['credito_disponibile_raw'])->toBe(0)
-        ->and($prima['stats']['credito_lordo_raw'])->toBe(5000)->and($prima['stats']['credito_da_versare_raw'])->toBe(5000)
-        ->and($prima['rimborso']['quote'])->toHaveCount(1)->and($prima['rimborso']['quote'][0]['origine'])->toBe('saldi')->and($prima['rimborso']['quote'][0]['credito_euro'])->toBe('50,00')
-        ->and($prima['rimborso']['casse'])->toHaveCount(1)->and($prima['rimborso']['casse'][0]['saldo_cents'])->toBe(10000);
+    // versare; il credito lordo di € 50,00 sta sotto, e finché la rata 1 non è pagata non si rimborsa (decisione 880 (2)).
+    $conIlDebito = $pagina();
+    expect($conIlDebito['stats']['credito_disponibile_raw'])->toBe(0)
+        ->and($conIlDebito['stats']['credito_lordo_raw'])->toBe(5000)->and($conIlDebito['stats']['credito_da_versare_raw'])->toBe(5000)
+        ->and($conIlDebito['rimborso']['quote'])->toBe([])
+        ->and($conIlDebito['rimborso']['frase_coperto'])->toBe('€ 50,00 di credito sulle quote non si rimborsano: coprono quello che Rossi Giuseppe ha ancora da versare nella stessa gestione (rate non pagate).');
+
+    rcPagaRata1($s);
+    $prima = $pagina();
+    expect($prima['rimborso']['quote'])->toHaveCount(1)->and($prima['rimborso']['quote'][0]['origine'])->toBe('saldi')->and($prima['rimborso']['quote'][0]['credito_euro'])->toBe('50,00')
+        ->and($prima['rimborso']['frase_coperto'])->toBeNull()
+        ->and($prima['rimborso']['casse'])->toHaveCount(1)->and($prima['rimborso']['casse'][0]['saldo_cents'])->toBe(20000);
 
     $this->actingAs($this->user)->post(rcRotta($s), ['rata_quote_id' => $quota->id, 'cassa_id' => $s->cassa->id, 'data_rimborso' => '2026-03-05', 'importo' => '50,00'])->assertSessionHasNoErrors();
 

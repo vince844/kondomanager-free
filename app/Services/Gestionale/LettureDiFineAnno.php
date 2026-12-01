@@ -16,10 +16,14 @@ use Illuminate\Support\Facades\DB;
  * Le letture di fine anno dei sottocontatori di una voce (tabella `letture_consuntivo`).
  *
  * Una voce con più tabelle (l'energia elettrica divisa fra ascensore, impianto termico e luci delle scale) si chiede nel preventivo con i coefficienti
- * della voce; a fine anno i sottocontatori dicono quanto ha consumato ognuna. Per ogni tabella si scrive la **lettura** (kWh o m³), oppure la
- * **percentuale**, oppure si sceglie «**per differenza**» (al più una tabella): il contatore generale meno le altre. Il contatore generale è la riga
- * senza tabella. Dalle letture le percentuali: lettura / generale, a due decimali, con il resto del centesimo di punto sull'ultima tabella (o su
- * quella per differenza); una percentuale scritta vale com'è.
+ * della voce; a fine anno i sottocontatori dicono quanto ha consumato ognuna. Per ogni tabella si scrivono la **lettura iniziale** e quella
+ * **finale** (kWh o m³), oppure la **percentuale**, oppure si sceglie «**per differenza**» (al più una tabella): il contatore generale meno le altre.
+ * Il contatore generale è la riga senza tabella, con le sue due letture. Il **consumo** è finale meno iniziale; dai consumi le percentuali: consumo /
+ * consumo del generale, a due decimali, con il resto del centesimo di punto sull'ultima tabella (o su quella per differenza); una percentuale scritta
+ * vale com'è.
+ *
+ * Nel database `lettura` è la finale e `lettura_iniziale` l'iniziale. Le letture salvate prima che l'iniziale si scrivesse non ce l'hanno: la loro
+ * `lettura` è il consumo, e si calcolano come prima.
  *
  * Il consuntivo (`CalcoloQuoteService::consuntivoPerGestione`) divide la spesa della voce con queste percentuali al posto dei coefficienti; il
  * preventivo e le rate non cambiano: la differenza va nel conguaglio. Chi legge lo stesso numero passa da lì (il consuntivo per persona, il
@@ -42,15 +46,22 @@ final class LettureDiFineAnno
     public const ESERCIZIO_CHIUSO = 'L\'esercizio è chiuso: le letture di fine anno non si scrivono né si tolgono, il suo rendiconto è già stato presentato.';
 
     /**
-     * Le percentuali del consuntivo dalle righe date, o gli errori.
+     * Le percentuali del consuntivo dalle righe date, o gli errori. Le letture si dividono sul **consumo**: finale (`lettura`) meno iniziale
+     * (`lettura_iniziale`). Con `$inizialeRichiesta` (un salvataggio nuovo) la finale vuole la sua iniziale; senza (le righe salvate prima che
+     * l'iniziale si scrivesse) la finale senza iniziale è già il consumo.
      *
-     * @param  float|null  $generale  la lettura del contatore generale
-     * @param  list<array{tabella_id:int, nome?:string, modo:string, lettura?:mixed, percentuale?:mixed}>  $righe  una per tabella della voce, nell'ordine della voce
-     * @return array{percentuali: array<int,float>, errori: list<string>, differenza_lettura: ?float}
+     * La stessa regola, con le stesse frasi, sta nella pagina (`calcolaLetture`): i casi comuni sono in `tests/Fixtures/letture_di_fine_anno.json`.
+     *
+     * @param  float|null  $generale  la lettura finale del contatore generale
+     * @param  list<array{tabella_id:int, nome?:string, modo:string, lettura_iniziale?:mixed, lettura?:mixed, percentuale?:mixed}>  $righe  una per tabella della voce, nell'ordine della voce
+     * @param  float|null  $generaleIniziale  la lettura iniziale del contatore generale
+     * @return array{percentuali: array<int,float>, errori: list<string>, differenza_lettura: ?float, consumi: array<int,float>, consumo_generale: ?float}
+     *                `consumi` ha le tabelle in modo «lettura» il cui consumo si può dire; `differenza_lettura` è il consumo di quella per differenza
      */
-    public static function calcola(?float $generale, array $righe, string $unita = 'kWh'): array
+    public static function calcola(?float $generale, array $righe, string $unita = 'kWh', ?float $generaleIniziale = null, bool $inizialeRichiesta = true): array
     {
         $errori = [];
+        $consumi = [];
         $nome = fn (array $r) => '«' . ($r['nome'] ?? ('tabella ' . $r['tabella_id'])) . '»';
         $perDifferenza = array_values(array_filter($righe, fn (array $r) => $r['modo'] === 'differenza'));
         if (count($perDifferenza) > 1) {
@@ -58,28 +69,61 @@ final class LettureDiFineAnno
         }
         $conLettura = array_values(array_filter($righe, fn (array $r) => $r['modo'] === 'lettura'));
         foreach ($righe as $r) {
-            $valore = $r['modo'] === 'lettura' ? ($r['lettura'] ?? null) : ($r['modo'] === 'percentuale' ? ($r['percentuale'] ?? null) : 0);
-            if ($valore === null || $valore === '') {
-                $errori[] = 'Manca ' . ($r['modo'] === 'lettura' ? 'la lettura' : 'la percentuale') . ' di ' . $nome($r) . ': scrivila, o scegli «per differenza».';
+            if ($r['modo'] === 'percentuale' && self::vuoto($r['percentuale'] ?? null)) {
+                $errori[] = 'Manca la percentuale di ' . $nome($r) . ': scrivila, o scegli «per differenza».';
+            }
+            if ($r['modo'] !== 'lettura') {
+                continue;
+            }
+            $iniziale = $r['lettura_iniziale'] ?? null;
+            $finale = $r['lettura'] ?? null;
+            if ($inizialeRichiesta && self::vuoto($iniziale)) {
+                $errori[] = 'Manca la lettura iniziale di ' . $nome($r) . ': scrivila, 0 se hai già il consumo.';
+            }
+            if (self::vuoto($finale)) {
+                $errori[] = 'Manca la lettura finale di ' . $nome($r) . ': scrivila, o scegli «per differenza».';
+            } elseif (! self::vuoto($iniziale) && (float) $finale < (float) $iniziale) {
+                $errori[] = 'La lettura finale di ' . $nome($r) . ', ' . self::quantita((float) $finale, $unita) . ', è minore di quella iniziale, '
+                    . self::quantita((float) $iniziale, $unita) . ': controlla le due letture.';
+            } elseif (! $inizialeRichiesta || ! self::vuoto($iniziale)) {
+                $consumi[(int) $r['tabella_id']] = self::consumo($iniziale, $finale);
             }
         }
-        if ($conLettura !== [] && ($generale === null || $generale <= 0)) {
-            $errori[] = 'Manca la lettura del contatore generale: senza, le letture delle tabelle non diventano percentuali.';
+
+        $consumoGenerale = null;
+        if ($generale !== null && (! $inizialeRichiesta || $generaleIniziale !== null) && ($generaleIniziale === null || $generale >= $generaleIniziale)) {
+            $consumoGenerale = self::consumo($generaleIniziale, $generale);
         }
-        if ($errori !== []) {
-            return ['percentuali' => [], 'errori' => $errori, 'differenza_lettura' => null];
+        if ($conLettura !== []) {
+            if ($inizialeRichiesta && $generaleIniziale === null) {
+                $errori[] = 'Manca la lettura iniziale del contatore generale: scrivila, 0 se hai già il consumo.';
+            }
+            if ($generale === null || ($generale <= 0 && ! ($generaleIniziale > 0))) {
+                $errori[] = 'Manca la lettura finale del contatore generale: senza, le letture delle tabelle non diventano percentuali.';
+            } elseif ($generaleIniziale !== null && $generale < $generaleIniziale) {
+                $errori[] = 'La lettura finale del contatore generale, ' . self::quantita($generale, $unita) . ', è minore di quella iniziale, '
+                    . self::quantita($generaleIniziale, $unita) . ': controlla le due letture.';
+            } elseif ($consumoGenerale !== null && $consumoGenerale <= 0) {
+                $errori[] = 'Il contatore generale non ha consumo: la lettura finale è uguale a quella iniziale, e le letture delle tabelle non diventano percentuali.';
+            }
         }
 
-        $sommaLetture = array_sum(array_map(fn (array $r) => (float) $r['lettura'], $conLettura));
-        if ($conLettura !== [] && $sommaLetture > (float) $generale + 0.0005) {
-            return ['percentuali' => [], 'errori' => ['Le letture delle tabelle fanno ' . self::quantita($sommaLetture, $unita) . ' e superano il contatore generale, '
-                . self::quantita((float) $generale, $unita) . ': controlla le letture.'], 'differenza_lettura' => null];
+        $esito = fn (array $percentuali, array $errori, ?float $differenza = null) => ['percentuali' => $percentuali, 'errori' => $errori,
+            'differenza_lettura' => $differenza, 'consumi' => $consumi, 'consumo_generale' => $consumoGenerale];
+        if ($errori !== []) {
+            return $esito([], $errori);
+        }
+
+        $sommaConsumi = round(array_sum($consumi), 3);
+        if ($conLettura !== [] && $sommaConsumi > $consumoGenerale + 0.0005) {
+            return $esito([], ['I consumi delle tabelle fanno ' . self::quantita($sommaConsumi, $unita) . ' e superano quello del contatore generale, '
+                . self::quantita($consumoGenerale, $unita) . ': controlla le letture.']);
         }
 
         $grezze = [];
         foreach ($righe as $r) {
             if ($r['modo'] === 'lettura') {
-                $grezze[(int) $r['tabella_id']] = 100.0 * (float) $r['lettura'] / (float) $generale;
+                $grezze[(int) $r['tabella_id']] = 100.0 * $consumi[(int) $r['tabella_id']] / $consumoGenerale;
             } elseif ($r['modo'] === 'percentuale') {
                 $grezze[(int) $r['tabella_id']] = (float) $r['percentuale'];
             }
@@ -89,20 +133,19 @@ final class LettureDiFineAnno
         if ($perDifferenza !== []) {
             $tid = (int) $perDifferenza[0]['tabella_id'];
             if (round($altre, 2) > 100.0) {
-                return ['percentuali' => [], 'errori' => [$nome($perDifferenza[0]) . ' per differenza resterebbe sotto zero: le altre tabelle fanno già '
-                    . self::percento($altre) . '.'], 'differenza_lettura' => null];
+                return $esito([], [$nome($perDifferenza[0]) . ' per differenza resterebbe sotto zero: le altre tabelle fanno già ' . self::percento($altre) . '.']);
             }
             $grezze[$tid] = 100.0 - $altre;
             if (count($conLettura) === count($righe) - 1) {
-                $differenzaLettura = round((float) $generale - $sommaLetture, 3);
+                $differenzaLettura = round($consumoGenerale - $sommaConsumi, 3);
             }
         } elseif (abs(round($altre, 2) - 100.0) > 0.0001) {
-            $errore = $conLettura !== [] && count($conLettura) === count($righe) && $sommaLetture < (float) $generale
-                ? 'Le letture delle tabelle fanno ' . self::quantita($sommaLetture, $unita) . ', il contatore generale ' . self::quantita((float) $generale, $unita) . ': '
-                    . self::quantita((float) $generale - $sommaLetture, $unita) . ' non sono di nessuna tabella. Scegli una tabella «per differenza», o controlla le letture.'
+            $errore = $conLettura !== [] && count($conLettura) === count($righe) && $sommaConsumi < $consumoGenerale
+                ? 'I consumi delle tabelle fanno ' . self::quantita($sommaConsumi, $unita) . ', quello del contatore generale ' . self::quantita($consumoGenerale, $unita) . ': '
+                    . self::quantita($consumoGenerale - $sommaConsumi, $unita) . ' non sono di nessuna tabella. Scegli una tabella «per differenza», o controlla le letture.'
                 : 'Le percentuali fanno ' . self::percento($altre) . ', non 100 %: correggi una tabella, o scegline una «per differenza».';
 
-            return ['percentuali' => [], 'errori' => [$errore], 'differenza_lettura' => null];
+            return $esito([], [$errore]);
         }
 
         // A due decimali, come i coefficienti della voce; il resto del centesimo di punto sulla tabella per differenza, se c'è, se no sull'ultima.
@@ -118,7 +161,19 @@ final class LettureDiFineAnno
             $ordinate[(int) $r['tabella_id']] = $percentuali[(int) $r['tabella_id']];
         }
 
-        return ['percentuali' => $ordinate, 'errori' => [], 'differenza_lettura' => $differenzaLettura];
+        return $esito($ordinate, [], $differenzaLettura);
+    }
+
+    /** Un campo non scritto. */
+    private static function vuoto(mixed $valore): bool
+    {
+        return $valore === null || $valore === '';
+    }
+
+    /** Finale meno iniziale, ai tre decimali delle letture; senza iniziale (le letture salvate prima) la finale è il consumo. */
+    private static function consumo(mixed $iniziale, mixed $finale): float
+    {
+        return round((float) $finale - (self::vuoto($iniziale) ? 0.0 : (float) $iniziale), 3);
     }
 
     /**
@@ -160,12 +215,14 @@ final class LettureDiFineAnno
     private static function calcolaDalleRighe(array $salvate, array $tabelleDellaVoce, array $nomi = []): ?array
     {
         $generale = null;
+        $generaleIniziale = null;
         $perTabella = [];
         $unita = 'kWh';
         foreach ($salvate as $r) {
             $unita = (string) ($r->unita ?? $unita);
             if ($r->tabella_id === null) {
                 $generale = $r->lettura === null ? null : (float) $r->lettura;
+                $generaleIniziale = self::inizialeDi($r);
             } else {
                 $perTabella[(int) $r->tabella_id] = $r;
             }
@@ -180,11 +237,18 @@ final class LettureDiFineAnno
         $righe = [];
         foreach ($tabelleDellaVoce as $tid) {
             $r = $perTabella[$tid];
-            $righe[] = ['tabella_id' => $tid, 'nome' => $nomi[$tid] ?? null, 'modo' => self::modoDi($r),
+            $righe[] = ['tabella_id' => $tid, 'nome' => $nomi[$tid] ?? null, 'modo' => self::modoDi($r), 'lettura_iniziale' => self::inizialeDi($r),
                 'lettura' => $r->lettura === null ? null : (float) $r->lettura, 'percentuale' => $r->percentuale === null ? null : (float) $r->percentuale];
         }
 
-        return self::calcola($generale, $righe, $unita);
+        // Le righe salvate si calcolano come sono: dove l'iniziale non c'è, la finale è il consumo.
+        return self::calcola($generale, $righe, $unita, $generaleIniziale, inizialeRichiesta: false);
+    }
+
+    /** La lettura iniziale di una riga salvata, o `null` se non è stata scritta. */
+    private static function inizialeDi(?object $r): ?float
+    {
+        return ($r->lettura_iniziale ?? null) === null ? null : (float) $r->lettura_iniziale;
     }
 
     private static function modoDi(object $r): string
@@ -193,7 +257,8 @@ final class LettureDiFineAnno
     }
 
     /**
-     * Quello che la pagina della voce mostra: le tabelle con il coefficiente del preventivo, le letture salvate e le percentuali del consuntivo.
+     * Quello che la pagina della voce mostra: le tabelle con il coefficiente del preventivo, le letture salvate e le percentuali del consuntivo; senza
+     * letture salvate, in un esercizio non chiuso, le iniziali da proporre ({@see inizialiProposte()}).
      *
      * @return array<string,mixed>
      */
@@ -206,16 +271,22 @@ final class LettureDiFineAnno
         $calcolo = $salvate->isEmpty() ? null : self::calcolaDalleRighe($salvate->all(), array_keys($nomi), $nomi);
         $generale = $salvate->firstWhere('tabella_id', null);
         $perTabella = $salvate->whereNotNull('tabella_id')->keyBy('tabella_id');
+        $chiuso = ($esercizio->stato ?? null) === 'chiuso';
+        $proposta = $salvate->isEmpty() && ! $chiuso ? self::inizialiProposte($conto, $esercizio, array_keys($nomi)) : null;
 
         return [
-            'esercizio_chiuso' => ($esercizio->stato ?? null) === 'chiuso',
+            'esercizio_chiuso' => $chiuso,
             'data_fine' => $esercizio->data_fine === null ? null : substr((string) $esercizio->data_fine, 0, 10),
             'salvate' => $salvate->isNotEmpty(),
             // Salvate per tabelle che la voce non ha più (o senza una che ha adesso): il consuntivo usa i coefficienti della voce finché non si riscrivono.
             'da_riscrivere' => $salvate->isNotEmpty() && $calcolo === null,
-            'unita' => (string) ($generale->unita ?? $salvate->first()->unita ?? 'kWh'),
+            // Salvate quando l'iniziale non si scriveva: il numero scritto vale come consumo, e la pagina lo dice.
+            'senza_lettura_iniziale' => $salvate->contains(fn ($r) => $r->lettura !== null && self::inizialeDi($r) === null),
+            'unita' => (string) ($generale->unita ?? $salvate->first()->unita ?? $proposta['unita'] ?? 'kWh'),
+            'generale_iniziale' => self::inizialeDi($generale),
             'generale' => $generale?->lettura === null ? null : (float) $generale->lettura,
             'differenza_lettura' => $calcolo['differenza_lettura'] ?? null,
+            'proposta' => $proposta,
             'tabelle' => $tabelle->map(function ($t) use ($perTabella, $calcolo) {
                 $r = $perTabella[(int) $t->tabella_id] ?? null;
 
@@ -224,6 +295,7 @@ final class LettureDiFineAnno
                     'nome' => (string) $t->nome,
                     'preventivo' => (float) $t->coefficiente,
                     'modo' => $r === null ? 'lettura' : self::modoDi($r),
+                    'lettura_iniziale' => self::inizialeDi($r),
                     'lettura' => $r?->lettura === null ? null : (float) $r->lettura,
                     'percentuale' => $r?->percentuale === null ? null : (float) $r->percentuale,
                     'consuntivo' => $calcolo['percentuali'][(int) $t->tabella_id] ?? null,
@@ -233,9 +305,45 @@ final class LettureDiFineAnno
     }
 
     /**
+     * Le letture iniziali da proporre per un esercizio: le finali salvate per la stessa voce e le stesse tabelle nell'esercizio di prima, cioè quello
+     * che comincia per ultimo prima di questo e finisce prima del suo inizio (un anno più indietro non si guarda). La voce è la stessa quando la
+     * gestione passa da un esercizio all'altro. Solo dalle righe con l'iniziale maggiore di zero: senza iniziale, o con lo 0 di chi aveva già il
+     * consumo, il numero salvato può essere un consumo e non una lettura del contatore, e non si propone.
+     *
+     * @param  list<int>  $tabelleDellaVoce
+     * @return array{esercizio: string, unita: string, generale: ?float, tabelle: array<int,float>}|null
+     */
+    private static function inizialiProposte(Conto $conto, Esercizio $esercizio, array $tabelleDellaVoce): ?array
+    {
+        $inizio = $esercizio->data_inizio;
+        if ($inizio === null) {
+            return null;
+        }
+        $prima = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->whereKeyNot($esercizio->id)
+            ->whereDate('data_inizio', '<', $inizio->toDateString())->orderByDesc('data_inizio')->orderByDesc('id')->first();
+        if ($prima?->data_fine === null || ! $prima->data_fine->lt($inizio)) {
+            return null;
+        }
+        $righe = DB::table(self::TABELLA)->where('conto_id', $conto->id)->where('esercizio_id', $prima->id)
+            ->whereNotNull('lettura')->where('lettura_iniziale', '>', 0)->get()
+            ->filter(fn ($r) => $r->tabella_id === null || in_array((int) $r->tabella_id, $tabelleDellaVoce, true));
+        if ($righe->isEmpty()) {
+            return null;
+        }
+        $generale = $righe->firstWhere('tabella_id', null);
+
+        return [
+            'esercizio' => (string) $prima->nome,
+            'unita' => (string) $righe->first()->unita,
+            'generale' => $generale === null ? null : (float) $generale->lettura,
+            'tabelle' => $righe->whereNotNull('tabella_id')->mapWithKeys(fn ($r) => [(int) $r->tabella_id => (float) $r->lettura])->all(),
+        ];
+    }
+
+    /**
      * Scrive le letture della voce per l'esercizio, al posto di quelle che c'erano. `$dati` è già validato dalla richiesta.
      *
-     * @param  array{unita:string, generale:mixed, tabelle: list<array{tabella_id:int, modo:string, lettura?:mixed, percentuale?:mixed}>}  $dati
+     * @param  array{unita:string, generale_iniziale?:mixed, generale?:mixed, tabelle: list<array{tabella_id:int, modo:string, lettura_iniziale?:mixed, lettura?:mixed, percentuale?:mixed}>}  $dati
      */
     public static function salva(Conto $conto, Esercizio $esercizio, array $dati): void
     {
@@ -244,11 +352,13 @@ final class LettureDiFineAnno
             $base = ['conto_id' => $conto->id, 'esercizio_id' => $esercizio->id, 'unita' => $dati['unita']];
             $usaIlGenerale = collect($dati['tabelle'])->contains(fn ($t) => $t['modo'] === 'lettura');
             if ($usaIlGenerale) {
-                LetturaConsuntivo::create($base + ['tabella_id' => null, 'lettura' => $dati['generale'], 'percentuale' => null, 'per_differenza' => false]);
+                LetturaConsuntivo::create($base + ['tabella_id' => null, 'lettura_iniziale' => $dati['generale_iniziale'] ?? null, 'lettura' => $dati['generale'] ?? null,
+                    'percentuale' => null, 'per_differenza' => false]);
             }
             foreach ($dati['tabelle'] as $t) {
                 LetturaConsuntivo::create($base + [
                     'tabella_id' => (int) $t['tabella_id'],
+                    'lettura_iniziale' => $t['modo'] === 'lettura' ? ($t['lettura_iniziale'] ?? null) : null,
                     'lettura' => $t['modo'] === 'lettura' ? $t['lettura'] : null,
                     'percentuale' => $t['modo'] === 'percentuale' ? $t['percentuale'] : null,
                     'per_differenza' => $t['modo'] === 'differenza',

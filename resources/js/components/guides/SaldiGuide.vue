@@ -164,15 +164,15 @@ defineEmits(['update:open']);
               <ul class="space-y-2">
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Rata 0, in una rata separata</strong> — la scelta consigliata: il pregresso resta leggibile e distinto dalle quote dell'anno.</span>
+                  <span><strong>Crea rata separata (Rata 0)</strong> — la scelta consigliata: il pregresso resta leggibile e distinto dalle quote dell'anno.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Sommato alla prima rata ordinaria</strong> — meno righe, ma il pregresso si confonde con la competenza dell'anno.</span>
+                  <span><strong>Somma alla prima rata</strong> — meno righe, ma il pregresso si confonde con la competenza dell'anno.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Spalmato su tutte le rate</strong> — più leggero per il condòmino, più difficile da spiegare in assemblea.</span>
+                  <span><strong>Spalma su tutte le rate</strong> — più leggero per il condòmino, più difficile da spiegare in assemblea.</span>
                 </li>
               </ul>
             </div>

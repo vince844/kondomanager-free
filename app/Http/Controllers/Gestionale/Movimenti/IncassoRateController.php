@@ -352,7 +352,7 @@ class IncassoRateController extends Controller
         // questa guardia la richiesta finiva in una pagina 500.
         $aperto = $this->getEsercizioCorrente($condominio);
         if ($aperto === null) {
-            return back()->withInput()->withErrors(['esercizio' => 'Non c\'è un esercizio aperto: riapri l\'esercizio o creane uno nuovo.']);
+            return back()->withInput()->withErrors(['esercizio' => 'Non c\'è un esercizio aperto: riaprine uno da «Esercizi», mettendo lo stato su «Aperto».']);
         }
 
         try {

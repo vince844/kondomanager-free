@@ -522,6 +522,13 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     '2026_11_29_190000_togli_le_verifiche_incassi_di_rate_mai_emesse',
     // La descrizione facoltativa dei backup (Coda 836): una colonna con la sua guardia.
     '2026_11_30_090000_add_description_to_backups_table',
+    // La lettura iniziale delle letture di fine anno (decisione 879): `letture_consuntivo.lettura_iniziale`, vuota di serie, una guardia sulla tabella e una
+    // sulla colonna, nessun dato riscritto. Il suo uso lo prova `tests/Feature/Gestionale/Beta15LettureDiFineAnnoTest.php`.
+    '2026_11_30_220000_add_lettura_iniziale_to_letture_consuntivo',
+    // La preferenza «Nuovo utente registrato» accesa a tutti gli amministratori di oggi, anche con la riga spenta (decisioni 880 (1) e 885): solo dati, una
+    // volta sola, con il segno in `settings` nella stessa transazione; rieseguita non riaccende niente. Il prima e dopo, l'interruzione a metà e la
+    // riesecuzione sono in `tests/Feature/Notifiche/PreferenzaNuovoUtenteTest.php`.
+    '2026_11_30_223000_accendi_preferenza_nuovo_utente_agli_amministratori',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {

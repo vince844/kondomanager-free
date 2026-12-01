@@ -32,7 +32,8 @@ beforeEach(function () {
     b52tSqliteJson();
 });
 
-const B15EC_SENZA_ESERCIZIO = 'Non c\'è un esercizio aperto: riapri l\'esercizio o creane uno nuovo.';
+// Il pulsante «Crea» degli esercizi non c'è (la via è riaprirne uno): la frase non manda a crearne uno nuovo.
+const B15EC_SENZA_ESERCIZIO = 'Non c\'è un esercizio aperto: riaprine uno da «Esercizi», mettendo lo stato su «Aperto».';
 
 /** Lo stato dell'esercizio dalla pagina degli esercizi. */
 function b15ecStato($test, array $s, Esercizio $e, string $stato): void

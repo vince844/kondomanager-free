@@ -11,12 +11,16 @@
  *
  * Le righe sono quelle di `RimborsaCreditoAction`: prima il riporto ancora fra le «Passate gestioni», poi il resto fra i crediti verso
  * condomini, la cassa in AVERE, la quota consumata con la pivot e lo stato ricalcolato; poi il promemoria si riallinea come dopo il modulo.
+ *
+ * Anche il rimborso oltre il credito netto della persona nella gestione si fermava solo dopo (decisione 880 (2)): `t4e_rimborsoDiPrima()` lo
+ * registra com'era possibile, dalla rotta e dall'azione vere, per le prove che ne seguono la contabilità.
  */
 
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\DoubleEntryValidator;
 use App\Services\Gestionale\EventiRataCondomino;
 use Illuminate\Support\Facades\DB;
@@ -60,5 +64,27 @@ if (! function_exists('t4e_rimborsoGiaScritto')) {
         $eventi->allineaPagato($eventi->coppieToccate(ScritturaContabile::findOrFail($id)));
 
         return $id;
+    }
+}
+
+if (! function_exists('t4e_rimborsoDiPrima')) {
+    /**
+     * Esegue `$richiesta` (una chiamata alla rotta del rimborso, o la pagina che lo offre) senza il tetto del credito netto, com'era prima della
+     * decisione 880 (2): oggi quel rimborso si rifiuta, ma quelli già registrati restano.
+     */
+    function t4e_rimborsoDiPrima(Closure $richiesta): mixed
+    {
+        app()->instance(CreditoService::class, new class extends CreditoService
+        {
+            public function tettoDelRimborso(int $condominioId, int $anagraficaId): array
+            {
+                return DB::table('gestioni')->pluck('id')->push(0)->mapWithKeys(fn ($id) => [(int) $id => PHP_INT_MAX])->all();
+            }
+        });
+        try {
+            return $richiesta();
+        } finally {
+            app()->forgetInstance(CreditoService::class);
+        }
     }
 }

@@ -386,7 +386,9 @@ test('una cassa con movimenti operativi non si elimina', function () {
         ->delete(route('admin.gestionale.casse.destroy', [$condominio->id, $cassa->id]));
 
     expect(Cassa::find($cassa->id))->not->toBeNull()
-        ->and($cassa->motivoBloccoEliminazione())->toContain('disattivala');
+        // Coda 901: nessun comando disattiva una cassa, quindi la frase dice che cosa si può fare davvero.
+        ->and($cassa->motivoBloccoEliminazione())->toContain('lasciala in elenco con il suo storico: l\'eventuale saldo lo sposti con un giroconto.')
+        ->and($cassa->motivoBloccoEliminazione())->not->toContain('disattiva');
 });
 
 test('una cassa vuota e senza movimenti si elimina ancora', function () {

@@ -276,15 +276,15 @@ return [
                 'label' => 'Distribuzione saldo iniziale',
                 'placeholder' => 'Seleziona modalità di distribuzione',
                 'options' => [
-                    'separate_installment' => 'Crea una rata separata (Consigliato)',
-                    'first_installment' => 'Aggiungi alla prima rata (Classico)',
+                    'separate_installment' => 'Crea rata separata (Rata 0 - Consigliata)',
+                    'first_installment' => 'Somma alla prima rata',
                     'spread_all' => 'Spalma su tutte le rate',
                 ],
                 'tooltip' => [
                     'title' => 'Gestione saldi pregressi',
-                    'separate_title' => 'Crea rata separata (Saldi iniziali):',
+                    'separate_title' => 'Crea rata separata (Rata 0):',
                     'separate_description' => 'Opzione consigliata. Crea una rata iniziale dedicata solo ai debiti/crediti dell\'anno precedente. Fondamentale per la massima trasparenza e per gestire correttamente i subentri.',
-                    'first_title' => 'Aggiungi alla prima rata:',
+                    'first_title' => 'Somma alla prima rata:',
                     'first_description' => 'Somma i vecchi debiti alla Rata 1 del nuovo preventivo. Metodo tradizionale, ma rende difficile per il condomino distinguere la competenza.',
                     'spread_title' => 'Spalma su tutte le rate:',
                     'spread_description' => 'Divide il debito/credito in parti uguali su tutte le rate dell\'anno. Sconsigliato perché maschera l\'importo reale della gestione corrente.',
@@ -611,7 +611,7 @@ return [
             ],
             'guides' => [
                 'bank_accounts_title' => 'Conti bancari',
-                'bank_accounts_description' => 'Censire correttamente IBAN e dati bancari e fondamentale per automatizzare riconciliazioni e pagamenti.',
+                'bank_accounts_description' => 'Scrivi con cura l\'IBAN e i dati della banca: l\'IBAN si può mettere nelle lettere, per il bonifico, e compare nella distinta dei pagamenti.',
                 'funds_title' => 'Fondi e riserve',
                 'funds_description' => 'Oltre al conto principale, puoi gestire casse contanti e fondi accantonati (es.: fondo riserva).',
                 'opening_balances_title' => 'Saldi iniziali',

@@ -167,11 +167,7 @@ class CreditoService
         // (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`), con il loro segno: positivo è un debito, negativo un credito. Tutte,
         // anche quelle dell'arretrato di una successione: pareggiano la quota che il piano calcola ancora per il defunto, come nel saldo.
         $conguaglio = 0;
-        $saldiDelPassaggio = \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
-            ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
-            ->with('gestione:id,nome')
-            ->get(['id', 'gestione_id', 'saldo_iniziale']);
-        foreach ($saldiDelPassaggio as $saldo) {
+        foreach ($this->saldiDelPassaggio($condominioId, $anagraficaId) as $saldo) {
             $id = (int) ($saldo->gestione_id ?? 0);
             $gestioni[$id] ??= ['nome' => $saldo->gestione?->nome, 'credito' => 0, 'debito' => 0];
             $importo = (int) $saldo->saldo_iniziale;
@@ -209,6 +205,43 @@ class CreditoService
             // Quanto del netto viene dal conguaglio dei passaggi, con il segno dei saldi (negativo: a credito della persona).
             'conguaglio_cents'   => $conguaglio,
         ];
+    }
+
+    /**
+     * Quanto si può rimborsare al più, gestione per gestione: il credito netto della persona in quella gestione ({@see nettoDellaPersona()}), cioè il
+     * credito delle quote meno quello che ha ancora da versare lì, rate non pagate o conguaglio di un passaggio. Il credito di una quota che il debito
+     * della stessa gestione copre non esce dalla cassa. Una gestione che non c'è nell'elenco vale zero; la chiave 0 è la quota di un piano senza gestione.
+     *
+     * @return array<int,int>  [gestione_id => centesimi]
+     */
+    public function tettoDelRimborso(int $condominioId, int $anagraficaId): array
+    {
+        return collect($this->nettoDellaPersona($condominioId, $anagraficaId)['netto_per_gestione'])
+            ->mapWithKeys(fn (array $g) => [(int) ($g['gestione_id'] ?? 0) => (int) $g['credito_cents']])
+            ->all();
+    }
+
+    /**
+     * Le gestioni in cui la persona ha da versare anche un conguaglio di passaggio non ancora assorbito (le sue righe, sommate, sono un debito): le frasi
+     * del rimborso citano il conguaglio solo lì. La chiave 0 è un saldo senza gestione, come in {@see tettoDelRimborso()}.
+     *
+     * @return list<int>
+     */
+    public function gestioniConConguaglioDaVersare(int $condominioId, int $anagraficaId): array
+    {
+        return $this->saldiDelPassaggio($condominioId, $anagraficaId)
+            ->groupBy(fn (\App\Models\Saldo $s) => (int) ($s->gestione_id ?? 0))
+            ->filter(fn (Collection $righe) => (int) $righe->sum('saldo_iniziale') > 0)
+            ->keys()->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /** Le righe dei passaggi di proprietà che nessun piano ha ancora assorbito: la coppia (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`). */
+    private function saldiDelPassaggio(int $condominioId, int $anagraficaId): Collection
+    {
+        return \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
+            ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
+            ->with('gestione:id,nome')
+            ->get(['id', 'gestione_id', 'saldo_iniziale']);
     }
 
     /**

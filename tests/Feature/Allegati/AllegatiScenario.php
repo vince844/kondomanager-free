@@ -89,10 +89,10 @@ function algUtente(array $condominiIds, string $nome, string $ruolo = 'utente'):
     ]);
     $user->assignRole($ruolo);
     foreach (NotificationType::cases() as $tipo) {
-        DB::table('notification_preferences')->insert([
-            'user_id' => $user->id, 'type' => $tipo->value, 'enabled' => true,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('notification_preferences')->updateOrInsert(
+            ['user_id' => $user->id, 'type' => $tipo->value],
+            ['enabled' => true, 'created_at' => now(), 'updated_at' => now()],
+        );
     }
     $anagrafica = Anagrafica::factory()->create(['user_id' => $user->id, 'nome' => $nome]);
     $anagrafica->condomini()->attach($condominiIds);

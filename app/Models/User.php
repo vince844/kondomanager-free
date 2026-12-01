@@ -8,6 +8,7 @@ namespace App\Models;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Notifications\CustomResetPasswordNotification;
 use App\Notifications\CustomVerifyEmailNotification;
+use App\Services\NotificationPreferenceService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -16,7 +17,9 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable, HasRoles;
+    use HasFactory, Notifiable, HasRoles {
+        HasRoles::assignRole as protected assegnaIRuoli;
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -64,6 +67,20 @@ class User extends Authenticatable implements MustVerifyEmail
         static::deleted(function (self $user) {
             app(\App\Services\Allegati\AllegatoService::class)->completaPuliziaPerUtente($user);
         });
+    }
+
+    /**
+     * L'assegnazione dei ruoli del pacchetto, e in più la preferenza «Nuovo utente registrato» accesa a chi diventa amministratore (decisione 884 (1)).
+     *
+     * È il punto da cui passano tutte le strade: installazione guidata e da riga di comando, seeder, utente creato dalla scheda, registrazione, e la
+     * promozione (`syncRoles()` del pacchetto finisce qui). Chi scrive la tabella dei ruoli senza passare da qui (`roles()->attach()`) non l'accende.
+     */
+    public function assignRole(...$roles): static
+    {
+        $this->assegnaIRuoli(...$roles);
+        NotificationPreferenceService::accendiPerLAmministratore($this);
+
+        return $this;
     }
 
     /**

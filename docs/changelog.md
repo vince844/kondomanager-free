@@ -7,6 +7,20 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.12.0-beta.17] - Le letture di fine anno e le ultime correzioni
+
+**Tocca il database.** L'aggiornamento esegue da solo le due migrazioni nuove. Una aggiunge alle letture di fine anno la colonna della lettura iniziale, che nasce vuota; l'altra accende «Nuovo utente registrato» a tutti gli amministratori di oggi, anche dove risultava spenta, una volta sola. Nessuna cifra registrata cambia. Nessuna impostazione e nessun permesso nuovo. I requisiti del server non cambiano.
+
+**Che cosa fa la beta.**
+- **Le letture di fine anno** hanno la lettura iniziale e quella finale: il programma fa la sottrazione, mostra il consumo e divide la spesa sui consumi. Se hai già il consumo, scrivi 0 come iniziale. Le letture già salvate si calcolano come prima; se vi avevi scritto la lettura del contatore e non il consumo, riscrivile con l'iniziale. L'anno dopo, se la gestione passa da un esercizio all'altro, come iniziale trovi la finale dell'anno prima.
+- **«Nuovo utente registrato»** ora si rispetta: l'email va agli amministratori che l'hanno accesa. Con l'aggiornamento si accende a tutti gli amministratori di oggi, anche a chi la vedeva spenta (finora l'email arrivava comunque a tutti), e chi diventa amministratore la trova accesa; la voce la vedono solo gli amministratori. Se non vuoi l'email, spegnila nella pagina «Notifiche» dopo l'aggiornamento: resta spenta.
+- **Il rimborso** non supera il credito netto della persona nella gestione: contano anche le rate emesse e non ancora scadute, e in quel caso si usa «Compensa».
+- **La nota di credito di un fornitore mai deciso** applica la ritenuta quando rispondi che è soggetto; quelle già registrate così sono da controllare.
+- **La newsletter** passa da kondomanager.com, e il programma manda solo il tuo indirizzo email.
+- **Corretto**: i testi che indicavano strade che non ci sono (la cassa da «disattivare», l'esercizio da creare, l'aggiornamento a mano che «si completa da solo») e quelli che promettevano la riconciliazione automatica o una notifica che non parte; i modi di distribuire i saldi con lo stesso nome nel menu e nelle guide; i commenti in spagnolo.
+
+---
+
 ## [1.12.0-beta.16] - L'installazione, i conti, le comunicazioni e la rifinitura
 
 **Tocca il database.** L'aggiornamento esegue da solo le migrazioni nuove. Nascono sei tabelle (le email ferme, i riquadri chiusi, le scelte «A chi va» di una spesa, le scelte fatte nei passaggi per le spese assegnate a mano, le eccedenze del già versato e le scelte sull'inquilino senza rate), nove colonne nuove e cambiano cinque legami; nessuna cifra registrata cambia. Due impostazioni nuove: «Portale dei condòmini», acceso, e «Pianificatore interno», spento. L'installazione e l'aggiornamento chiedono le stesse estensioni di PHP: servono anche curl, pdo_mysql, dom, simplexml, iconv, xmlreader e xmlwriter.

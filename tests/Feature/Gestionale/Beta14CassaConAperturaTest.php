@@ -126,7 +126,9 @@ test('con l\'apertura in un esercizio chiuso l\'eliminazione si rifiuta, lo dice
     expect(Cassa::find($cassa->id))->not->toBeNull()
         ->and(session('message')['type'] ?? null)->toBe('error')
         ->and(session('message')['message'] ?? '')->toContain('che è chiuso')
-        ->and($cassa->fresh()->motivoBloccoEliminazione())->toContain('disattivala');
+        // Coda 901: nessun comando disattiva una cassa, quindi la frase dice che cosa si può fare davvero.
+        ->and($cassa->fresh()->motivoBloccoEliminazione())->toContain('lasciala in elenco con il suo storico: il saldo lo sposti con un giroconto.')
+        ->and($cassa->fresh()->motivoBloccoEliminazione())->not->toContain('disattiva');
     expect([DB::table('scritture_contabili')->count(), DB::table('righe_scritture')->count()])->toBe($prima)
         ->and(b14caAperture((int) $cassa->conto_contabile_id)->pluck('stato')->all())->toBe(['registrata']);
 });

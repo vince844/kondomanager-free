@@ -79,3 +79,13 @@ describe('la finestra dello sforo agli standard delle pagine', () => {
         expect(fuoriStandard()).toEqual([]);
     });
 });
+
+describe('il testo della rata integrativa (Coda 902)', () => {
+    test('nomina il piano come lo chiama il programma, non «Piano Rate ordinario integrativo»', async () => {
+        await apri('rata_integrativa');
+
+        expect(testo()).toContain('Resta un avviso in Dashboard per ricordarti di creare poi il piano rate «Dalle voci del preventivo» (la rata integrativa).');
+        expect(testo()).not.toContain('Piano Rate ordinario integrativo');
+    });
+});
+

@@ -114,6 +114,8 @@ it('O-247 — con il box spuntato: Ines al 50 % sul box e Luca al 100 % (la quot
 
 it('sentinella — O-247-CAMPO: la sovrapposizione della stessa persona (Luca ha già una riga d\'inquilino sull\'unità, anche futura, o sul box) è già rifiutata dall\'anteprima sul campo che il modulo mostra, con il testo della registrazione', function (string $caso) {
     // La regola «è già inquilino di questa unità» della Request prende la riga in corso, prima delle guardie di `GuardieTitolarita`.
+    // Il giorno è fermo al 13/10/2026: la riga 1/9–30/11 deve essere ancora da finire, e dal 1/12/2026 non lo sarebbe più.
+    $this->travelTo(\Carbon\Carbon::parse('2026-10-13 10:00', 'Europe/Rome'));
     if ($caso === 'futura') {
         $s = b51aInizioSopra($this, ['inquilini' => []]);
         \Illuminate\Support\Facades\DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $s['persone']['Luca']->id, 'immobile_id' => $s['unita']->id, 'tipologia' => 'inquilino',

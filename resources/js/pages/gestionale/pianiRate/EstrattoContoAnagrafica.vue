@@ -115,13 +115,15 @@ const props = defineProps<{
   /** B2, S6: ciò che serve al modulo «Rimborsa il credito». */
   rimborso: {
     /** `credito_cents` è ciò che si rimborsa oggi (quello che è già nei conti); `in_attesa_cents` le entrate dell'anno che aspettano l'emissione della rata. */
-    quote: Array<{ id: number; rata: number | null; piano: string | null; gestione: string | null; immobile: string | null; origine: 'saldi' | 'entrate' | 'misto' | 'eccedenza'; conto: 'passate_gestioni' | 'crediti_condomini'; a_giornale: boolean; credito_cents: number; credito_formattato: string; credito_euro: string; in_attesa_cents?: number; frase_in_attesa?: string | null }>;
+    quote: Array<{ id: number; rata: number | null; piano: string | null; gestione: string | null; immobile: string | null; origine: 'saldi' | 'entrate' | 'misto' | 'eccedenza'; conto: 'passate_gestioni' | 'crediti_condomini'; a_giornale: boolean; credito_cents: number; credito_formattato: string; credito_euro: string; in_attesa_cents?: number; frase_in_attesa?: string | null; frase_limite?: string | null }>;
     casse: Array<{ id: number; nome: string; tipo: string; saldo_cents: number; saldo_formattato: string }>;
     /** Il credito di chi esce ancora in `saldi` (coppia del passaggio non assorbita): non è ancora una quota. */
     credito_in_saldi: number;
     rate_da_pagare?: number;
     /** Le entrate dell'anno sulle rate non ancora emesse: si rimborsano dopo l'emissione. */
     in_attesa_cents?: number;
+    /** Il credito sulle quote che il debito della stessa gestione copre: non si rimborsa (decisione 880 (2)). */
+    frase_coperto?: string | null;
     /** La pagina legge un esercizio che non è quello aperto: il rimborso si registra solo nell'esercizio aperto. */
     altro_esercizio?: boolean;
   };
@@ -437,7 +439,7 @@ const rigaDelCredito = computed(() => {
 // Le entrate dell'anno sulle rate non ancora emesse: compensabili con un incasso, rimborsabili dopo l'emissione.
 const fraseInAttesa = computed(() => {
     const c = props.rimborso?.in_attesa_cents ?? 0;
-    return c > 0 ? `${euro(c / 100)} delle entrate dell'anno, su rate non ancora emesse, si potranno rimborsare quando le rate saranno emesse.` : null;
+    return c > 0 ? `${euro(c / 100)} delle entrate dell'anno, su rate non ancora emesse: dopo l'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.` : null;
 });
 
 const breadcrumbs = computed(() => [
@@ -769,6 +771,7 @@ const getImportoStyle = (riga: any) => {
                                                 </template>
                                             </p>
                                             <p v-if="fraseInAttesa" data-testid="credito-in-attesa">{{ fraseInAttesa }}</p>
+                                            <p v-if="rimborso?.frase_coperto" data-testid="credito-coperto">{{ rimborso.frase_coperto }}</p>
                                             <p v-if="rimborso?.altro_esercizio" data-testid="rimborso-esercizio-aperto">Il credito si rimborsa dall'esercizio aperto: qui si legge un altro esercizio.</p>
                                         </div>
                                     </TooltipContent>
@@ -1205,6 +1208,7 @@ const getImportoStyle = (riga: any) => {
                         </p>
                         <!-- Si rimborsa ciò che è già nei conti: le entrate dell'anno di una rata in bozza aspettano l'emissione. -->
                         <p v-if="quotaScelta?.frase_in_attesa" data-testid="quota-in-attesa" class="text-xs text-amber-700 leading-snug dark:text-amber-300">{{ quotaScelta.frase_in_attesa }}</p>
+                        <p v-if="quotaScelta?.frase_limite" data-testid="quota-limite" class="text-xs text-amber-700 leading-snug dark:text-amber-300">{{ quotaScelta.frase_limite }}</p>
                         <p v-if="formRimborso.errors.rata_quote_id" class="text-xs text-red-600">{{ formRimborso.errors.rata_quote_id }}</p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -1247,7 +1251,7 @@ const getImportoStyle = (riga: any) => {
                             <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">€</span>
                             <MoneyInput v-model="formRimborso.importo" :money-options="moneyOptionsRimborso" :lazy="true" class="h-9 pl-6 text-sm text-left" />
                         </div>
-                        <p class="text-xs text-slate-500">Al massimo {{ quotaScelta?.credito_formattato ?? '—' }}, il credito disponibile su questa quota<template v-if="cassaScelta">; la cassa «{{ cassaScelta.nome }}» ha {{ cassaScelta.saldo_formattato }}</template>.</p>
+                        <p class="text-xs text-slate-500" data-testid="importo-massimo">Al massimo {{ quotaScelta?.credito_formattato ?? '—' }}<template v-if="!quotaScelta?.frase_limite">, il credito disponibile su questa quota</template><template v-if="cassaScelta">; la cassa «{{ cassaScelta.nome }}» ha {{ cassaScelta.saldo_formattato }}</template>.</p>
                         <p v-if="formRimborso.errors.importo" class="text-xs text-red-600">{{ formRimborso.errors.importo }}</p>
                     </div>
                     <div class="space-y-1.5">

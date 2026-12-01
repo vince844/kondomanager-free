@@ -16,10 +16,10 @@ return [
     'autore_sconosciuto' => 'Utilizador Desconhecido',
     'conferma_elimina' => 'Tem certeza de que deseja excluir este comentário?',
     'conferma_nascondi' => 'Tem certeza de que deseja ocultar este comentário?',
-    'rimosso_da_moderatore' => 'Este comentário foi removido por um moderador.',
+    'rimosso_da_moderatore' => 'Este comentário foi removido pela administração.',
     'stato_nascosto' => 'Oculto',
     'stato_eliminato' => 'Excluído',
-    'in_attesa_approvazione' => 'Seu comentário está aguardando aprovação de um moderador.',
+    'in_attesa_approvazione' => 'Seu comentário está aguardando aprovação da administração.',
     'modificato' => 'Modificado em :date',
     'modificato_breve' => 'editado',  // sulla riga del nome; la data nel suggerimento (decisione 472)
     'approva' => 'Aprovar',

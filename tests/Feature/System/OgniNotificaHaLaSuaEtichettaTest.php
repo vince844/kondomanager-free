@@ -146,9 +146,10 @@ it('la guardia morde: una voce mancante in UNA sola lingua si vede', function ()
 
 it('un condòmino vede i tre interruttori «aggiornata», non solo un amministratore', function () {
     // ⚠️ Chiesto il 22/08/2026: *«alcune notifiche sono mostrate solo agli amministratori e altre
-    // solo agli utenti»*. La visibilità dipende **solo dal permesso** dichiarato su ciascun tipo —
-    // i gruppi `common` e `admin` della configurazione vengono uniti e non filtrano niente — e i
-    // tre tipi nuovi dichiarano lo stesso permesso della loro sorella «nuova». Questa asserzione
+    // solo agli utenti»*. La visibilità dipende dal permesso dichiarato su ciascun tipo (e, solo per
+    // i tipi con `solo_amministratori`, dal ruolo: decisione 884) — i gruppi `common` e `admin` della
+    // configurazione vengono uniti e non filtrano niente — e i tre tipi nuovi dichiarano lo stesso
+    // permesso della loro sorella «nuova». Questa asserzione
     // impedisce che quella scelta si perda in una modifica futura.
     $servizio = app(NotificationPreferenceService::class);
 

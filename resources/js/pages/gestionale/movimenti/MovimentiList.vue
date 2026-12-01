@@ -40,7 +40,7 @@ const pageGuides = [
   },
   {
     title: 'Conti e Tesoreria',
-    description: 'Associa sempre i movimenti ai conti bancari o postali corretti per mantenere la riconciliazione allineata con l\'estratto conto reale.',
+    description: 'Associa sempre i movimenti al conto bancario o postale giusto: così il saldo di ogni conto si confronta con l\'estratto conto.',
     icon: Landmark,
     colorVariant: 'emerald' as const
   },

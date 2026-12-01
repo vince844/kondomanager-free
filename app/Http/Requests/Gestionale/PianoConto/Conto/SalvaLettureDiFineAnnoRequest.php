@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Le letture di fine anno di una voce ({@see LettureDiFineAnno}): l'unità, il contatore generale e, per ogni tabella della voce, il modo («lettura»,
- * «percentuale», «differenza») e il suo valore. Le tabelle devono essere tutte e sole quelle della voce; il calcolo (le letture oltre il generale, la
- * somma diversa da 100 %, due tabelle per differenza) si rifiuta sul campo `letture`, con la frase del calcolo.
+ * Le letture di fine anno di una voce ({@see LettureDiFineAnno}): l'unità, il contatore generale (`generale_iniziale` e `generale`, la finale) e, per
+ * ogni tabella della voce, il modo («lettura», «percentuale», «differenza») e i suoi valori (`lettura_iniziale` e `lettura`, la finale; oppure
+ * `percentuale`). Le tabelle devono essere tutte e sole quelle della voce; il calcolo (la finale senza iniziale, la finale minore dell'iniziale, i
+ * consumi oltre quello del generale, la somma diversa da 100 %, due tabelle per differenza) si rifiuta sul campo `letture`, con la frase del calcolo.
  */
 class SalvaLettureDiFineAnnoRequest extends FormRequest
 {
@@ -26,10 +27,12 @@ class SalvaLettureDiFineAnnoRequest extends FormRequest
     {
         return [
             'unita' => ['required', Rule::in(LettureDiFineAnno::UNITA)],
+            'generale_iniziale' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'generale' => ['nullable', 'numeric', 'gt:0', 'max:999999999'],
             'tabelle' => ['required', 'array', 'min:1'],
             'tabelle.*.tabella_id' => ['required', 'integer', 'distinct'],
             'tabelle.*.modo' => ['required', Rule::in(LettureDiFineAnno::MODI)],
+            'tabelle.*.lettura_iniziale' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'tabelle.*.lettura' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'tabelle.*.percentuale' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ];
@@ -38,7 +41,9 @@ class SalvaLettureDiFineAnnoRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'generale.gt' => 'La lettura del contatore generale deve essere più di zero.',
+            'generale.gt' => 'La lettura finale del contatore generale deve essere più di zero.',
+            'generale_iniziale.min' => 'Una lettura non può essere negativa.',
+            'tabelle.*.lettura_iniziale.min' => 'Una lettura non può essere negativa.',
             'tabelle.*.lettura.min' => 'Una lettura non può essere negativa.',
             'tabelle.*.percentuale.max' => 'Una percentuale va da 0 a 100.',
             'tabelle.*.percentuale.min' => 'Una percentuale va da 0 a 100.',
@@ -70,10 +75,12 @@ class SalvaLettureDiFineAnnoRequest extends FormRequest
             $righe = [];
             foreach ($tabelle as $tid => $nome) {
                 $t = $date[(int) $tid];
-                $righe[] = ['tabella_id' => (int) $tid, 'nome' => (string) $nome, 'modo' => (string) $t['modo'], 'lettura' => $t['lettura'] ?? null, 'percentuale' => $t['percentuale'] ?? null];
+                $righe[] = ['tabella_id' => (int) $tid, 'nome' => (string) $nome, 'modo' => (string) $t['modo'], 'lettura_iniziale' => $t['lettura_iniziale'] ?? null,
+                    'lettura' => $t['lettura'] ?? null, 'percentuale' => $t['percentuale'] ?? null];
             }
-            $generale = $this->input('generale');
-            $calcolo = LettureDiFineAnno::calcola($generale === null || $generale === '' ? null : (float) $generale, $righe, (string) $this->input('unita'));
+            $numero = fn (string $campo) => $this->input($campo) === null || $this->input($campo) === '' ? null : (float) $this->input($campo);
+            // Un salvataggio nuovo: dove c'è la lettura finale ci vuole quella iniziale.
+            $calcolo = LettureDiFineAnno::calcola($numero('generale'), $righe, (string) $this->input('unita'), $numero('generale_iniziale'), inizialeRichiesta: true);
             foreach ($calcolo['errori'] as $errore) {
                 $validator->errors()->add('letture', $errore);
             }

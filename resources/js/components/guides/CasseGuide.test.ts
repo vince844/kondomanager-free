@@ -53,6 +53,9 @@ describe('la guida della risorsa o del fondo', () => {
         expect(t).toContain('Registra lo sblocco');
         // Coda 754 (1): il saldo di apertura registrato sbagliato si corregge eliminando e ricreando la risorsa, e l'eliminazione storna l'apertura.
         expect(t).toContain('eliminandola, il programma storna la sua apertura nel libro giornale, e restano visibili tutte e due');
+        // Coda 901: nessun comando disattiva una cassa.
+        expect(t).toContain('non si elimina: resta in elenco con il suo storico, e il saldo si sposta con un giroconto.');
+        expect(t).not.toContain('si disattiva');
         // Rilievo 5 dello scettico della tappa 6: un fondo con un giroconto da confermare su una fattura non si elimina (`Cassa::motivoBloccoEliminazione`).
         expect(t).toContain('Un fondo che copre una fattura con il giroconto ancora da confermare non si elimina: conferma il giroconto o storna la fattura.');
         w!.unmount();

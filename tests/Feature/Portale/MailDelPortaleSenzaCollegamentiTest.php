@@ -60,10 +60,10 @@ beforeEach(function () {
 function mailPortalePreferenze(User $user): void
 {
     foreach (NotificationType::cases() as $tipo) {
-        DB::table('notification_preferences')->insert([
-            'user_id' => $user->id, 'type' => $tipo->value, 'enabled' => true,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        DB::table('notification_preferences')->updateOrInsert(
+            ['user_id' => $user->id, 'type' => $tipo->value],
+            ['enabled' => true, 'created_at' => now(), 'updated_at' => now()],
+        );
     }
 }
 

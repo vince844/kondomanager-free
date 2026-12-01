@@ -174,3 +174,41 @@ test('a un fornitore già classificato non si chiede niente', function () {
         ->post(route('admin.gestionale.fatture.store', $ctx[0]), payloadFattura($ctx, $fornitore))
         ->assertSessionHasNoErrors();
 });
+
+test('nota di credito: rispondendo «è soggetto» con la casella accesa la ritenuta si applica anche a lei (Coda 902, decisione 784)', function () {
+    // È ciò che manda oggi «Nuova fattura»: la casella compare appena si risponde e parte accesa. Prima restava nascosta, `applica_ritenuta` non
+    // partiva e su una nota il server non applica niente: la compensazione con la fattura pagava meno il fornitore.
+    $ctx = setupContabile();
+    $fornitore = fornitoreMaiClassificato();
+
+    $this->actingAs($this->user)
+        ->post(route('admin.gestionale.fatture.store', $ctx[0]), payloadFattura($ctx, $fornitore, [
+            'tipo_documento' => 'nota_credito',
+            'posizione_ritenuta' => ['soggetto' => true, 'tipo' => 'lavoro_autonomo_20'],
+            'applica_ritenuta' => true,
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $nota = App\Models\Gestionale\FatturaPassiva::where('fornitore_id', $fornitore->id)->firstOrFail();
+
+    // 20% su € 1.000,00 = € 200,00, col segno della nota; netto € 1.220,00 − € 200,00 = € 1.020,00.
+    expect($nota->tipo_documento)->toBe('nota_credito')
+        ->and((int) $nota->importo_ritenuta)->toBe(-20000)
+        ->and((int) $nota->netto_a_pagare)->toBe(-102000);
+});
+
+test('nota di credito: spegnerla dopo la risposta chiede il motivo, come sulla fattura', function () {
+    $ctx = setupContabile();
+    $fornitore = fornitoreMaiClassificato();
+
+    $this->actingAs($this->user)
+        ->post(route('admin.gestionale.fatture.store', $ctx[0]), payloadFattura($ctx, $fornitore, [
+            'tipo_documento' => 'nota_credito',
+            'posizione_ritenuta' => ['soggetto' => true, 'tipo' => 'lavoro_autonomo_20'],
+            'applica_ritenuta' => false,
+        ]))
+        ->assertSessionHasErrors('dati_extra.fiscal.motivo_esclusione_ritenuta');
+
+    expect(App\Models\Gestionale\FatturaPassiva::where('fornitore_id', $fornitore->id)->exists())->toBeFalse();
+});
+

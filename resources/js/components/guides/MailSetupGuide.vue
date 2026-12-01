@@ -169,8 +169,9 @@ defineEmits(['update:open']);
                 Posta: «Riscrivi la password», scrivi quella della casella e «Salva la posta»; poi «Prova l'invio». PEC: nella scheda «La casella PEC», «Riscrivi la password», scrivila e salva.
               </div>
               <div class="px-4 py-3">
+                <!-- prova: app/Http/Controllers/Auth/AuthenticatedSessionController.php:69 «TogliLaVerificaSeIlSegretoNonSiLegge» -->
                 <b class="block text-slate-900 dark:text-white mb-0.5">La verifica in due passaggi</b>
-                Dipende dalla stessa chiave: chi ha la verifica in due passaggi attiva non entra finché non torna la chiave di prima.
+                Dipende dalla stessa chiave. Chi ce l'ha attiva entra con la password: il programma toglie la verifica, lo avvisa per email (se la posta funziona) e si può riattivare.
               </div>
             </div>
           </section>

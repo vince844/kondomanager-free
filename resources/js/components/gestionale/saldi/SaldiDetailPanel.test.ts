@@ -25,6 +25,8 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { mount } from '@vue/test-utils';
 
 // `router` viene toccato solo dagli handler (modifica, eliminazione, sblocco): al montaggio
@@ -198,3 +200,14 @@ describe('la modale del lucchetto e la ragione del fermo', () => {
         expect(testo).toContain('Opzione A');
     });
 });
+
+describe('il saldo dell\'intero immobile (Coda 902)', () => {
+    // La regola del motore: i titolari del primo giorno dell'esercizio del saldo (`GenerateSaldiAction::giornoDellaRegola`), non di quando si genera.
+    test('la scelta dice a chi va con il giorno della regola, non «al momento della generazione»', () => {
+        const sorgente = readFileSync(resolve(process.cwd(), 'resources/js/components/gestionale/saldi/SaldiDetailPanel.vue'), 'utf8');
+
+        expect(sorgente).toContain('Solidale. Il piano rate lo divide fra chi aveva un diritto reale sull\'unità il primo giorno dell\'esercizio del saldo, mai l\'inquilino; prima di generarlo vedi chi pagherà (Art. 63).');
+        expect(sorgente).not.toContain('al momento della generazione');
+    });
+});
+

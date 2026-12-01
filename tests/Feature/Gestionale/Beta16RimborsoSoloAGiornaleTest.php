@@ -286,7 +286,7 @@ it('il modulo offre il rimborsabile, dice quanto aspetta l\'emissione, e non off
     $nelModulo = collect($modulo['quote'])->firstWhere('id', $box1->id);
     expect($nelModulo)->not->toBeNull()
         ->and([$nelModulo['credito_cents'], $nelModulo['credito_euro'], $nelModulo['in_attesa_cents']])->toBe([500, '5,00', 1000])
-        ->and($nelModulo['frase_in_attesa'])->toBe('€ 10,00 delle entrate dell\'anno sulla rata 1 si potranno rimborsare quando la rata sarà emessa.')
+        ->and($nelModulo['frase_in_attesa'])->toBe('€ 10,00 delle entrate dell\'anno sulla rata 1: dopo l\'emissione si rimborsano per la parte che supera quello che resta da pagare nella gestione.')
         ->and(count($modulo['quote']))->toBe(12)
         // Le dodici quote del box: 12 × 1000 di entrate in attesa.
         ->and($modulo['in_attesa_cents'])->toBe(12000);
@@ -297,8 +297,19 @@ it('il modulo offre il rimborsabile, dice quanto aspetta l\'emissione, e non off
     expect($modulo['quote'])->toBe([])
         ->and($modulo['in_attesa_cents'])->toBe(12000);
 
-    // Emessa la rata 1, la sua quota del box si offre per intero.
+    // Emessa la rata 1, la sua quota del box è nei conti, ma Bice deve ancora la quota C della stessa rata (€ 50,00): il credito la copre e non si offre
+    // (decisione 880 (2)).
     t4e_rsgEmetti($this, $soloEntrate, [1], '2026-02-10');
+    $modulo = t4e_rsgModulo($this, $soloEntrate, 'bice');
+    expect($modulo['quote'])->toBe([])
+        ->and($modulo['in_attesa_cents'])->toBe(11000);
+
+    // Pagata la quota C, la quota del box si offre per intero.
+    app(\App\Actions\Gestionale\Movimenti\StoreIncassoRateAction::class)->execute([
+        'pagante_id' => $soloEntrate['persone']['bice']->id, 'cassa_id' => $soloEntrate['cassa']->id, 'gestione_id' => $soloEntrate['g']->id,
+        'data_pagamento' => '2026-02-12', 'importo_totale' => 50.00, 'descrizione' => 'Rata 1',
+        'dettaglio_pagamenti' => [['rata_id' => t4e_rsgQuota($soloEntrate, 'bice', 'C', 1)->id, 'importo' => 50.00]],
+    ], $soloEntrate['c'], $soloEntrate['e']);
     $modulo = t4e_rsgModulo($this, $soloEntrate, 'bice');
     expect(collect($modulo['quote'])->pluck('credito_cents')->all())->toBe([1000])
         ->and($modulo['in_attesa_cents'])->toBe(11000);

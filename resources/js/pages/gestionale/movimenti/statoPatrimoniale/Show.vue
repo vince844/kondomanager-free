@@ -579,7 +579,7 @@ const pageGuides = [
                             <p><b>Non elenca i condòmini che devono soldi</b> — solo il totale. Le posizioni di ognuno e i crediti per anzianità sono nella scheda <Link :href="hrefCondomini" class="underline">Condòmini</Link>; l'elenco di chi ha rate scadute, con le sue unità, è nella pagina <Link :href="hrefRateScadute" class="underline">Rate scadute</Link>: lì lo scaduto di ognuno è lordo, senza togliere il credito, e non è la voce «Crediti verso i condòmini», che è il saldo di tutte le quote emesse.</p>
                             <p><b>Non confronta con l'estratto conto della banca movimento per movimento.</b> Il programma non ha la riconciliazione bancaria; il saldo alla fine dell'esercizio si confronta nella nota sintetica, se scrivi il saldo che dice la banca.</p>
                             <p><b>Non chiude l'esercizio.</b> Quote e costi si accumulano dal primo esercizio: il cumulato da conguagliare è {{ euro(p.risultato_gestione.cumulato) }}. Il programma non ha una chiusura guidata dell'esercizio: la fotografia al 31/12 di un esercizio finito si rifà a ogni lettura, con le registrazioni che ci sono.</p>
-                            <p><b>Non ha conti di ricavo</b>, per questo non dichiara mai i conti «in pari». <b>Non sceglie una data qualunque</b>: oggi per l'esercizio aperto, la data di fine per uno finito.</p>
+                            <p><b>Non ha conti di ricavo</b>: le quote chieste ai condòmini sono un debito della gestione, e le entrate da terzi riducono i costi. <b>Non sceglie una data qualunque</b>: oggi per l'esercizio aperto, la data di fine per uno finito.</p>
                         </div>
                     </MovimentiLayout>
                 </section>

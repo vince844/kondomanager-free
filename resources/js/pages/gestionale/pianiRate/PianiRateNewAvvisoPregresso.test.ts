@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 
 /**
- * Il pregresso dentro le rate, nel nuovo piano rate: con «Somma alla prima rata ordinaria» o «Spalma matematicamente su tutte le rate» il riquadro sotto il
+ * Il pregresso dentro le rate, nel nuovo piano rate: con «Somma alla prima rata» o «Spalma su tutte le rate» il riquadro sotto il
  * menu dice che cosa succede al pregresso, con le cifre della gestione, e «Usa la rata separata» riporta il menu alla rata 0. Con la rata 0, o sul piano
  * dei soli saldi, il riquadro non c'è. E sotto «Emissione globale» la riga della voce che un altro piano chiede solo in parte.
  *

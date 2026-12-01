@@ -183,7 +183,7 @@ Para mais detalhes, visite o [guia oficial de instalação](https://kondomanager
 
 ### 2. Atualização Automática a partir do Painel de Administrador
 
-O sistema de atualização automática leva a instalação para a versão nova a partir do painel de administração, em dois passos: «Scarica e Installa» (descarregar e instalar) põe os ficheiros novos, depois «Avvia aggiornamento» (iniciar a atualização) atualiza a base de dados, com a cópia de segurança da base de dados proposta antes das migrações, se se parte da 1.10.0 ou de uma versão posterior.
+O sistema de atualização automática leva a instalação para a versão nova a partir do painel de administração, em dois passos: «Scarica e installa» (descarregar e instalar) põe os ficheiros novos, depois, na página de confirmação, «Aggiorna il database» (atualizar a base de dados) leva a base de dados para a versão nova, com a cópia de segurança da base de dados proposta antes das migrações, se se parte da 1.10.0 ou de uma versão posterior.
 
 **Atenção:** Se não configurar os processos `CronJob`, a atualização automática não funcionará.
 
@@ -253,13 +253,13 @@ Os passos abaixo não dependem da versão de origem: são os mesmos para qualque
 4. Abra o navegador no endereço: `https://seusite.com/index.php`.
 5. O sistema detetará automaticamente a versão anterior instalada.
 6. Clique em **"Update now"** (em inglês; em italiano, **"Aggiorna ora"**) e siga os passos guiados.
+7. No fim abre-se a página de confirmação (se for pedido, entre como administrador): carregue em **"Aggiorna il database"** (atualizar a base de dados).
 
 **O que o sistema faz automaticamente:**
 
 - Cópia de segurança automática do ficheiro `.env`.
 - Descarregamento e instalação dos novos ficheiros principais.
 - Restauro dos dados e das configurações.
-- Execução das migrações da base de dados.
 - Limpeza e otimização da cache.
 
 **Importante:** Não feche a página do navegador durante o processo de atualização. Ao terminar, o ficheiro `index.php` que carregou elimina-se a si próprio, por segurança; se não conseguir, fica um ficheiro que responde «410 Gone» e pode eliminá-lo manualmente. Se a atualização for interrompida por um erro, o ficheiro `index.php` pode ficar no servidor: elimine-o manualmente.

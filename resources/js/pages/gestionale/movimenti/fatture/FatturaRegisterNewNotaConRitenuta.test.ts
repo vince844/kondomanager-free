@@ -11,9 +11,16 @@
  * manda esplicita, e per spegnerla serve il motivo, come per la fattura. Per un fornitore senza ritenuta la casella non c'è e la chiave non parte (un
  * booleano esplicito farebbe scattare la regola del motivo sul server).
  *
+ * Anche per il fornitore su cui nessuno si era pronunciato (Coda 902): rispondendo «È soggetto a ritenuta» la casella compare, accesa, e il modulo manda
+ * la scelta; rispondendo «Non è soggetto» non c'è e la chiave non parte. Prima restava nascosta, la chiave non partiva e sulla nota il server non applicava niente.
+ *
+ * Con un file che dichiara la ritenuta e la nota senza, il riquadro del confronto dice il vero (Coda 900): di serie la casella è accesa, quindi se è
+ * spenta lo dice.
+ *
  * La pagina è quella vera, con `useForm` vero; l'invio si cattura dalla funzione che il modulo passa a `transform()`.
  *
- * Cosa resta scoperto: il server (il motivo obbligatorio con la casella spenta è in `RitenutaSezione8Test`); l'avviso alla compensazione, che è del pagamento.
+ * Cosa resta scoperto: il server (il motivo obbligatorio con la casella spenta è in `RitenutaSezione8Test`; la registrazione con la risposta al volo in
+ * `PosizioneRitenutaMaiDecisaTest`); l'avviso alla compensazione, che è del pagamento.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -58,6 +65,8 @@ const stubs = {
 const IDRAULICO = { id: 10, ragione_sociale: 'Idraulica Srl', soggetto_ritenuta: true, regime_forfetario: false, tipo_ritenuta: 'appalto_4', perc_ritenuta: 4,
     natura_percipiente: 'impresa', giorni_scadenza: 30 };
 const PULIZIE = { id: 11, ragione_sociale: 'Pulizie Srl', soggetto_ritenuta: false, regime_forfetario: false, giorni_scadenza: 30 };
+// Un fornitore sul quale nessuno si è ancora pronunciato: la domanda «è soggetto a ritenuta?» sta nel modulo.
+const NUOVO = { id: 12, ragione_sociale: 'Serramenti Srl', soggetto_ritenuta: false, regime_forfetario: false, posizione_ritenuta_mai_decisa: true, giorni_scadenza: 30 };
 
 function monta() {
     return mount(FatturaRegisterNew, {
@@ -66,7 +75,7 @@ function monta() {
             esercizio: { id: 41, nome: 'Esercizio 2026', stato: 'aperto', data_inizio: '2026-01-01' },
             esercizi: [{ id: 41, nome: 'Esercizio 2026', stato: 'aperto', data_inizio: '2026-01-01' }],
             gestioni: [{ id: 35, nome: 'Gestione ordinaria', tipo: 'ordinaria', esercizio_ids: [41] }],
-            fornitori: [IDRAULICO, PULIZIE], conti: [{ id: 55, nome: 'Manutenzioni', tipo: 'spesa', gestione_id: 35, residuo_budget: 1_000_000, is_capiente: true }], banche: [], immobili: [],
+            fornitori: [IDRAULICO, PULIZIE, NUOVO], conti: [{ id: 55, nome: 'Manutenzioni', tipo: 'spesa', gestione_id: 35, residuo_budget: 1_000_000, is_capiente: true }], banche: [], immobili: [],
             debiti_patrimoniali: [], fatture_pregresse_registrate: [], fondi_riserva: [], capienza_rata_zero: 0, incassato_rata_zero: 0,
         },
         global: { stubs, mocks: { route: (n: string) => `/${n}` } },
@@ -129,5 +138,89 @@ describe('la nota di credito di un fornitore con la ritenuta (Coda 674, decision
 
         expect(casella(w)).toBeUndefined();
         expect(invia(vm).applica_ritenuta ?? null).toBeNull();
+    });
+});
+
+/** La risposta alla domanda «è soggetto a ritenuta?», data dal radio della pagina. */
+async function risponde(w: VueWrapper, testoDellaScelta: 'È soggetto a ritenuta' | 'Non è soggetto a ritenuta') {
+    const radio = w.findAll('input[type="radio"]').find(r => r.element.closest('label')?.textContent?.trim() === testoDellaScelta);
+    expect(radio, `il radio «${testoDellaScelta}» deve esserci`).toBeTruthy();
+    await radio!.trigger('change');
+    await flushPromises();
+}
+
+describe('la nota di credito di un fornitore su cui nessuno si era pronunciato (Coda 902, decisione 784)', () => {
+    test('rispondendo «È soggetto a ritenuta» la casella compare accesa con la sua aliquota, la ritenuta si applica e parte esplicita', async () => {
+        const w = monta();
+        const vm = await nota(w, NUOVO.id);
+        await risponde(w, 'Non è soggetto a ritenuta');
+        expect(casella(w)).toBeUndefined();
+
+        await risponde(w, 'È soggetto a ritenuta');
+
+        expect((casella(w)!.element as HTMLInputElement).checked).toBe(true);
+        expect(casella(w)!.element.closest('label')!.textContent!.replace(/\s+/g, ' ')).toContain("Applica ritenuta d'acconto 4%");
+        // La ritenuta del 4% sull'imponibile di € 200,00: € 8,00.
+        expect(vm.totali.ritenuta_cents).toBe(800);
+        const payload = invia(vm);
+        expect(payload.applica_ritenuta).toBe(true);
+        expect(payload.posizione_ritenuta).toEqual({ soggetto: true, tipo: 'appalto_4' });
+    });
+
+    test('spenta dopo la risposta manda false, e il motivo parte con lei', async () => {
+        const w = monta();
+        const vm = await nota(w, NUOVO.id);
+        await risponde(w, 'È soggetto a ritenuta');
+        await casella(w)!.setValue(false);
+        vm.form.dati_extra.fiscal.motivo_esclusione_ritenuta = 'override_manuale';
+        vm.form.dati_extra.fiscal.motivo_esclusione_ritenuta_note = 'Reso senza ritenuta';
+
+        expect(vm.totali.ritenuta_cents).toBe(0);
+        const payload = invia(vm);
+        expect(payload.applica_ritenuta).toBe(false);
+        expect(payload.dati_extra.fiscal.motivo_esclusione_ritenuta).toBe('override_manuale');
+    });
+
+    test('controprova: rispondendo «Non è soggetto» non c\'è la casella e la chiave non parte', async () => {
+        const w = monta();
+        const vm = await nota(w, NUOVO.id);
+        await risponde(w, 'È soggetto a ritenuta');
+        await risponde(w, 'Non è soggetto a ritenuta');
+
+        expect(casella(w)).toBeUndefined();
+        expect(invia(vm).applica_ritenuta ?? null).toBeNull();
+    });
+});
+
+/** Come dopo l'importazione di un file che dichiara una ritenuta di € 8,00. */
+async function ilFileDichiara(vm: any) {
+    vm.provenienzaXml = 'NC-R.xml';
+    vm.ritenutaLettaDaXml = { tipo: 'RT02', importo: 8, aliquota: 4, causale_pagamento: 'W' };
+    await flushPromises();
+}
+
+const testo = (w: VueWrapper) => w.text().replace(/\s+/g, ' ');
+
+describe('la nota di credito senza ritenuta quando il file la dichiara (Coda 900)', () => {
+    test('casella spenta: dice che di serie è accesa e di riaccenderla, non che la nota non la prende', async () => {
+        const w = monta();
+        const vm = await nota(w, IDRAULICO.id);
+        await ilFileDichiara(vm);
+        await casella(w)!.setValue(false);
+
+        expect(testo(w)).toContain('Su questa nota di credito la ritenuta è spenta. Di serie è accesa, come sulla fattura: se è dovuta, riaccendi «Applica ritenuta d\'acconto»; se resta spenta, indica il motivo.');
+        expect(testo(w)).not.toContain('salvo spunta esplicita');
+    });
+
+    test('posizione del fornitore indicata adesso: la ritenuta è accesa, quindi il file e il modulo coincidono', async () => {
+        const w = monta();
+        const vm = await nota(w, NUOVO.id);
+        await risponde(w, 'È soggetto a ritenuta');
+        await ilFileDichiara(vm);
+
+        expect((casella(w)!.element as HTMLInputElement).checked).toBe(true);
+        expect(vm.confronto.stato).toBe('coincidono');
+        expect(testo(w)).not.toContain('Su questa nota di credito');
+        expect(testo(w)).not.toContain('la casella per applicarla qui non c\'è');
     });
 });

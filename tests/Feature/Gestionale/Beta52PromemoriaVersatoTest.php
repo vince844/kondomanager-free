@@ -40,6 +40,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/Beta52TotaliScenari.php';
+require_once __DIR__.'/RimborsoGiaScrittoAiuti.php';
 
 uses(RefreshDatabase::class);
 
@@ -57,12 +58,12 @@ function b52vBice(array $s, $piano, int $n = 1): array
     return b52tBice($s, $piano, $n) + ['versato' => b52tEvento($s, $piano, 'bice', $n)->meta['importo_versato'] ?? null];
 }
 
-/** Il rimborso, dalla rotta, di una parte del credito di una quota di Bice. */
+/** Il rimborso, dalla rotta, di una parte del credito di una quota di Bice, com'era possibile prima della decisione 880 (2). */
 function b52vRimborsa($test, array $s, int $quotaId, string $euro): void
 {
-    $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
+    t4e_rimborsoDiPrima(fn () => $test->actingAs($test->user)->post(route('admin.gestionale.anagrafiche.rimborsi.store', [$s['c'], $s['persone']['bice']]), [
         'rata_quote_id' => $quotaId, 'cassa_id' => $s['cassa']->id, 'data_rimborso' => '2026-03-06', 'importo' => $euro, 'nota' => '',
-    ])->assertSessionHasNoErrors();
+    ]))->assertSessionHasNoErrors();
 }
 
 function b52vStorna($test, array $s, ScritturaContabile $incasso): void

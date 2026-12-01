@@ -71,7 +71,7 @@ class NotificationPreferenceController extends Controller
      * 
      * @return \Illuminate\Http\RedirectResponse A redirect response to the previous page.
      */
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, NotificationPreferenceService $service): RedirectResponse
     {
         $user = Auth::user();
 
@@ -84,14 +84,21 @@ class NotificationPreferenceController extends Controller
                 'preferences.*.enabled' => 'required|boolean',
             ]);
 
+            // Le voci riservate agli amministratori, mandate da chi non lo è, non si scrivono (decisione 884 (2)): le altre si salvano, anche da una
+            // pagina aperta prima che la voce sparisse.
+            $negati = $service->tipiRiservatiNegati($user);
+
             // Bulk update or create notification preferences for the user
-            $preferences = collect($data['preferences'])->map(function ($pref) use ($user) {
-                return [
-                    'user_id' => $user->id,  
-                    'type' => $pref['type'],
-                    'enabled' => $pref['enabled']
-                ];
-            });
+            $preferences = collect($data['preferences'])
+                ->reject(fn ($pref) => in_array($pref['type'], $negati, true))
+                ->map(function ($pref) use ($user) {
+                    return [
+                        'user_id' => $user->id,
+                        'type' => $pref['type'],
+                        'enabled' => $pref['enabled']
+                    ];
+                })
+                ->values();
 
             NotificationPreference::upsert(
                 $preferences->toArray(),
