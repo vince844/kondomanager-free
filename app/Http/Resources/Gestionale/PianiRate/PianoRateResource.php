@@ -69,6 +69,7 @@ class PianoRateResource extends JsonResource
             'nome'                          => $this->nome,
             'descrizione'                   => $this->descrizione,
             'numero_rate'                   => $this->numero_rate,
+            'regole_rate'                   => $this->regole_rate,
             'stato'                         => $statoValue,
             'giorno_scadenza'               => $this->giorno_scadenza,
             'metodo_distribuzione'          => $this->metodo_distribuzione,

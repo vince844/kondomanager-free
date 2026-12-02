@@ -364,7 +364,7 @@ Route::prefix('/gestionale/{condominio}')
     // `update` — un piano rate non si modifica in quel modo, si rigenera (`regenerate`) o se ne
     // cambia lo stato (`update-stato`). Le due rotte generate rispondevano **500**. Rimosse nella
     // beta.61.
-    Route::get('esercizi/{esercizio}/anteprima-scadenze', [PianoRateController::class, 'anteprimaScadenze'])
+    Route::match(['get', 'post'], 'esercizi/{esercizio}/anteprima-scadenze', [PianoRateController::class, 'anteprimaScadenze'])
         ->name('esercizi.piani-rate.anteprima-scadenze');
 
     Route::resource('esercizi.piani-rate', PianoRateController::class)
