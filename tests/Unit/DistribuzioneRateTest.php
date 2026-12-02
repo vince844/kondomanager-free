@@ -5,14 +5,19 @@
 
 use App\Actions\PianoRate\GenerateRateQuotesAction;
 
-it('distribuisce i centesimi residui sulle prime rate', function (int $totale, array $atteso) {
-    $quote = array_map(fn ($rata) => GenerateRateQuotesAction::fettina($totale, 3, $rata), [1, 2, 3]);
+it('distribuisce i centesimi residui sulle prime rate', function (int $totale, int $numeroRate, array $atteso) {
+    $quote = array_map(fn ($rata) => GenerateRateQuotesAction::fettina($totale, $numeroRate, $rata), range(1, $numeroRate));
     expect($quote)->toBe($atteso);
 })->with([
-    [1000, [334, 333, 333]],
-    [-1000, [-334, -333, -333]],
-    [120000, [40000, 40000, 40000]],
-    [2, [1, 1, 0]],
+    [1000, 3, [334, 333, 333]],
+    [-1000, 3, [-334, -333, -333]],
+    [120000, 3, [40000, 40000, 40000]],
+    [2, 3, [1, 1, 0]],
+    [1001, 3, [334, 334, 333]],
+    [-7, 3, [-3, -2, -2]],
+    [100, 4, [25, 25, 25, 25]],
+    [7, 1, [7]],
+    [0, 3, [0, 0, 0]],
 ]);
 
 it('ripartisce la quota individuale al centesimo secondo i pesi', function (int $totale, array $pesi, array $atteso) {

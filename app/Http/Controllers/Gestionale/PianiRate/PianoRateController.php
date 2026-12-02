@@ -147,6 +147,8 @@ class PianoRateController extends Controller
 
     public function anteprimaScadenze(Request $request, Condominio $condominio, Esercizio $esercizio): \Illuminate\Http\JsonResponse
     {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+
         $dati = $request->validate([
             'gestione_id' => ['required', 'integer'],
             'numero_rate' => ['required', 'integer', 'min:1', 'max:366'],
@@ -610,7 +612,7 @@ class PianoRateController extends Controller
                 if (array_sum($pesi) !== $obiettivo) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'pesi_rate' => $modo === 'percentuali'
-                            ? 'Il totale delle percentuali deve essere 100,00%.'
+                            ? 'Il totale delle percentuali deve essere 100,00 %.'
                             : 'La somma degli importi deve coincidere con il preventivo da distribuire.',
                     ]);
                 }

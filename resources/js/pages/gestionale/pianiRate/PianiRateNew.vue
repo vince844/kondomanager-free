@@ -1067,8 +1067,8 @@ const erroreDistribuzione = computed(() => {
   if (differenza === 0) return '';
   if (form.distribuzione_rate === 'percentuali') {
     return differenza > 0
-      ? 'Mancano ' + percentuale(differenza) + ' punti percentuali per arrivare al 100,00%.'
-      : 'Il totale supera il 100,00% di ' + percentuale(-differenza) + ' punti percentuali.';
+      ? 'Mancano ' + percentuale(differenza) + ' punti percentuali per arrivare al 100,00 %.'
+      : 'Il totale supera il 100,00 % di ' + percentuale(-differenza) + ' punti percentuali.';
   }
   return differenza > 0 ? 'Mancano ' + centesimiInEuro(differenza) + ' da distribuire.'
     : 'Gli importi superano il preventivo di ' + centesimiInEuro(-differenza) + '.';
