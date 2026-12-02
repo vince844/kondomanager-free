@@ -6,6 +6,7 @@
 namespace App\Traits;
 
 use App\Models\Gestionale\RataQuote;
+use App\Services\Gestionale\CreditoService;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 
@@ -69,6 +70,11 @@ trait CalculatesFinancialWaterfall
                     'importo_netto' => $importoTotale, 
                     'pagato'        => $importoPagato, 
                     'insoluto_rata' => max(0, $importoTotale - $importoPagato), // Quanto NON è stato pagato di QUESTA rata
+                    // Il credito che resta della rata, quota per quota: un credito usato su un'altra rata è un pagato NEGATIVO sulla sua quota, e il
+                    // pagato di un'altra quota della stessa rata (i contanti di un'unità a debito) è positivo. Sommare i pagati della rata e poi
+                    // prenderne il valore assoluto li fa elidere. Stessa regola del «Salvadanaio» del portale: il credito delle quote al netto di
+                    // ciò che resta da pagare sulla stessa rata.
+                    'credito_netto' => CreditoService::nettoSpendibile($quotes),
                 ];
             })->sortBy('scadenza');
 
@@ -89,7 +95,7 @@ trait CalculatesFinancialWaterfall
                 if ($rata['importo_netto'] < 0) {
                     // Questa rata era a credito (es. Rata 0 negativa)
                     // Aggiungiamo al salvadanaio quello che NON è stato ancora rimborsato/usato
-                    $creditoResiduo = abs($rata['importo_netto']) - $rata['pagato'];
+                    $creditoResiduo = $rata['credito_netto'];
                     if ($creditoResiduo > 0) {
                         $accumuloCrediti += $creditoResiduo;
                     }

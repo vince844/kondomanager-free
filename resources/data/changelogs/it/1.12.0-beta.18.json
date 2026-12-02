@@ -1,0 +1,6 @@
+{
+    "features": [
+        "NON TOCCA IL DATABASE — Nessuna migrazione, nessuna colonna e nessuna tabella nuova, e l'aggiornamento non riscrive nessun dato: nessuna cifra registrata cambia, cambia solo il credito che il portale mostra. Nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.",
+        "CORRETTO: Il credito che il portale mostra toglie quello già usato — Se un condòmino aveva un credito, per esempio un saldo a credito riportato, e ne ha usato una parte per pagare una rata, il riquadro «Hai un credito disponibile» delle rate seguenti sommava la parte usata invece di toglierla: con € 450,00 di credito e € 100,00 usati diceva € 550,00 invece di € 350,00. Ora dice € 350,00, sia nell'agenda sia nella dashboard del portale. Se la stessa persona ha due unità nella stessa rata, una a credito e una ancora da pagare, il credito si conta unità per unità e si toglie ciò che resta da pagare sulla stessa rata, come già fa «Il tuo Salvadanaio». Le rate, gli incassi e i saldi registrati non cambiano."
+    ]
+}

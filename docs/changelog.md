@@ -7,6 +7,15 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.12.0-beta.18] - Il credito che il portale mostra
+
+**Non tocca il database.** Nessuna migrazione, nessuna colonna e nessuna tabella nuova, e l'aggiornamento non riscrive nessun dato: nessuna cifra registrata cambia, cambia solo il credito che il portale mostra. Nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.**
+- **Il credito che il portale mostra** toglie quello già usato. Se un condòmino aveva un credito e ne ha usato una parte per pagare una rata, il riquadro «Hai un credito disponibile» delle rate seguenti sommava la parte usata invece di toglierla: con € 450,00 di credito e € 100,00 usati diceva € 550,00 invece di € 350,00. Ora dice € 350,00, nell'agenda e nella dashboard del portale. Se la stessa persona ha due unità nella stessa rata, una a credito e una ancora da pagare, il credito si conta unità per unità e si toglie ciò che resta da pagare sulla stessa rata, come già fa «Il tuo Salvadanaio». Le rate, gli incassi e i saldi registrati non cambiano.
+
+---
+
 ## [1.12.0-beta.17] - Le letture di fine anno e le ultime correzioni
 
 **Tocca il database.** L'aggiornamento esegue da solo le due migrazioni nuove. Una aggiunge alle letture di fine anno la colonna della lettura iniziale, che nasce vuota; l'altra accende «Nuovo utente registrato» a tutti gli amministratori di oggi, anche dove risultava spenta, una volta sola. Nessuna cifra registrata cambia. Nessuna impostazione e nessun permesso nuovo. I requisiti del server non cambiano.

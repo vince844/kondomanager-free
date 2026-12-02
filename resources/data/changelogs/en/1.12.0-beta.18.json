@@ -1,0 +1,6 @@
+{
+    "features": [
+        "DOES NOT TOUCH THE DATABASE — No migration, no new column and no new table, and the update does not rewrite any data: no recorded figure changes, only the credit that the portal shows. No new permission; the requirements do not change. After the update, reload the pages that are already open.",
+        "FIXED: The credit the portal shows now subtracts what has already been used — If a resident had a credit, for example a credit balance carried over, and used part of it to pay an instalment, the box «Hai un credito disponibile» (you have a credit available) on the following instalments added the amount used instead of subtracting it: with a credit of € 450.00 and € 100.00 used it said € 550.00 instead of € 350.00. It now says € 350.00, both in the portal's agenda and in its dashboard. If the same person has two units in the same instalment, one in credit and one still to be paid, the credit is counted unit by unit and what is still to be paid on the same instalment is subtracted, as «Il tuo Salvadanaio» (your piggy bank) already does. Recorded instalments, collections and balances do not change."
+    ]
+}

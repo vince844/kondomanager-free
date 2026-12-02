@@ -1,0 +1,6 @@
+{
+    "features": [
+        "NÃO MEXE NA BASE DE DADOS — Nenhuma migração, nenhuma coluna e nenhuma tabela nova, e a atualização não reescreve nenhum dado: nenhum valor registado muda, muda apenas o crédito que o portal mostra. Nenhuma permissão nova; os requisitos não mudam. Depois da atualização, recarregue as páginas que já estavam abertas.",
+        "CORRIGIDO: O crédito que o portal mostra tira o que já foi usado — Se um condómino tinha um crédito, por exemplo um saldo a crédito transitado, e usou uma parte para pagar uma prestação, a caixa «Hai un credito disponibile» (tem um crédito disponível) das prestações seguintes somava a parte usada em vez de a tirar: com um crédito de € 450,00 e € 100,00 usados dizia € 550,00 em vez de € 350,00. Agora diz € 350,00, tanto na agenda como no painel do portal. Se a mesma pessoa tem duas frações na mesma prestação, uma a crédito e uma ainda por pagar, o crédito conta-se fração a fração e tira-se o que falta pagar na mesma prestação, como já faz «Il tuo Salvadanaio» (o seu mealheiro). As prestações, os recebimentos e os saldos registados não mudam."
+    ]
+}
