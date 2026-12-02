@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Copyright (C) Vincenzo Vecchio - KondoManager, https://github.com/vince844/kondomanager-free
+// Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,4 +82,78 @@ it('divide il pregresso in parti uguali anche con la prima rata al cinquanta per
         ->where('rate.piano_rate_id', $s['piano']->id)->where('rate_quote.anagrafica_id', $s['v']->id)
         ->orderBy('rate.numero_rata')->pluck('rate_quote.importo')->map(fn ($v) => (int) $v)->all();
     expect($quote)->toBe([63000, 33000, 33000]);
+});
+
+it('anticipa il preventivo globale nel calendario mensile e salva la distribuzione', function () {
+    $s = b59pScenarioBase($this, '500,00');
+    $corpo = b59pCorpoDellaPagina($s, [
+        'numero_rate' => 3, 'giorno_scadenza' => 30, 'data_prima_scadenza' => '2026-01-30',
+        'distribuzione_rate' => 'importi', 'pesi_rate' => [25000, 12500, 12500],
+    ]);
+
+    $this->actingAs($this->user)->postJson(route('admin.gestionale.esercizi.piani-rate.anteprima-scadenze', [$s['c'], $s['e']]), $corpo)
+        ->assertOk()->assertJsonPath('preventivo_cents', 50000)
+        ->assertJsonPath('date', ['2026-01-30', '2026-02-28', '2026-03-30']);
+    $piano = b59pCreaDallaPagina($this, $s, $corpo);
+    expect($piano->regole_rate)->toBe(['v' => 1, 'modalita' => 'importi', 'rate' => [
+        ['peso' => 25000], ['peso' => 12500], ['peso' => 12500],
+    ]])->and(b59pScadenze($piano))->toBe(['2026-01-30', '2026-02-28', '2026-03-30']);
+});
+
+it('conta allo stesso modo nell’anteprima e nel piano una voce residua e un’entrata', function () {
+    $s = b59pScenarioBase($this, '500,01');
+    $entrata = b52tVoce($this, $s, 'Entrata del piano', 'entrata', '100,01', $s['tabella']);
+    $altro = b59pCreaDallaPagina($this, $s, [
+        'nome' => 'Quota già finanziata', 'genera_subito' => false,
+        'capitoli_config' => [['id' => $s['spesa']->id, 'importo' => '150,00']],
+    ]);
+    expect($altro)->not->toBeNull();
+    $corpo = b59pCorpoDellaPagina($s, [
+        'numero_rate' => 2, 'genera_subito' => false,
+        'capitoli_config' => [['id' => $s['spesa']->id], ['id' => $entrata->id]],
+        'distribuzione_rate' => 'importi', 'pesi_rate' => [15000, 10000],
+    ]);
+
+    $this->actingAs($this->user)->postJson(route('admin.gestionale.esercizi.piani-rate.anteprima-scadenze', [$s['c'], $s['e']]), $corpo)
+        ->assertOk()->assertJsonPath('preventivo_cents', 25000);
+    $piano = b59pCreaDallaPagina($this, $s, $corpo);
+    expect($piano->capitoli()->findOrFail($s['spesa']->id)->pivot->importo)->toEqual(35001);
+    expect(array_column($piano->regole_rate['rate'], 'peso'))->toBe([15000, 10000]);
+});
+
+it('verifica al centesimo l’importo straordinario sia in anteprima sia al salvataggio', function () {
+    $s = b59pScenarioBase($this);
+    $esempio = b52tPianoStraordinarioDaFattura($s);
+    $fattura = $esempio->fatture()->firstOrFail();
+    $esempio->fatture()->detach();
+    $esempio->delete();
+    $corpo = b59pCorpoDellaPagina($s, [
+        'tipo' => 'straordinario', 'numero_rate' => 2, 'genera_subito' => false,
+        'tipo_autorizzazione' => 'delibera', 'motivazione_autorizzazione' => 'Delibera di prova',
+        'data_delibera_assemblea' => '2026-02-01',
+        'fatture_config' => [['id' => $fattura->id, 'importo' => '625,01']],
+        'distribuzione_rate' => 'importi', 'pesi_rate' => [40000, 22501],
+    ]);
+
+    $this->actingAs($this->user)->postJson(route('admin.gestionale.esercizi.piani-rate.anteprima-scadenze', [$s['c'], $s['e']]), $corpo)
+        ->assertOk()->assertJsonPath('preventivo_cents', 62501);
+    $piano = b59pCreaDallaPagina($this, $s, $corpo);
+    expect((int) $piano->fattureStraordinarie()->firstOrFail()->pivot->importo_collegato)->toBe(62501);
+    expect(array_column($piano->regole_rate['rate'], 'peso'))->toBe([40000, 22501]);
+});
+
+it('riporta l’errore dei pesi al ricalcolo senza cancellare le rate già generate', function () {
+    $s = b59pScenarioBase($this);
+    $piano = b59pCreaDallaPagina($this, $s, [
+        'numero_rate' => 3, 'distribuzione_rate' => 'percentuali', 'pesi_rate' => [5000, 2500, 2500],
+    ]);
+    $rate = $piano->rate()->orderBy('id')->pluck('id')->all();
+    expect($rate)->toHaveCount(3);
+    $piano->update(['numero_rate' => 4]);
+
+    b59pRicalcola($this, $s, $piano)->assertSessionHasErrors([
+        'pesi_rate' => 'Il numero di scadenze generate deve coincidere con il numero di rate configurate.',
+    ]);
+    expect($piano->rate()->orderBy('id')->pluck('id')->all())->toBe($rate);
+    expect(array_column($piano->fresh()->regole_rate['rate'], 'peso'))->toBe([5000, 2500, 2500]);
 });
