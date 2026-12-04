@@ -145,6 +145,91 @@ class PianoRateController extends Controller
             ->map(fn (PianoRate $p) => (int) $p->id)->values()->all();
     }
 
+    public function anteprimaScadenze(Request $request, Condominio $condominio, Esercizio $esercizio): \Illuminate\Http\JsonResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+
+        $dati = $request->validate([
+            'gestione_id' => ['required', 'integer'],
+            'numero_rate' => ['required', 'integer', 'min:1', 'max:366'],
+            'giorno_scadenza' => ['nullable', 'integer', 'between:1,31'],
+            'data_prima_scadenza' => ['nullable', 'date_format:Y-m-d'],
+            'recurrence_enabled' => ['sometimes', 'boolean'],
+            'recurrence_frequency' => ['required_if:recurrence_enabled,1', 'in:WEEKLY,MONTHLY,YEARLY'],
+            'recurrence_interval' => ['nullable', 'integer', 'between:1,366'],
+            'recurrence_by_day' => ['nullable', 'array', 'max:7'],
+            'recurrence_by_day.*' => ['in:MO,TU,WE,TH,FR,SA,SU'],
+            'recurrence_until' => ['nullable', 'date'],
+            'tipo' => ['sometimes', 'in:ordinario,straordinario'],
+            'capitoli_ids' => ['sometimes', 'array'],
+            'capitoli_ids.*' => ['integer'],
+            'capitoli_config' => ['sometimes', 'array'],
+            'capitoli_config.*.id' => ['required', 'integer'],
+            'capitoli_config.*.importo' => ['nullable', 'string'],
+            'capitoli_config.*.note' => ['nullable', 'string'],
+            'fatture_config' => ['sometimes', 'array'],
+            'fatture_config.*.id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('fatture_passive', 'id')->where('condominio_id', $condominio->id)],
+            'fatture_config.*.importo' => ['required', 'string'],
+            'ripianamento' => ['nullable', 'array'],
+            'ripianamento.importo' => ['required_with:ripianamento', 'string'],
+        ]);
+
+        $gestione = Gestione::where('condominio_id', $condominio->id)
+            ->whereHas('esercizi', fn ($query) => $query->whereKey($esercizio->id))
+            ->findOrFail($dati['gestione_id']);
+        $piano = new PianoRate([
+            'gestione_id' => $gestione->id,
+            'condominio_id' => $condominio->id,
+            'tipo' => $dati['tipo'] ?? 'ordinario',
+            'numero_rate' => $dati['numero_rate'],
+            'giorno_scadenza' => $dati['giorno_scadenza'] ?? PianoRateCreatorService::GIORNO_SCADENZA_PREDEFINITO,
+            'data_prima_scadenza' => $dati['data_prima_scadenza'] ?? null,
+        ]);
+        $piano->esercizio_id = $esercizio->id;
+        $piano->created_at = now();
+        $piano->setRelation('gestione', $gestione);
+        $avanzata = $request->boolean('recurrence_enabled', isset($dati['recurrence_frequency']));
+        $piano->setRelation('ricorrenza', $avanzata
+            ? $this->pianoRateCreatorService->preparaRicorrenza($piano, $dati)
+            : null);
+
+        $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($piano, $gestione);
+
+        return response()->json([
+            'date' => array_map(fn ($data) => $data->toDateString(), $date),
+            'preventivo_cents' => $this->preventivoInAnteprima($piano, $gestione, $esercizio, $dati),
+        ]);
+    }
+
+    private function preventivoInAnteprima(PianoRate $piano, Gestione $gestione, Esercizio $esercizio, array $dati): int
+    {
+        if ($piano->tipo === 'straordinario') {
+            $fatture = collect($this->fattureDaCollegare($dati))
+                ->map(fn (array $pivot) => (object) ['pivot' => (object) $pivot]);
+            $piano->setRelation('fattureStraordinarie', $fatture);
+
+            return $this->preventivoDaDistribuire($piano) + MoneyHelper::toCents($dati['ripianamento']['importo'] ?? null);
+        }
+
+        if ($gestione->pianoConto === null) {
+            return 0;
+        }
+        $ids = array_merge($dati['capitoli_ids'] ?? [], array_column($dati['capitoli_config'] ?? [], 'id'));
+        if ($ids !== [] && $gestione->pianoConto->conti()->whereKey($ids)->count() !== count(array_unique($ids))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'capitoli_config' => 'Scegli le voci del piano dei conti di questa gestione.',
+            ]);
+        }
+        $voci = $this->vociDaCollegare($piano, $gestione, $esercizio, $dati);
+        $capitoli = Conto::query()->whereKey(array_keys($voci))->get();
+        foreach ($capitoli as $capitolo) {
+            $capitolo->setRelation('pivot', $piano->capitoli()->newPivot($voci[$capitolo->id]));
+        }
+        $piano->setRelation('capitoli', $capitoli);
+
+        return $this->preventivoDaDistribuire($piano);
+    }
+
     /**
      * Mostra la pagina di creazione per un nuovo Piano Rate.
      * Recupera e prepara tutte le dipendenze necessarie (gestioni attive, saldi pregressi vuoti e anagrafiche) per alimentare il form frontend.
@@ -447,16 +532,8 @@ class PianoRateController extends Controller
             // 4. Gestione Capitoli o Fatture
             if ($tipoPiano === 'straordinario') {
                 // SCENARIO 2/3: Sincronizzazione Fatture Straordinarie
-                $syncFatture = [];
-                $fattureIds = []; // Per tenere traccia di quali fatture aggiornare
-                
-                foreach ($validated['fatture_config'] ?? [] as $fConf) {
-                    $importoCents = (isset($fConf['importo']) && $fConf['importo'] !== '') 
-                        ? MoneyHelper::toCents($fConf['importo']) 
-                        : 0;
-                    $syncFatture[$fConf['id']] = ['importo_collegato' => $importoCents];
-                    $fattureIds[] = $fConf['id'];
-                }
+                $syncFatture = $this->fattureDaCollegare($validated);
+                $fattureIds = array_keys($syncFatture);
                 // Coda 743 (decisione 655): il ripianamento del debito ereditato nasce con il piano, nella sua transazione (la voce, le coperture, la
                 // rettifica a giornale): niente copertura senza piano. La pregressa entra con la parte che il piano mette a rate.
                 if (($ripianamento = $request->ripianamento()) !== null) {
@@ -490,116 +567,7 @@ class PianoRateController extends Controller
                 // ----------------------------------------------------------------------------
 
             } else {
-                // SCENARIO 1: Gestione Capitoli (Tua logica esistente preservata al 100%)
-                $calcolaVeroTotale = function ($conto) use (&$calcolaVeroTotale) {
-                    if ($conto->relationLoaded('sottoconti') && $conto->sottoconti->isNotEmpty()) {
-                        return $conto->sottoconti->sum(fn($sub) => $calcolaVeroTotale($sub));
-                    }
-                    return $conto->importo ?? 0;
-                };
-
-                $capitoliConfig = $validated['capitoli_config'] ?? [];
-                $syncData = [];
-
-                if ($deiSaldi) {
-                    // Il piano dei saldi: nessuna riga, e nessuna voce libera presa.
-                } elseif (!empty($capitoliConfig)) {
-                    foreach ($capitoliConfig as $conf) {
-                        $importoCents = (isset($conf['importo']) && $conf['importo'] !== '') ? MoneyHelper::toCents($conf['importo']) : null;
-                        $syncData[$conf['id']] = ['importo' => $importoCents, 'note' => $conf['note'] ?? null];
-                    }
-                } else {
-                    // Logica intelligenza sui deficit (preservata)
-                    // Speso reale dal libro giornale: include regolazioni immediate
-                    // e fatture pregresse, e scarta da sé le spese ad personam.
-                    $fatturatoMap = app(SpesaPerVoceService::class)->perEsercizio($esercizio);
-
-                    $fattureSforo = DB::table('righe_fattura')
-                        ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
-                        ->where('fatture_passive.esercizio_id', $esercizio->id)
-                        ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
-                        ->whereNull('righe_fattura.immobile_id')
-                        ->select('righe_fattura.conto_id', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
-
-                    $coperturaVirtualeMap = [];
-                    foreach ($fattureSforo as $row) {
-                        $datiE = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                        $strat = $datiE['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno'; 
-                        if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
-                            $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
-                        }
-                    }
-
-                    // Coda 438: il pianificato dei soli piani di questo esercizio, come lo speso: sulla gestione usata in più esercizi l'importo da
-                    // finanziare di una voce non scala quello che ne chiede il piano di un altro anno.
-                    $coverageService = app(BudgetCoverageService::class);
-                    $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, (int) $esercizio->id);
-                    $capitoliFinanziabili = collect($coverageService->getCapitoliFinanziabili($analisiBilancio))->keyBy('id');
-
-                    /* if (!empty($validated['capitoli_ids'])) {
-                        $conti = Conto::with('sottoconti')->findMany($validated['capitoli_ids']);
-                        foreach ($conti as $c) {
-                            $importoDaFinanziare = $capitoliFinanziabili->has($c->id) ? $capitoliFinanziabili->get($c->id)['importo_suggerito'] : $calcolaVeroTotale($c);
-                            $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Selezione rapida (Smart Budget)'];
-                        } */
-                    if (!empty($validated['capitoli_ids'])) {
-                        $conti = Conto::with(['sottoconti' => fn($q) => $q->visibili()])->findMany($validated['capitoli_ids']);
-                        foreach ($conti as $c) {
-                            if ($c->sottoconti->isNotEmpty()) {
-                                // SNAPSHOT: salviamo le foglie esistenti ORA, non il padre
-                                foreach ($c->sottoconti as $sub) {
-                                    $importoSub = $capitoliFinanziabili->has($sub->id)
-                                        ? $capitoliFinanziabili->get($sub->id)['importo_suggerito']
-                                        : ($sub->importo ?? 0);
-                                    $syncData[$sub->id] = ['importo' => $importoSub, 'note' => 'Selezione rapida (Smart Budget)'];
-                                }
-                            } else {
-                                // Padre senza figli: è già una foglia, comportamento invariato
-                                $importoDaFinanziare = $capitoliFinanziabili->has($c->id)
-                                    ? $capitoliFinanziabili->get($c->id)['importo_suggerito']
-                                    : $calcolaVeroTotale($c);
-                                $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Selezione rapida (Smart Budget)'];
-                            }
-                        }
-                    }else {
-
-                        // Coda 438, decisione 183.2: il piano creato senza scegliere le voci prende tutte le voci che non sono già in un piano dello
-                        // stesso esercizio. Sulla gestione usata in più esercizi le voci del piano dell'anno prima entrano nel piano dell'anno dopo.
-                        // Coda 489: senza voci libere, o con un piano della gestione con la riga vuota, la creazione si è già rifiutata
-                        // (`rifiutoPerIPianiSenzaVoci`).
-                        $pianiDelloStessoEsercizio = $this->pianiDelloStessoEsercizio($gestione, $esercizio, (int) $pianoRate->id)->pluck('id')->all();
-
-                        $capitoliOrfani = $this->capitoliOrfani($gestione, $pianiDelloStessoEsercizio);
-
-                        foreach ($capitoliOrfani as $c) {
-                            if ($c->sottoconti->isNotEmpty()) {
-                                // SNAPSHOT: salviamo le foglie esistenti ORA, non il padre
-                                foreach ($c->sottoconti as $sub) {
-                                    $importoSub = $capitoliFinanziabili->has($sub->id)
-                                        ? $capitoliFinanziabili->get($sub->id)['importo_suggerito']
-                                        : ($sub->importo ?? 0);
-                                    $syncData[$sub->id] = ['importo' => $importoSub, 'note' => 'Inclusione automatica orfani'];
-                                }
-                            } else {
-                                // Padre senza figli: è già una foglia, comportamento invariato
-                                $importoDaFinanziare = $capitoliFinanziabili->has($c->id)
-                                    ? $capitoliFinanziabili->get($c->id)['importo_suggerito']
-                                    : $calcolaVeroTotale($c);
-                                $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Inclusione automatica orfani'];
-                            }
-                        }
-
-                        // Le sottovoci libere sotto un capitolo che un altro piano chiede in parte, con la discesa del motore
-                        // (`CalcoloQuoteService::vociDellaRigaVuota`): il capitolo non resta fuori intero. La voce che un altro piano chiede solo in
-                        // parte resta fuori, com'era: la pagina del piano la mostra fra le voci scoperte.
-                        foreach ($this->sottovociLibere($pianoRate, $gestione, $capitoliOrfani) as $sub) {
-                            $syncData[$sub->id] = ['importo' => $capitoliFinanziabili->has($sub->id)
-                                ? $capitoliFinanziabili->get($sub->id)['importo_suggerito'] : ($sub->importo ?? 0), 'note' => 'Inclusione automatica orfani'];
-                        }
-
-                    }
-                }
-                $syncData = $this->conIlResiduoSulleVoci($pianoRate, $esercizio, $syncData);
+                $syncData = $deiSaldi ? [] : $this->vociDaCollegare($pianoRate, $gestione, $esercizio, $validated);
                 RegistroModifiche::legame($pianoRate, 'capitoli', 'Capitoli', fn () => $pianoRate->capitoli()->sync($syncData));
                 if (! $deiSaldi) {
                     $this->conIlTettoSulleVoci($pianoRate, $esercizio);
@@ -628,6 +596,33 @@ class PianoRateController extends Controller
             // 5. Ricorrenza
             if (!empty($validated['recurrence_enabled'])) {
                 $this->pianoRateCreatorService->creaRicorrenza($pianoRate, $validated);
+            }
+
+            if (isset($validated['distribuzione_rate'])) {
+                $modo = $validated['distribuzione_rate'];
+                $pesi = array_map('intval', $validated['pesi_rate']);
+                $obiettivo = $modo === 'percentuali' ? 10000 : $this->preventivoDaDistribuire($pianoRate);
+                $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($pianoRate, $gestione);
+
+                if (count($date) !== (int) $pianoRate->numero_rate || count($pesi) !== count($date)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'pesi_rate' => 'Inserisci un valore per ogni scadenza del piano.',
+                    ]);
+                }
+                if (array_sum($pesi) !== $obiettivo) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'pesi_rate' => $modo === 'percentuali'
+                            ? 'Il totale delle percentuali deve essere 100,00 %.'
+                            : 'La somma degli importi deve coincidere con il preventivo da distribuire.',
+                    ]);
+                }
+
+                $pianoRate->regole_rate = [
+                    'v' => 1,
+                    'modalita' => $modo,
+                    'rate' => array_map(fn (int $peso) => ['peso' => $peso], $pesi),
+                ];
+                $pianoRate->save();
             }
 
             // Conversioni saldi in centesimi (Invariato)
@@ -728,6 +723,127 @@ class PianoRateController extends Controller
         }
     }
     
+    private function fattureDaCollegare(array $dati): array
+    {
+        $fatture = [];
+        foreach ($dati['fatture_config'] ?? [] as $fattura) {
+            $fatture[$fattura['id']] = ['importo_collegato' => MoneyHelper::toCents($fattura['importo'] ?? null)];
+        }
+
+        return $fatture;
+    }
+
+    private function preventivoDaDistribuire(PianoRate $piano): int
+    {
+        $totali = $this->pianoRateQuoteService->totaliPerSegnoCents($piano);
+
+        return $totali['spese'] - $totali['entrate'];
+    }
+
+    /** Le stesse voci e gli stessi residui per anteprima e salvataggio. */
+    private function vociDaCollegare(PianoRate $pianoRate, Gestione $gestione, Esercizio $esercizio, array $validated): array
+    {
+        $calcolaVeroTotale = function ($conto) use (&$calcolaVeroTotale) {
+            if ($conto->relationLoaded('sottoconti') && $conto->sottoconti->isNotEmpty()) {
+                return $conto->sottoconti->sum(fn($sub) => $calcolaVeroTotale($sub));
+            }
+            return $conto->importo ?? 0;
+        };
+
+        $capitoliConfig = $validated['capitoli_config'] ?? [];
+        $syncData = [];
+
+        if (!empty($capitoliConfig)) {
+            foreach ($capitoliConfig as $conf) {
+                $importoCents = (isset($conf['importo']) && $conf['importo'] !== '') ? MoneyHelper::toCents($conf['importo']) : null;
+                $syncData[$conf['id']] = ['importo' => $importoCents, 'note' => $conf['note'] ?? null];
+            }
+        } else {
+            // Logica intelligenza sui deficit (preservata)
+            // Speso reale dal libro giornale: include regolazioni immediate
+            // e fatture pregresse, e scarta da sé le spese ad personam.
+            $fatturatoMap = app(SpesaPerVoceService::class)->perEsercizio($esercizio);
+
+            $fattureSforo = DB::table('righe_fattura')
+                ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
+                ->where('fatture_passive.esercizio_id', $esercizio->id)
+                ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                ->whereNull('righe_fattura.immobile_id')
+                ->select('righe_fattura.conto_id', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
+
+            $coperturaVirtualeMap = [];
+            foreach ($fattureSforo as $row) {
+                $datiE = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
+                $strat = $datiE['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno';
+                if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
+                    $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
+                }
+            }
+
+            // Coda 438: il pianificato dei soli piani di questo esercizio, come lo speso: sulla gestione usata in più esercizi l'importo da
+            // finanziare di una voce non scala quello che ne chiede il piano di un altro anno.
+            $coverageService = app(BudgetCoverageService::class);
+            $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, (int) $esercizio->id);
+            $capitoliFinanziabili = collect($coverageService->getCapitoliFinanziabili($analisiBilancio))->keyBy('id');
+
+            if (!empty($validated['capitoli_ids'])) {
+                $conti = Conto::with(['sottoconti' => fn($q) => $q->visibili()])->findMany($validated['capitoli_ids']);
+                foreach ($conti as $c) {
+                    if ($c->sottoconti->isNotEmpty()) {
+                        // SNAPSHOT: salviamo le foglie esistenti ORA, non il padre
+                        foreach ($c->sottoconti as $sub) {
+                            $importoSub = $capitoliFinanziabili->has($sub->id)
+                                ? $capitoliFinanziabili->get($sub->id)['importo_suggerito']
+                                : ($sub->importo ?? 0);
+                            $syncData[$sub->id] = ['importo' => $importoSub, 'note' => 'Selezione rapida (Smart Budget)'];
+                        }
+                    } else {
+                        // Padre senza figli: è già una foglia, comportamento invariato
+                        $importoDaFinanziare = $capitoliFinanziabili->has($c->id)
+                            ? $capitoliFinanziabili->get($c->id)['importo_suggerito']
+                            : $calcolaVeroTotale($c);
+                        $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Selezione rapida (Smart Budget)'];
+                    }
+                }
+            } else {
+                // Coda 438, decisione 183.2: il piano creato senza scegliere le voci prende tutte le voci che non sono già in un piano dello
+                // stesso esercizio. Sulla gestione usata in più esercizi le voci del piano dell'anno prima entrano nel piano dell'anno dopo.
+                // Coda 489: senza voci libere, o con un piano della gestione con la riga vuota, la creazione si è già rifiutata
+                // (`rifiutoPerIPianiSenzaVoci`).
+                $pianiDelloStessoEsercizio = $this->pianiDelloStessoEsercizio($gestione, $esercizio, (int) $pianoRate->id)->pluck('id')->all();
+
+                $capitoliOrfani = $this->capitoliOrfani($gestione, $pianiDelloStessoEsercizio);
+
+                foreach ($capitoliOrfani as $c) {
+                    if ($c->sottoconti->isNotEmpty()) {
+                        // SNAPSHOT: salviamo le foglie esistenti ORA, non il padre
+                        foreach ($c->sottoconti as $sub) {
+                            $importoSub = $capitoliFinanziabili->has($sub->id)
+                                ? $capitoliFinanziabili->get($sub->id)['importo_suggerito']
+                                : ($sub->importo ?? 0);
+                            $syncData[$sub->id] = ['importo' => $importoSub, 'note' => 'Inclusione automatica orfani'];
+                        }
+                    } else {
+                        // Padre senza figli: è già una foglia, comportamento invariato
+                        $importoDaFinanziare = $capitoliFinanziabili->has($c->id)
+                            ? $capitoliFinanziabili->get($c->id)['importo_suggerito']
+                            : $calcolaVeroTotale($c);
+                        $syncData[$c->id] = ['importo' => $importoDaFinanziare, 'note' => 'Inclusione automatica orfani'];
+                    }
+                }
+
+                // Le sottovoci libere sotto un capitolo che un altro piano chiede in parte, con la discesa del motore
+                // (`CalcoloQuoteService::vociDellaRigaVuota`): il capitolo non resta fuori intero. La voce che un altro piano chiede solo in
+                // parte resta fuori, com'era: la pagina del piano la mostra fra le voci scoperte.
+                foreach ($this->sottovociLibere($pianoRate, $gestione, $capitoliOrfani) as $sub) {
+                    $syncData[$sub->id] = ['importo' => $capitoliFinanziabili->has($sub->id)
+                        ? $capitoliFinanziabili->get($sub->id)['importo_suggerito'] : ($sub->importo ?? 0), 'note' => 'Inclusione automatica orfani'];
+                }
+            }
+        }
+        return $this->conIlResiduoSulleVoci($pianoRate, $esercizio, $syncData);
+    }
+
     /**
      * Prima di scrivere le righe del piano nuovo: l'importo vuoto, la selezione rapida e l'inclusione automatica prendono, per una voce di spesa che gli
      * altri piani attivi dello stesso esercizio chiedono già (`TettoSulleVoci::chiestoDagliAltri`), quello che resta del suo tetto invece della voce intera.
@@ -1048,7 +1164,7 @@ class PianoRateController extends Controller
             $coperturaVirtualeMap = [];
             foreach ($fattureSforo as $row) {
                 $datiExtra = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno'; 
+                $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno';
                 if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
                     $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
                 }

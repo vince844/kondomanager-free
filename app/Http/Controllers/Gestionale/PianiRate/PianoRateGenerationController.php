@@ -194,6 +194,9 @@ class PianoRateGenerationController extends Controller
         } catch (SpesaNegativaNelPianoException $e) {
             DB::rollBack();
             return back()->with($this->flashError($e->getMessage()));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Throwable $e) {
             DB::rollBack();
             // Il rifiuto di una regola che dice già la strada (la voce già a rate in un piano delle fatture, `SyncOrphanChaptersAction`) arriva alla pagina

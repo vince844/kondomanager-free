@@ -699,6 +699,19 @@ const confirmRecalculate = () => {
 };
 
 const isProcessingRecalculate = ref(false);
+const distribuzionePreventivo = computed(() => {
+    const regole = props.pianoRate.regole_rate;
+    if (!regole?.rate?.length) return '';
+
+    return regole.rate.map(({ peso }: { peso: number }) => regole.modalita === 'importi'
+        ? euro(peso, { fromCents: true })
+        : `${(peso / 100).toLocaleString('it-IT', { maximumFractionDigits: 2 })} %`).join(' · ');
+});
+
+const mostraErroreRicalcolo = (errors: Record<string, string>) => {
+    isRecalculateAlertOpen.value = false;
+    showFeedback('Impossibile ricalcolare', errors.pesi_rate ?? Object.values(errors)[0], true);
+};
 
 /**
  * Il ricalcolo è tornato indietro senza aver fatto niente?
@@ -753,6 +766,7 @@ const executeRecalculate = () => {
 
             showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato.', false);
         },
+        onError: mostraErroreRicalcolo,
         onFinish: () => {
             isProcessingRecalculate.value = false;
         }
@@ -784,6 +798,7 @@ const handleProcedi = (nota: string) => {
 
             showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato con motivazione per le quote scoperte.', false);
         },
+        onError: mostraErroreRicalcolo,
         onFinish: () => {
             isProcessingRecalculate.value = false;
         }
@@ -815,6 +830,7 @@ const handleProcediDestinatari = (nota: string) => {
             if (ricalcoloNonRiuscito(page)) return;
             showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato con la tua nota.', false);
         },
+        onError: mostraErroreRicalcolo,
         onFinish: () => {
             isProcessingRecalculate.value = false;
         }
@@ -1076,6 +1092,11 @@ const printRipartoCapitoli = () => {
         @open-text-guide="openGuide"
       >
       </PageHeaderGuide>
+
+      <p v-if="distribuzionePreventivo" class="mt-2 text-sm text-muted-foreground" data-testid="distribuzione-preventivo">
+        Distribuzione del preventivo: <strong class="tabular-nums">{{ distribuzionePreventivo }}</strong>
+        <span v-if="pianoRate.regole_rate.modalita === 'importi'">, in proporzione se il preventivo cambia</span>
+      </p>
 
       <div class="w-full">
         <section class="w-full space-y-6">
