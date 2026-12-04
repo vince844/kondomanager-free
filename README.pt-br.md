@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.11.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Comunidade-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -81,6 +81,42 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - A sucessão divide a parte do falecido entre os herdeiros por quota, legado incluído; a venda pode reservar o usufruto a quem vende
 - Mapa dos encargos acessórios em PDF para cada arrendatário, com quem reembolsa quem
 
+### Assembleias e Registo das Alterações
+
+- Assembleias da convocatória à ata: o arquivo por ano e a preparação em seis passos, de «Date e ordine del giorno» (datas e ordem de trabalhos) a «Delibere eseguite» (deliberações executadas), com a lista do que falta para avançar
+- Um aviso a cada comproprietário por um meio do art. 66 das disposições de execução (PEC, carta registada, entrega em mão, fax): cartas para imprimir ou PEC a partir da caixa do escritório, depois «Registra la spedizione» (registar o envio)
+- A sala, que se abre no dia da primeira convocatória: presenças e procurações, com uma barra que diz de quantos condóminos e de quanta permilagem é preciso na convocatória em curso; também se trabalha sem rede, se a sala tiver sido aberta antes com rede, num endereço https e fora de uma janela privada (cada gesto guarda-se no navegador e parte quando a rede volta)
+- Voto, resultado e deliberação; ata composta a partir do modelo com os dados da sala, para imprimir, fazer assinar e registar; registo das atas e registo de nomeação e revogação
+- Os trinta dias para impugnar (art. 1137 c.c.) contados pessoa a pessoa
+- Registo das alterações: quem alterou o quê e quando, com o valor de antes e de depois, nas fichas, na contabilidade, nos documentos e nos utilizadores; ninguém o pode alterar a partir do programa, nem o administrador: as únicas exceções são a ocultação dos dados de uma pessoa que pede a eliminação e a remoção das linhas mais antigas (10 anos de série); «Verifica l'integrità» (verificar a integridade) diz se uma linha foi alterada fora dele
+- Verificação em dois passos, que se pode exigir a quem entra no painel (não exigida de série), e email «Nuovo accesso al tuo account» (novo acesso à sua conta) a partir de um dispositivo novo
+
+### Prestação de Contas, Acerto e Leituras dos Contadores
+
+- «Rendiconto» (prestação de contas) em oito separadores, de «Sintesi» (síntese) a «Nota sintetica» (nota sintética): cada controlo diz «torna» (confere), «non torna» (não confere), «da leggere» (a ler) ou «non calcolato» (não calculado), com os valores
+- «Ferma per l'assemblea» (fixar para a assembleia) guarda a versão com os valores desse dia; «Scarica il fascicolo» (descarregar o dossiê) junta num PDF as partes que escolher
+- Nota sintética: o programa propõe os factos que conhece a partir das contas; o que não sabe (contratos, apólices, processos em curso) escreve-o o administrador; o controlo do saldo do banco propõe as causas da diferença que encontra nos movimentos
+- Acerto («Conguaglio»): para cada pessoa, as despesas do exercício que lhe cabem, mais as despesas pessoais ainda não pedidas, menos as quotas dos planos; as despesas dividem-se por dias quando uma fração muda de titular ou de inquilino; a folha imprime-se ou parte por email como proposta, não como pedido de pagamento
+- Leituras de fim de ano: leitura inicial e final do contador geral e de cada tabela lida por um contador; o programa faz a subtração e reparte a despesa pelo consumo
+
+### Recuperação de Créditos
+
+- «Rate scadute» (prestações em atraso): uma linha por pessoa, com o valor em atraso por faixas (1–30, 31–90, mais de 90 dias), o atraso mais antigo, a última carta e o acordo de pagamento
+- Lembrete, aviso de cobrança, intimação e constituição em mora a partir de um modelo que se altera em cada envio; por email, por PEC ou impressos, conforme o tipo, e antes de enviar vê-se quem recebe o quê
+- Os seis meses para agir (art. 1129, n.º 9, c.c.): para cada prestação em atraso as duas datas, e o painel lista as mais próximas; o programa nunca envia uma carta sozinho
+- Acordos de pagamento com um calendário de prestações, que os pagamentos preenchem a partir da prestação mais antiga
+- Juros de mora calculados para as pessoas escolhidas, à taxa legal ou à da regra do condomínio e sem juros sobre juros e despesas (para a dívida herdada pelos herdeiros uma opção inclui-os); só se tornam um débito quando se registam
+- Depois de uma sucessão, a dívida herdada passa para os herdeiros, nos avisos e nas cartas
+
+### Comunicações, Recibos e Correio
+
+- Anexos (JPG, PNG, WebP e PDF) aos reportes de avarias e às comunicações, com o acesso e a aprovação dos ficheiros novos
+- Comentários às comunicações, no painel e no portal, com moderação por cada comunicação e reporte
+- Comunicações agendadas para um dia e uma hora, que partem se os processos agendados do servidor estiverem ativos, e «Chiedi la presa visione» (pedir a confirmação de leitura) (nenhuma das duas tem valor legal)
+- O correio do escritório ou a caixa PEC para os emails do programa; os emails de recibos, cartas, avisos do portal e convites que ficaram em fila mais de 3 dias deixam de partir sozinhos: escolhe-se quais enviar a partir da tarefa no topo da «Action inbox»
+- Recibo de pagamento com o estado do selo e uma nota, o original e depois as cópias, impresso ou enviado, também em bloco a partir da página «Ricevute» (recibos)
+- «Altro incasso» (outro recebimento) para o dinheiro que entra de quem não é condómino (o aluguer da antena, os juros da conta)
+
 ### Módulo de Contabilidade de Gestão e Estrutura
 
 - Gestão de edifícios, escadas e imóveis
@@ -110,7 +146,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Mecanismo em cascata dinâmico (Inquilino → Usufrutuário → Proprietário)
 - Gestão inteligente de descobertos documentados para unidades vazias
 - Livro diário navegável com pesquisa, filtros por período e estado, e verificação do equilíbrio
-- Balanço patrimonial com diagnóstico em linguagem corrente dos desequilíbrios e correção no local
+- «Rendiconto» (prestação de contas) com o balanço patrimonial (antes «Stato patrimoniale») e, no separador «Controlli» (controlos), o diagnóstico em linguagem corrente dos desequilíbrios com a forma de os corrigir
 - Transferências entre contas bancárias e fundos, com protocolo, pré-visualização e estorno
 - Retenções na fonte e modelo F24: mapa por limiar, guia de pagamento e fecho em partida dobrada
 - Contribuições já entregues pelos condóminos descontadas do rateio, distribuídas por permilagem
@@ -121,7 +157,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Notas de crédito ligadas à fatura que retificam: a partir daí, a fatura conta pelo valor líquido da nota
 - Recebimentos com «Versato da» (pago por), quando a transferência foi feita por outra pessoa do condomínio, e reembolso do crédito a partir do extrato de conta
 - Rubricas de receita, como o aluguer da antena, que reduzem a despesa a repartir
-- Diário de caixa (Prima nota) com saldo progressivo, e razão de cada conta com o saldo transportado e a contrapartida de cada linha
+- Registo de contabilidade «Registro di contabilità» (antes «Prima nota», o diário de caixa) com saldo progressivo, e razão de cada conta com o saldo transportado e a contrapartida de cada linha
 - Detalhe do rateio registado na geração do plano de prestações, rubrica a rubrica e pessoa a pessoa
 
 ### Suíte de Documentos e Relatórios PDF
@@ -137,7 +173,13 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - **Extrato de Conta do Condómino:** saldos e sequência completa dos movimentos do exercício
 - **Modelo F24 e mapa para o home banking:** com a lista dos pagamentos que cada guia liquida
 - **Mapa dos Encargos Acessórios:** para cada arrendatário, as rubricas a seu cargo divididas pelos dias do arrendamento, e quem reembolsa quem
-- **Diário de Caixa, Livro Diário e Livro Razão:** os registos contabilísticos, com o razão de cada conta
+- **Registo de Contabilidade, Livro Diário e Livro Razão:** os registos contabilísticos, com o razão de cada conta
+- **Convocatória e Ata da Assembleia:** as cartas para imprimir e a ata composta a partir do modelo, para assinar e registar
+- **Dossiê da Prestação de Contas:** num único PDF as partes que escolher
+- **Folha do Acerto:** a proposta para cada pessoa, para imprimir ou enviar por email
+- **Cartas de Recuperação de Créditos:** lembrete, aviso de cobrança, intimação e constituição em mora
+- **Recibo de Pagamento:** o original e as cópias, com o estado do selo
+- **Cabeçalho do Escritório:** quando em «Impostazioni Stampe PDF» (definições de impressão PDF) escreve o nome do escritório, no topo de todos os mapas (exceto o modelo F24) estão o escritório com logótipo e dados e, à direita, o condomínio ou o destinatário; uma «carta» (estilo de papel timbrado) decide como sai o cabeçalho, também com o papel timbrado do escritório
 
 ---
 
@@ -164,7 +206,9 @@ Alguns guias para começar (em italiano):
 - **Primeiros passos:** [exercícios e gestões](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importar os dados de outro programa](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelas de permilagem](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [plano de contas](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [funções e permissões](https://kondomanager.com/docs/roles.html)
 - **Prestações e recebimentos:** [criar um plano de prestações](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [vencimentos das prestações](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [registar um recebimento](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [transmissão: venda e mudança de inquilino](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Faturas e retenções:** [registar uma fatura de compra](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importar uma fatura do ficheiro XML](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [pagar ao fornecedor](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [retenção na fonte](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [pagar as retenções com o F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
-- **Registos:** [diário de caixa](https://kondomanager.com/docs/prima-nota-condominio.html), [livro diário](https://kondomanager.com/docs/libro-giornale-condominio.html), [razão de uma conta](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balanço patrimonial](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [todos os mapas](https://kondomanager.com/docs/stampe-condominio.html)
+- **Registos:** [registo de contabilidade (o diário de caixa)](https://kondomanager.com/docs/prima-nota-condominio.html), [livro diário](https://kondomanager.com/docs/libro-giornale-condominio.html), [razão de uma conta](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balanço patrimonial](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [todos os mapas](https://kondomanager.com/docs/stampe-condominio.html)
+- **Assembleias e prestação de contas:** [preparar e convocar a assembleia](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [a sala: presenças, procurações e voto](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [a ata e as deliberações](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [a prestação de contas para a assembleia](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [o registo das alterações](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Recuperação de créditos e comunicações:** [recuperação de créditos e juros de mora](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [juros de mora com um acordo de pagamento](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [condómino falecido: juros e despesas para os herdeiros](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [comunicações aos condóminos](https://kondomanager.com/docs/comunicazioni-condominio.html), [o recibo de pagamento](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
 
@@ -186,6 +230,8 @@ Para mais detalhes, visite o [guia oficial de instalação](https://kondomanager
 O sistema de atualização automática leva a instalação para a versão nova a partir do painel de administração, em dois passos: «Scarica e installa» (descarregar e instalar) põe os ficheiros novos, depois, na página de confirmação, «Aggiorna il database» (atualizar a base de dados) leva a base de dados para a versão nova, com a cópia de segurança da base de dados proposta antes das migrações, se se parte da 1.10.0 ou de uma versão posterior.
 
 **Atenção:** Se não configurar os processos `CronJob`, a atualização automática não funcionará.
+
+**Se parte da 1.11.0:** o passo «Scarica e installa» (descarregar e instalar) ainda é conduzido pela 1.11.0, e fechar a página pode deixá-lo a meio: fique na página até ao fim e, se parar, atualize com o ficheiro de instalação. A partir da 1.12.0 «Scarica e installa» deixa de parar se fechar a página.
 
 ### Configuração do CronJob
 
@@ -358,6 +404,9 @@ Se preferir atualizar manualmente, siga rigorosamente estes passos para garantir
 > ⚠️ **Se está a subir da 1.9.x para a 1.10.0, o `composer install` não é facultativo.** A 1.10 leva o Livewire da versão 3 para a 4: enquanto as dependências forem as antigas, qualquer comando `php artisan` para com `Attribute [livewire] does not exist`. A base de dados não é tocada — o erro chega antes das migrações — e sai-se concluindo a atualização das dependências. Por isso os comandos abaixo são **uma única cadeia**.
 
 > ⚠️ **Se está a subir da 1.10.0 para a 1.11.0**, a cadeia usa `php artisan kondomanager:aggiorna` em vez de `php artisan migrate --force`: só com as migrações ficariam para trás a permissão nova «Importa dati» (importar dados) e os códigos da classificação ATECO. Depois da atualização verifique no `.env` que `APP_URL` é o endereço com que abre o programa, com `https://` se o programa está em https: usam-no as ligações dos emails de reposição da palavra-passe e de verificação do email. Se o programa estiver atrás de um proxy, o valor aconselhado para `TRUSTED_PROXIES` é `PRIVATE_SUBNETS`, que porém não cobre um proxy com um endereço público: para esse escreve-se a lista dos seus endereços; o `.env.example` desaconselha `*`.
+
+> ⚠️ **Se está a subir da 1.11.0 para a 1.12.0**, a atualização mexe na base de dados: a cadeia abaixo aplica sozinha 117 migrações novas (95 da base de dados e 22 das definições) e reescreve alguns dados, mas nenhum valor registado muda. Faça primeiro a cópia de segurança da base de dados (o passo 1 abaixo) e, depois da atualização, recarregue as páginas que já tinha abertas. Com Docker a imagem nova usa PHP 8.4.28: tem de ser atualizada.
+
 
 1. **Cópia de Segurança da Base de Dados (Recomendado)**
 ```bash

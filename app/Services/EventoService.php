@@ -9,6 +9,7 @@ use App\Models\Evento;
 use App\Models\EccezioneEvento;
 use App\Models\RicorrenzaEvento;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Recurr\Rule;
 use Recurr\Transformer\ArrayTransformer;
 use Recurr\Transformer\ArrayTransformerConfig;
@@ -28,6 +29,24 @@ class EventoService
      * @return Evento The newly created standalone event
      * @throws \InvalidArgumentException If occurrence date is missing
      */
+    /**
+     * «Solo questa data» di una serie: la pagina di modifica parte dalla data scelta, non dalla prima della serie (Coda 926).
+     * Prima il modulo riceveva inizio e fine della serie e li rimandava così: la data staccata finiva sul primo giorno della
+     * serie, anche mesi prima. Qui inizio e fine vanno sul giorno e l'ora della data scelta, con la durata dell'evento; non
+     * si salva niente. Vale per le due pagine, dello studio e del portale.
+     */
+    public static function apriSullaDataScelta(Evento $evento, ?string $mode, ?string $occurrenceDate): void
+    {
+        if ($mode !== 'only_this' || $evento->recurrence_id === null || empty($occurrenceDate)) {
+            return;
+        }
+
+        $inizio = Carbon::parse($occurrenceDate);
+        $durata = Carbon::parse($evento->start_time)->diffInSeconds(Carbon::parse($evento->end_time), false);
+        $evento->start_time = $inizio;
+        $evento->end_time = $inizio->copy()->addSeconds(max(0, (int) $durata));
+    }
+
     public function handleSingleOccurrenceUpdate(Evento $originalEvent, array $validated): Evento
     {
         $occurrenceDate = $validated['occurrence_date'];
@@ -232,7 +251,7 @@ class EventoService
         $ricorrenza = RicorrenzaEvento::create([
             'frequency'     => $validated['recurrence_frequency'],
             'interval'      => $validated['recurrence_interval'] ?? 1,
-            'by_day'        => !empty($byDay) ? json_encode($byDay) : null,
+            'by_day'        => !empty($byDay) ? $byDay : null, // il cast `array` lo codifica già (Coda 925)
             'by_month_day'  => $validated['recurrence_by_month_day'] ?? null,
             'until'         => $validated['recurrence_until'] ?? null,
             'rrule'         => $rule->getString(),

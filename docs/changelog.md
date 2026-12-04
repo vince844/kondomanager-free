@@ -7,6 +7,35 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.12.0] - Assemblee, rendiconto e recupero dei crediti
+
+> **Stable release.**
+> Le assemblee, dalla convocazione al verbale, e il registro delle modifiche; il rendiconto con le sue otto schede, la nota
+> sintetica, il conguaglio, le letture dei contatori e il fascicolo per l'assemblea; il recupero dei crediti, con le lettere,
+> gli accordi di rientro e gli interessi di mora; gli eredi e i passaggi di proprietà; il piano rate, gli incassi e le
+> ricevute; le fatture, le deleghe F24 e le ritenute; le comunicazioni con allegati, commenti, posta e PEC; le stampe con la
+> carta dello studio; l'installazione, l'aggiornamento e il backup rivisti.
+>
+> ⚠️ **Tocca il database rispetto alla 1.11.0**: 117 migrazioni (95 del database e 22 delle impostazioni), che creano 52
+> tabelle e riempiono le colonne nuove; l'aggiornamento porta anche 24 permessi nuovi. L'aggiornamento riscrive anche alcuni dati: i compiti
+> dell'«Action inbox» (ne nascono per le segnalazioni aperte e per ciò che aspetta un'approvazione, si chiudono quelli dei
+> commenti e degli allegati di prima), le rate segnalate dal portale e rimaste «in verifica», i commenti delle comunicazioni
+> già presenti (si spengono), i promemoria «F24 Ritenuta», la gestione di ogni fattura passiva già registrata e le scelte
+> sugli interessi nelle successioni già registrate. Nessun importo registrato cambia, e i piani rate già generati restano
+> come sono finché non li ricalcoli. I requisiti sono quelli della 1.11.0: PHP 8.4.1 e MySQL 5.7+ o MariaDB 10.3+. Prima di
+> aggiornare fai un backup completo; dopo, ricarica le pagine già aperte.
+>
+> Rispetto alla 1.12.0-beta.18: nessuna migrazione nuova, nessun dato riscritto, nessun permesso nuovo; cambiano il numero di
+> versione e i README, che seguono la stabile, e si correggono due difetti dell'agenda: una serie con i giorni scelti si
+> modifica di nuovo, e «Solo questo evento» resta nella sua data invece di finire sulla prima data della serie; e il menu
+> delle righe per pagina degli allegati, che con 20, 30 o 40 perdeva i filtri; la guida dell'importazione conta ora le quattro
+> stampe di Danea, con il «Bilancio consuntivo per conto». Laravel passa alla 13.45.0, con la correzione di un avviso di
+> sicurezza del framework.
+>
+> 18 beta release (beta.1 → beta.18) prima della stable: il dettaglio di ognuna è nelle voci qui sotto.
+
+---
+
 ## [1.12.0-beta.18] - Il credito che il portale mostra
 
 **Non tocca il database.** Nessuna migrazione, nessuna colonna e nessuna tabella nuova, e l'aggiornamento non riscrive nessun dato: nessuna cifra registrata cambia, cambia solo il credito che il portale mostra. Nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.

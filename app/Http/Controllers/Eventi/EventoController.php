@@ -179,7 +179,7 @@ class EventoController extends Controller
                 $ricorrenza = RicorrenzaEvento::create([
                     'frequency'      => $validated['recurrence_frequency'],
                     'interval'       => $validated['recurrence_interval'] ?? 1,
-                    'by_day'         => $byDay ? json_encode($byDay) : null,
+                    'by_day'         => $byDay ?: null, // il cast `array` lo codifica già (Coda 925)
                     'by_month_day'   => $validated['recurrence_by_month_day'] ?? null,
                     'until'          => $validated['recurrence_until'] ?? null,
                     'type'           => 'rrule',
@@ -238,6 +238,7 @@ class EventoController extends Controller
         // Delle persone la pagina legge soltanto id e nome, nell'elenco e nei destinatari già scelti (Coda 408): il resto
         // resta nella scheda della persona.
         $evento->loadMissing(['createdBy.anagrafica', 'condomini', 'anagrafiche:id,nome', 'ricorrenza', 'categoria']); 
+        EventoService::apriSullaDataScelta($evento, $mode, $occurrenceDate);
 
         return Inertia::render('eventi/EventiEdit', [
          'evento'        => new EditEventoResource($evento),

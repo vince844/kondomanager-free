@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.11.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Comunità-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -81,6 +81,42 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Successione con la parte del defunto divisa fra gli eredi per quota, legato compreso; vendita con l'usufrutto riservato a chi vende
 - Prospetto degli oneri accessori in PDF per ogni conduttore, con chi rimborsa chi
 
+### Assemblee e registro delle modifiche
+
+- Assemblee dalla convocazione al verbale: l'archivio per anno e la preparazione in sei passi, da «Date e ordine del giorno» a «Delibere eseguite», con l'elenco di ciò che manca per andare avanti
+- Un avviso a ogni comproprietario con un mezzo dell'art. 66 delle disposizioni di attuazione (PEC, raccomandata, consegna a mano, fax): lettere da stampare o PEC dalla casella dello studio, poi «Registra la spedizione»
+- La sala, che si apre il giorno della prima convocazione: presenze e deleghe, con una barra che dice quanti condòmini e quanti millesimi servono nella convocazione in corso; si può lavorare anche senza rete, se la sala è stata aperta prima con la rete, a un indirizzo https e non in una finestra privata (ogni gesto si salva nel browser e parte quando la rete torna)
+- Voto, esito e delibera; verbale composto dal modello con i dati della sala, da stampare, far firmare e registrare; registro dei verbali e registro di nomina e revoca
+- I trenta giorni per impugnare (art. 1137 c.c.) contati persona per persona
+- Registro delle modifiche: chi ha cambiato che cosa e quando, con il valore di prima e di dopo, nelle schede, nella contabilità, nei documenti e negli utenti; dal programma nessuno può modificarlo, neanche l'amministratore: le sole eccezioni sono l'oscuramento dei dati di una persona che chiede la cancellazione e la rimozione delle righe più vecchie (10 anni di serie); «Verifica l'integrità» dice se una riga è stata cambiata fuori
+- Verifica in due passaggi, che si può chiedere a chi entra nel pannello (non è richiesta di serie), e email «Nuovo accesso al tuo account» da un dispositivo nuovo
+
+### Rendiconto, conguaglio e letture dei contatori
+
+- «Rendiconto» in otto schede, da «Sintesi» a «Nota sintetica»: ogni controllo dice «torna», «non torna», «da leggere» o «non calcolato», con le cifre
+- «Ferma per l'assemblea» conserva la versione con le cifre di quel giorno; «Scarica il fascicolo» unisce in un PDF le parti che scegli
+- Nota sintetica: il programma propone i fatti che conosce dai conti; ciò che non sa (contratti, polizze, cause in corso) lo scrive l'amministratore; il controllo del saldo della banca propone le cause della differenza che trova nei movimenti
+- Conguaglio: per ogni persona le spese dell'esercizio che le toccano, più le spese personali non ancora chieste, meno le quote dei piani; le spese si dividono per giorni quando un'unità cambia titolare o inquilino; il foglio si stampa o parte per email come proposta, non come richiesta di pagamento
+- Letture di fine anno: lettura iniziale e finale del contatore generale e di ogni tabella letta da un contatore; il programma fa la sottrazione e divide la spesa sul consumo
+
+### Recupero dei crediti
+
+- «Rate scadute»: una riga per persona, con lo scaduto per fasce (1–30, 31–90, oltre 90 giorni), il ritardo più vecchio, l'ultima lettera e l'accordo di rientro
+- Promemoria, sollecito, diffida e messa in mora da un modello che si cambia a ogni invio; per email, per PEC o stampati, secondo il tipo, e prima di mandare si vede chi riceve che cosa
+- I sei mesi per agire (art. 1129, comma 9, c.c.): per ogni rata scaduta le due date, e la dashboard elenca le più vicine; il programma non manda mai una lettera da solo
+- Accordi di rientro con un calendario di rate, che i versamenti riempiono dalla rata più vecchia
+- Interessi di mora calcolati per le persone scelte, con il tasso legale o quello della regola del condominio e senza interessi su interessi e spese (per il debito ereditato una scelta li include); diventano un addebito solo quando si registrano
+- Dopo una successione il debito ereditato passa agli eredi, nei solleciti e nelle lettere
+
+### Comunicazioni, ricevute e posta
+
+- Allegati (JPG, PNG, WebP e PDF) alle segnalazioni e alle comunicazioni, con l'accesso e l'approvazione dei file nuovi
+- Commenti alle comunicazioni, nel pannello e nel portale, con la moderazione per ogni comunicazione e segnalazione
+- Comunicazioni programmate per un giorno e un'ora, che partono se i processi pianificati del server sono attivi, e «Chiedi la presa visione» (nessuna delle due ha valore legale)
+- La posta dello studio o la casella PEC per le email del programma; le email di ricevute, lettere, avvisi del portale e inviti rimaste in coda da più di 3 giorni non partono più da sole: si sceglie quali mandare dal compito in cima all'«Action inbox»
+- Ricevuta di pagamento con lo stato del bollo e una nota, l'originale e poi le copie, stampata o inviata, anche in blocco dalla pagina «Ricevute»
+- «Altro incasso» per il denaro che entra da chi non è un condòmino (l'affitto dell'antenna, gli interessi del conto)
+
 ### Modulo contabilità gestionale e struttura
 
 - Gestione palazzine, scale e immobili
@@ -110,7 +146,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Motore a cascata dinamico (Inquilino → Usufruttuario → Proprietario)
 - Gestione intelligente scoperti documentati per unità immobiliari vuote
 - Libro giornale sfogliabile con ricerca, filtri per periodo e stato, e verifica del pareggio
-- Stato patrimoniale con diagnosi in linguaggio corrente degli sbilanci e correzione sul posto
+- Rendiconto con la situazione patrimoniale (già «Stato patrimoniale») e, nella scheda «Controlli», la diagnosi in linguaggio corrente degli sbilanci con il modo di rimediare
 - Giroconti fra conti correnti e fondi, con protocollo, anteprima e storno
 - Ritenute d'acconto e modello F24: scadenzario per soglia, delega e chiusura in partita doppia
 - Contributi già versati dai condòmini scomputati dal riparto, con distribuzione per millesimi
@@ -121,7 +157,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Note di credito collegate alla fattura che rettificano: da lì la fattura vale al netto della nota
 - Incassi con «Versato da», quando il bonifico l'ha fatto un'altra persona del condominio, e rimborso del credito dall'estratto conto
 - Voci di entrata, come l'affitto dell'antenna, che riducono la spesa da ripartire
-- Prima nota con il saldo progressivo, e mastrino di ogni conto con il riporto e la contropartita di ogni riga
+- Registro di contabilità (già «Prima nota») con il saldo progressivo, e mastrino di ogni conto con il riporto e la contropartita di ogni riga
 - Dettaglio del riparto registrato alla generazione del piano rate, voce per voce e persona per persona
 
 ### Suite documentale e Stampe PDF
@@ -137,7 +173,13 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - **Estratto Conto del Condòmino:** saldi e sequenza completa dei movimenti dell'esercizio
 - **Modello F24 e prospetto per l'home banking:** con l'elenco dei pagamenti che ogni delega versa
 - **Prospetto degli oneri accessori:** per ogni conduttore, le voci a suo carico divise sui giorni di conduzione, e chi rimborsa chi
-- **Prima nota, libro giornale e libro mastro:** i registri contabili, con il mastrino di ogni conto
+- **Registro di contabilità, libro giornale e libro mastro:** i registri contabili, con il mastrino di ogni conto
+- **Convocazione e verbale dell'assemblea:** le lettere da stampare e il verbale composto dal modello, da firmare e registrare
+- **Fascicolo del rendiconto:** in un solo PDF le parti che scegli
+- **Foglio del conguaglio:** la proposta per persona, da stampare o da mandare per email
+- **Lettere di recupero dei crediti:** promemoria, sollecito, diffida e messa in mora
+- **Ricevuta di pagamento:** l'originale e le copie, con lo stato del bollo
+- **Testata dello studio:** quando in «Impostazioni Stampe PDF» scrivi il nome dello studio, in testa a tutte le stampe (tranne il modello F24) ci sono lo studio con logo e dati e, a destra, il condominio o il destinatario; una «carta» decide come esce la testata, anche con la carta intestata dello studio
 
 ---
 
@@ -164,7 +206,9 @@ Alcune guide per cominciare:
 - **Primi passi:** [esercizi e gestioni](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importare i dati da un altro gestionale](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelle millesimali](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [piano dei conti](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [ruoli e permessi](https://kondomanager.com/docs/roles.html)
 - **Rate e incassi:** [creare un piano rate](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [scadenze delle rate](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [registrare un incasso](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [subentro: vendita e cambio inquilino](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Fatture e ritenute:** [registrare una fattura passiva](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importare una fattura dal file XML](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [pagare il fornitore](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [ritenuta d'acconto](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [versare le ritenute con l'F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
-- **Registri:** [prima nota](https://kondomanager.com/docs/prima-nota-condominio.html), [libro giornale](https://kondomanager.com/docs/libro-giornale-condominio.html), [mastrino di un conto](https://kondomanager.com/docs/mastrino-conto-condominio.html), [stato patrimoniale](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [tutte le stampe](https://kondomanager.com/docs/stampe-condominio.html)
+- **Registri:** [registro di contabilità (la prima nota)](https://kondomanager.com/docs/prima-nota-condominio.html), [libro giornale](https://kondomanager.com/docs/libro-giornale-condominio.html), [mastrino di un conto](https://kondomanager.com/docs/mastrino-conto-condominio.html), [situazione patrimoniale](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [tutte le stampe](https://kondomanager.com/docs/stampe-condominio.html)
+- **Assemblee e rendiconto:** [preparare e convocare l'assemblea](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [la sala: presenze, deleghe e voto](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [il verbale e le delibere](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [il rendiconto per l'assemblea](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [il registro delle modifiche](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Recupero dei crediti e comunicazioni:** [recupero dei crediti e interessi di mora](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [interessi di mora con un accordo di rientro](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [condòmino deceduto: interessi e spese agli eredi](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [comunicazioni ai condòmini](https://kondomanager.com/docs/comunicazioni-condominio.html), [la ricevuta di pagamento](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
 
@@ -186,6 +230,8 @@ Per maggiori dettagli, visita la [guida ufficiale all'installazione](https://kon
 Il sistema di aggiornamento automatico porta l'installazione alla versione nuova dal pannello di amministrazione, in due passaggi: «Scarica e installa» mette i file nuovi, poi, nella pagina di conferma, «Aggiorna il database» porta il database alla versione nuova, con la copia di sicurezza del database proposta prima delle migrazioni, se si parte dalla 1.10.0 o da una versione successiva.
 
 **Attenzione:** Se non configuri i processi `CronJob`, l'aggiornamento automatico non funzionerà.
+
+**Se parti dalla 1.11.0:** il passaggio «Scarica e installa» lo guida ancora la 1.11.0, e chiudendo la pagina può fermarsi a metà: resta sulla pagina fino alla fine, e se si ferma aggiorna con il file di installazione. Dalla 1.12.0 in poi «Scarica e installa» non si ferma più se chiudi la pagina.
 
 ### Configurazione CronJob
 
@@ -358,6 +404,9 @@ Se preferisci aggiornare manualmente, segui rigorosamente questi passaggi per ga
 > ⚠️ **Se stai salendo dalla 1.9.x alla 1.10.0, il `composer install` non è facoltativo.** La 1.10 porta Livewire dalla versione 3 alla 4: finché le dipendenze restano quelle vecchie, ogni comando `php artisan` si ferma con `Attribute [livewire] does not exist`. Il database non viene toccato — l'errore arriva prima delle migrazioni — e si esce completando l'aggiornamento delle dipendenze. Per questo i comandi qui sotto sono **una catena sola**.
 
 > ⚠️ **Se stai salendo dalla 1.10.0 alla 1.11.0**, la catena usa `php artisan kondomanager:aggiorna` al posto di `php artisan migrate --force`: con le sole migrazioni resterebbero indietro il permesso nuovo «Importa dati» e i codici della classificazione ATECO. Dopo l'aggiornamento controlla nel `.env` che `APP_URL` sia l'indirizzo con cui apri il gestionale, con `https://` se il gestionale è in https: lo usano i link delle mail del reset della password e della verifica dell'email. Se il gestionale sta dietro un proxy, per `TRUSTED_PROXIES` il valore consigliato è `PRIVATE_SUBNETS`, che però non copre un proxy con un indirizzo pubblico: per quello si scrive l'elenco dei suoi indirizzi; `.env.example` sconsiglia `*`.
+
+> ⚠️ **Se stai salendo dalla 1.11.0 alla 1.12.0**, l'aggiornamento tocca il database: la catena qui sotto applica da sola 117 migrazioni nuove (95 del database e 22 delle impostazioni) e riscrive alcuni dati, ma nessun importo registrato cambia. Fai prima il backup del database (il passo 1 qui sotto), e dopo l'aggiornamento ricarica le pagine già aperte. Con Docker l'immagine nuova usa PHP 8.4.28: va aggiornata.
+
 
 1. **Backup database (Raccomandato)**
 ```bash

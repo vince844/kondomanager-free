@@ -6,6 +6,7 @@
 namespace App\Http\Requests\Allegati;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AllegatiIndexRequest extends FormRequest
 {
@@ -34,7 +35,9 @@ class AllegatiIndexRequest extends FormRequest
             'autore'        => ['sometimes', 'nullable', 'string', 'max:255'],
             'dal'           => ['sometimes', 'nullable', 'date'],
             'al'            => ['sometimes', 'nullable', 'date'],
-            'per_page'      => ['sometimes', 'nullable', 'integer', 'in:10,15,25,50,100'],
+            // I valori del menu della pagina, da config/pagination.php come nei commenti: con una lista scritta qui
+            // 20, 30 e 40 venivano rifiutati, e la pagina tornava all'inizio senza i filtri.
+            'per_page'      => ['sometimes', 'nullable', 'integer', Rule::in(config('pagination.consentite', [10, 15, 20, 30, 40, 50, 100]))],
         ];
     }
 

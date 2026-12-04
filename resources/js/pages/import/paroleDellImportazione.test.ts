@@ -42,3 +42,24 @@ describe('Le schermate che non scrivono (759, voce 9)', () => {
         expect(anteprima).toContain('Importa {{ props.anteprima.totale_record }} record');
     });
 });
+
+/**
+ * Coda 939 (1.12.0 stabile): la guida contava «tre stampe» di Danea e non nominava il «Bilancio consuntivo per conto», da cui
+ * l'importatore prende i capitoli di spesa. Le stampe sono quattro, come dice la pagina pubblica dell'importazione.
+ */
+describe('Le stampe di Danea sono quattro (Coda 939)', () => {
+    const tipi = fs.readFileSync('app/Services/Import/ReportType.php', 'utf8');
+
+    test('la guida non dice più «tre stampe» e nomina il «Bilancio consuntivo per conto»', () => {
+        expect(guida).not.toMatch(/[Tt]re stampe/);
+        expect(guida).toContain('Quattro stampe esportate in Excel');
+        expect(guida).toContain('Servono quattro stampe');
+        expect(guida).toContain('<strong>Bilancio consuntivo per conto</strong>');
+        expect(guida).toContain('dal «Bilancio consuntivo per conto»');
+    });
+
+    test('il fatto su cui poggia: l\'importatore riconosce quella stampa e ne prende i capitoli', () => {
+        expect(tipi).toContain("self::BilancioConsuntivo => 'Bilancio consuntivo per conto'");
+        expect(tipi).toContain("self::BilancioConsuntivo => 'Struttura dei capitoli di spesa'");
+    });
+});

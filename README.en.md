@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.11.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Community-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -81,6 +81,42 @@ You can view a demo of the project at the following address:
 - Succession splits the deceased's share among the heirs by quota, legacy included; a sale can reserve the usufruct to the seller
 - Ancillary charges statement in PDF for each tenant, with who reimburses whom
 
+### Assemblies and Change Log
+
+- Assemblies from the notice to the minutes: the archive by year and the preparation in six steps, from «Date e ordine del giorno» (dates and agenda) to «Delibere eseguite» (resolutions carried out), with the list of what is missing to move on
+- A notice for each co-owner by a means listed in art. 66 of the implementing provisions (certified email, registered mail, delivery by hand, fax): letters to print or certified emails from the firm's mailbox, then «Registra la spedizione» (record the dispatch)
+- The assembly room, which opens on the day of the first call: attendance and proxies, with a bar saying how many owners and how many thousandths are needed at the current call; you can work without a connection too, if the room was opened beforehand with a connection, at an https address and not in a private window (every action is saved in the browser and sent when the connection returns)
+- Voting, outcome and resolution; minutes composed from the template with the room's data, to print, have signed and record; register of minutes and register of appointment and revocation
+- The thirty days to challenge a resolution (art. 1137 c.c.) counted person by person
+- Change log: who changed what and when, with the value before and after, in the records, the accounts, the documents and the users; nobody can edit it from the program, not even the administrator: the only exceptions are the blanking of a person's data on a deletion request and the removal of the oldest rows (10 years by default); «Verifica l'integrità» (check the integrity) says whether a row was changed outside it
+- Two-step verification, which you can require of those entering the panel (not required by default), and the email «Nuovo accesso al tuo account» (new sign-in to your account) from a new device
+
+### Annual Report, Balancing Adjustment and Meter Readings
+
+- «Rendiconto» (annual report) in eight tabs, from «Sintesi» (summary) to «Nota sintetica» (summary note): every check says «torna» (it adds up), «non torna» (it does not), «da leggere» (to be read) or «non calcolato» (not calculated), with the figures
+- «Ferma per l'assemblea» (freeze for the assembly) keeps the version with that day's figures; «Scarica il fascicolo» (download the file) joins in one PDF the parts you choose
+- Summary note: the program proposes the facts it knows from the accounts; what it cannot know (contracts, insurance policies, pending lawsuits) is written by the administrator; the bank balance check proposes the causes of the difference it finds in the transactions
+- Balancing adjustment («Conguaglio»): for each person, the year's expenses that fall to them, plus the personal expenses not yet requested, minus what the instalment plans ask; expenses are split by days when a unit changes owner or tenant; the sheet is printed or sent by email as a proposal, not as a request for payment
+- Year-end readings: initial and final reading of the main meter and of every table read by a meter; the program does the subtraction and divides the expense by the consumption
+
+### Credit Recovery
+
+- «Rate scadute» (overdue instalments): one row per person, with the overdue amount by band (1–30, 31–90, over 90 days), the oldest delay, the last letter and the repayment agreement
+- Reminder, follow-up, formal demand and notice of default from a template that can be changed at each sending; by email, by certified email or printed, according to the type, and before sending you see who receives what
+- The six months to act (art. 1129, paragraph 9, c.c.): for each overdue instalment the two dates, and the dashboard lists the nearest ones; the program never sends a letter by itself
+- Repayment agreements with a calendar of instalments, which the payments fill starting from the oldest instalment
+- Late-payment interest calculated for the people you choose, at the legal rate or at the rate of the condominium's rule, with no interest on interest and expenses (for the debt inherited by heirs an option includes them); it becomes a charge only when you record it
+- After a succession the inherited debt passes to the heirs, in the reminders and letters
+
+### Communications, Receipts and Mail
+
+- Attachments (JPG, PNG, WebP and PDF) to fault reports and communications, with access and approval of new files
+- Comments on communications, in the panel and in the portal, with moderation for each communication and fault report
+- Communications scheduled for a day and an hour, which go out if the server's scheduled processes are running, and «Chiedi la presa visione» (ask for confirmation of reading) (neither has legal value)
+- The firm's mail or the certified-email mailbox for the program's emails; emails for receipts, letters, portal notices and invitations left in the queue for more than 3 days no longer go out by themselves: you choose which to send from the task at the top of the «Action inbox»
+- Payment receipt with the stamp status and a note, the original and then the copies, printed or sent, also in bulk from the «Ricevute» (receipts) page
+- «Altro incasso» (other receipt) for money coming in from someone who is not an owner (the rent for an antenna, the account's interest)
+
 ### Accounting and Structure Module
 
 - Management of buildings, stairways and properties
@@ -110,7 +146,7 @@ You can view a demo of the project at the following address:
 - Dynamic cascading engine (Tenant → Usufructuary → Owner)
 - Smart management of documented shortfalls for vacant units
 - Browsable general journal with search, period and status filters, and balance verification
-- Balance sheet with plain-language diagnosis of imbalances and on-the-spot correction
+- «Rendiconto» (annual report) with the balance sheet (formerly «Stato patrimoniale») and, in the «Controlli» (checks) tab, the plain-language diagnosis of imbalances with how to put them right
 - Transfers between bank accounts and funds, with protocol number, preview and reversal
 - Withholding tax and F24 tax form: threshold-based schedule, payment slip and double-entry closure
 - Contributions already paid in by owners netted off the breakdown, distributed by thousandths
@@ -121,7 +157,7 @@ You can view a demo of the project at the following address:
 - Credit notes linked to the invoice they correct: from then on the invoice counts net of the credit note
 - Receipts with «Versato da» (paid by), when another person in the condominium made the transfer, and credit refunds from the account statement
 - Income items, such as the rent for an antenna, that reduce the expense to be allocated
-- Cash book (Prima nota) with a running balance, and the ledger of every account with the balance brought forward and the counter-entry of each line
+- Accounting register «Registro di contabilità» (formerly «Prima nota», the cash book) with a running balance, and the ledger of every account with the balance brought forward and the counter-entry of each line
 - Allocation detail recorded when the payment plan is generated, item by item and person by person
 
 ### Document Suite and PDF Reports
@@ -137,7 +173,13 @@ You can view a demo of the project at the following address:
 - **Owner's Account Statement:** balances and the full sequence of the year's transactions
 - **F24 tax form and home-banking summary:** with the list of the payments each slip settles
 - **Ancillary Charges Statement:** for each tenant, the items charged to them split by the days of the lease, and who reimburses whom
-- **Cash Book, General Journal and General Ledger:** the accounting registers, with the ledger of every account
+- **Accounting Register, General Journal and General Ledger:** the accounting registers, with the ledger of every account
+- **Notice and Minutes of the Assembly:** the letters to print and the minutes composed from the template, to sign and record
+- **Annual Report File:** in a single PDF the parts you choose
+- **Balancing Adjustment Sheet:** the proposal for each person, to print or send by email
+- **Credit Recovery Letters:** reminder, follow-up, formal demand and notice of default
+- **Payment Receipt:** the original and the copies, with the stamp status
+- **Firm Header:** when you write the firm's name in «Impostazioni Stampe PDF» (PDF print settings), at the top of every report (except the F24 form) there are the firm with logo and details and, on the right, the condominium or the addressee; a «carta» (letterhead style) decides how the header looks, also with the firm's own letterhead
 
 ---
 
@@ -164,7 +206,9 @@ Some guides to get started (in Italian):
 - **First steps:** [financial years and managements](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importing data from another program](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [millesimal tables](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [chart of accounts](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [roles and permissions](https://kondomanager.com/docs/roles.html)
 - **Instalments and receipts:** [creating a payment plan](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [instalment due dates](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [recording a receipt](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [ownership transfer: sale and change of tenant](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Invoices and withholding tax:** [recording a purchase invoice](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importing an invoice from the XML file](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [paying the supplier](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [withholding tax](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [paying withholding tax with the F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
-- **Registers:** [cash book](https://kondomanager.com/docs/prima-nota-condominio.html), [general journal](https://kondomanager.com/docs/libro-giornale-condominio.html), [ledger of an account](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balance sheet](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [all the reports](https://kondomanager.com/docs/stampe-condominio.html)
+- **Registers:** [accounting register (the cash book)](https://kondomanager.com/docs/prima-nota-condominio.html), [general journal](https://kondomanager.com/docs/libro-giornale-condominio.html), [ledger of an account](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balance sheet](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [all the reports](https://kondomanager.com/docs/stampe-condominio.html)
+- **Assemblies and annual report:** [preparing and calling the assembly](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [the room: attendance, proxies and vote](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [the minutes and the resolutions](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [the annual report for the assembly](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [the change log](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Credit recovery and communications:** [credit recovery and late-payment interest](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [late-payment interest with a repayment agreement](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [deceased owner: interest and expenses to the heirs](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [communications to owners](https://kondomanager.com/docs/comunicazioni-condominio.html), [the payment receipt](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
 
@@ -186,6 +230,8 @@ For more details, visit the [official installation guide](https://kondomanager.c
 The automatic update system brings the installation to the new version from the administration panel, in two steps: «Scarica e installa» (download and install) puts the new files in place, then, on the confirmation page, «Aggiorna il database» (update the database) brings the database to the new version, with the safety copy of the database offered before the migrations, when starting from 1.10.0 or a later version.
 
 **Warning:** If you don't configure `CronJob` processes, automatic updates will not work.
+
+**If you start from 1.11.0:** the «Scarica e installa» (download and install) step is still driven by 1.11.0, and closing the page can stop it halfway: stay on the page until the end, and if it stops, update with the installer file. From 1.12.0 onwards «Scarica e installa» no longer stops if you close the page.
 
 ### CronJob Configuration
 
@@ -358,6 +404,9 @@ If you prefer to update manually, strictly follow these steps to ensure compatib
 > ⚠️ **If you are moving from 1.9.x to 1.10.0, `composer install` is not optional.** Version 1.10 moves Livewire from 3 to 4: while the dependencies are still the old ones, every `php artisan` command stops with `Attribute [livewire] does not exist`. The database is not touched — the error comes before the migrations — and the way out is to finish updating the dependencies. That is why the commands below are **a single chain**.
 
 > ⚠️ **If you are moving from 1.10.0 to 1.11.0**, the chain uses `php artisan kondomanager:aggiorna` instead of `php artisan migrate --force`: with the migrations alone, the new «Importa dati» (import data) permission and the codes of the ATECO classification would be left behind. After the update check in the `.env` that `APP_URL` is the address you open the application with, with `https://` if the application runs on https: the links in the password reset and email verification e-mails use it. If the application sits behind a proxy, the recommended value for `TRUSTED_PROXIES` is `PRIVATE_SUBNETS`, which however does not cover a proxy with a public address: for that one you write the list of its addresses; `.env.example` advises against `*`.
+
+> ⚠️ **If you are moving from 1.11.0 to 1.12.0**, the update touches the database: the chain below applies 117 new migrations on its own (95 for the database and 22 for the settings) and rewrites some data, but no recorded amount changes. Back up the database first (step 1 below), and after the update reload the pages you already had open. With Docker the new image uses PHP 8.4.28: it has to be updated.
+
 
 1. **Database Backup (Recommended)**
 ```bash

@@ -71,7 +71,7 @@ defineEmits(['update:open']);
               <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
                 <p class="mb-1 font-semibold text-slate-900 dark:text-white">1 · Da Danea Domustudio</p>
                 <p>
-                  Tre stampe esportate in Excel. È la strada più completa: porta anche i saldi con
+                  Quattro stampe esportate in Excel. È la strada più completa: porta anche i saldi con
                   il totale su cui verificarli, e la struttura dei capitoli di spesa.
                 </p>
               </div>
@@ -96,7 +96,7 @@ defineEmits(['update:open']);
               <FileSpreadsheet class="h-5 w-5" /> Strada 1 · cosa esportare da Danea
             </h3>
             <p class="mb-3">
-              Servono tre stampe, esportate in Excel. Caricale
+              Servono quattro stampe, esportate in Excel. Caricale
               <strong>tutte insieme</strong>: al riconoscimento ci penso io.
             </p>
             <ul class="space-y-2">
@@ -113,6 +113,11 @@ defineEmits(['update:open']);
                 <strong>Consuntivo ripartizioni per unità / anagrafica</strong> dell'ultimo
                 esercizio chiuso — i saldi di apertura. È anche il file che porta il
                 <strong>totale su cui verificarli</strong>.
+              </li>
+              <li class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <strong>Bilancio consuntivo per conto</strong> — i capitoli di spesa e le loro voci.
+                Entrano con gli importi a zero: la spesa dell'anno scorso resta scritta nella
+                descrizione di ogni voce, come riferimento per il preventivo.
               </li>
             </ul>
             <p class="mt-3 text-slate-600 dark:text-slate-400">
@@ -324,7 +329,7 @@ defineEmits(['update:open']);
               <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
                 <p><strong>Il preventivo di spesa, se compili il modello a mano.</strong></p>
                 <p class="mt-1">Non te lo chiedo apposta: è l'unica cosa che stai per decidere tu, e c'è una schermata fatta per quello.</p>
-                <p class="mt-1">Dai file di Danea invece i capitoli entrano, perché la stampa che li porta ce l'hai già.</p>
+                <p class="mt-1">Dai file di Danea invece i capitoli entrano, dal «Bilancio consuntivo per conto»: la stampa che li porta ce l'hai già.</p>
                 <p class="mt-1">In entrambi i casi gli <strong>importi entrano a zero</strong>: un consuntivo è la fotografia dell'anno scorso, non il budget di quest'anno.</p>
               </div>
             </div>

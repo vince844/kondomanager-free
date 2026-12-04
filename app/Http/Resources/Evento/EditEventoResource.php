@@ -36,7 +36,7 @@ class EditEventoResource extends JsonResource
                 return [
                     'frequency' => $this->ricorrenza->frequency,
                     'interval'  => $this->ricorrenza->interval,
-                    'by_day'    => $this->ricorrenza->by_day ?? [],
+                    'by_day'    => $this->ricorrenza->giorni(), // un elenco anche per le serie scritte prima (Coda 925)
                     'until'     => $this->ricorrenza->until 
                     ? Carbon::parse($this->ricorrenza->until)->format('Y-m-d\TH:i') 
                     : null,
