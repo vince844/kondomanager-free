@@ -218,7 +218,7 @@ Per gli utenti meno esperti o per installazioni veloci su hosting condivisi (cPa
 
 ### 1. Nuova installazione guidata
 
-1. Scarica il [file di installazione](https://kondomanager.short.gy/km-installer) dal sito ufficiale di Kondomanager
+1. Scarica il [file di installazione](https://kondomanager.com/docs/installation-wizard.html#download) dal sito ufficiale di Kondomanager
 2. Estrai e carica il file `index.php` nella **root** del tuo server (via FTP o File Manager su cPanel).
 3. Apri il browser all'indirizzo: `https://tuosito.com/index.php`.
 4. Segui la procedura guidata a schermo.
@@ -294,7 +294,7 @@ La configurazione salvata dal pannello ha **precedenza** sul file `.env` e può 
 I passaggi non dipendono dalla versione di partenza: sono gli stessi per qualunque aggiornamento manuale dalla 1.8.0 in avanti.
 
 1. Assicurati di avere un backup del `database` e dei file della cartella `storage`
-2. Scarica il [file di aggiornamento](https://kondomanager.short.gy/km-installer) dal sito ufficiale di Kondomanager
+2. Scarica il [file di aggiornamento](https://kondomanager.com/docs/aggiornare-kondomanager.html#mano) dal sito ufficiale di Kondomanager
 3. Estrai e carica il file `index.php` nella root del tuo server
 4. Apri il browser all'indirizzo: `https://tuosito.com/index.php`
 5. Il sistema rileverà automaticamente la versione precedente installata.

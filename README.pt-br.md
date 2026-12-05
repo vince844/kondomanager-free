@@ -218,7 +218,7 @@ Para utilizadores menos experientes ou para instalações rápidas em alojamento
 
 ### 1. Nova Instalação Guiada
 
-1. Descarregue o [ficheiro de instalação](https://kondomanager.short.gy/km-installer) do site oficial do Kondomanager
+1. Descarregue o [ficheiro de instalação](https://kondomanager.com/docs/installation-wizard.html#download) do site oficial do Kondomanager
 2. Extraia e carregue o ficheiro `index.php` na **raiz** do seu servidor (via FTP ou Gestor de Ficheiros no cPanel).
 3. Abra o navegador no endereço: `https://seusite.com/index.php`.
 4. Siga o procedimento guiado no ecrã.
@@ -294,7 +294,7 @@ A configuração guardada no painel tem **precedência** sobre o ficheiro `.env`
 Os passos abaixo não dependem da versão de origem: são os mesmos para qualquer atualização manual a partir da 1.8.0.
 
 1. Certifique-se de ter uma cópia de segurança da `base de dados` e dos ficheiros da pasta `storage`
-2. Descarregue o [ficheiro de atualização](https://kondomanager.short.gy/km-installer) do site oficial do Kondomanager
+2. Descarregue o [ficheiro de atualização](https://kondomanager.com/docs/aggiornare-kondomanager.html#mano) do site oficial do Kondomanager
 3. Extraia e carregue o ficheiro `index.php` na raiz do seu servidor
 4. Abra o navegador no endereço: `https://seusite.com/index.php`.
 5. O sistema detetará automaticamente a versão anterior instalada.

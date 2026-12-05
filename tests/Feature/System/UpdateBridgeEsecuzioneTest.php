@@ -380,7 +380,7 @@ it('la pagina aperta senza invio non offre un modulo di avvio e rimanda al gesti
         ->and($esito['pagina'])->not->toContain('<form')
         ->and($esito['pagina'])->not->toContain('name="token"')
         ->and($esito['pagina'])->toContain('href="/system/upgrade"')
-        ->and($esito['pagina'])->toContain('https://kondomanager.short.gy/km-installer')
+        ->and($esito['pagina'])->toContain('https://kondomanager.com/docs/aggiornare-kondomanager.html#mano')
         ->and(file_get_contents(ponteEsecPercorsoScambio($this->ponteBase)))->toBe($scambio);
 });
 
@@ -402,7 +402,7 @@ it('senza file di scambio risponde 503 con lo stesso rimando', function (string 
     expect($esito['codice'])->toBe('503')
         ->and($esito['pagina'])->toContain('File mancante')
         ->and($esito['pagina'])->toContain('href="/system/upgrade"')
-        ->and($esito['pagina'])->toContain('https://kondomanager.short.gy/km-installer')
+        ->and($esito['pagina'])->toContain('https://kondomanager.com/docs/aggiornare-kondomanager.html#mano')
         ->and($esito['pagina'])->not->toContain('Download pacchetto');
 })->with(['GET', 'POST']);
 
@@ -419,7 +419,7 @@ it('senza artisan nella radice risponde 503 e dice che manca artisan, anche se i
         ->and($esito['pagina'])->not->toContain('File mancante')
         ->and($esito['pagina'])->not->toContain('Download pacchetto')
         ->and($esito['pagina'])->toContain('href="/system/upgrade"')
-        ->and($esito['pagina'])->toContain('https://kondomanager.short.gy/km-installer')
+        ->and($esito['pagina'])->toContain('https://kondomanager.com/docs/aggiornare-kondomanager.html#mano')
         ->and(file_get_contents(ponteEsecPercorsoScambio($this->ponteBase)))->toBe($scambio)
         // Finché la radice non è nota il registro sta accanto al ponte.
         ->and((string) file_get_contents($this->ponteBase.'/radice/public/install.log'))->toContain('Project root not found');
@@ -507,7 +507,7 @@ it('rifiuta un file di scambio scaduto, anche con il token giusto, e si chiude',
 
     expect($esito['pagina'])->toContain('è scaduto')
         ->and($esito['pagina'])->not->toContain('Download pacchetto')
-        ->and($esito['pagina'])->toContain('https://kondomanager.short.gy/km-installer');
+        ->and($esito['pagina'])->toContain('https://kondomanager.com/docs/aggiornare-kondomanager.html#mano');
     ponteEsecChiuso($this->ponteBase);
 });
 
@@ -571,7 +571,7 @@ it('a un errore di scarico toglie il file di scambio, si riduce alla firma 410 e
     // Il token giusto e non scaduto avvia davvero lo scarico, che fallisce sull'indirizzo muto.
     expect($esito['pagina'])->toContain('Download pacchetto v9.9.9')
         ->and($esito['pagina'])->toContain('Download failed')
-        ->and($esito['pagina'])->toContain('https://kondomanager.short.gy/km-installer');
+        ->and($esito['pagina'])->toContain('https://kondomanager.com/docs/aggiornare-kondomanager.html#mano');
     ponteEsecChiuso($this->ponteBase);
 
     // Della prova resta solo il registro: niente archivio a metà, niente cartelle di lavoro.

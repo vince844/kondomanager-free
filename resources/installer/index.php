@@ -122,7 +122,7 @@ HTML;
 $rimandoInstallatore = <<<HTML
 <div class="hint">
     <strong>L'aggiornamento non riparte?</strong>
-    <p>Puoi aggiornare con il <a href="https://kondomanager.short.gy/km-installer" target="_blank" rel="noopener">file standalone di setup</a>
+    <p>Puoi aggiornare con il <a href="https://kondomanager.com/docs/aggiornare-kondomanager.html#mano" target="_blank" rel="noopener">file standalone di setup</a>
     (sempre l'ultima versione ufficiale): va bene sia per una nuova installazione sia per
     aggiornarne una esistente &mdash; riconosce da solo il caso dalla presenza del file
     <span class="code">.env</span> e, in aggiornamento, <strong>preserva database, storage

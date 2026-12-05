@@ -218,7 +218,7 @@ For less experienced users or for quick installations on shared hosting (cPanel,
 
 ### 1. New Guided Installation
 
-1. Download the [installation file](https://kondomanager.short.gy/km-installer) from the official Kondomanager website
+1. Download the [installation file](https://kondomanager.com/docs/installation-wizard.html#download) from the official Kondomanager website
 2. Extract and upload the `index.php` file to the **root** of your server (via FTP or File Manager on cPanel).
 3. Open your browser at: `https://yoursite.com/index.php`.
 4. Follow the on-screen guided procedure.
@@ -294,7 +294,7 @@ The configuration saved from the panel takes **precedence** over the `.env` file
 The steps below do not depend on the version you are coming from: they are the same for any manual update from 1.8.0 onwards.
 
 1. Make sure you have a backup of the `database` and files in the `storage` folder
-2. Download the [update file](https://kondomanager.short.gy/km-installer) from the official Kondomanager website
+2. Download the [update file](https://kondomanager.com/docs/aggiornare-kondomanager.html#mano) from the official Kondomanager website
 3. Extract and upload the `index.php` file to the root of your server
 4. Open your browser at: `https://yoursite.com/index.php`.
 5. The system will automatically detect the previously installed version.
