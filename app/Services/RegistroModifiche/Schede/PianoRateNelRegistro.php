@@ -53,8 +53,9 @@ final class PianoRateNelRegistro extends SchedaNelRegistro
         'giorno_dei_lavori' => 'data',
     ];
 
-    /** Non in pagina: il condominio dall'indirizzo, le note (nel modulo ma senza campo), la scelta dei saldi (JSON senza parola: la riga del gesto la dice). */
-    public const ESCLUSI = ['condominio_id', 'note', 'saldi_config'];
+    /** Non in pagina: il condominio dall'indirizzo, le note (nel modulo ma senza campo), la scelta dei saldi e le regole della distribuzione per
+     *  percentuale o importo (JSON senza parola: la riga del gesto la dice). */
+    public const ESCLUSI = ['condominio_id', 'note', 'saldi_config', 'regole_rate'];
 
     /** Chi ha approvato e quando (la riga stessa li dice), il contesto, i saldi alla creazione, l'esercizio della pagina, le quote non assegnate, la natura. */
     public const DEL_PROGRAMMA = ['attivo', 'approvato_da_user_id', 'approvato_il', 'contesto_creazione', 'applica_saldi', 'esercizio_id',
