@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { apriAlGiorno, calendarioAperto, scegliIlGiorno } from '@/components/campoGiornoDiProva';
+import { apriAlGiorno, calendarioAperto, giornoMostrato, scegliIlGiorno } from '@/components/campoGiornoDiProva';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
@@ -119,7 +119,7 @@ describe('la finestra del memo', () => {
         await monta();
         (campo('ricordamelo') as HTMLButtonElement).click();
         await flushPromises();
-        expect((campo('giorno-memo').textContent ?? '').trim()).toBe('27/11/2026');
+        expect(giornoMostrato(campo('giorno-memo'))).toBe('27/11/2026');
         const ieri = await apriAlGiorno(campo('giorno-memo'), '2026-11-19');
         expect(ieri.hasAttribute('data-disabled')).toBe(true);
         expect(document.body.querySelector('[data-value="2026-11-20"]')!.hasAttribute('data-disabled')).toBe(false);
@@ -148,7 +148,7 @@ describe('la finestra del memo in modifica (decisione 574, dal menu del punto ne
             assegnato_a: null, origine_tipo: 'fattura_passiva', origine_id: 45 };
         w = mount(Finestra, { attachTo: document.body, props: { open: true, condominioId: 3, memo } });
         await flushPromises();
-        expect((campo('giorno-memo').textContent ?? '').trim()).toBe('02/11/2026');
+        expect(giornoMostrato(campo('giorno-memo'))).toBe('02/11/2026');
         expect(testo()).toContain('Il giorno è già passato: scegli oggi o un giorno dopo.');
         expect((campo('salva-memo') as HTMLButtonElement).disabled).toBe(true);
         await scegliIlGiorno(campo('giorno-memo'), '2026-11-20');

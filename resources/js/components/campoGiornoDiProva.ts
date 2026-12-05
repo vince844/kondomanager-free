@@ -9,18 +9,25 @@
  */
 import { flushPromises } from '@vue/test-utils';
 
-type Pulsante = Element | { element: Element };
+type Campo = Element | { element: Element };
 
-const elemento = (p: Pulsante): HTMLElement => ('element' in p ? p.element : p) as HTMLElement;
+const elemento = (c: Campo): HTMLElement => ('element' in c ? c.element : c) as HTMLElement;
 
 /** Il calendario aperto: quello del campo del giorno, portato in fondo alla pagina. */
 export function calendarioAperto(): HTMLElement | null {
     return document.body.querySelector<HTMLElement>('[data-testid="calendario-del-giorno"]');
 }
 
-/** Il giorno scritto sul pulsante, come lo legge l'amministratore: «14/12/2026», o «gg/mm/aaaa» senza giorno. */
-export function giornoMostrato(pulsante: Pulsante): string {
-    return (elemento(pulsante).textContent ?? '').trim();
+/** Il giorno scritto nel campo, come lo legge l'amministratore: «14/12/2026», o il segnaposto «gg/mm/aaaa» senza giorno. */
+export function giornoMostrato(campo: Campo): string {
+    const testo = elemento(campo) as HTMLInputElement;
+
+    return testo.value || testo.placeholder;
+}
+
+/** Il pulsante con l'icona accanto al campo di testo, che apre il calendario. */
+function pulsante(campo: Campo): HTMLElement {
+    return elemento(campo).parentElement!.querySelector<HTMLElement>('[aria-label="Apri il calendario"]')!;
 }
 
 /** La casella di un giorno nel calendario aperto (`aaaa-mm-gg`), nel mese che si vede. */
@@ -29,9 +36,9 @@ export function casellaDelGiorno(iso: string): HTMLElement | null {
 }
 
 /** Apre il calendario del campo e va al mese di `iso` con le frecce; restituisce la casella del giorno. */
-export async function apriAlGiorno(pulsante: Pulsante, iso: string): Promise<HTMLElement> {
+export async function apriAlGiorno(campo: Campo, iso: string): Promise<HTMLElement> {
     if (!calendarioAperto()) {
-        elemento(pulsante).click();
+        pulsante(campo).click();
         await flushPromises();
     }
     const calendario = calendarioAperto();
@@ -54,8 +61,8 @@ export async function apriAlGiorno(pulsante: Pulsante, iso: string): Promise<HTM
 }
 
 /** Sceglie `iso` (`aaaa-mm-gg`) nel campo del giorno; il calendario si chiude. */
-export async function scegliIlGiorno(pulsante: Pulsante, iso: string): Promise<void> {
-    const casella = await apriAlGiorno(pulsante, iso);
+export async function scegliIlGiorno(campo: Campo, iso: string): Promise<void> {
+    const casella = await apriAlGiorno(campo, iso);
     if (casella.hasAttribute('data-disabled')) throw new Error(`il giorno ${iso} è spento nel calendario`);
     casella.click();
     await flushPromises();

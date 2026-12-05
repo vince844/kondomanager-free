@@ -4,20 +4,23 @@
 // @vitest-environment jsdom
 
 /**
- * `CampoGiorno`, il campo del giorno del programma al posto di quello del browser: un pulsante con il giorno e l'icona del calendario, che apre il
- * calendario in italiano (lo stesso dei filtri degli allegati).
+ * `CampoGiorno`, il campo del giorno del programma al posto di quello del browser: un campo di testo dove il giorno si scrive come gg/mm/aaaa, e
+ * l'icona del calendario, che apre il calendario in italiano (lo stesso dei filtri degli allegati).
  *
- * - Il giorno si mostra 14/12/2026, senza giorno «gg/mm/aaaa»; `id`, `aria-label` e `data-testid` vanno al pulsante, `class` al contenitore.
- * - Un giorno scelto nel calendario arriva al `v-model` come `2026-12-14`, e il calendario si chiude; Esc lo chiude senza cambiare niente.
+ * - Il giorno si mostra 14/12/2026, senza giorno il segnaposto «gg/mm/aaaa»; `id`, `aria-label` e `data-testid` vanno al campo di testo, `class` al
+ *   contenitore; l'icona ha la sua etichetta, «Apri il calendario».
+ * - Un giorno scelto nel calendario arriva al `v-model` come `2026-12-14`, e il calendario si chiude; Esc lo chiude senza cambiare niente e torna al testo.
+ * - Il giorno scritto o incollato vale all'uscita dal campo o con Invio, che non invia il modulo; un giorno che non c'è, fuori dai limiti o un campo
+ *   svuotato senza `svuotabile` danno l'errore sotto il campo, e il `v-model` non cambia.
  * - `min` e `max` spengono i giorni fuori: un clic su un giorno spento non cambia niente.
  * - La «×» c'è solo con `svuotabile` e un giorno, e lo toglie (`''`).
- * - Spento, il pulsante non apre il calendario e la «×» non c'è.
- * - Nessuno spostamento per il fuso: con l'ora di Los Angeles e di Kiritimati il giorno mostrato e quello scelto restano gli stessi.
+ * - Spento, non si scrive, l'icona non apre il calendario e la «×» non c'è.
+ * - Nessuno spostamento per il fuso: con l'ora di Los Angeles e di Kiritimati il giorno mostrato, quello scelto e quello scritto restano gli stessi.
  * - Coda 864: al posto del titolo, due menu «Mese» e «Anno»: si salta a un mese lontano senza premere la freccia venticinque volte. I menu seguono le
  *   frecce; gli anni e i mesi fuori da `min` e `max` non ci sono; con un menu aperto Esc chiude il menu e non il calendario.
  *
- * Che cosa non copre: Invio sul pulsante (in jsdom un tasto non diventa un clic; il pulsante è un `<button type="button">`, che il browser apre con Invio
- * e con lo spazio); la misura a 375 pixel e il tema scuro a video.
+ * Che cosa non copre: Invio e lo spazio sull'icona (in jsdom un tasto non diventa un clic; l'icona è un `<button type="button">`, che il browser apre
+ * con Invio e con lo spazio); il cursore mentre si corregge in mezzo al testo; la misura a 375 pixel e il tema scuro a video.
  */
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -26,6 +29,7 @@ import { today } from '@internationalized/date';
 // Come nell'applicazione (`app.ts`): i menu si chiudono dopo la scelta, ed Esc con un menu aperto si ferma al menu.
 import '@/lib/vSelectChiusoDopoLaScelta';
 import '@/lib/vSelectDelProgramma';
+import { giornoItaliano, piuGiorni } from '@/lib/giorno';
 import { apriAlGiorno, calendarioAperto, giornoMostrato, scegliIlGiorno } from './campoGiornoDiProva';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -49,41 +53,82 @@ async function monta(iniziale: string, piu: Record<string, unknown> = {}) {
     w = mount(Contenitore, { attachTo: document.body });
     await flushPromises();
 
-    return { valore, pulsante: () => document.body.querySelector<HTMLButtonElement>('[data-testid="giorno-di-prova"]')! };
+    return {
+        valore,
+        pulsante: () => document.body.querySelector<HTMLInputElement>('[data-testid="giorno-di-prova"]')!,
+        icona: () => document.body.querySelector<HTMLButtonElement>('[data-testid="giorno-di-prova-calendario"]')!,
+    };
 }
 
+/** Scrive nel campo come la tastiera: il testo intero, poi la maschera. */
+async function scrivi(campo: HTMLInputElement, testo: string) {
+    campo.value = testo;
+    campo.dispatchEvent(new InputEvent('input', { inputType: 'insertText', bubbles: true }));
+    await flushPromises();
+}
+
+/** Incolla nel campo: jsdom non ha gli appunti, l'evento porta il testo come `clipboardData`. */
+async function incolla(campo: HTMLInputElement, testo: string) {
+    const evento = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(evento, 'clipboardData', { value: { getData: () => testo } });
+    campo.dispatchEvent(evento);
+    await flushPromises();
+}
+
+/** Esce dal campo: il giorno scritto vale. */
+async function esci(campo: HTMLInputElement) {
+    campo.dispatchEvent(new FocusEvent('blur'));
+    await flushPromises();
+}
+
+/** L'errore sotto il campo, o vuoto. */
+const errore = () => document.body.querySelector('p.text-red-600')?.textContent?.trim() ?? '';
+
 describe('il giorno mostrato', () => {
-    test('con il giorno «14/12/2026», senza «gg/mm/aaaa»; il pulsante porta id, aria-label e data-testid', async () => {
-        const { pulsante, valore } = await monta('2026-12-14');
+    test('con il giorno «14/12/2026», senza «gg/mm/aaaa»; il campo di testo porta id, aria-label e data-testid, l\'icona la sua etichetta', async () => {
+        const { pulsante, icona, valore } = await monta('2026-12-14');
         expect(giornoMostrato(pulsante())).toBe('14/12/2026');
-        expect(pulsante().tagName).toBe('BUTTON');
-        expect(pulsante().getAttribute('type')).toBe('button');
+        expect(pulsante().tagName).toBe('INPUT');
+        expect(pulsante().getAttribute('type')).toBe('text');
         expect(pulsante().id).toBe('giorno-di-prova');
         expect(pulsante().getAttribute('aria-label')).toBe('Il giorno della prova');
+        expect(icona().getAttribute('type')).toBe('button');
+        expect(icona().getAttribute('aria-label')).toBe('Apri il calendario');
         valore.value = '';
         await flushPromises();
         expect(giornoMostrato(pulsante())).toBe('gg/mm/aaaa');
     });
 
-    test('largo quanto il contenitore, alto 32 pixel di serie; `class` cambia il contenitore', async () => {
+    test('largo quanto il contenitore, alto 32 pixel di serie; `class` cambia il contenitore, e la sua altezza la riga del campo', async () => {
         const { pulsante } = await monta('2026-12-14', { class: 'h-9 text-sm sm:w-[190px]' });
-        const contenitore = pulsante().parentElement!;
+        const riga = pulsante().parentElement!;
+        const contenitore = riga.parentElement!;
         expect(contenitore.tagName).toBe('SPAN');
         expect(contenitore.className).toContain('w-full');
-        expect(contenitore.className).toContain('h-9');
-        expect(contenitore.className).not.toContain('h-8');
         expect(contenitore.className).toContain('sm:w-[190px]');
+        expect(contenitore.className).not.toContain('h-9');
+        expect(riga.className).toContain('h-9');
+        expect(riga.className).not.toContain('h-8');
         expect(pulsante().className).toContain('w-full');
         w!.unmount();
         const altro = await monta('');
         expect(altro.pulsante().parentElement!.className).toContain('h-8');
     });
+
+    test('l\'errore sta sotto il campo, nello stesso contenitore: in una griglia accanto all\'ora non prende la colonna dell\'ora', async () => {
+        const { pulsante } = await monta('2026-12-14', { class: 'h-9 text-sm' });
+        const contenitore = pulsante().parentElement!.parentElement!;
+        await scrivi(pulsante(), '31022026');
+        await esci(pulsante());
+        expect(contenitore.querySelector('p.text-red-600')?.textContent).toBe('Il 31/02/2026 non esiste.');
+        expect(contenitore.parentElement!.children).toHaveLength(1);
+    });
 });
 
 describe('la scelta nel calendario', () => {
-    test('il giorno scelto arriva al v-model in ISO, il pulsante lo mostra e il calendario si chiude', async () => {
-        const { valore, pulsante } = await monta('2026-12-14');
-        pulsante().click();
+    test('il giorno scelto arriva al v-model in ISO, il campo lo mostra e il calendario si chiude', async () => {
+        const { valore, pulsante, icona } = await monta('2026-12-14');
+        icona().click();
         await flushPromises();
         expect(calendarioAperto()).not.toBeNull();
         expect(calendarioAperto()!.textContent).toContain('dicembre 2026');
@@ -99,15 +144,37 @@ describe('la scelta nel calendario', () => {
         expect(valore.value).toBe('2026-12-14');
     });
 
-    test('Esc chiude il calendario senza cambiare il giorno', async () => {
-        const { valore, pulsante } = await monta('2026-12-14');
-        pulsante().click();
+    test('Esc chiude il calendario senza cambiare il giorno, e si torna al testo', async () => {
+        const { valore, pulsante, icona } = await monta('2026-12-14');
+        icona().click();
         await flushPromises();
         expect(calendarioAperto()).not.toBeNull();
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await flushPromises();
         expect(calendarioAperto()).toBeNull();
         expect(valore.value).toBe('2026-12-14');
+        expect(document.activeElement).toBe(pulsante());
+    });
+
+    test('il clic sul testo non apre il calendario; Alt+Freccia giù lo apre', async () => {
+        const { pulsante } = await monta('2026-12-14');
+        pulsante().click();
+        await flushPromises();
+        expect(calendarioAperto()).toBeNull();
+        pulsante().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+        await flushPromises();
+        expect(calendarioAperto()).not.toBeNull();
+    });
+
+    test('un giorno scelto nel calendario prende il posto del testo sbagliato e toglie l\'errore', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '31022026');
+        await esci(pulsante());
+        expect(errore()).toBe('Il 31/02/2026 non esiste.');
+        await scegliIlGiorno(pulsante(), '2026-12-20');
+        expect(valore.value).toBe('2026-12-20');
+        expect(giornoMostrato(pulsante())).toBe('20/12/2026');
+        expect(errore()).toBe('');
     });
 });
 
@@ -133,8 +200,8 @@ describe('min e max', () => {
     });
 
     test('senza un giorno il calendario apre sul mese dei limiti', async () => {
-        const { pulsante } = await monta('', { min: '2099-03-10' });
-        pulsante().click();
+        const { icona } = await monta('', { min: '2099-03-10' });
+        icona().click();
         await flushPromises();
         expect(calendarioAperto()!.textContent).toContain('marzo 2099');
     });
@@ -160,10 +227,11 @@ describe('la «×»', () => {
 });
 
 describe('spento', () => {
-    test('il pulsante non apre il calendario, e la «×» non c\'è', async () => {
-        const { pulsante } = await monta('2026-12-14', { disabled: true, svuotabile: true });
+    test('non si scrive, l\'icona non apre il calendario, e la «×» non c\'è', async () => {
+        const { pulsante, icona } = await monta('2026-12-14', { disabled: true, svuotabile: true });
         expect(pulsante().disabled).toBe(true);
-        pulsante().click();
+        expect(icona().disabled).toBe(true);
+        icona().click();
         await flushPromises();
         expect(calendarioAperto()).toBeNull();
         expect(document.body.querySelector('[aria-label="Togli il giorno"]')).toBeNull();
@@ -189,6 +257,10 @@ describe('nessuno spostamento per il fuso', () => {
             await scegliIlGiorno(pulsante(), '2026-03-29');
             expect(valore.value).toBe('2026-03-29');
             expect(giornoMostrato(pulsante())).toBe('29/03/2026');
+            await scrivi(pulsante(), '30032026');
+            await esci(pulsante());
+            expect(valore.value).toBe('2026-03-30');
+            expect(giornoMostrato(pulsante())).toBe('30/03/2026');
         });
     }
 });
@@ -230,8 +302,8 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
     const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
     test('aperto il calendario ci sono, con il mese e l\'anno di oggi a Roma', async () => {
-        const { pulsante } = await monta('');
-        pulsante().click();
+        const { icona } = await monta('');
+        icona().click();
         await flushPromises();
         const oggi = today('Europe/Rome');
 
@@ -244,8 +316,8 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
     });
 
     test('scelti «ottobre» e «2024», la griglia mostra ottobre 2024 e un clic sul 15 lo sceglie', async () => {
-        const { valore, pulsante } = await monta('2026-11-30');
-        pulsante().click();
+        const { valore, icona } = await monta('2026-11-30');
+        icona().click();
         await flushPromises();
         await menu('anno').scegli('2024');
         await menu('mese').scegli('ottobre');
@@ -259,17 +331,17 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
     });
 
     test('i menu seguono le frecce, e riaprendo il calendario torna sul giorno scelto', async () => {
-        const { pulsante } = await monta('2026-12-14');
-        pulsante().click();
+        const { icona } = await monta('2026-12-14');
+        icona().click();
         await flushPromises();
         calendarioAperto()!.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
         await flushPromises();
         expect([menu('mese').mostrata(), menu('anno').mostrata()]).toEqual(['gennaio', '2027']);
 
-        pulsante().click();
+        icona().click();
         await flushPromises();
         expect(calendarioAperto()).toBeNull();
-        pulsante().click();
+        icona().click();
         await flushPromises();
         expect([menu('mese').mostrata(), menu('anno').mostrata()]).toEqual(['dicembre', '2026']);
         expect(griglia()).toBe('2026-12-01');
@@ -277,8 +349,8 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
 
     test('con max l\'anno più alto è quello del max, e i mesi dopo non ci sono', async () => {
         const oggi = today('Europe/Rome');
-        const { pulsante } = await monta('', { max: oggi.toString() });
-        pulsante().click();
+        const { icona } = await monta('', { max: oggi.toString() });
+        icona().click();
         await flushPromises();
 
         const anni = await menu('anno').voci();
@@ -288,8 +360,8 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
     });
 
     test('con min e max gli anni e i mesi fuori non ci sono, e cambiando anno il mese resta dentro', async () => {
-        const { pulsante } = await monta('2027-01-10', { min: '2024-03-10', max: '2027-05-20' });
-        pulsante().click();
+        const { icona } = await monta('2027-01-10', { min: '2024-03-10', max: '2027-05-20' });
+        icona().click();
         await flushPromises();
 
         expect(await menu('anno').voci()).toEqual(['2027', '2026', '2025', '2024']);
@@ -301,16 +373,16 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
     });
 
     test('senza limiti, il giorno di un anno lontano ha il suo anno nel menu', async () => {
-        const { pulsante } = await monta('1975-06-02');
-        pulsante().click();
+        const { icona } = await monta('1975-06-02');
+        icona().click();
         await flushPromises();
         expect(menu('anno').mostrata()).toBe('1975');
         expect(await menu('anno').voci()).toContain(String(today('Europe/Rome').year + 10));
     });
 
     test('con un menu aperto Esc chiude il menu e non il calendario; un secondo Esc chiude il calendario', async () => {
-        const { pulsante, valore } = await monta('2026-12-14');
-        pulsante().click();
+        const { icona, valore } = await monta('2026-12-14');
+        icona().click();
         await flushPromises();
         await menu('mese').apri();
         expect(menu('mese').aperto()).toBe(true);
@@ -329,8 +401,8 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
 
     test('aprendo il calendario nessun menu si apre da solo, nemmeno con la freccia indietro spenta', async () => {
         for (const piu of [{}, { min: '2026-12-01' }]) {
-            const { pulsante } = await monta('2026-12-14', piu);
-            pulsante().click();
+            const { icona } = await monta('2026-12-14', piu);
+            icona().click();
             await flushPromises();
             expect(menu('mese').aperto()).toBe(false);
             expect(menu('anno').aperto()).toBe(false);
@@ -352,7 +424,7 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
             }),
         }), { attachTo: document.body });
         await flushPromises();
-        document.body.querySelector<HTMLButtonElement>('[data-testid="in-finestra"]')!.click();
+        document.body.querySelector<HTMLButtonElement>('[data-testid="in-finestra-calendario"]')!.click();
         await flushPromises();
         await menu('anno').scegli('2024');
         await new Promise((r) => setTimeout(r, 20));
@@ -365,5 +437,146 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
         await flushPromises();
         expect(valore.value).toBe('2024-10-15');
         expect(aperta.value).toBe(true);
+    });
+});
+
+describe('il giorno scritto', () => {
+    test('gli slash compaiono da soli; all\'uscita dal campo il giorno arriva al v-model', async () => {
+        const { valore, pulsante } = await monta('');
+        await scrivi(pulsante(), '1412');
+        expect(pulsante().value).toBe('14/12/');
+        await scrivi(pulsante(), '14/12/2026');
+        expect(valore.value).toBe('');
+        await esci(pulsante());
+        expect(valore.value).toBe('2026-12-14');
+        expect(errore()).toBe('');
+    });
+
+    test('un separatore dopo una cifra sola la completa con lo zero', async () => {
+        const { valore, pulsante } = await monta('');
+        await scrivi(pulsante(), '1/3/2026');
+        expect(pulsante().value).toBe('01/03/2026');
+        await esci(pulsante());
+        expect(valore.value).toBe('2026-03-01');
+    });
+
+    test('Invio fa valere il giorno e non invia il modulo', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '15122026');
+        const invio = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        pulsante().dispatchEvent(invio);
+        await flushPromises();
+        expect(invio.defaultPrevented).toBe(true);
+        expect(valore.value).toBe('2026-12-15');
+    });
+
+    test('incompleto: l\'errore sotto il campo, e il v-model resta com\'era', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '1512');
+        await esci(pulsante());
+        expect(errore()).toBe('Scrivi il giorno come gg/mm/aaaa.');
+        expect(pulsante().getAttribute('aria-invalid')).toBe('true');
+        expect(valore.value).toBe('2026-12-14');
+    });
+
+    test('un giorno che non c\'è: l\'errore, il v-model resta com\'era; corretto, l\'errore sparisce', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '31022026');
+        await esci(pulsante());
+        expect(errore()).toBe('Il 31/02/2026 non esiste.');
+        expect(valore.value).toBe('2026-12-14');
+        await scrivi(pulsante(), '28022026');
+        await esci(pulsante());
+        expect(errore()).toBe('');
+        expect(pulsante().getAttribute('aria-invalid')).toBeNull();
+        expect(valore.value).toBe('2026-02-28');
+    });
+
+    test('un v-model cambiato da fuori riscrive il testo e toglie l\'errore', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '31022026');
+        await esci(pulsante());
+        valore.value = '2026-12-20';
+        await flushPromises();
+        expect(giornoMostrato(pulsante())).toBe('20/12/2026');
+        expect(errore()).toBe('');
+    });
+});
+
+describe('il giorno incollato', () => {
+    test('con il trattino, il punto, una cifra sola, in ISO o con le sole cifre diventa gg/mm/aaaa', async () => {
+        const { valore, pulsante } = await monta('');
+        for (const [incollato, mostrato] of [['1-3-2026', '01/03/2026'], ['14.12.2026', '14/12/2026'], ['14122026', '14/12/2026'], [' 2026-12-14 ', '14/12/2026']]) {
+            await incolla(pulsante(), incollato);
+            expect(pulsante().value).toBe(mostrato);
+        }
+        await esci(pulsante());
+        expect(valore.value).toBe('2026-12-14');
+    });
+
+    test('con l\'ora attorno resta com\'è e all\'uscita dà l\'errore', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await incolla(pulsante(), '15/12/2026 10:30');
+        expect(pulsante().value).toBe('15/12/2026 10:30');
+        await esci(pulsante());
+        expect(errore()).toBe('Scrivi il giorno come gg/mm/aaaa.');
+        expect(valore.value).toBe('2026-12-14');
+    });
+});
+
+describe('il giorno scritto fuori dai limiti', () => {
+    async function fuori(limiti: Record<string, string>, scritto: string) {
+        w?.unmount();
+        const { valore, pulsante } = await monta('2030-03-10', limiti);
+        await scrivi(pulsante(), scritto);
+        await esci(pulsante());
+        expect(valore.value).toBe('2030-03-10');
+
+        return errore();
+    }
+
+    test('prima di min, dopo max, fuori da entrambi', async () => {
+        expect(await fuori({ min: '2030-03-05' }, '04/03/2030')).toBe('Il giorno non può essere prima del 05/03/2030.');
+        expect(await fuori({ max: '2030-03-20' }, '21/03/2030')).toBe('Il giorno non può essere dopo il 20/03/2030.');
+        expect(await fuori({ min: '2030-03-05', max: '2030-03-20' }, '21/03/2030')).toBe('Il giorno deve essere fra il 05/03/2030 e il 20/03/2030.');
+    });
+
+    test('quando il limite è oggi: «dopo oggi», «prima di oggi»', async () => {
+        const oggi = today('Europe/Rome').toString();
+        expect(await fuori({ max: oggi }, giornoItaliano(piuGiorni(oggi, 1)))).toBe('Il giorno non può essere dopo oggi.');
+        expect(await fuori({ min: oggi }, giornoItaliano(piuGiorni(oggi, -1)))).toBe('Il giorno non può essere prima di oggi.');
+    });
+
+    test('il giorno del limite si scrive: min e max sono compresi', async () => {
+        const { valore, pulsante } = await monta('2030-03-10', { min: '2030-03-05', max: '2030-03-20' });
+        await scrivi(pulsante(), '05/03/2030');
+        await esci(pulsante());
+        expect(valore.value).toBe('2030-03-05');
+        expect(errore()).toBe('');
+    });
+});
+
+describe('il campo svuotato a mano', () => {
+    test('senza `svuotabile` chiede un giorno, e il v-model resta com\'era', async () => {
+        const { valore, pulsante } = await monta('2026-12-14');
+        await scrivi(pulsante(), '');
+        await esci(pulsante());
+        expect(errore()).toBe('Inserisci un giorno.');
+        expect(valore.value).toBe('2026-12-14');
+    });
+
+    test('con `svuotabile` vale come la «×»', async () => {
+        const { valore, pulsante } = await monta('2026-12-14', { svuotabile: true });
+        await scrivi(pulsante(), '');
+        await esci(pulsante());
+        expect(errore()).toBe('');
+        expect(valore.value).toBe('');
+    });
+
+    test('vuoto fin dall\'inizio non dà errore', async () => {
+        const { valore, pulsante } = await monta('');
+        await esci(pulsante());
+        expect(errore()).toBe('');
+        expect(valore.value).toBe('');
     });
 });
