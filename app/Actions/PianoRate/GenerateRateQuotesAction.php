@@ -105,6 +105,12 @@ class GenerateRateQuotesAction
         $now = now(); 
         
         $saldiDaDistribuire = $saldi;
+        $pregressoPerRata = isset($pianoRate->regole_rate['pregresso'])
+            ? RipartizionePregresso::rate($pianoRate, $saldi, $totaliPerImmobile, $numeroRate, $ripartisciQuota)
+            : null;
+        $saldiRataZero = $pregressoPerRata === null
+            ? ($pianoRate->metodo_distribuzione === 'rata_zero' ? $saldiDaDistribuire : [])
+            : ($pregressoPerRata[0] ?? []);
 
         // -----------------------------------------------------------------------------
         // HELPER: Divisione perfetta dei centesimi (Evita la perdita di decimali)
@@ -161,7 +167,7 @@ class GenerateRateQuotesAction
             // -----------------------------------------------------------------------------
             // FASE 0: CREAZIONE "RATA ZERO" (SALDO INIZIALE SEPARATO)
             // -----------------------------------------------------------------------------
-            if ($pianoRate->metodo_distribuzione === 'rata_zero' && !empty($saldiDaDistribuire)) {
+            if ($saldiRataZero !== []) {
                 
                 $scadenzaRataZero = $dateRate[0] ?? $now->format('Y-m-d');
 
@@ -178,10 +184,10 @@ class GenerateRateQuotesAction
                 $importoTotaleRataZero = 0;
                 $quotesToInsertZero = [];
 
-                foreach ($saldiDaDistribuire as $aid => $immobiliSaldi) {
+                foreach ($saldiRataZero as $aid => $immobiliSaldi) {
                     foreach ($immobiliSaldi as $iid => $datiSaldo) {
                         $importoSaldo = $datiSaldo['importo'];
-                        if ($importoSaldo == 0) continue;
+                        if ($pregressoPerRata === null && $importoSaldo == 0) continue;
 
                         $statoQuota = $importoSaldo <= 0 ? 'credito' : 'da_pagare';
 
@@ -244,8 +250,9 @@ class GenerateRateQuotesAction
                 $importoTotaleGenerato += $importoTotaleRataZero;
                 $rateCreate++;
 
-                // Svuotiamo l'array: i saldi sono stati consumati e NON andranno nelle rate ordinarie!
-                $saldiDaDistribuire = []; 
+                if ($pregressoPerRata === null) {
+                    $saldiDaDistribuire = [];
+                }
             }
 
             // -----------------------------------------------------------------------------
@@ -284,7 +291,9 @@ class GenerateRateQuotesAction
                     foreach ($immobili as $iid => $dummy) {
                         
                         $totaleOrdinario = $totaliPerImmobile[$aid][$iid] ?? 0;
-                        $datiSaldo = $saldiDaDistribuire[$aid][$iid] ?? null;
+                        $datiSaldo = $pregressoPerRata === null
+                            ? ($saldiDaDistribuire[$aid][$iid] ?? null)
+                            : ($pregressoPerRata[$numeroRata][$aid][$iid] ?? null);
 
                         // 1. Quota Pura (Spalmata precisamente)
                         $quotaOrdinariaRata = $ripartisciQuota((int) $totaleOrdinario, $numeroRata);
@@ -294,7 +303,11 @@ class GenerateRateQuotesAction
                         $quotaSaldoRata = 0;
                         $metaStoricoSaldo = null;
 
-                        if ($datiSaldo && $datiSaldo['importo'] != 0) {
+                        $pregressoPresente = $pregressoPerRata !== null && $datiSaldo !== null;
+                        if ($pregressoPresente) {
+                            $quotaSaldoRata = $datiSaldo['importo'];
+                            $metaStoricoSaldo = $datiSaldo['meta_storico'];
+                        } elseif ($pregressoPerRata === null && $datiSaldo && $datiSaldo['importo'] != 0) {
                             // Era un `if/elseif` **senza else**: con un valore fuori
                             // vocabolario nessuno dei due rami scattava, la quota restava a
                             // zero su OGNI rata e il pregresso spariva senza eccezione e senza
@@ -321,7 +334,7 @@ class GenerateRateQuotesAction
                         }
 
                         $importoFinale = $quotaOrdinariaRata + $quotaSaldoRata;
-                        $eZero = $importoFinale == 0 && $quotaOrdinariaRata == 0 && $quotaSaldoRata == 0;
+                        $eZero = $importoFinale == 0 && $quotaOrdinariaRata == 0 && $quotaSaldoRata == 0 && !$pregressoPresente;
 
                         // Un soggetto presente nel calcolo ($totaliPerImmobile ha
                         // la sua chiave) ma a quota zero — tipicamente perché il
@@ -351,7 +364,7 @@ class GenerateRateQuotesAction
                         $statoQuota = $importoFinale <= 0 ? 'credito' : 'da_pagare';
                         $tipoRiga = $daDocumentare
                             ? 'coperta_da_versamento'
-                            : (($quotaOrdinariaRata == 0 && $quotaSaldoRata != 0) ? 'saldo_iniziale' : 'ordinaria');
+                            : (($quotaOrdinariaRata == 0 && ($quotaSaldoRata != 0 || $pregressoPresente)) ? 'saldo_iniziale' : 'ordinaria');
 
                         // 3. Costruzione JSON Meta Tracciabile
                         $snapshot = [
@@ -374,9 +387,9 @@ class GenerateRateQuotesAction
                             ]
                         ];
 
-                        if ($metaStoricoSaldo && $quotaSaldoRata != 0) {
+                        if ($pregressoPresente || ($metaStoricoSaldo && $quotaSaldoRata != 0)) {
                             $snapshot['dettagli_saldo'] = $metaStoricoSaldo;
-                            if ($pianoRate->metodo_distribuzione === 'tutte_rate') {
+                            if ($pregressoPerRata === null && $pianoRate->metodo_distribuzione === 'tutte_rate') {
                                 $snapshot['note_saldo'] = "Quota saldo spalmata ({$numeroRata}/{$numeroRate})";
                             }
                         }

@@ -1284,6 +1284,12 @@ class PianoRate extends Model
         return PianoRateFactory::new();
     }
 
+    /** @return array{modo: string, rata?: int} */
+    public function regolaPregresso(string $segno): array
+    {
+        return $this->regole_rate['pregresso'][$segno] ?? ['modo' => $this->metodo_distribuzione];
+    }
+
     /**
      * La data da cui parte il calendario delle rate.
      *

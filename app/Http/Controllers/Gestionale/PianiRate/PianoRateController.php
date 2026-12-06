@@ -10,6 +10,7 @@ use App\Services\RegistroModifiche\RegistroModifiche;
 use Illuminate\Validation\Rule;
 use App\Enums\NaturaGestione;
 use App\Actions\PianoRate\GeneratePianoRateAction;
+use App\Actions\PianoRate\RipartizionePregresso;
 use App\Exceptions\Gestionale\DestinatariCambiatiException;
 use App\Exceptions\Gestionale\ScopertiNonAccettatiException;
 use App\Exceptions\Gestionale\SpesaNegativaNelPianoException;
@@ -422,6 +423,7 @@ class PianoRateController extends Controller
             $validated['capitoli_config'] = [];
             $validated['competenze_capitoli'] = [];
             $validated['genera_subito'] = true;
+            unset($validated['pregresso']);
         }
 
         // Coda 489 (decisione 685 (3)): nessun piano nuovo finché un piano senza voci della gestione si ricalcola ancora, e il piano senza voci scelte non
@@ -452,6 +454,11 @@ class PianoRateController extends Controller
             $applicareSaldi = ($saldoInfo['applicabile'] && $haMovimenti);
 
             // 3. Creazione Core del Piano
+            if (isset($validated['pregresso'])) {
+                // Il campo storico continua a descrivere il debito per i lettori dei piani precedenti.
+                $modoDebito = $validated['pregresso']['debiti']['modo'];
+                $validated['metodo_distribuzione'] = $modoDebito === 'rata' ? 'prima_rata' : $modoDebito;
+            }
             $pianoRate = $this->pianoRateCreatorService->creaPianoRate($validated, $condominio);
 
             // --- [CORREZIONE CHIRURGICA: MAPPIAMO SULLE COLONNE REALI] ---
@@ -598,12 +605,25 @@ class PianoRateController extends Controller
                 $this->pianoRateCreatorService->creaRicorrenza($pianoRate, $validated);
             }
 
+            $regoleRate = [];
+            if (isset($validated['pregresso']) || isset($validated['distribuzione_rate'])) {
+                $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($pianoRate, $gestione);
+            }
+            if (isset($validated['pregresso'])) {
+                $pregresso = $validated['pregresso'];
+                foreach ($pregresso as &$regola) {
+                    if ($regola['modo'] === 'rata') {
+                        $regola['rata'] = (int) $regola['rata'];
+                    }
+                }
+                unset($regola);
+                RipartizionePregresso::convalida($pregresso, count($date));
+                $regoleRate = ['v' => 1, 'pregresso' => $pregresso];
+            }
             if (isset($validated['distribuzione_rate'])) {
                 $modo = $validated['distribuzione_rate'];
                 $pesi = array_map('intval', $validated['pesi_rate']);
                 $obiettivo = $modo === 'percentuali' ? 10000 : $this->preventivoDaDistribuire($pianoRate);
-                $date = app(\App\Actions\PianoRate\GenerateDateRateAction::class)->execute($pianoRate, $gestione);
-
                 if (count($date) !== (int) $pianoRate->numero_rate || count($pesi) !== count($date)) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'pesi_rate' => 'Inserisci un valore per ogni scadenza del piano.',
@@ -617,11 +637,14 @@ class PianoRateController extends Controller
                     ]);
                 }
 
-                $pianoRate->regole_rate = [
+                $regoleRate = [
                     'v' => 1,
                     'modalita' => $modo,
                     'rate' => array_map(fn (int $peso) => ['peso' => $peso], $pesi),
-                ];
+                ] + $regoleRate;
+            }
+            if ($regoleRate !== []) {
+                $pianoRate->regole_rate = $regoleRate;
                 $pianoRate->save();
             }
 

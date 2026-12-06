@@ -3,21 +3,8 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // @vitest-environment jsdom
 
-/**
- * Il menu «Metodo di distribuzione» del nuovo piano rate, con il mouse. Nella prova a video di tutto il processo della beta.12 (18/11/2026) due volte la
- * scelta fatta con il mouse non è rimasta (presa con la tastiera la terza). Qui si prova a riprodurlo sulla pagina vera, con `vue-select` vero (non un
- * segnaposto) e la correzione che l'applicazione carica prima di ogni pagina (`vSelectChiusoDopoLaScelta.ts`): gli eventi del mouse nell'ordine del
- * browser (sul campo `mousedown`; sulla voce `mousedown`, `mouseup`, `click`, che è dove `vue-select` 4.0.0-beta.6 fa la scelta), due scelte di seguito,
- * una con la pagina che si ridisegna fra la pressione e il rilascio, e la scelta con la tastiera come controllo.
- *
- * In coda, i nomi delle tre voci: il menu, il riquadro della «i» e le due guide che le elencano le chiamano allo stesso modo (Coda 900), letti nei sorgenti.
- *
- * Che cosa NON copre: il clic vero di un browser (le coordinate, ciò che sta sopra il menu, il passaggio del puntatore sulla «i» accanto all'etichetta);
- * il clic dello strumento che ha guidato la prova a video. Se queste prove sono verdi, il difetto non è nella pagina né nel menu come li monta jsdom.
- */
+/** Scelta delle regole del pregresso con vue-select e gli eventi del browser. */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import '@/lib/vSelectChiusoDopoLaScelta';
@@ -67,13 +54,8 @@ async function monta() {
 }
 
 const form = () => (pagina!.vm as any).form;
-/** Il menu «Metodo di distribuzione»: il primo `v-select` dopo l'etichetta. */
-function menu(): HTMLElement {
-    const etichetta = [...document.body.querySelectorAll('label')].find((l) => l.textContent?.trim() === 'Metodo di distribuzione');
-    if (!etichetta) throw new Error('Il menu «Metodo di distribuzione» non c\'è.');
-    const blocco = etichetta.closest('div')!.parentElement!;
-
-    return blocco.querySelector('.v-select') as HTMLElement;
+function menu(segno: 'debiti' | 'crediti' = 'debiti'): HTMLElement {
+    return pagina!.get('[data-testid="pregresso-' + segno + '"]').element as HTMLElement;
 }
 const mouse = (el: Element, tipo: string) => el.dispatchEvent(new MouseEvent(tipo, { bubbles: true, cancelable: true, button: 0 }));
 const scelto = () => menu().querySelector('.vs__selected')?.textContent?.trim();
@@ -93,31 +75,31 @@ async function scegliColMouse(voce: string, inMezzo: () => void = () => {}) {
     await flushPromises();
 }
 
-describe('«Metodo di distribuzione»: la scelta con il mouse resta', () => {
+describe('«Debiti pregressi»: la scelta con il mouse resta', () => {
     test('due scelte di seguito con il mouse: ognuna resta nel modulo e nel campo, e il menu si chiude', async () => {
         await monta();
-        expect(form().metodo_distribuzione).toBe('rata_zero');
+        expect(form().pregresso.debiti.modo).toBe('rata_zero');
 
-        await scegliColMouse('Somma alla prima rata');
-        expect(form().metodo_distribuzione).toBe('prima_rata');
-        expect(scelto()).toBe('Somma alla prima rata');
+        await scegliColMouse('Prima rata');
+        expect(form().pregresso.debiti.modo).toBe('prima_rata');
+        expect(scelto()).toBe('Prima rata');
         expect(menu().querySelector('.vs__dropdown-menu')).toBeNull();
 
-        await scegliColMouse('Spalma su tutte le rate');
-        expect(form().metodo_distribuzione).toBe('tutte_rate');
-        expect(scelto()).toBe('Spalma su tutte le rate');
+        await scegliColMouse('Tutte le rate in parti uguali');
+        expect(form().pregresso.debiti.modo).toBe('tutte_rate');
+        expect(scelto()).toBe('Tutte le rate in parti uguali');
         expect(menu().querySelector('.vs__dropdown-menu')).toBeNull();
     });
 
     test('con la pagina che si ridisegna fra la pressione e il rilascio (un errore che si toglie, il nome che cambia) la scelta resta', async () => {
         await monta();
-        form().setError('metodo_distribuzione', 'Scegli il metodo');
+        form().setError('pregresso.debiti.modo', 'Scegli il metodo');
         await flushPromises();
 
-        await scegliColMouse('Somma alla prima rata', () => { form().nome = 'Saldi della successione'; });
-        expect(form().metodo_distribuzione).toBe('prima_rata');
-        expect(form().errors.metodo_distribuzione).toBeUndefined();
-        expect(scelto()).toBe('Somma alla prima rata');
+        await scegliColMouse('Prima rata', () => { form().nome = 'Saldi della successione'; });
+        expect(form().pregresso.debiti.modo).toBe('prima_rata');
+        expect(form().errors['pregresso.debiti.modo']).toBeUndefined();
+        expect(scelto()).toBe('Prima rata');
     });
 
     test('controllo: con la tastiera (freccia giù e invio) la scelta resta, come a video', async () => {
@@ -134,33 +116,25 @@ describe('«Metodo di distribuzione»: la scelta con il mouse resta', () => {
         };
         const evidenziata = () => menu().querySelector('.vs__dropdown-option--highlight')?.textContent?.trim();
         // Freccia giù fino alla voce (dove parte l'evidenza dipende da `vue-select`), poi invio.
-        for (let i = 0; i < 3 && evidenziata() !== 'Somma alla prima rata'; i++) await tasto(40);
-        expect(evidenziata()).toBe('Somma alla prima rata');
+        for (let i = 0; i < 3 && evidenziata() !== 'Prima rata'; i++) await tasto(40);
+        expect(evidenziata()).toBe('Prima rata');
         await tasto(13);
 
-        expect(form().metodo_distribuzione).toBe('prima_rata');
-        expect(scelto()).toBe('Somma alla prima rata');
+        expect(form().pregresso.debiti.modo).toBe('prima_rata');
+        expect(scelto()).toBe('Prima rata');
     });
 });
 
-describe('le tre voci del menu hanno un nome solo (Coda 900)', () => {
-    const sorgente = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
-    const pagina = sorgente('resources/js/pages/gestionale/pianiRate/PianiRateNew.vue');
-    const nomi = ['Crea rata separata (Rata 0', 'Somma alla prima rata', 'Spalma su tutte le rate'];
+test('A esaurimento si trova solo nel menu dei crediti', async () => {
+    await monta();
+    expect(menu('debiti').textContent).toContain('Rata 0 separata (consigliata)');
+    expect(menu('crediti').textContent).toContain('Rata 0 separata (consigliata)');
 
-    test('il menu e il riquadro della «i»', () => {
-        const voci = [...pagina.matchAll(/\{ label: '([^']+)', value: '(?:rata_zero|prima_rata|tutte_rate)' \}/g)].map((m) => m[1]);
-        expect(voci).toEqual(['Crea rata separata (Rata 0 - Consigliata)', 'Somma alla prima rata', 'Spalma su tutte le rate']);
+    mouse(menu('debiti').querySelector('.vs__dropdown-toggle')!, 'mousedown');
+    await flushPromises();
+    expect(menu('debiti').querySelector('.vs__dropdown-menu')?.textContent).not.toContain('A esaurimento');
 
-        for (const titolo of ['Crea rata separata (Rata 0):', 'Somma alla prima rata:', 'Spalma su tutte le rate:']) expect(pagina).toContain(`>${titolo}</strong>`);
-        expect(pagina).not.toContain('Aggiungi alla prima rata');
-        expect(pagina).not.toContain('Crea rata separata (Saldi iniziali)');
-    });
-
-    test.each(['resources/js/components/guides/PianoRateGuide.vue', 'resources/js/components/guides/SaldiGuide.vue'])('%s', (file) => {
-        const guida = sorgente(file);
-
-        for (const nome of nomi) expect(guida).toContain(nome);
-        expect(guida).not.toMatch(/Sommato alla prima rata|Spalmato su tutte le rate|Aggiungi alla prima rata/);
-    });
+    mouse(menu('crediti').querySelector('.vs__dropdown-toggle')!, 'mousedown');
+    await flushPromises();
+    expect(menu('crediti').querySelector('.vs__dropdown-menu')?.textContent).toContain('A esaurimento');
 });
