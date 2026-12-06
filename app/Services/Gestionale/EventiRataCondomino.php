@@ -105,7 +105,7 @@ final class EventiRataCondomino
      */
     private function creditiDellaRataZero(PianoRate $piano, Rata $rata, array $persone): array
     {
-        if ((int) $rata->numero_rata <= 0 || $piano->metodo_distribuzione !== 'rata_zero') {
+        if ((int) $rata->numero_rata <= 0 || $piano->regolaPregresso('crediti')['modo'] !== 'rata_zero') {
             return [];
         }
         $rataZero = $piano->rate()->where('numero_rata', 0)->first();
