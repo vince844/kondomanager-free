@@ -3,7 +3,16 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // @vitest-environment jsdom
 
-/** Scelta delle regole del pregresso con vue-select e gli eventi del browser. */
+/**
+ * Caso: una gestione con saldi disponibili, moduli debiti e crediti separati.
+ * Con vue-select e la correzione vSelectChiusoDopoLaScelta si fanno due scelte
+ * col mouse, una scelta durante un nuovo rendering e una con la tastiera.
+ * Coda 900: si confrontano i nomi dei menu, le rispettive schede di aiuto
+ * e il menu del piano dei soli saldi.
+ *
+ * Cosa resta scoperto: coordinate, sovrapposizioni e apertura al passaggio
+ * del mouse in un browser reale; i testi della guida.
+ */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -29,6 +38,9 @@ const stubs = {
     GestionaleLayout: { template: '<div><slot /></div>' },
     PageHeaderGuide: { template: '<div><slot /></div>' },
     PianoRateGuide: true,
+    HoverCard: { template: '<div><slot /></div>' },
+    HoverCardTrigger: { template: '<div><slot /></div>' },
+    HoverCardContent: { template: '<div data-testid="aiuto-pregresso"><slot /></div>' },
     ScopertoWarning: true,
     DestinatariWarning: true,
     MoneyInput: { name: 'MoneyInput', props: ['modelValue'], template: '<input :value="modelValue" />' },
@@ -39,14 +51,14 @@ const stubs = {
 let pagina: VueWrapper | null = null;
 afterEach(() => { pagina?.unmount(); pagina = null; document.body.innerHTML = ''; });
 
-async function monta() {
+async function monta(precompilato: unknown = null) {
     pagina = mount(PianiRateNew, {
         attachTo: document.body,
         props: {
             condominio: { id: 16, nome: 'Via roma' } as never, esercizio: { id: 41, nome: '2026' } as never,
             gestioni: [{ id: 35, nome: 'Ordinaria 2026', tipo: 'ordinaria', data_inizio: '2026-01-01' }] as never,
             // I saldi da distribuire ci sono: il riquadro con il menu si vede.
-            saldoInfo: { saldo: 5000, applicabile: true, has_movimenti: true, is_primo_anno: false, motivo: '' }, anagraficheDisponibili: [], hasPianoEsistente: false,
+            saldoInfo: { saldo: 5000, applicabile: true, has_movimenti: true, is_primo_anno: false, motivo: '' }, anagraficheDisponibili: [], hasPianoEsistente: false, precompilato: precompilato as never,
         },
         global: { stubs, mocks: { route: (n: string) => `/${n}` } },
     });
@@ -137,4 +149,31 @@ test('A esaurimento si trova solo nel menu dei crediti', async () => {
     mouse(menu('crediti').querySelector('.vs__dropdown-toggle')!, 'mousedown');
     await flushPromises();
     expect(menu('crediti').querySelector('.vs__dropdown-menu')?.textContent).toContain('A esaurimento');
+});
+
+describe('i nomi delle voci corrispondono nei menu e nell aiuto (Coda 900)', () => {
+    const vociComuni = ['Rata 0 separata (consigliata)', 'Prima rata', 'Una rata a scelta', 'Tutte le rate in parti uguali'];
+    const testi = (elementi: NodeListOf<Element>) => [...elementi].map(el => el.textContent?.trim());
+    const apriMenu = async (el: Element) => {
+        mouse(el.querySelector('.vs__dropdown-toggle')!, 'mousedown');
+        await flushPromises();
+
+        return testi(el.querySelectorAll('.vs__dropdown-option'));
+    };
+
+    test.each([
+        { segno: 'debiti' as const, attese: vociComuni },
+        { segno: 'crediti' as const, attese: [...vociComuni, 'A esaurimento'] },
+    ])('$segno', async ({ segno, attese }) => {
+        await monta();
+        const el = menu(segno);
+        expect(await apriMenu(el)).toEqual(attese);
+        expect(testi(el.parentElement!.querySelectorAll('[data-testid="aiuto-pregresso"] strong'))).toEqual(attese);
+    });
+
+    test('il piano dei soli saldi conserva le tre voci esistenti', async () => {
+        await monta({ origine: 'saldi', gestione_id: 35, nome: 'Saldi 2025', numero_rate: 1, metodo_distribuzione: 'prima_rata', totale: 5000 });
+        const el = pagina!.get('#metodo-distribuzione-saldi').element.closest('.v-select')!;
+        expect(await apriMenu(el)).toEqual(['Crea rata separata (Rata 0 - Consigliata)', 'Somma alla prima rata', 'Spalma su tutte le rate']);
+    });
 });

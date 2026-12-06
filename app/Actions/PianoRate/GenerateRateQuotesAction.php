@@ -189,7 +189,12 @@ class GenerateRateQuotesAction
                         $importoSaldo = $datiSaldo['importo'];
                         if ($pregressoPerRata === null && $importoSaldo == 0) continue;
 
-                        $statoQuota = $importoSaldo <= 0 ? 'credito' : 'da_pagare';
+                        // Il saldo netto nullo resta come traccia dei due saldi compensati.
+                        $statoQuota = match (true) {
+                            $importoSaldo === 0 => 'pagata',
+                            $importoSaldo < 0 => 'credito',
+                            default => 'da_pagare',
+                        };
 
                         // Costruzione JSON Meta (Fondamentale per i subentri)
                         $snapshot = [
@@ -334,7 +339,8 @@ class GenerateRateQuotesAction
                         }
 
                         $importoFinale = $quotaOrdinariaRata + $quotaSaldoRata;
-                        $eZero = $importoFinale == 0 && $quotaOrdinariaRata == 0 && $quotaSaldoRata == 0 && !$pregressoPresente;
+                        $senzaImporti = $importoFinale == 0 && $quotaOrdinariaRata == 0 && $quotaSaldoRata == 0;
+                        $eZero = $senzaImporti && !$pregressoPresente;
 
                         // Un soggetto presente nel calcolo ($totaliPerImmobile ha
                         // la sua chiave) ma a quota zero — tipicamente perché il
@@ -361,7 +367,11 @@ class GenerateRateQuotesAction
                             $soggettiQuotaZeroDocumentati[$chiaveSoggetto] = true;
                         }
 
-                        $statoQuota = $importoFinale <= 0 ? 'credito' : 'da_pagare';
+                        $statoQuota = match (true) {
+                            $senzaImporti && $pregressoPresente => 'pagata',
+                            $importoFinale <= 0 => 'credito',
+                            default => 'da_pagare',
+                        };
                         $tipoRiga = $daDocumentare
                             ? 'coperta_da_versamento'
                             : (($quotaOrdinariaRata == 0 && ($quotaSaldoRata != 0 || $pregressoPresente)) ? 'saldo_iniziale' : 'ordinaria');

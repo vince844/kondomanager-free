@@ -3,7 +3,16 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // @vitest-environment jsdom
 
-/** Avvisi separati del pregresso e pulsante di configurazione dei saldi. */
+/**
+ * Caso: Ugo ha un debito pregresso di \u20ac 120,00 sull'unit\u00e0 1, Bice ha
+ * un credito pregresso di \u20ac 30,00 sull'unit\u00e0 2. Ogni avviso mostra la
+ * propria cifra e la rata scelta mostra la scadenza. La scelta separata
+ * si ripristina per un solo segno. Si controllano anche il piano dei soli
+ * saldi e la disponibilit\u00e0 del pulsante di configurazione.
+ *
+ * Cosa resta scoperto: il disegno a 375 px e il tema scuro a video;
+ * il calcolo e l'emissione delle quote sono provati in PHP.
+ */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
