@@ -21,6 +21,7 @@
 
 use App\Models\Gestionale\RataQuote;
 use App\Services\Gestionale\Accessori\DebitoEreditato;
+use App\Services\Gestionale\Accessori\VersamentoDegliEredi;
 use App\Services\Gestionale\Debiti\LetturaDebiti;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -266,4 +267,30 @@ it('P1: in una richiesta di «Rate scadute» il debito ereditato si legge una vo
     $pagina = delConta(fn () => $this->actingAs($this->user)->get(route('admin.gestionale.rate-scadute.index', ['condominio' => (int) $s['c']->id]))->assertOk());
     // Con il codice di prima: ogni `app(DebitoEreditato::class)` era un oggetto nuovo, e l'elenco, la riga dei saldi e i suggerimenti lo rileggevano da capo.
     expect($pagina['successioni_lette'])->toBe(1);
+});
+
+it('PR 80 attribuisce agli eredi il debito nella rata 3, anche quando la prima e gia emessa', function () {
+    $s = ideCaso($this);
+    $successione = ideRegistra($this, $s, ideSuccessione($s));
+    $piano = idePianoNuovo($this, $s, rate: 3, pregresso: [
+        'debiti' => ['modo' => 'rata', 'rata' => 3], 'crediti' => ['modo' => 'rata_zero'],
+    ]);
+    $rata = $piano->rate()->where('numero_rata', 3)->firstOrFail();
+    $versamenti = app(VersamentoDegliEredi::class);
+    $dove = 'nella Rata 3 — '.$piano->nome;
+    expect($versamenti->doveNelPiano($successione))->toBe(['dove' => $dove, 'emessa' => false]);
+
+    $this->travelTo('2027-02-15 10:00:00');
+    $this->actingAs($this->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $piano]), [
+        'rate_ids' => [$rata->id], 'data_emissione' => '2027-02-15', 'invia_notifiche' => false,
+    ])->assertSessionHasNoErrors();
+    expect($versamenti->doveNelPiano($successione))->toBe(['dove' => $dove, 'emessa' => true]);
+
+    $perErede = app(DebitoEreditato::class)->perLaLettura((int) $s['c']->id, '2027-02-15')['eredi'];
+    foreach (['Elena', 'Marco'] as $erede) {
+        $nelleRate = collect($perErede[$s['persone'][$erede]->id])
+            ->flatMap(fn ($riga) => $riga['ereditato']['nelle_rate']);
+        expect($nelleRate->pluck('rata_id')->unique()->all())->toBe([$rata->id])
+            ->and($nelleRate->sum('parte'))->toBe(15000);
+    }
 });

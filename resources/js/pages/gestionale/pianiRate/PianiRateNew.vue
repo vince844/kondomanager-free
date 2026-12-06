@@ -1571,6 +1571,7 @@ const submit = () => {
                       <Label :for="`pregresso-${segno}`" class="text-sm font-bold text-slate-700 dark:text-slate-300">{{ etichettePregresso[segno] }}</Label>
                       <SuggerimentoDellaI
                         :titolo="etichettePregresso[segno]"
+                        :testid="'aiuto-pregresso-' + segno"
                         :testo="sceltePerSegno(segno).map(scelta => scelta.label + '. ' + scelta[segno]).join(' ')"
                       >
                         <p v-for="scelta in sceltePerSegno(segno)" :key="scelta.value">

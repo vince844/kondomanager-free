@@ -3,7 +3,16 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // @vitest-environment jsdom
 
-/** Avvisi separati del pregresso e pulsante di configurazione dei saldi. */
+/**
+ * Caso: Ugo ha un debito pregresso di € 120,00 sull'unità 1, Bice ha
+ * un credito pregresso di € 30,00 sull'unità 2. Ogni avviso mostra la
+ * propria cifra e la rata scelta mostra la scadenza. La scelta separata
+ * si ripristina per un solo segno. Si controllano anche il piano dei soli
+ * saldi e la disponibilità del pulsante di configurazione.
+ *
+ * Cosa resta scoperto: il disegno a 375 px e il tema scuro a video;
+ * il calcolo e l'emissione delle quote sono provati in PHP.
+ */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -77,9 +86,9 @@ describe('il pregresso dentro le rate', () => {
         form().pregresso.crediti.modo = 'esaurimento';
         await flushPromises();
         expect(testo(elemento('avviso-pregresso-debiti'))).toContain('Un debito di prima resta riconoscibile');
-        expect(testo(elemento('avviso-pregresso-crediti'))).toContain('Un credito di prima riduce le rate e non si vede pi\u00f9 a parte.');
-        expect(testo(elemento('avviso-pregresso-cifre-debiti'))).toBe('In questa gestione: \u20ac 120,00 di debiti, su 1 unit\u00e0.');
-        expect(testo(elemento('avviso-pregresso-cifre-crediti'))).toBe('In questa gestione: \u20ac 30,00 di crediti, su 1 unit\u00e0.');
+        expect(testo(elemento('avviso-pregresso-crediti'))).toContain('Un credito di prima riduce le rate e non si vede più a parte.');
+        expect(testo(elemento('avviso-pregresso-cifre-debiti'))).toBe('In questa gestione: € 120,00 di debiti, su 1 unità.');
+        expect(testo(elemento('avviso-pregresso-cifre-crediti'))).toBe('In questa gestione: € 30,00 di crediti, su 1 unità.');
 
         (elemento('usa-la-rata-separata-debiti') as HTMLButtonElement).click();
         await flushPromises();
@@ -89,13 +98,13 @@ describe('il pregresso dentro le rate', () => {
         expect(elemento('avviso-pregresso-crediti')).not.toBeNull();
     });
 
-    test('la rata scelta mostra la data nel menu e nell avviso dei debiti', async () => {
+    test("la rata scelta mostra la data nel menu e nell'avviso dei debiti", async () => {
         await monta();
         form().pregresso.debiti.modo = 'rata';
         form().pregresso.debiti.rata = 3;
 
         await vi.waitFor(() => {
-            expect(testo(elemento('pregresso-rata-debiti'))).toContain('Rata 3 \u00b7 05/03/2027');
+            expect(testo(elemento('pregresso-rata-debiti'))).toContain('Rata 3 · 05/03/2027');
         });
         expect(testo(elemento('avviso-pregresso-debiti'))).toContain('Il debito degli anni prima scade con la rata 3, il 05/03/2027, non con la prima.');
     });
