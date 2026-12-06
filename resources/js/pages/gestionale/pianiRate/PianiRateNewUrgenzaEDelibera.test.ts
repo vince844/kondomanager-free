@@ -44,7 +44,7 @@ describe('il nuovo piano dalla delibera e con l\'urgenza', () => {
         expect(pagina).toContain('<div v-if="(fattureStraordinarie.length > 0 || ripianamentoSiVede) && !gestioneStraordinaria"');
         expect(pagina).toContain('<Card v-else-if="mostraDataDelibera"');
         expect(pagina).toContain('giorno_dei_lavori: oggiLocale() as string | null,');
-        const datiInviati = pagina.match(/form\.transform\(\(dati\) => \(\{ (.*?) \}\)\)\.post\(/)?.[1];
+        const datiInviati = pagina.match(/form\.transform\([^\n]*=>\s*\(\{([\s\S]*?)\}\)\)\.post\(/)?.[1];
         expect(datiInviati).toContain('...dati,');
         expect(datiInviati).toContain('...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? \'\')');
         expect(pagina).toContain('if (straordinaria && form.tipo_autorizzazione === \'\') form.tipo_autorizzazione = \'delibera\';');
