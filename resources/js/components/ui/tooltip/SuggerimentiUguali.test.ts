@@ -96,7 +96,7 @@ describe('le pagine non colorano e non misurano il suggerimento', () => {
     // 1444): resta il menu del gestionale, che la prende con la sua tappa.
     test('nessun riquadro bianco a comparsa per spiegare: resta il menu della barra in alto del gestionale', () => {
         const conHoverCard = FILE.filter((rel) => /<HoverCard\b|h\(HoverCard\b/.test(testo(rel)));
-        expect(conHoverCard.sort()).toEqual(['components/GestionaleHeader.vue']);
+        expect(conHoverCard.map(rel => rel.replaceAll('\\', '/')).sort()).toEqual(['components/GestionaleHeader.vue']);
     });
 });
 
