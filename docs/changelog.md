@@ -7,6 +7,20 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.1] - La distribuzione delle rate, i «Pagare» che seguono la fattura e un campo contro le registrazioni automatiche
+
+**Tocca il database.** L'aggiornamento esegue da solo le due migrazioni nuove. Una aggiunge ai piani rate la colonna della distribuzione delle rate, che nasce vuota: i piani già creati restano a rate uguali. L'altra chiude i compiti «Pagare» ancora aperti di documenti che non hanno niente da pagare (note di credito, fatture stornate, eliminate, già pagate o a zero), con una riga nel registro del compito, per esempio «Chiuso con l'aggiornamento: la fattura è stornata.»; non li cancella, e un compito chiuso con «Fatto» o «Non serve» resta com'è. Nessuna cifra registrata cambia. Nessun permesso e nessuna impostazione nuova; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.**
+- **La distribuzione delle rate**: nel nuovo piano rate, sotto le scadenze, scegli come dividere il preventivo: «Rate uguali», «Percentuali» o «Importi in euro». Con le percentuali il totale fa 100,00 %, con gli importi la somma fa il preventivo da distribuire, e ogni rata ha un valore sopra zero. Prima di salvare, la tabella mostra ogni rata con la data e la sua parte del preventivo («Importo indicativo»). Al ricalcolo il piano tiene le percentuali, o le proporzioni degli importi se il preventivo cambia; se le scadenze non sono più quante le rate della distribuzione, il ricalcolo si ferma e lo dice. Con «Percentuali» o «Importi in euro» la pagina del piano mostra i valori scelti. I saldi pregressi seguono «Metodo di distribuzione», come prima.
+- **I compiti «Pagare» seguono la fattura**: si chiudono da soli quando la fattura non ha più niente da pagare (stornata, eliminata, portata a zero o pagata; una fattura registrata già pagata o a zero non ne ha) e si riaprono se torna qualcosa da pagare (lo storno annullato, il pagamento stornato, una modifica che lascia un importo da pagare). Ogni chiusura e ogni riapertura del programma ha la sua riga nel registro del compito, che si legge «Il programma: …». Un compito che hai chiuso tu, con «Fatto» o «Non serve», si riapre solo con lo storno di un pagamento. Prima, dopo lo storno di una fattura restavano aperti due «Pagare», quello della fattura e quello della nota, con l'importo negativo.
+- **Un campo contro le registrazioni automatiche**: la registrazione, «Password dimenticata» e «Reinvia email di verifica» hanno un campo nascosto che le persone non vedono. Un invio che riempie quel campo, che arriva senza, o che parte meno di un secondo dopo l'apertura della pagina si ferma con «Il modulo non è partito: ricarica la pagina e riprova.». Vale anche per «Clicca qui per ricevere una nuova email di verifica» in «Impostazioni › Profilo». Il campo chiede anche al browser di non riempirlo da sé.
+- **Gli inviti a chi ha già un account**: un indirizzo che ha già un account o un invito che aspetta resta fuori, e il riquadro in cima all'elenco degli inviti dice il motivo e la strada; gli altri partono. Un invito scaduto si rinnova, e il link di prima non apre più niente.
+- **Corretto**: la richiesta delle voci del nuovo piano rate dice quale dato manca invece di rispondere con un errore interno, e rifiuta un esercizio di un altro condominio, su cui prima calcolava le voci; «eamil» nel collegamento del profilo.
+- **Librerie aggiornate**: Livewire 4.4.11, Ziggy 2.7.0, i componenti delle finestre (reka-ui 2.12.0) e dei campi importo (v-money3 3.27.0), Vite 8.4.0.
+
+---
+
 ## [1.12.0] - Assemblee, rendiconto e recupero dei crediti
 
 > **Stable release.**

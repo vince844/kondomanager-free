@@ -447,6 +447,24 @@ it('storno pagamento: fattura torna APERTA e scrittura storno quadra', function 
     expect($totalePivot)->toEqual(0, 'SUM(pivot) deve essere 0 dopo storno completo');
 });
 
+it('storno del pagamento di una fattura che non ha il «Pagare»: il compito nasce aperto (1.13.0-beta.1, Coda 947)', function () {
+    // Una fattura pagata alla registrazione non fa più nascere il «Pagare»: se il pagamento si storna, nasce allora.
+    $ctx = setupPagamentiService();
+    \App\Models\CategoriaEvento::firstOrCreate(['name' => 'Scadenze amministrative'], ['description' => 'Auto']);
+    $service = new PagamentoFornitoreService;
+    $fattura = registraFatturaServiceTest($ctx);
+    $pagare = fn () => \App\Models\Evento::where('meta->context->fattura_id', $fattura->id)->where('meta->type', 'pagamento_fornitore');
+    $pagare()->delete();
+    $pagamento = $service->registraPagamento(datiPagamento($ctx, $fattura));
+    expect($pagare()->exists())->toBeFalse();
+
+    $service->stornaPagamento($pagamento, 'Insoluto bancario');
+
+    expect($pagare()->count())->toBe(1)
+        ->and(\App\Models\Evento::query()->compitiNonChiusi()->where('meta->context->fattura_id', $fattura->id)->exists())->toBeTrue()
+        ->and($pagare()->first()->meta['importo'])->toBe($fattura->fresh()->netto_a_pagare);
+});
+
 it('storno: pivot negativi mirror del pagamento originale', function () {
     $ctx = setupPagamentiService();
     $service = new PagamentoFornitoreService;

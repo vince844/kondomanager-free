@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
+use App\Support\Accesso\CampoTrappola;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -21,6 +22,6 @@ class EmailVerificationPromptController extends Controller
     {
         return $request->user()->hasVerifiedEmail()
                 ? redirect()->intended(RedirectHelper::userHomeRoute())
-                : Inertia::render('auth/VerifyEmail', ['status' => $request->session()->get('status')]);
+                : Inertia::render('auth/VerifyEmail', ['status' => $request->session()->get('status'), 'trappola' => CampoTrappola::perLaPagina()]);
     }
 }

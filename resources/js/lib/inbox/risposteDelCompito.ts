@@ -15,7 +15,7 @@ export interface RigaDelRegistro {
     quando: string;
     utente: string;
     nota: string;
-    /** Per «Ricordamelo», il giorno scelto (`giorno`). */
+    /** Per «Ricordamelo», il giorno scelto (`giorno`); `dal_programma` per i gesti del programma, che chiude e riapre da solo. */
     dati?: Record<string, unknown>;
 }
 
@@ -84,7 +84,23 @@ export function testoDelGestoDelCompito(tipo: string, dati?: Record<string, unkn
         return `Ricordamelo il ${giornoItaliano(dati.giorno)}`;
     }
 
-    return ({ fatto: 'Fatto', non_serve: 'Non serve', ricordamelo: 'Ricordamelo' } as Record<string, string>)[tipo] ?? tipo;
+    // «Riaperto»: un compito chiuso torna aperto (Coda 947).
+    return ({ fatto: 'Fatto', non_serve: 'Non serve', ricordamelo: 'Ricordamelo', riapri: 'Riaperto' } as Record<string, string>)[tipo] ?? tipo;
+}
+
+/**
+ * Una riga del registro del compito: quando, chi, il gesto e la nota. Il gesto del programma (le assemblee, il «Pagare» della Coda 947) si legge «Il
+ * programma» con la sua frase, che dice già che cosa è successo («Chiuso: …», «Riaperto: …»): non un «Fatto» senza autore, né «Riaperto» due volte (Fase
+ * 1-bis, RC-12). Un autore che manca non lascia il separatore vuoto.
+ */
+export function rigaDelRegistroDelCompito(r: Pick<RigaDelRegistro, 'tipo' | 'quando' | 'dati'> & { utente?: string | null; nota?: string | null }): string {
+    const nota = r.nota ? `«${r.nota}»` : '';
+    const gesto = r.dati?.dal_programma
+        ? `Il programma${nota ? `: ${nota}` : ''}`
+        : `${testoDelGestoDelCompito(String(r.tipo), r.dati)}${nota ? `: ${nota}` : ''}`;
+    const autore = r.dati?.dal_programma ? '' : (r.utente ?? '');
+
+    return [r.quando, autore, gesto].filter((parte) => parte !== '').join(' · ');
 }
 
 /** «30/06/2026» da «2026-06-30», senza passare dal calendario del browser. */

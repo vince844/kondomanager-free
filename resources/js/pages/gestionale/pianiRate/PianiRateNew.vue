@@ -1051,9 +1051,10 @@ const cambiaDistribuzione = (modo: typeof form.distribuzione_rate) => {
   form.distribuzione_rate = modo;
   valoriRate.value = modo ? scadenze.value.map((_, indice) => testoValore(quotaUguale(obiettivoPesi.value, indice))) : [];
 };
-const modificaPercentualeUguale = (indice: number, evento: Event) => {
-  cambiaDistribuzione('percentuali');
-  valoriRate.value[indice] = (evento.target as HTMLInputElement).value;
+// Con «Rate uguali» il primo tasto passa a «Percentuali»; il campo resta lo stesso, quindi anche le cifre dopo arrivano.
+const scriviPercentuale = (indice: number, valore: string | number) => {
+  if (form.distribuzione_rate !== 'percentuali') cambiaDistribuzione('percentuali');
+  valoriRate.value[indice] = String(valore);
 };
 const erroreDistribuzione = computed(() => {
   if (!form.distribuzione_rate) return '';
@@ -2311,10 +2312,12 @@ const submit = () => {
                         <td class="tabular-nums">{{ data.split('-').reverse().join('/') }}</td>
                         <td>
                           <div class="flex items-center gap-1">
-                            <Input v-if="form.distribuzione_rate === 'percentuali'" v-model="valoriRate[indice]"
-                              class="w-[4.25rem] text-right tabular-nums" inputmode="decimal" :aria-label="'Percentuale rata ' + (indice + 1)" />
-                            <Input v-else-if="!form.distribuzione_rate" :model-value="testoValore(quotaUguale(10000, indice))"
-                              class="w-[4.25rem] text-right tabular-nums" inputmode="decimal" :aria-label="'Percentuale indicativa rata ' + (indice + 1)" @input="modificaPercentualeUguale(indice, $event)" />
+                            <!-- Un campo solo per «Rate uguali» e «Percentuali»: con due, il primo tasto cambiava il campo e il resto andava perso. -->
+                            <Input v-if="form.distribuzione_rate !== 'importi'"
+                              :model-value="form.distribuzione_rate === 'percentuali' ? valoriRate[indice] : testoValore(quotaUguale(10000, indice))"
+                              class="w-[4.25rem] text-right tabular-nums" inputmode="decimal"
+                              :aria-label="(form.distribuzione_rate === 'percentuali' ? 'Percentuale rata ' : 'Percentuale indicativa rata ') + (indice + 1)"
+                              @update:model-value="scriviPercentuale(indice, $event)" />
                             <span v-else class="tabular-nums">{{ percentuale(totaleDaDistribuire > 0 ? Math.round((pesiRate[indice] ?? 0) * 10000 / totaleDaDistribuire) : 0) }}</span>
                             <span class="text-muted-foreground">%</span>
                           </div>

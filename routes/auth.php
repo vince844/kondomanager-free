@@ -14,14 +14,17 @@ use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\Auth\TwoFactorAuthChallengeController;
 use App\Http\Controllers\Inviti\InvitoRegisteredUserController;
 use Illuminate\Support\Facades\Route;
+use Spatie\Honeypot\ProtectAgainstSpam;
 
 Route::middleware(['guest', 'CheckUserRegistration'])->group(function () {
     
     Route::get('register', [RegisteredUserController::class, 'create'])
         ->name('register');
 
+    // Il campo trappola (Coda 944) sui tre moduli che mandano posta a un indirizzo scritto da chiunque: questo, «Password dimenticata» e
+    // «Rimanda l'email». L'invito no: è firmato. Le pagine ricevono i campi da `CampoTrappola::perLaPagina()`.
     Route::post('register', [RegisteredUserController::class, 'store'])
-        ->middleware('throttle:modulo');
+        ->middleware(['throttle:modulo', ProtectAgainstSpam::class]);
     
 });
 
@@ -38,7 +41,7 @@ Route::middleware('guest')->group(function () {
         ->name('password.request');
 
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
-        ->middleware('throttle:modulo')
+        ->middleware(['throttle:modulo', ProtectAgainstSpam::class])
         ->name('password.email');
 
     Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
@@ -67,7 +70,7 @@ Route::middleware('auth')->group(function () {
         ->name('verification.verify');
 
     Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
-        ->middleware('throttle:modulo')
+        ->middleware(['throttle:modulo', ProtectAgainstSpam::class])
         ->name('verification.send');
 
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])

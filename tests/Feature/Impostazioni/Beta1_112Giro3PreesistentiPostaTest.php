@@ -118,6 +118,9 @@ function giro3Frase(int $porta): string
 
 const GIRO3_FORMA_DEL_RIFIUTO = '/^Connection could not be established with host "[^"]+": stream_socket_client\(\): Unable to connect to [^ ]+ \(Connection refused\)$/';
 
+/** «587» come numero intero: la porta casuale di una prova può contenere le tre cifre (58712, 49587), e allora «587» o «:587» darebbero un rosso falso. */
+const GIRO3_LA_587 = '/(?<!\d)587(?!\d)/';
+
 // ─── I fatti della libreria ──────────────────────────────────────────────────
 
 it('Coda 121 — la forma del rifiuto della connessione, con il trasporto costruito come lo costruisce il prodotto, verso una porta chiusa', function () {
@@ -164,7 +167,7 @@ it('Coda 121 — la connessione rifiutata su una porta che non è la 587: la ris
 
     expect($risposta->json('message'))->toMatch(GIRO3_FORMA_DEL_RIFIUTO)
         ->and($risposta->json('suggerimento'))->toBe(giro3Frase($porta))
-        ->and($risposta->json('message'))->not->toContain('587');
+        ->and($risposta->json('message'))->not->toMatch(GIRO3_LA_587);
 });
 
 it('Coda 121 — il suggerimento non entra nel registro delle email né in quello del programma: restano il motivo della libreria', function () {
@@ -176,9 +179,9 @@ it('Coda 121 — il suggerimento non entra nel registro delle email né in quell
         ->json('message');
 
     $riga = MailLog::first();
-    expect($riga->error_message)->toBe($motivo)->and($riga->error_message)->not->toContain('587');
+    expect($riga->error_message)->toBe($motivo)->and($riga->error_message)->not->toMatch(GIRO3_LA_587);
     Log::shouldHaveReceived('error')->once()->withArgs(fn (string $messaggio, array $contesto = []) => str_contains($messaggio, $motivo)
-        && ! str_contains($messaggio, '587') && ! str_contains(json_encode($contesto), 'suggerimento'));
+        && ! preg_match(GIRO3_LA_587, $messaggio) && ! str_contains(json_encode($contesto), 'suggerimento'));
 });
 
 it('Coda 121 — il rifiuto del server del forum, sulla 465 con SSL: il suggerimento nomina la 465', function () {

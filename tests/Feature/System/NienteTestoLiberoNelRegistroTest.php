@@ -34,6 +34,8 @@ const LOG_CON_UN_CAMPO_SENZA_TESTO = [
     'app/Listeners/Notifiche/AvvisaIDestinatari.php' => '->motivo',
     // `note` qui sono gli id delle note di credito spostate, non un testo.
     'app/Services/Gestionale/FattureToccateDallaModifica.php' => "\$f['note']",
+    // `motivo` qui è una delle costanti del «Pagare» (stornata, eliminata, a zero, nota, pagata), scelta dal programma (1.13.0-beta.1).
+    'app/Services/Gestionale/Inbox/CompitoPagareDellaFattura.php' => '$motivo',
 ];
 
 function registroLiberoCassa(int $condominioId, string $tipo, int $saldo): Cassa

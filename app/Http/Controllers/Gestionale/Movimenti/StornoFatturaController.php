@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
+use App\Services\Gestionale\Inbox\CompitoPagareDellaFattura;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Http\Controllers\Controller;
@@ -338,6 +339,9 @@ class StornoFatturaController extends Controller
                 'stato_pagamento' => 'stornata',
                 'chiave_storno'   => $fattura->id,
             ]);
+
+            // Il «Pagare» della fattura stornata si chiude con la frase; la nota non ne ha uno (Coda 947, decisione 1032).
+            app(CompitoPagareDellaFattura::class)->segui($fattura);
 
             RegistroModifiche::chiudiGesto($protocolloNC);
             DB::commit();

@@ -6,7 +6,7 @@
  * segnalazione e il bonifico segnalato, che una scadenza non hanno, il giorno da cui aspettano.
  */
 import { describe, expect, test } from 'vitest';
-import { fraseDelPromemoriaAParte, vociDelMenu } from './risposteDelCompito';
+import { fraseDelPromemoriaAParte, rigaDelRegistroDelCompito, testoDelGestoDelCompito, vociDelMenu } from './risposteDelCompito';
 
 describe('la frase del promemoria a parte', () => {
     test('la segnalazione e il bonifico segnalato non parlano di una scadenza', () => {
@@ -24,5 +24,31 @@ describe('il compito delle email ferme', () => {
     test('nel menu ha solo «Ricordamelo»: si chiude quando le email sono decise', () => {
         expect(vociDelMenu({ type: 'email_ferme', context: {} } as never).map((v) => v.tipo)).toEqual(['ricordamelo']);
         expect(fraseDelPromemoriaAParte('email_ferme')).not.toContain('scadenza');
+    });
+});
+
+describe('il nome di un gesto nel registro del compito', () => {
+    test('la riapertura del programma si legge «Riaperto» (Coda 947), non con il nome interno', () => {
+        expect(testoDelGestoDelCompito('riapri')).toBe('Riaperto');
+        expect(testoDelGestoDelCompito('fatto')).toBe('Fatto');
+        expect(testoDelGestoDelCompito('ricordamelo', { giorno: '2026-12-15' })).toBe('Ricordamelo il 15/12/2026');
+    });
+});
+
+describe('la riga del registro del compito (Fase 1-bis, RC-12)', () => {
+    test('il gesto del programma si legge «Il programma» con la sua frase, senza l\'autore vuoto e senza «Riaperto» due volte', () => {
+        expect(rigaDelRegistroDelCompito({ tipo: 'riapri', quando: '05/12/2026 10:05', utente: '', nota: 'Riaperto: lo storno è stato annullato il 05/12/2026.', dati: { dal_programma: true } }))
+            .toBe('05/12/2026 10:05 · Il programma: «Riaperto: lo storno è stato annullato il 05/12/2026.»');
+        expect(rigaDelRegistroDelCompito({ tipo: 'fatto', quando: '05/12/2026 10:00', utente: '', nota: 'Chiuso: la fattura è stata stornata il 05/12/2026.', dati: { dal_programma: true } }))
+            .toBe('05/12/2026 10:00 · Il programma: «Chiuso: la fattura è stata stornata il 05/12/2026.»');
+    });
+
+    test('il gesto di una persona: quando, chi, il gesto e la nota; senza la nota niente virgolette, senza l\'autore niente separatore vuoto', () => {
+        expect(rigaDelRegistroDelCompito({ tipo: 'fatto', quando: '05/12/2026 11:00', utente: 'Mario Rossi', nota: 'Pagato con l\'assegno' }))
+            .toBe('05/12/2026 11:00 · Mario Rossi · Fatto: «Pagato con l\'assegno»');
+        expect(rigaDelRegistroDelCompito({ tipo: 'ricordamelo', quando: '05/12/2026 11:00', utente: 'Mario Rossi', nota: '', dati: { giorno: '2026-12-15' } }))
+            .toBe('05/12/2026 11:00 · Mario Rossi · Ricordamelo il 15/12/2026');
+        expect(rigaDelRegistroDelCompito({ tipo: 'non_serve', quando: '05/12/2026 11:00', utente: null, nota: 'Doppione' }))
+            .toBe('05/12/2026 11:00 · Non serve: «Doppione»');
     });
 });

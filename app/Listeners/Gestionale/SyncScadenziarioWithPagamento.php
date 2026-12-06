@@ -5,15 +5,19 @@
 
 namespace App\Listeners\Gestionale;
 
-use App\Enums\StatoPagamentoFattura;
+use App\Events\Gestionale\PagamentoAggiornato;
 use App\Events\Gestionale\PagamentoRegistrato;
 use App\Events\Gestionale\PagamentoStornato;
-use App\Models\Evento;
+use App\Services\Gestionale\Inbox\CompitoPagareDellaFattura;
 use App\Services\Gestionale\InboxService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Log;
 
+/**
+ * Il «Pagare» delle fatture toccate da un pagamento (Coda 947, decisione 1047): la registrazione, la modifica e lo storno passano tutti dalla regola sola
+ * di {@see CompitoPagareDellaFattura}, che rilegge la fattura. Pagata, il compito si chiude con la frase; un pagamento modificato o stornato la riporta da
+ * pagare e il compito riapre, o nasce se manca. Lo storno riapre anche un «Fatto» dell'amministratore; la modifica no.
+ */
 class SyncScadenziarioWithPagamento implements ShouldQueue
 {
     use InteractsWithQueue;
@@ -32,6 +36,11 @@ class SyncScadenziarioWithPagamento implements ShouldQueue
         );
 
         $events->listen(
+            PagamentoAggiornato::class,
+            [SyncScadenziarioWithPagamento::class, 'handlePagamentoAggiornato']
+        );
+
+        $events->listen(
             PagamentoStornato::class,
             [SyncScadenziarioWithPagamento::class, 'handlePagamentoStornato']
         );
@@ -39,60 +48,31 @@ class SyncScadenziarioWithPagamento implements ShouldQueue
 
     public function handlePagamentoRegistrato(PagamentoRegistrato $event): void
     {
-        $pagamento = $event->pagamento;
-
-        // Recuperiamo tutte le fatture toccate dal pagamento
+        $compiti = app(CompitoPagareDellaFattura::class);
         // La relazione fatture() attraversa la pivot fattura_scrittura
-        $fatture = $pagamento->fatture()->get();
-
-        foreach ($fatture as $fattura) {
-            $isPagata = ($fattura->stato_pagamento === StatoPagamentoFattura::PAGATA);
-
-            // Trova l'evento Inbox relativo a questa fattura
-            $inboxEvent = Evento::where('meta->context->fattura_id', $fattura->id)
-                ->where('meta->type', 'pagamento_fornitore')
-                ->first();
-
-            if ($inboxEvent) {
-                $meta = $inboxEvent->meta ?? [];
-                
-                // Aggiorniamo lo stato di completamento in base allo stato della fattura
-                $meta['is_completed'] = $isPagata;
-                $meta['requires_action'] = !$isPagata;
-                
-                $inboxEvent->meta = $meta;
-                $inboxEvent->is_completed = $isPagata;
-                $inboxEvent->save();
-            }
+        foreach ($event->pagamento->fatture()->get() as $fattura) {
+            $compiti->dopoIlPagamento($fattura, $event->pagamento);
         }
 
-        // Invalida la cache dell'Inbox Admin per far riflettere i nuovi conteggi
+        InboxService::clearAdminCache();
+    }
+
+    public function handlePagamentoAggiornato(PagamentoAggiornato $event): void
+    {
+        $compiti = app(CompitoPagareDellaFattura::class);
+        foreach ($event->pagamento->fatture()->get() as $fattura) {
+            $compiti->dopoIlPagamento($fattura, $event->pagamento);
+        }
+
         InboxService::clearAdminCache();
     }
 
     public function handlePagamentoStornato(PagamentoStornato $event): void
     {
-        $pagamento = $event->pagamento;
-
+        $compiti = app(CompitoPagareDellaFattura::class);
         // Quando storniamo, le fatture tornano 'aperta' o 'parziale'
-        $fatture = $pagamento->fatture()->get();
-
-        foreach ($fatture as $fattura) {
-            $inboxEvent = Evento::where('meta->context->fattura_id', $fattura->id)
-                ->where('meta->type', 'pagamento_fornitore')
-                ->first();
-
-            if ($inboxEvent) {
-                $meta = $inboxEvent->meta ?? [];
-                
-                // Lo storno riapre la necessità di agire
-                $meta['is_completed'] = false;
-                $meta['requires_action'] = true;
-                
-                $inboxEvent->meta = $meta;
-                $inboxEvent->is_completed = false;
-                $inboxEvent->save();
-            }
+        foreach ($event->pagamento->fatture()->get() as $fattura) {
+            $compiti->dopoLoStornoDelPagamento($fattura, $event->pagamento);
         }
 
         InboxService::clearAdminCache();

@@ -18,7 +18,6 @@ use App\Events\Gestionale\FatturaRegistrata;
 use App\Exceptions\Pagamenti\FatturaModificaVietataException;
 use App\Models\CategoriaDocumento;
 use App\Models\Documento;
-use App\Models\Evento;
 use App\Models\Fornitore;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContoContabile;
@@ -1185,7 +1184,7 @@ class FatturaPassivaService
      * che ha già incassato → storno.
      *
      * Effetti collaterali:
-     *  - Se `data_scadenza` cambia → aggiorna start_time del task Inbox `pagamento_fornitore`
+     *  - Il task Inbox `pagamento_fornitore` segue la fattura: giorno, importo e descrizione (Coda 947)
      *  - Il numero_protocollo è immutabile (identificativo contabile)
      *  - Non riemette FatturaRegistrata (evita duplicazione task Inbox)
      *
@@ -1632,7 +1631,8 @@ class FatturaPassivaService
                 'tipo' => 'competenza',
             ]);
 
-            // 10. Aggiorna task Inbox `pagamento_fornitore` se data_scadenza cambiata
+            // 10. Il «Pagare» segue la fattura modificata: giorno, importo e descrizione si riscrivono; portata a zero si chiude, tornata da pagare
+            //     riapre quello chiuso dal programma o nasce se manca (Coda 947, decisioni 1032 e 1047).
             //
             // ⚠️ La gestione dell'allegato NON vive più qui (Coda 102, 1.11.0-beta.12):
             // allegare un documento passava da questo metodo, che riscrive tutte le
@@ -1642,12 +1642,7 @@ class FatturaPassivaService
             // FatturaPassivaService::aggiungiDocumento(), che non tocca contabilità né
             // allegati preesistenti — vedi FatturaPassivaController::storeDocumento().
             $nuovaScadenza = $fattura->fresh()->data_scadenza;
-            if ($nuovaScadenza && $dataScadenzaBefore !== $nuovaScadenza->format('Y-m-d')) {
-                Evento::where('meta->context->fattura_id', $fattura->id)
-                    ->where('meta->type', 'pagamento_fornitore')
-                    ->where('is_completed', false)
-                    ->update(['start_time' => $nuovaScadenza->setTime(9, 0)]);
-            }
+            app(\App\Services\Gestionale\Inbox\CompitoPagareDellaFattura::class)->segui($fattura);
 
             // 11. Audit trail
             Log::info("FatturaPassiva #{$fattura->id} modificata da utente #".(Auth::id() ?? 0), [

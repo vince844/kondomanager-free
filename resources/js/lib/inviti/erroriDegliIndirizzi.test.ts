@@ -23,8 +23,8 @@ describe('erroriDegliIndirizzi', () => {
         expect(erroriDegliIndirizzi({
             emails: 'elenco vuoto',
             buildings: 'nessun condominio',
-            'emails.0': 'già invitato',
-        })).toEqual(['già invitato']);
+            'emails.0': 'non valido',
+        })).toEqual(['non valido']);
     });
 
     test('senza errori non restituisce niente', () => {

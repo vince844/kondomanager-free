@@ -678,7 +678,7 @@ class CreatePianoRateRequest extends FormRequest
      * nessuno, e nessun avviso la nomina più. È il quarto modo in cui un pregresso poteva
      * sparire in silenzio, dopo i tre chiusi da questa stessa beta.
      *
-     * L'avviso c'era già — `PianiRateNew.vue:1308` colora di giallo la somma che non combacia —
+     * L'avviso c'era già — `PianiRateNew.vue:2504` colora di giallo la somma che non combacia —
      * ma non legava, e un avviso che si può ignorare non è una guardia. Il controllo sta qui e
      * non nell'azione di generazione perché il riparto manuale entra **solo** da questo modulo,
      * alla creazione del piano, ed è il momento in cui l'amministratore ha ancora i suoi numeri

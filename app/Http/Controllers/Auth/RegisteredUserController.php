@@ -8,6 +8,7 @@ namespace App\Http\Controllers\Auth;
 use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
 use App\Services\UserRegistrationService;
+use App\Support\Accesso\CampoTrappola;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class RegisteredUserController extends Controller
      */
     public function create(): Response
     {
-        return Inertia::render('auth/Register');
+        return Inertia::render('auth/Register', ['trappola' => CampoTrappola::perLaPagina()]);
     }
 
     /**

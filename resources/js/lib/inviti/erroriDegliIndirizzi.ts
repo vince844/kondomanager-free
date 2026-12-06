@@ -4,8 +4,9 @@
 
 /**
  * Gli errori dei singoli indirizzi di un nuovo invito. Il server li mette sulle chiavi `emails.0`,
- * `emails.1`… (una per indirizzo), e la pagina mostrava solo `emails`: un indirizzo già invitato o
- * scritto male veniva rifiutato senza che a video comparisse niente (1.11.0-beta.45).
+ * `emails.1`… (una per indirizzo), e la pagina mostrava solo `emails`: un indirizzo scritto male veniva
+ * rifiutato senza che a video comparisse niente (1.11.0-beta.45). Un indirizzo già invitato o con un
+ * account non è più un errore: resta fuori e lo dice l'esito nell'elenco (Coda 945, decisione 991).
  */
 export function erroriDegliIndirizzi(errori: Record<string, string | undefined>): string[] {
     return Object.entries(errori)

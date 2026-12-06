@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Services\Notifiche\AvvisiDiSicurezza;
 use App\Services\RegistroModifiche\AttiSulleUtenze;
+use App\Support\Accesso\CampoTrappola;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,8 @@ class ProfileController extends Controller
         return Inertia::render('settings/Profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            // «Clicca qui per ricevere una nuova email di verifica» passa dal campo trappola come «Rimanda l'email» (Coda 944, decisione 966 (4)).
+            'trappola' => CampoTrappola::perLaPagina(),
         ]);
     }
 

@@ -171,7 +171,7 @@ test('il segno lo decide la fonte, non quello che è stato digitato', function (
  * e non addebitata a nessuno — il quarto modo di far sparire un pregresso in silenzio, dopo i
  * tre che questa beta ha chiuso.
  *
- * L'avviso in giallo esisteva già in `PianiRateNew.vue:1308`, ma non legava: un avviso che si
+ * L'avviso in giallo esisteva già in `PianiRateNew.vue:2504`, ma non legava: un avviso che si
  * può ignorare è la stessa forma dell'enum dichiarato e mai applicato della beta.41.
  *
  * Il controllo sta nella `CreatePianoRateRequest` perché il riparto manuale entra **solo** di

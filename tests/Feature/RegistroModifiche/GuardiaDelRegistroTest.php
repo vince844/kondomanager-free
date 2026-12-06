@@ -64,7 +64,8 @@ const GDR_ECCEZIONI = [
     'app/Services/CondominioService.php::createDefaultGestione' => [1, 'la gestione di base nasce con il condominio (la sua riga «creata»)'],
     // Il programma, da solo (decisione 547 (2), P8, P23).
     'app/Services/Gestionale/F24/PromemoriaDelleRitenute.php::scrivi' => [1, 'il programma tiene i promemoria delle ritenute, uno per delega e il «Prepara le deleghe F24» (decisioni 547 (2) e 675, Coda 718)'],
-    'app/Listeners/Gestionale/SyncScadenziarioWithFattura.php::handle' => [5, 'il programma crea i compiti della fattura (decisione 547 (2))'],
+    'app/Listeners/Gestionale/SyncScadenziarioWithFattura.php::handle' => [4, 'il programma crea i compiti della fattura (decisione 547 (2)); il «Pagare» lo tiene CompitoPagareDellaFattura (Coda 947)'],
+    'app/Services/Gestionale/Inbox/CompitoPagareDellaFattura.php::crea' => [1, 'il programma crea il «Pagare» della fattura che ha qualcosa da pagare (decisioni 547 (2), 1032 e 1047, Coda 947)'],
     'app/Services/Gestionale/EventiRataCondomino.php::crea' => [2, 'il programma crea gli eventi delle rate dei condòmini (decisione 547 (2))'],
     'app/Services/Gestionale/InboxService.php::createTask' => [1, 'il programma crea i compiti (decisione 547 (2))'],
     'app/Services/Gestionale/InboxService.php::creaPromemoria' => [1, 'il programma crea i promemoria (decisione 547 (2))'],

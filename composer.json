@@ -41,6 +41,7 @@
         "phpoffice/phpspreadsheet": "^5.9",
         "pragmarx/google2fa": "^9.0",
         "simshaun/recurr": "^6.0",
+        "spatie/laravel-honeypot": "^4.7",
         "spatie/laravel-permission": "^8.0",
         "spatie/laravel-settings": "^3.4",
         "tightenco/ziggy": "^2.4"

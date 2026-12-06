@@ -208,6 +208,33 @@ defineEmits(['update:open']);
             </div>
           </section>
 
+          <!-- 8 — Chi resta fuori da un invito (Coda 945, decisione 991) -->
+          <section data-sezione-guida="inviti-esito">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Chi resta fuori da un invito</h3>
+            <div class="flex gap-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border">
+              <Send class="w-5 h-5 text-indigo-600 shrink-0" />
+              <div>
+                Ogni indirizzo ha il suo esito: chi può ricevere l'invito lo riceve, anche se un altro della lista resta fuori. Se qualcuno resta fuori, dopo l'invio un riquadro in cima all'elenco dice quanti inviti sono partiti e, indirizzo per indirizzo, perché gli altri no.
+              </div>
+            </div>
+            <div class="mt-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <ul class="space-y-2">
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Ha già un account</strong>: resta fuori, perché l'invito non collega un account che esiste già. Lo colleghi ai condomini dalla sua scheda, in Rubrica.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Già invitato</strong>: resta fuori finché il suo invito aspetta; dopo tre giorni scade.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Invito scaduto</strong>: se inviti di nuovo l'indirizzo, al posto del vecchio parte un invito nuovo, che vale tre giorni.</span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
         </div>
       </div>
     </SheetContent>

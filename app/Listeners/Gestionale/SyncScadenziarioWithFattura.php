@@ -5,14 +5,13 @@
 
 namespace App\Listeners\Gestionale;
 
-use App\Enums\StatoPagamentoFattura;
 use App\Enums\VisibilityStatus;
 use App\Events\Gestionale\FatturaRegistrata;
 use App\Helpers\DateHelper;
-use App\Helpers\MoneyHelper;
 use App\Models\CategoriaEvento;
 use App\Models\Evento;
 use App\Models\Saldo;
+use App\Services\Gestionale\Inbox\CompitoPagareDellaFattura;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
 
@@ -40,42 +39,10 @@ class SyncScadenziarioWithFattura implements ShouldQueue
         ], false);
 
         // --- EVENTO PAGAMENTO ---
-        $start = $fattura->data_scadenza->copy()->setTime(9, 0);
-
-        Evento::updateOrCreate(
-            [
-                'meta->context->fattura_id' => $fattura->id,
-                'meta->type'                => 'pagamento_fornitore',
-            ],
-            [
-                'title'       => "Pagare {$fornitore->ragione_sociale} ({$condominio->nome})",
-                'start_time'  => $start,
-                'end_time'    => $start->copy()->addHour(),
-                'created_by'  => $userId,
-                'description' => "Scadenza fattura n. {$fattura->numero_documento}.\n Importo netto: ". MoneyHelper::format($fattura->netto_a_pagare),
-                'category_id' => $catAdmin->id,
-                'visibility'  => VisibilityStatus::HIDDEN->value ?? 'hidden',
-                'is_approved' => true,
-                'meta'        => [
-                    'type'             => 'pagamento_fornitore',
-                    'requires_action'  => ($fattura->stato_pagamento !== StatoPagamentoFattura::PAGATA),
-                    'is_completed'     => ($fattura->stato_pagamento === StatoPagamentoFattura::PAGATA),
-                    'condominio_nome'  => $condominio->nome,
-                    'importo'          => $fattura->netto_a_pagare,
-                    'fornitore'        => $fornitore->ragione_sociale,
-                    'numero_documento' => $fattura->numero_documento,
-                    'titolo_azione'    => 'Registra pagamento',
-                    'action_url'       => route('admin.gestionale.pagamenti-fornitori.create', [
-                        'condominio' => $condominio->id,
-                        'fattura_id' => $fattura->id,
-                    ], false),
-                    'context'          => [
-                        'fattura_id'   => $fattura->id,
-                        'fornitore_id' => $fornitore->id,
-                    ],
-                ],
-            ]
-        )->condomini()->syncWithoutDetaching([$condominio->id]);
+        // Solo per un documento con qualcosa da pagare: non una nota, non stornato, non a zero, non pagato (Coda 947, decisioni 1032 e 1047). Prima nasceva per
+        // ogni fattura registrata, e dopo uno storno restavano aperti il «Pagare» della fattura e quello della nota, con l'importo negativo. Questo passo
+        // arriva dalla coda, dopo i gesti diretti: la regola rilegge la fattura e vale in qualunque ordine.
+        app(CompitoPagareDellaFattura::class)->segui($fattura, $userId);
 
         // --- EVENTO RATIFICA SFORO (solo se la fattura è in sforo_motivato) ---
         // I giorni dei compiti qui sotto partono dal giorno di Roma, scritti come l'agenda scrive le ore (`DateHelper::adessoComeSiLegge`): fra le 00:00 e

@@ -282,6 +282,19 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             </p>
                         </section>
 
+                        <!-- La distribuzione del preventivo fra le rate (PianiRateNew.vue, `regole_rate`; PianoRateController::store), a schema. -->
+                        <section data-testid="guida-distribuzione-rate">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Distribuzione delle rate</h3>
+                            <p>Come si divide il preventivo fra le scadenze. Prima di salvare, la tabella mostra ogni rata con la data e la sua parte del preventivo, l'«Importo indicativo».</p>
+                            <ul class="ml-4 mt-2 list-disc space-y-1">
+                                <li><strong>Rate uguali</strong>: ogni rata ha la stessa parte. Le percentuali sono indicative: se ne cambi una, si passa a «Percentuali».</li>
+                                <li><strong>Percentuali</strong>: una percentuale per rata, con al massimo due decimali. Il totale fa 100,00 %.</li>
+                                <li><strong>Importi in euro</strong>: un importo per rata. La somma fa il preventivo da distribuire.</li>
+                            </ul>
+                            <p class="mt-2">Ogni rata ha un valore sopra zero. I saldi pregressi non seguono questa scelta: seguono «Metodo di distribuzione».</p>
+                            <p class="mt-2">Al ricalcolo il piano tiene le percentuali, o le proporzioni degli importi se il preventivo cambia. Se le scadenze non sono più quante le rate, il ricalcolo si ferma e lo dice. Con «Percentuali» o «Importi in euro» la pagina del piano mostra i valori scelti.</p>
+                        </section>
+
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Quando un'unità cambia titolare nell'anno</h3>
                             <p>Il riparto legge le date di ogni titolare.</p>

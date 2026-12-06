@@ -35,7 +35,7 @@ return [
         'email'                 => 'Indirizzo email',
         'email_placeholder'     => 'Inserisci il tuo indirizzo email',
         'email_unverified'      => 'Il tuo indirizzo email non è verificato',
-        'resend_verification'   => 'Clicca qui per ricevere una nuova eamil di verifica',
+        'resend_verification'   => 'Clicca qui per ricevere una nuova email di verifica',
         'verification_sent'     => 'Un nuovo link di verifica è stato inviato al tuo indirizzo email',
         'save'                  => 'Salva profilo',
         'saved'                 => 'Profilo salvato',

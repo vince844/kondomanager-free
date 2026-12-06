@@ -5,21 +5,27 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
     
+import CampoTrappola from '@/components/accesso/CampoTrappola.vue';
 import InputError from '@/components/InputError.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthBase from '@/layouts/AuthLayout.vue';
+import { campiDellaTrappola, type CampoTrappola as Trappola } from '@/lib/accesso/campoTrappola';
 import { trans } from 'laravel-vue-i18n';
 import { Head, useForm } from '@inertiajs/vue3';
 import { LoaderCircle } from 'lucide-vue-next';
+
+// Il campo trappola (Coda 944): i suoi due campi vanno nel modulo, il server ferma l'invio senza.
+const props = defineProps<{ trappola?: Trappola | null }>();
 
 const form = useForm({
     name: '',
     email: '',
     password: '',
     password_confirmation: '',
+    ...campiDellaTrappola(props.trappola),
 });
 
 const submit = () => {
@@ -36,7 +42,9 @@ const submit = () => {
     >
         <Head :title="trans('auth.header.register.head')" />
 
-        <form @submit.prevent="submit" class="flex flex-col gap-6">
+        <form @submit.prevent="submit" class="relative flex flex-col gap-6">
+            <CampoTrappola v-if="trappola" v-model="form[trappola.nome]" :nome="trappola.nome" />
+            <InputError :message="form.errors.modulo" />
             <div class="grid gap-6">
                 <div class="grid gap-2">
                     <Label for="name">{{ trans('auth.label.register.name') }}</Label>

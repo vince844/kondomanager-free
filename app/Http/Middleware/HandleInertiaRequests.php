@@ -81,6 +81,9 @@ class HandleInertiaRequests extends Middleware
                 // Decisione 34 (1.11.0-beta.42): che cosa ha fatto l'emissione, contato sulle rate andate a giornale. Stessa
                 // ragione del suggerimento: lo legge il modale dell'emissione.
                 'esito_emissione' => fn () => $request->session()->get('esito_emissione'),
+                // Coda 945 (decisione 991): l'esito dell'invio degli inviti, indirizzo per indirizzo; lo leggerà il cassetto dell'elenco nella grafica nuova
+                // (decisione 992). Oggi l'elenco mostra la frase del `message`.
+                'inviti_esito' => fn () => $request->session()->get('inviti_esito'),
             ],
 
             'csrf_token' => fn () => $request->user() 

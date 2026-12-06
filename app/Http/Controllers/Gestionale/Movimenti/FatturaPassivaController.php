@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
+use App\Services\Gestionale\Inbox\CompitoPagareDellaFattura;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Traits\OrdinaElenco;
@@ -592,6 +593,9 @@ class FatturaPassivaController extends Controller
                     $fatturaOriginale->refresh();
 
                     app(PagamentoFornitoreService::class)->ricalcolaStatoFattura($fatturaOriginale);
+                    // Lo storno annullato: il «Pagare» che il programma aveva chiuso torna aperto, o rinasce se la pulizia l'ha tolto (Coda 947, decisioni
+                    // 1032 e 1047). Un «Fatto» dell'amministratore resta suo.
+                    app(CompitoPagareDellaFattura::class)->segui($fatturaOriginale);
                 }
 
                 $fattura->coperture()->delete();
@@ -627,6 +631,8 @@ class FatturaPassivaController extends Controller
                     $documento->delete();
                 }
 
+                // Il «Pagare» della fattura eliminata si chiude con la frase, non si cancella (Coda 947, decisione 1032).
+                app(CompitoPagareDellaFattura::class)->eliminata($fattura);
                 $fattura->delete();
             });
 

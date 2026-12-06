@@ -530,6 +530,9 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // volta sola, con il segno in `settings` nella stessa transazione; rieseguita non riaccende niente. Il prima e dopo, l'interruzione a metà e la
     // riesecuzione sono in `tests/Feature/Notifiche/PreferenzaNuovoUtenteTest.php`.
     '2026_11_30_223000_accendi_preferenza_nuovo_utente_agli_amministratori',
+    // I «Pagare» aperti di note, fatture stornate, eliminate, già pagate o a zero si chiudono con la frase (Coda 947, decisioni 1032 (3) e 1047 (2)): solo dati; rieseguita non
+    // trova niente. Il prima e dopo e la seconda corsa sono in `tests/Feature/Gestionale/CompitoPagareDopoLoStornoTest.php`.
+    '2026_12_05_100000_chiudi_i_compiti_pagare_senza_niente_da_pagare',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {

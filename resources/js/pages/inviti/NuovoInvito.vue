@@ -139,7 +139,7 @@ const addCurrentInput = (event: Event) => {
 
                             <InputError class="mt-2" :message="form.errors.emails" />
                             <!-- Gli errori dei singoli indirizzi arrivano su `emails.0`, `emails.1`…: senza
-                                 queste righe «indirizzo già invitato» non compariva da nessuna parte. -->
+                                 queste righe un indirizzo scritto male non compariva da nessuna parte. -->
                             <InputError
                                 v-for="(errore, indice) in erroriDegliIndirizzi(form.errors)"
                                 :key="indice"

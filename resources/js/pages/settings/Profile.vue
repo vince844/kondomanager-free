@@ -17,12 +17,15 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { trans } from 'laravel-vue-i18n';
+import { campiDellaTrappola, type CampoTrappola as Trappola } from '@/lib/accesso/campoTrappola';
 import { type BreadcrumbItem, type SharedData, type User } from '@/types';
 
 interface Props {
     mustVerifyEmail: boolean;
     status?: string;
     className?: string;
+    // Il campo trappola (Coda 944): il collegamento «Clicca qui per ricevere una nuova email di verifica» manda i suoi due campi, il server ferma l'invio senza.
+    trappola?: Trappola | null;
 }
 
 defineProps<Props>();
@@ -111,12 +114,14 @@ const submit = () => {
                             <Link
                                 :href="route('verification.send')"
                                 method="post"
+                                :data="campiDellaTrappola(trappola)"
                                 as="button"
                                 class="hover:decoration-current! text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out dark:decoration-neutral-500"
                             >
                                 {{ trans('settings.profile.resend_verification') }}
                             </Link>
                         </p>
+                        <InputError class="mt-2" :message="page.props.errors?.modulo" />
 
                         <div v-if="status === 'verification-link-sent'" class="mt-2 text-sm font-medium text-green-600">
                             {{ trans('settings.profile.verification_sent') }}

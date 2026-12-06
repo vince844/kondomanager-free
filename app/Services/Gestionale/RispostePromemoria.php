@@ -527,6 +527,32 @@ final class RispostePromemoria
         return $r;
     }
 
+    /**
+     * Il programma riapre un compito, perché la ragione della chiusura non c'è più (Coda 947: lo storno annullato, la fattura di nuovo da pagare, un
+     * pagamento modificato o stornato; dopo lo storno di un pagamento anche il «Fatto» dell'amministratore, registro, n. 1047 (1)). Toglie lo stato e
+     * scrive la frase nel registro, come «Riapri»; il modello segna l'arrivo ({@see Evento::booted()}). Un compito aperto resta com'è e rende null.
+     */
+    public function riapriDalProgramma(Evento $compito, string $frase): ?RispostaPromemoria
+    {
+        if (! $compito->is_completed) {
+            return null;
+        }
+        $r = DB::transaction(function () use ($compito, $frase) {
+            $r = $this->scriviDelCompito($compito, function (RispostaPromemoria $r) use ($frase) {
+                $prima = $r->stato;
+                $r->fill(['stato' => null, 'aggiornata_da' => null]);
+                $r->registro = RegistroDelGesto::registra(['registro' => $r->registro ?? []], 'riapri', $frase, null,
+                    ['dal_programma' => true, 'prima' => $prima])['registro'];
+            });
+            $compito->update(['is_completed' => false, 'completed_at' => null]);
+
+            return $r;
+        });
+        InboxService::clearAdminCache();
+
+        return $r;
+    }
+
     /** Chiude il compito con la risposta, dentro una transazione già aperta. */
     private function chiudiIlCompito(Evento $compito, string $stato, ?string $nota, ?User $utente, array $dati): RispostaPromemoria
     {

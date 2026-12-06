@@ -97,9 +97,8 @@ class InvitoController extends Controller
             return to_route('inviti.index')->with($this->flashWarning(PortaleCondomini::INVITI_SPENTI));
         }
 
-        // Le email in minuscolo prima di validare: `unique` vede così anche lo stesso indirizzo
-        // scritto con le maiuscole, e l'invitato non si ferma sulla regola `lowercase` della
-        // registrazione.
+        // Le email in minuscolo prima di validare: lo stesso indirizzo scritto con le maiuscole è lo stesso indirizzo (per gli
+        // inviti e per gli account), e l'invitato non si ferma sulla regola `lowercase` della registrazione.
         if (is_array($request->input('emails'))) {
             $request->merge(['emails' => array_map(
                 fn ($email) => is_string($email) ? Str::lower(trim($email)) : $email,
@@ -107,25 +106,55 @@ class InvitoController extends Controller
             )]);
         }
 
-        // Fuori dal `try` anche la validazione, per la stessa ragione della guardia: dentro, «questo
-        // indirizzo è già invitato» diventava «errore durante l'invio» con il ritorno all'elenco
-        // utenti (1.11.0-beta.45).
+        // Fuori dal `try` anche la validazione, per la stessa ragione della guardia: dentro, un indirizzo scritto male
+        // diventava «errore durante l'invio» con il ritorno all'elenco utenti (1.11.0-beta.45).
         $request->validate([
             'emails'    => 'required|array|min:1',
-            'emails.*'  => 'email|unique:inviti,email',
+            'emails.*'  => 'email',
             'buildings' => 'required|array',
         ], [
-            'emails.*.email'  => __('users.indirizzo_non_valido'),
-            'emails.*.unique' => __('users.invito_gia_presente'),
+            'emails.*.email' => __('users.indirizzo_non_valido'),
         ]);
+
+        // Ogni indirizzo ha il suo esito (Coda 945, decisione 991): chi può ricevere l'invito lo riceve anche se un altro della
+        // lista resta fuori. Restano fuori chi ha già un account (il link dell'invito non collega un account che esiste già: lo
+        // studio lo collega dalla sua scheda) e chi ha un invito che aspetta ancora. Un invito scaduto e mai accettato, o
+        // accettato da un account che non c'è più, lascia il posto a uno nuovo: prima fermava quell'indirizzo per sempre.
+        $partiti = [];
+        $fuori = [];
 
         try {
 
             DB::beginTransaction();
 
-            // Loop through each email and create an invite
-            foreach ($request->emails as $email) {
-                
+            foreach (array_values(array_unique($request->emails)) as $email) {
+
+                $utente = User::query()->whereRaw('LOWER(email) = ?', [$email])->with('anagrafica')->first();
+                if ($utente !== null) {
+                    $fuori[] = [
+                        'email'       => $email,
+                        'motivo'      => $utente->anagrafica ? 'account' : 'account_senza_dati',
+                        'scheda_href' => $utente->anagrafica ? route('admin.anagrafiche.show', $utente->anagrafica) : null,
+                        'scade_il'    => null,
+                    ];
+                    continue;
+                }
+
+                $precedente = Invito::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+                if ($precedente !== null && ! $precedente->isAccepted() && ! $precedente->isExpired()) {
+                    $fuori[] = [
+                        'email'       => $email,
+                        'motivo'      => 'invitato',
+                        'scheda_href' => null,
+                        'scade_il'    => $precedente->expires_at->toDateString(),
+                    ];
+                    continue;
+                }
+
+                // L'email è unica fra gli inviti: il vecchio si toglie prima di creare il nuovo, e il link della sua mail non
+                // apre più niente.
+                $precedente?->delete();
+
                 $invito = Invito::create([
                     'email'          => $email,
                     'building_codes' => $request->buildings,
@@ -133,15 +162,12 @@ class InvitoController extends Controller
                 ]);
 
                 $invito->notify(new InviteUserNotification($invito));
-                AttiSulleUtenze::invito($invito, 'Invito mandato');
+                AttiSulleUtenze::invito($invito, $precedente !== null ? 'Invito rinnovato' : 'Invito mandato');
 
+                $partiti[] = ['email' => $email, 'rinnovato' => $precedente !== null, 'scade_il' => $invito->expires_at->toDateString()];
             }
 
             DB::commit();
-
-            return to_route('inviti.index')->with(
-                $this->flashSuccess(__('users.success_send_user_invite'))
-            );
 
         } catch (Exception $e) {
             
@@ -155,6 +181,33 @@ class InvitoController extends Controller
 
         }
 
+        // Si torna sempre all'elenco, anche quando non è partito niente. `message` dice com'è andata in una frase, ed è ciò che l'elenco
+        // mostra oggi; `inviti_esito` è la stessa cosa indirizzo per indirizzo, per il cassetto della grafica nuova (decisione 992).
+        $messaggio = $fuori === []
+            ? $this->flashSuccess(__('users.success_send_user_invite'))
+            : $this->flashWarning($this->fraseDellEsito(count($partiti), $fuori));
+
+        return to_route('inviti.index')->with($messaggio + [
+            'inviti_esito' => ['partiti' => $partiti, 'fuori' => $fuori],
+        ]);
+
+    }
+
+    /**
+     * L'esito in una frase: «2 inviti partiti. Rimasti fuori: … ha già un account: …». Una frase per indirizzo, con quello che
+     * lo studio può fare.
+     *
+     * @param list<array{email: string, motivo: string, scheda_href: ?string, scade_il: ?string}> $fuori
+     */
+    private function fraseDellEsito(int $partiti, array $fuori): string
+    {
+        $frasi = array_map(fn (array $voce) => __('users.esito_invio.' . $voce['motivo'], [
+            'email' => $voce['email'],
+            'data'  => $voce['scade_il'] !== null ? Carbon::parse($voce['scade_il'])->format('d/m/Y') : '',
+        ]), $fuori);
+
+        return trans_choice('users.esito_invio.partiti', $partiti, ['count' => $partiti])
+            . ' ' . __('users.esito_invio.rimasti_fuori') . ' ' . implode(' ', $frasi);
     }
 
     /**

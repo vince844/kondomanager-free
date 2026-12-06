@@ -24,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BellRing, CheckCircle2, CircleSlash, History, Loader2, XCircle } from 'lucide-vue-next';
 import { domani as giornoDopo } from '@/lib/gestionale/lettere/lettere';
-import { eUnBonificoSegnalato, fraseDelPromemoriaAParte, fraseDopoLaScadenza, testoDelGestoDelCompito, type CompitoConRisposte, type VoceDelCompito } from '@/lib/inbox/risposteDelCompito';
+import { eUnBonificoSegnalato, fraseDelPromemoriaAParte, fraseDopoLaScadenza, rigaDelRegistroDelCompito, type CompitoConRisposte, type VoceDelCompito } from '@/lib/inbox/risposteDelCompito';
 
 const props = defineProps<{ oggi: string }>();
 
@@ -153,7 +153,7 @@ defineExpose({ apri });
             </DialogHeader>
             <ul class="space-y-1 py-2 text-xs text-slate-600 dark:text-slate-300">
                 <li v-for="(r, i) in compito?.risposta?.registro ?? []" :key="i">
-                    {{ r.quando }} · {{ r.utente }} · {{ testoDelGestoDelCompito(String(r.tipo), r.dati) }}<template v-if="r.nota">: «{{ r.nota }}»</template>
+                    {{ rigaDelRegistroDelCompito(r) }}
                 </li>
             </ul>
             <DialogFooter>

@@ -39,6 +39,9 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <!-- Il campo trappola della registrazione, di «Password dimenticata» e di «Rimanda l'email» (Coda 944) è spento nella suite: le prove di quei
+             moduli mandano i dati senza aprire la pagina. Lo accende la sua prova, tests/Feature/Auth/CampoTrappolaTest.php. -->
+        <env name="HONEYPOT_ENABLED" value="false"/>
         <!-- Suite ermetica: senza questo pin il .env reale dello sviluppatore
              (che può avere TRUSTED_PROXIES=*) filtra nei test, facendo girare
              l'INTERA suite in modalità "fidati di tutti i proxy" — così ->ip()

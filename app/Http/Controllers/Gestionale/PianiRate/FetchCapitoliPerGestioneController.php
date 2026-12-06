@@ -25,21 +25,28 @@ class FetchCapitoliPerGestioneController extends Controller
 {
     public function __invoke(Condominio $condominio, Request $request, SpesaPerVoceService $spesaPerVoce): JsonResponse
     {
+        // Fuori dal `try`: un campo mancante è un 422 con il campo, non un «Errore interno» (Coda 948).
+        $request->validate([
+            'gestione_id' => 'required|integer|exists:gestioni,id',
+            'esercizio_id' => 'required|integer|exists:esercizi,id'
+        ]);
+
+        $gestioneId = $request->input('gestione_id');
+        $esercizioId = $request->input('esercizio_id');
+        $currentPlanId = $request->input('piano_rate_id');
+
+        // Ogni id che arriva dal browser si controlla sul condominio della rotta, anche l'esercizio: lo speso si
+        // calcola su di lui, e prima ne accettava uno di un altro condominio (Coda 948).
+        $gestione = Gestione::with('pianoConto')->findOrFail($gestioneId);
+        if ($gestione->condominio_id !== $condominio->id) {
+            return response()->json(['error' => 'La gestione non è di questo condominio.'], 403);
+        }
+        $esercizioDelPiano = Esercizio::findOrFail($esercizioId);
+        if ((int) $esercizioDelPiano->condominio_id !== (int) $condominio->id) {
+            return response()->json(['error' => "L'esercizio non è di questo condominio."], 403);
+        }
+
         try {
-            $request->validate([
-                'gestione_id' => 'required|integer|exists:gestioni,id',
-                'esercizio_id' => 'required|integer|exists:esercizi,id'
-            ]);
-            
-            $gestioneId = $request->input('gestione_id');
-            $esercizioId = $request->input('esercizio_id');
-            $currentPlanId = $request->input('piano_rate_id');
-
-            $gestione = Gestione::with('pianoConto')->findOrFail($gestioneId);
-            if ($gestione->condominio_id !== $condominio->id) {
-                return response()->json(['error' => 'Unauthorized'], 403);
-            }
-
             if (!$gestione->pianoConto) return response()->json([]);
 
             $conti = $gestione->pianoConto->conti()
@@ -55,7 +62,6 @@ class FetchCapitoliPerGestioneController extends Controller
             // Speso reale letto dal libro giornale: include regolazioni immediate e
             // fatture pregresse. Le spese ad personam restano fuori da sé (nascono
             // con voce_spesa_id = null), il filtro esplicito non serve più.
-            $esercizioDelPiano = Esercizio::findOrFail($esercizioId);
             $fatturatoMap = $spesaPerVoce->perEsercizio(
                 $esercizioDelPiano,
                 $allContiIds
