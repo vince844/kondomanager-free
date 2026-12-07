@@ -13,7 +13,7 @@ process.env.TZ = 'Europe/Rome';
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CalendarDate } from '@internationalized/date';
-import { giornoDelCalendario, giornoItaliano, oggiLocale, piuGiorni } from './giorno';
+import { giornoDelCalendario, giornoIncollato, giornoItaliano, leggiGiornoScritto, mascheraDelGiorno, oggiLocale, piuGiorni } from './giorno';
 
 afterEach(() => vi.useRealTimers());
 
@@ -88,5 +88,71 @@ describe('giornoDelCalendario: il giorno scelto in un calendario', () => {
         expect(giornoDelCalendario(mezzanotte)).toBe('2026-11-06');
         expect(giornoDelCalendario('2026-11-06')).toBe('2026-11-06');
         expect(giornoDelCalendario(null)).toBeUndefined();
+    });
+});
+
+describe('mascheraDelGiorno: il giorno gg/mm/aaaa mentre si scrive', () => {
+    test('gli slash compaiono da soli dopo il giorno e dopo il mese', () => {
+        expect(mascheraDelGiorno('1')).toBe('1');
+        expect(mascheraDelGiorno('14')).toBe('14/');
+        expect(mascheraDelGiorno('141')).toBe('14/1');
+        expect(mascheraDelGiorno('1412')).toBe('14/12/');
+        expect(mascheraDelGiorno('14122026')).toBe('14/12/2026');
+    });
+
+    test('un separatore dopo una cifra sola la completa con lo zero; dopo due cifre non aggiunge niente', () => {
+        expect(mascheraDelGiorno('1/')).toBe('01/');
+        expect(mascheraDelGiorno('1-3.')).toBe('01/03/');
+        expect(mascheraDelGiorno('01/2/')).toBe('01/02/');
+        expect(mascheraDelGiorno('14/')).toBe('14/');
+        expect(mascheraDelGiorno('/')).toBe('');
+    });
+
+    test('il testo già nella forma giusta resta com\'è; l\'anno si ferma a quattro cifre; le lettere non entrano', () => {
+        expect(mascheraDelGiorno('14/12/2026')).toBe('14/12/2026');
+        expect(mascheraDelGiorno('14/12/20261')).toBe('14/12/2026');
+        expect(mascheraDelGiorno('1a4b')).toBe('14/');
+    });
+});
+
+describe('giornoIncollato: un giorno incollato da un documento', () => {
+    test('con lo slash, il trattino o il punto, e con il giorno o il mese a una cifra', () => {
+        expect(giornoIncollato('14/12/2026')).toBe('14/12/2026');
+        expect(giornoIncollato('14-12-2026')).toBe('14/12/2026');
+        expect(giornoIncollato('14.12.2026')).toBe('14/12/2026');
+        expect(giornoIncollato('1/3/2026')).toBe('01/03/2026');
+        expect(giornoIncollato('1-3-2026')).toBe('01/03/2026');
+    });
+
+    test('la forma ISO di un\'esportazione, e gli spazi intorno', () => {
+        expect(giornoIncollato('2026-12-14')).toBe('14/12/2026');
+        expect(giornoIncollato('  14/12/2026 ')).toBe('14/12/2026');
+    });
+
+    test('nessun giorno con l\'anno a due cifre, con un\'ora o con altre parole attorno', () => {
+        expect(giornoIncollato('14/12/26')).toBeNull();
+        expect(giornoIncollato('14/12/2026 10:30')).toBeNull();
+        expect(giornoIncollato('il 14/12/2026')).toBeNull();
+        expect(giornoIncollato('14/12-2026')).toBeNull();
+    });
+});
+
+describe('leggiGiornoScritto: il giorno gg/mm/aaaa come aaaa-mm-gg, dai suoi numeri', () => {
+    test('un giorno che c\'è, anche il 29 febbraio di un anno bisestile', () => {
+        expect(leggiGiornoScritto('14/12/2026')).toEqual({ giorno: '2026-12-14' });
+        expect(leggiGiornoScritto('29/02/2028')).toEqual({ giorno: '2028-02-29' });
+    });
+
+    test('un giorno che il calendario non ha', () => {
+        expect(leggiGiornoScritto('31/02/2026')).toEqual({ errore: 'inesistente' });
+        expect(leggiGiornoScritto('29/02/2026')).toEqual({ errore: 'inesistente' });
+        expect(leggiGiornoScritto('14/13/2026')).toEqual({ errore: 'inesistente' });
+        expect(leggiGiornoScritto('00/12/2026')).toEqual({ errore: 'inesistente' });
+    });
+
+    test('un testo che non è gg/mm/aaaa completo', () => {
+        expect(leggiGiornoScritto('14/12/26')).toEqual({ errore: 'forma' });
+        expect(leggiGiornoScritto('14/12/')).toEqual({ errore: 'forma' });
+        expect(leggiGiornoScritto('2026-12-14')).toEqual({ errore: 'forma' });
     });
 });
