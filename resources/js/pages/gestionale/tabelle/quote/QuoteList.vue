@@ -12,8 +12,10 @@ import { Input } from "@/components/ui/input";
 import InputError from '@/components/InputError.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import QuoteMillesimiGuide from '@/components/guides/QuoteMillesimiGuide.vue';
+import TabellaInDuePassaggiGuide from '@/components/guides/TabellaInDuePassaggiGuide.vue';
+import QuoteInDuePassaggi from '@/components/gestionale/tabelle/QuoteInDuePassaggi.vue';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Plus, LoaderCircle, Trash2, Table as TableIcon, Info, Hash, Home, Check, Search, ArrowUp, ArrowDown, ArrowUpDown, X, Layers, Building2, DoorOpen, Shapes } from 'lucide-vue-next';
+import { Plus, LoaderCircle, Trash2, Table as TableIcon, Info, Hash, Home, Check, Search, ArrowUp, ArrowDown, ArrowUpDown, X, Layers, Building2, DoorOpen, Shapes, Percent } from 'lucide-vue-next';
 import { usePermission } from "@/composables/permissions";
 import { Permission } from "@/enums/Permission";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -34,6 +36,8 @@ const props = defineProps<{
   tabella: Tabella;
   millesimi: Millesimo[];
   immobili: Immobile[];
+  /** La tabella in due passaggi (issue #75): la pagina è in sola lettura, con il calcolo accanto a ogni unità. `null` per una tabella a mano. */
+  due_passaggi?: { calcolo: Record<number, string>; non_pronti: { palazzina_id: number; edificio: string; motivo: string }[] } | null;
 }>()
 
 const showNoImmobiliDialog = ref(false);
@@ -267,7 +271,15 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
   { title: 'Quote', href: '#' },
 ]);
 
-const pageGuides = computed(() => [
+// Su una tabella in due passaggi le tre schede delle quote parlerebbero di cose che lì non si fanno (associare, scrivere i consumi): ci vanno
+// quelle della pagina degli edifici.
+const guideDuePassaggi = [
+  { title: 'Prima fra gli edifici', description: 'Il valore di ogni edificio si scrive nella pagina «Edifici», come sul regolamento del complesso.', icon: Building2, colorVariant: 'blue' as const },
+  { title: 'Poi dentro l\'edificio', description: 'La parte di ogni edificio scende sulle sue unità con la sua tabella interna.', icon: Percent, colorVariant: 'emerald' as const },
+  { title: 'I millesimi li scrive il programma', description: 'Accanto a ogni unità c\'è il conto da cui viene. A mano non si cambiano.', icon: Check, colorVariant: 'amber' as const },
+];
+
+const pageGuides = computed(() => props.due_passaggi ? guideDuePassaggi : [
   {
     title: 'Assegnazione Quote',
     description: "Associa ogni unità immobiliare al corrispondente valore millesimale.",
@@ -831,7 +843,17 @@ const submit = () => {
       >
       </PageHeaderGuide>
 
-      <form @submit.prevent="submit" class="space-y-6">
+      <!-- Una tabella in due passaggi si legge e basta: i suoi millesimi li scrive il programma (issue #75). -->
+      <QuoteInDuePassaggi
+        v-if="props.due_passaggi"
+        :condominio-id="props.condominio.id"
+        :tabella="props.tabella"
+        :millesimi="props.millesimi"
+        :calcolo="props.due_passaggi.calcolo"
+        :non-pronti="props.due_passaggi.non_pronti"
+      />
+
+      <form v-else @submit.prevent="submit" class="space-y-6">
         
         <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
           <!--
@@ -1426,7 +1448,9 @@ const submit = () => {
     </DialogContent>
   </Dialog>
 
-  <QuoteMillesimiGuide v-model:open="showGuide" />
+  <!-- Una tabella in due passaggi ha la sua guida: questa pagina lì si legge e basta. -->
+  <TabellaInDuePassaggiGuide v-if="props.due_passaggi" v-model:open="showGuide" />
+  <QuoteMillesimiGuide v-else v-model:open="showGuide" />
 
   <AlertDialog v-model:open="showNoImmobiliDialog">
     <AlertDialogContent>

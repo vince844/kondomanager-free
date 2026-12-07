@@ -4,9 +4,9 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 /**
- * La pagina «Edifici» di una tabella (issue #75, prima PR): i dati del primo passaggio e la pagina, senza il ricalcolo.
+ * La pagina «Edifici» di una tabella (issue #75): i dati del primo passaggio e la pagina. Il ricalcolo è provato in TabellaInDuePassaggiTest.
  *
- * Salvare scrive le righe degli edifici e segna la tabella «in due passaggi»; non tocca `quote_tabella`. Le righe accettano solo tabelle interne a mano
+ * Salvare scrive le righe degli edifici e segna la tabella «in due passaggi»; un edificio non pronto non scrive le sue unità. Le righe accettano solo tabelle interne a mano
  * di questo condominio, una tabella che fa da tabella interna non diventa in due passaggi, e «Torna a mano» toglie le righe lasciando le quote.
  */
 
@@ -83,7 +83,7 @@ it('la pagina propone una riga per palazzina, con la tabella di proprietà della
                 && collect($interne)->every(fn ($t) => $t['provvisoria'] === false)));
 });
 
-it('salvare gli edifici scrive le righe e segna la tabella in due passaggi, senza toccare i millesimi delle unità', function () {
+it('salvare gli edifici scrive le righe e segna la tabella in due passaggi, e lascia fuori le unità dell\'edificio non pronto', function () {
     $condominio = edtCondominio();
     $a = edtEdificio($condominio, 'Edificio A', [600, 400]);
     $b = edtEdificio($condominio, 'Edificio B', [500, 500]);
@@ -107,13 +107,13 @@ it('salvare gli edifici scrive le righe e segna la tabella in due passaggi, senz
         ]])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('admin.gestionale.tabelle.edifici.index', [$condominio->id, $tabella->id]))
-        ->assertSessionHas('message', fn ($m) => ($m['message'] ?? null) === 'Edifici salvati.');
+        ->assertSessionHas('message', fn ($m) => ($m['message'] ?? null) === 'Edifici salvati: i millesimi delle unità sono stati ricalcolati.');
 
     expect($tabella->refresh()->inDuePassaggi())->toBeTrue()
         ->and(DB::table('tabelle_primo_passaggio')->where('tabella_id', $tabella->id)->orderBy('palazzina_id')->get(['palazzina_id', 'tabella_interna_id', 'valore'])
             ->map(fn ($r) => [(int) $r->palazzina_id, $r->tabella_interna_id === null ? null : (int) $r->tabella_interna_id, (float) $r->valore])->all())
         ->toBe([[$a['palazzina'], $a['tabella']->id, 86.0], [$b['palazzina'], null, 108.5]])
-        ->and(DB::table('quote_tabella')->where('tabella_id', $tabella->id)->count())->toBe(0)
+        ->and(DB::table('quote_tabella')->where('tabella_id', $tabella->id)->whereIn('immobile_id', $b['unita'])->count())->toBe(0)
         // L'edificio B non ha la tabella interna: la pagina lo dice.
         ->and(\App\Services\Tabelle\TabellaInDuePassaggi::incompleti($tabella))
         ->toBe([['palazzina_id' => $b['palazzina'], 'edificio' => 'Edificio B', 'motivo' => 'non ha una tabella interna']]);

@@ -8,6 +8,10 @@ namespace App\Http\Controllers\Gestionale\Tabelle\Edifici;
 use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\Tabella;
+use App\Services\Import\PartiUguali;
+use App\Services\RegistroModifiche\GestiDelRegistro;
+use App\Services\RegistroModifiche\Gesto;
+use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Services\Tabelle\TabellaInDuePassaggi;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
@@ -24,10 +28,11 @@ use Inertia\Response;
  * La pagina «Edifici» di una tabella (issue #75): il primo passaggio di una tabella in due passaggi. Una riga per palazzina, con il valore dell'edificio e
  * la tabella interna con cui la sua parte scende sulle unità; di serie la tabella di proprietà generale scelta per la palazzina.
  *
- * Salvare le righe segna la tabella come «in due passaggi». I valori delle unità, calcolati e scritti in `quote_tabella` nello stesso salvataggio, la
- * pagina delle quote in sola lettura e le guardie arrivano con la seconda PR della #75: questa non tocca né `quote_tabella` né il motore.
+ * Salvare le righe fa due cose **nello stesso salvataggio**: segna la tabella come «in due passaggi» e rifà i valori delle unità in `quote_tabella`
+ * ({@see TabellaInDuePassaggi::ricalcola()}), con il registro delle modifiche. Da quel momento la pagina delle quote della tabella è in sola lettura.
  *
- * «Torna a mano» toglie le righe degli edifici e lascia i valori delle unità come sono.
+ * Una tabella con dei millesimi già scritti a mano non diventa in due passaggi da sola: il ricalcolo li sostituirebbe, e chi salva deve dirlo
+ * (`sostituisci`). «Torna a mano» toglie le righe degli edifici e lascia i valori delle unità come sono, di nuovo modificabili.
  */
 class TabellaEdificiController extends Controller
 {
@@ -77,6 +82,8 @@ class TabellaEdificiController extends Controller
             'edifici' => $edifici,
             'interne' => $interne,
             'non_pronti' => $tabella->inDuePassaggi() ? TabellaInDuePassaggi::incompleti($tabella) : [],
+            // I millesimi scritti a mano che il primo salvataggio sostituirebbe.
+            'scritti_a_mano' => $tabella->inDuePassaggi() ? 0 : DB::table('quote_tabella')->where('tabella_id', $tabella->id)->whereNotNull('valore')->count(),
             'usata_da' => TabellaInDuePassaggi::cheUsano($tabella)->pluck('nome')->all(),
         ]);
     }
@@ -87,6 +94,7 @@ class TabellaEdificiController extends Controller
         Gate::authorize('update', $condominio);
 
         $dati = $request->validate([
+            'sostituisci' => ['sometimes', 'boolean'],
             'edifici' => ['present', 'array'],
             'edifici.*.palazzina_id' => ['required', 'integer', 'distinct', Rule::exists('palazzine', 'id')->where('condominio_id', $condominio->id)],
             'edifici.*.valore' => ['nullable', 'numeric', 'min:0', 'max:9999999.99999'],
@@ -111,6 +119,12 @@ class TabellaEdificiController extends Controller
             throw ValidationException::withMessages(['edifici' => 'Scrivi il valore di almeno un edificio.']);
         }
 
+        if (! $tabella->inDuePassaggi() && ! ($dati['sostituisci'] ?? false)
+            && ($scritti = DB::table('quote_tabella')->where('tabella_id', $tabella->id)->whereNotNull('valore')->count()) > 0) {
+            throw ValidationException::withMessages(['sostituisci' => 'Questa tabella ha ' . ($scritti === 1 ? 'un millesimo scritto' : $scritti . ' millesimi scritti')
+                . ' a mano: formandola in due passaggi il programma li sostituisce con quelli calcolati. Conferma per procedere.']);
+        }
+
         $utenteId = $request->user()?->id;
 
         DB::transaction(function () use ($tabella, $righe, $utenteId) {
@@ -127,11 +141,12 @@ class TabellaEdificiController extends Controller
                 }
             }
             $tabella->forceFill(['formazione' => Tabella::DUE_PASSAGGI])->save();
+            TabellaInDuePassaggi::ricalcola($tabella, $utenteId, 'sono cambiati gli edifici');
         });
 
         return to_route('admin.gestionale.tabelle.edifici.index', ['condominio' => $condominio->id, 'tabella' => $tabella->id])
             // Gli edifici non pronti li dice il riquadro giallo della pagina: il messaggio verde non li ripete.
-            ->with($this->flashSuccess('Edifici salvati.'));
+            ->with($this->flashSuccess('Edifici salvati: i millesimi delle unità sono stati ricalcolati.'));
     }
 
     /** «Torna a mano»: via le righe degli edifici; i valori delle unità restano come sono, di nuovo modificabili. */
@@ -147,6 +162,93 @@ class TabellaEdificiController extends Controller
 
         return to_route('admin.gestionale.tabelle.quote.index', ['condominio' => $condominio->id, 'tabella' => $tabella->id])
             ->with($this->flashSuccess('La tabella è di nuovo a mano: i millesimi delle unità sono rimasti com\'erano, e ora si possono cambiare.'));
+    }
+
+    /**
+     * «Usa parti uguali fra le unità dell'edificio, in via provvisoria»: per un edificio che non ha ancora la sua tabella interna (l'amministratore
+     * dell'edificio non l'ha mandata). Crea una tabella a mano dell'edificio, segnata `provvisoria` (il segno resta se la si rinomina; il nome proposto
+     * dice «provvisoria» come aiuto), con 1000 millesimi in parti uguali fra le sue unità che pagano da sé: le pertinenze di un'unità del condominio
+     * e le unità non attive restano fuori, perché pagano con la loro unità principale. La tabella diventa la tabella interna della riga dell'edificio, e se questa tabella è già in due passaggi i
+     * millesimi delle unità si ricalcolano nello stesso salvataggio. È una tabella normale: quando arriva quella vera, si sceglie quella.
+     */
+    public function partiUguali(Request $request, Condominio $condominio, Tabella $tabella, int $palazzina): RedirectResponse
+    {
+        abort_unless($tabella->condominio_id === $condominio->id, 404);
+        Gate::authorize('update', $condominio);
+
+        $edificio = DB::table('palazzine')->where('condominio_id', $condominio->id)->where('id', $palazzina)->first(['id', 'name']);
+        abort_if($edificio === null, 404);
+
+        $unita = self::unitaCheTengonoMillesimi($condominio->id, (int) $edificio->id);
+        if ($unita === []) {
+            throw ValidationException::withMessages(['edifici' => "«{$edificio->name}» non ha unità che paghino da sé: le parti uguali non hanno su chi andare."]);
+        }
+
+        $utenteId = $request->user()?->id;
+
+        $interna = DB::transaction(function () use ($condominio, $tabella, $edificio, $unita, $utenteId) {
+            $adesso = now();
+            $interna = Tabella::create([
+                'condominio_id' => $condominio->id,
+                'palazzina_id' => $edificio->id,
+                'nome' => "Proprietà — {$edificio->name} (provvisoria, parti uguali)",
+                'tipo' => 'standard',
+                'quota' => 'millesimi',
+                'numero_decimali' => 2,
+                'attiva' => true,
+                'data_inizio' => $adesso,
+                'provvisoria' => true,
+            ]);
+            // I millesimi della tabella nuova nel registro come quelli salvati dalla pagina delle quote: una riga con le unità e i valori.
+            $prima = GestiDelRegistro::millesimi($interna);
+            $gesto = Gesto::sulModello($interna)->allaFine(function (Gesto $g) use ($prima, $interna, $edificio, $unita) {
+                $g->campi(GestiDelRegistro::campiDeiMillesimi($prima, GestiDelRegistro::millesimi($interna), 2))
+                    ->riepilogo('Millesimi in parti uguali, in via provvisoria, fra ' . count($unita) . ' unità di «' . $edificio->name . '»');
+            });
+            RegistroModifiche::durante($gesto, function () use ($interna, $unita, $utenteId, $adesso) {
+                foreach (PartiUguali::di(count($unita), 1000.0) as $k => $valore) {
+                    DB::table('quote_tabella')->insert(['tabella_id' => $interna->id, 'immobile_id' => $unita[$k], 'valore' => $valore,
+                        'created_by' => $utenteId, 'updated_by' => $utenteId, 'created_at' => $adesso, 'updated_at' => $adesso]);
+                }
+            });
+
+            $riga = DB::table('tabelle_primo_passaggio')->where('tabella_id', $tabella->id)->where('palazzina_id', $edificio->id);
+            if ($riga->exists()) {
+                $riga->update(['tabella_interna_id' => $interna->id, 'updated_by' => $utenteId, 'updated_at' => $adesso]);
+            } elseif ($tabella->inDuePassaggi()) {
+                DB::table('tabelle_primo_passaggio')->insert(['tabella_id' => $tabella->id, 'palazzina_id' => $edificio->id, 'tabella_interna_id' => $interna->id,
+                    'valore' => null, 'created_by' => $utenteId, 'updated_by' => $utenteId, 'created_at' => $adesso, 'updated_at' => $adesso]);
+            }
+
+            if ($tabella->inDuePassaggi()) {
+                TabellaInDuePassaggi::ricalcola($tabella, $utenteId, "parti uguali provvisorie per {$edificio->name}");
+            }
+
+            return $interna;
+        });
+
+        return to_route('admin.gestionale.tabelle.edifici.index', ['condominio' => $condominio->id, 'tabella' => $tabella->id])
+            ->with($this->flashSuccess("Creata «{$interna->nome}»: " . count($unita) . ' unità in parti uguali, in via provvisoria.'
+                . ($tabella->inDuePassaggi() ? ' I millesimi delle unità sono stati ricalcolati.' : ' Salva gli edifici per formare la tabella.')));
+    }
+
+    /**
+     * @return list<int> le unità attive dell'edificio che pagano da sé. Restano fuori le pertinenze di un'unità di questo condominio, legate
+     *   (`pertinenza_di_immobile_id`) o di tipologia «pertinenza»: pagano con l'unità principale. Una pertinenza di un'unità che sta in un altro
+     *   condominio (`pertinenza_di_esterna`) entra: qui nessuno paga per lei, e prende la sua parte come un appartamento.
+     */
+    private static function unitaCheTengonoMillesimi(int $condominioId, int $palazzinaId): array
+    {
+        return DB::table('immobili')
+            ->leftJoin('tipologie_immobili', 'tipologie_immobili.id', '=', 'immobili.tipologia_id')
+            ->where('immobili.condominio_id', $condominioId)
+            ->where('immobili.palazzina_id', $palazzinaId)
+            ->where('immobili.attivo', true)
+            ->whereNull('immobili.pertinenza_di_immobile_id')
+            ->where(fn ($q) => $q->whereNull('tipologie_immobili.categoria')->orWhere('tipologie_immobili.categoria', '!=', 'pertinenza')
+                ->orWhere(fn ($e) => $e->whereNotNull('immobili.pertinenza_di_esterna')->where('immobili.pertinenza_di_esterna', '!=', '')))
+            ->orderBy('immobili.id')
+            ->pluck('immobili.id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** Un numero come lo scrive la pagina: col punto, senza zeri in coda. */

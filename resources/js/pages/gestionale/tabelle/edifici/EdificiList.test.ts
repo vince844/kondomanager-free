@@ -7,7 +7,7 @@
  * La pagina «Edifici» di una tabella in due passaggi (issue #75): il primo passaggio.
  *
  * Le cose che la pagina deve dire giuste, e che a occhio sfuggono: lo stato di ogni tabella interna con i numeri scritti come li legge
- * l'amministratore, il segno «provvisoria» che viene dalla colonna e non dal nome, il menu con
+ * l'amministratore, il segno «provvisoria» che viene dalla colonna e non dal nome, il pulsante delle parti uguali solo dove serve, il menu con
  * il solo nome della tabella, e «Torna a mano» che prima chiede.
  */
 
@@ -52,6 +52,7 @@ function monta(formazione: 'a_mano' | 'due_passaggi' = 'due_passaggi') {
                 interna(11, 'Palazzina B', 2, { unita: 4, provvisoria: true }),
             ],
             non_pronti: [],
+            scritti_a_mano: 0,
             usata_da: [],
         },
         global: {
@@ -59,6 +60,7 @@ function monta(formazione: 'a_mano' | 'due_passaggi' = 'due_passaggi') {
             stubs: {
                 GestionaleLayout: { template: '<div><slot /></div>' },
                 PageHeaderGuide: { template: '<div />' },
+                TabellaInDuePassaggiGuide: true,
                 ConfirmDialog: { props: ['modelValue', 'title'], template: '<div v-if="modelValue" data-test="conferma"><strong>{{ title }}</strong><slot /></div>' },
                 Link: { template: '<a><slot /></a>' },
             },
@@ -84,6 +86,14 @@ describe('la pagina «Edifici» della tabella in due passaggi', () => {
         expect(w.find('[data-test="edificio-provvisoria-1"]').exists()).toBe(false);
     });
 
+    test('le parti uguali si propongono solo all\'edificio senza tabella interna pronta', () => {
+        const w = monta();
+
+        expect(w.find('[data-test="edificio-parti-uguali-3"]').exists()).toBe(true);
+        expect(w.find('[data-test="edificio-parti-uguali-1"]').exists()).toBe(false);
+        expect(w.find('[data-test="edificio-parti-uguali-2"]').exists()).toBe(false);
+    });
+
     test('il menu della tabella interna porta solo il nome della tabella', () => {
         const voci = monta().get('[data-test="edificio-1"]').findAll('.menu li').map((li) => li.text());
 
@@ -99,6 +109,6 @@ describe('la pagina «Edifici» della tabella in due passaggi', () => {
 
         expect(conferma).toContain('Tornare alla tabella a mano?');
         expect(conferma).toContain('Le righe degli edifici si tolgono');
-        expect(conferma).toContain('I millesimi delle unità restano come sono');
+        expect(conferma).toContain('I millesimi delle unità restano quelli calcolati adesso');
     });
 });

@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Gestionale\Tabella\Quota\UpdateQuoteRequest;
 use App\Models\Condominio;
 use App\Models\Tabella;
+use App\Services\Tabelle\TabellaInDuePassaggi;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +39,14 @@ class TabellaQuotaController extends Controller
      * `Condominio::tabellas()`. Vedi la coda ㊷ in `docs/roadmap.md`. La guardia a mano è la stessa
      * forma già usata in `CassaController`, `SaldoInizialeController` e `ControlliPostImportController`.
      */
+    /** «1.000», «94,91», «161»: un numero come si legge sulla carta, senza zeri in coda. */
+    private static function inItaliano(string $valore): string
+    {
+        $decimali = strlen(rtrim(strstr(number_format((float) $valore, 5, '.', ''), '.') ?: '', '0')) - 1;
+
+        return number_format((float) $valore, max(0, $decimali), ',', '.');
+    }
+
     private function assicuraTabellaDelCondominio(Condominio $condominio, Tabella $tabella): void
     {
         abort_unless($tabella->condominio_id === $condominio->id, 404);
@@ -136,6 +145,13 @@ class TabellaQuotaController extends Controller
             'tabella'    => $tabella,
             'millesimi'  => $millesimi->values(),
             'immobili'   => $immobili,
+            // La tabella in due passaggi (issue #75): la pagina è in sola lettura, con il calcolo accanto a ogni unità e gli edifici non pronti in testa.
+            'due_passaggi' => $tabella->inDuePassaggi() ? [
+                'calcolo' => collect(TabellaInDuePassaggi::calcola($tabella))->map(fn (array $u) => implode(' + ', array_map(
+                    fn (array $p) => $p['edificio'] . ' ' . self::inItaliano($p['valore_edificio']) . ' × ' . self::inItaliano($p['millesimo'])
+                        . ' / ' . self::inItaliano($p['totale_interno']), $u['passaggi'])))->all(),
+                'non_pronti' => TabellaInDuePassaggi::incompleti($tabella),
+            ] : null,
         ]);
     }
 
@@ -148,6 +164,12 @@ class TabellaQuotaController extends Controller
         Gate::authorize('update', $condominio);
 
         $this->assicuraTabellaDelCondominio($condominio, $tabella);
+
+        // I millesimi di una tabella in due passaggi li scrive il programma: a mano non si cambiano, nemmeno con una richiesta scritta a mano.
+        if ($tabella->inDuePassaggi()) {
+            return back()->with($this->flashError('Questa tabella si forma in due passaggi: i millesimi delle unità li calcola il programma. '
+                . 'Per cambiarli cambia gli edifici, o i millesimi delle tabelle interne.'));
+        }
 
         $validated = $request->validated();
         $quotes = $validated['quote'] ?? [];
@@ -217,6 +239,9 @@ class TabellaQuotaController extends Controller
                 }
             }
         });
+
+        // Se questa è la tabella interna di un edificio, le tabelle in due passaggi che la usano si rifanno nello stesso salvataggio.
+        TabellaInDuePassaggi::ricalcolaChiUsa($tabella, $request->user()?->id);
 
         return to_route('admin.gestionale.tabelle.index', [
             'condominio' => $condominio->id,

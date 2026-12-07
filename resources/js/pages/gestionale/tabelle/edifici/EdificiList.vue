@@ -14,21 +14,22 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *
  * Accanto a ogni tabella interna la pagina dice se è pronta (le unità, il totale) o che cosa le
  * manca: un edificio non pronto non scrive le sue unità, e finché c'è il piano rate non si genera.
- * Salvare segna la tabella come in due passaggi; il ricalcolo dei millesimi delle unità arriva con la seconda PR della #75.
+ * Salvare rifà i millesimi delle unità; da lì la pagina delle quote è in sola lettura.
  */
 import { computed, ref } from 'vue';
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import vSelect from 'vue-select';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import TabellaInDuePassaggiGuide from '@/components/guides/TabellaInDuePassaggiGuide.vue';
 import Alert from '@/components/Alert.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AlertTriangle, Building2, Check, LoaderCircle, Percent, Undo2 } from 'lucide-vue-next';
+import { AlertTriangle, Building2, Check, Equal, LoaderCircle, Percent, Undo2 } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
 import type { BreadcrumbItem } from '@/types';
@@ -60,6 +61,7 @@ const props = defineProps<{
   edifici: Edificio[];
   interne: TabellaInterna[];
   non_pronti: { palazzina_id: number; edificio: string; motivo: string }[];
+  scritti_a_mano: number;
   usata_da: string[];
 }>();
 
@@ -71,6 +73,7 @@ const puoModificare = hasPermission([Permission.EDIT_CONDOMINI]);
 const inDuePassaggi = computed(() => props.tabella.formazione === 'due_passaggi');
 
 const form = useForm({
+  sostituisci: false,
   edifici: props.edifici.map((e) => ({ palazzina_id: e.palazzina_id, valore: e.valore ?? '', tabella_interna_id: e.tabella_interna_id })),
 });
 
@@ -138,12 +141,28 @@ const salva = () => {
   })).put(route('admin.gestionale.tabelle.edifici.update', parametri.value), { preserveScroll: true });
 };
 
+// «Parti uguali, in via provvisoria»: crea la tabella interna dell'edificio e la sceglie nella sua riga, senza perdere quello che si è scritto nelle altre.
+const inCorsoPartiUguali = ref<number | null>(null);
+const partiUguali = (i: number, e: Edificio) => {
+  inCorsoPartiUguali.value = e.palazzina_id;
+  router.post(route('admin.gestionale.tabelle.edifici.parti-uguali', { ...parametri.value, palazzina: e.palazzina_id }), {}, {
+    preserveScroll: true,
+    preserveState: true,
+    onSuccess: () => {
+      const nuova = props.interne.filter((t) => t.palazzina_id === e.palazzina_id && t.provvisoria).sort((a, b) => b.id - a.id)[0];
+      if (nuova) form.edifici[i].tabella_interna_id = nuova.id;
+    },
+    onFinish: () => { inCorsoPartiUguali.value = null; },
+  });
+};
+
 // «Torna a mano» toglie i due passaggi: prima lo chiede, e dice che cosa resta.
 const chiediTornaAMano = ref(false);
 const tornaAMano = () => {
   form.delete(route('admin.gestionale.tabelle.edifici.destroy', parametri.value), { onFinish: () => { chiediTornaAMano.value = false; } });
 };
 
+const mostraGuida = ref(false);
 </script>
 
 <template>
@@ -159,6 +178,9 @@ const tornaAMano = () => {
         :breadcrumbs="breadcrumbs"
         :back-url="route(generateRoute('gestionale.tabelle.index'), { condominio: props.condominio.id })"
         back-text="Torna alle tabelle"
+        :has-text-guide="true"
+        text-guide-title="Guida"
+        @open-text-guide="mostraGuida = true"
       />
 
       <div v-if="flashMessage">
@@ -247,6 +269,20 @@ const tornaAMano = () => {
                         <component :is="statoInterna(form.edifici[i].tabella_interna_id).pronta ? Check : AlertTriangle" class="h-3.5 w-3.5 shrink-0" />
                         {{ statoInterna(form.edifici[i].tabella_interna_id).frase }}
                       </p>
+                      <Button
+                        v-if="puoModificare && e.unita > 0 && !statoInterna(form.edifici[i].tabella_interna_id).pronta"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        class="mt-2 h-8 gap-1.5 text-xs"
+                        :disabled="inCorsoPartiUguali !== null"
+                        :data-test="`edificio-parti-uguali-${e.palazzina_id}`"
+                        @click="partiUguali(i, e)"
+                      >
+                        <LoaderCircle v-if="inCorsoPartiUguali === e.palazzina_id" class="h-3.5 w-3.5 animate-spin" />
+                        <Equal v-else class="h-3.5 w-3.5" />
+                        Usa parti uguali fra le unità dell'edificio, in via provvisoria
+                      </Button>
                       <InputError :message="(form.errors as Record<string, string>)[`edifici.${i}.tabella_interna_id`]" />
                     </TableCell>
                   </TableRow>
@@ -267,6 +303,19 @@ const tornaAMano = () => {
 
         <InputError :message="(form.errors as Record<string, string>).edifici" />
 
+        <!-- I millesimi già scritti a mano: il primo salvataggio li sostituisce, e chi salva lo dice. -->
+        <label
+          v-if="scritti_a_mano > 0"
+          class="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100"
+          data-test="edifici-sostituisci"
+        >
+          <input v-model="form.sostituisci" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-amber-400" />
+          <span>
+            Questa tabella ha {{ scritti_a_mano === 1 ? 'un millesimo scritto' : `${scritti_a_mano} millesimi scritti` }} a mano: formandola in due passaggi il programma
+            {{ scritti_a_mano === 1 ? 'lo sostituisce' : 'li sostituisce' }} con quelli calcolati. <strong>Spunta per confermare.</strong>
+            <InputError :message="form.errors.sostituisci" />
+          </span>
+        </label>
 
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex flex-wrap gap-2">
@@ -288,6 +337,8 @@ const tornaAMano = () => {
         </div>
       </form>
     </div>
+    <TabellaInDuePassaggiGuide v-model:open="mostraGuida" />
+
     <ConfirmDialog
       v-model="chiediTornaAMano"
       title="Tornare alla tabella a mano?"
@@ -299,7 +350,7 @@ const tornaAMano = () => {
       <!-- La descrizione della finestra è un paragrafo: dentro, solo testo in linea. -->
       <span class="block space-y-2 text-sm text-slate-600 dark:text-slate-400" data-test="edifici-torna-a-mano-conferma">
         <span class="block">Le righe degli edifici si tolgono: i valori e le tabelle interne scelte qui non restano.</span>
-        <span class="block">I millesimi delle unità restano come sono, e si cambiano a mano nella pagina delle quote.</span>
+        <span class="block">I millesimi delle unità restano quelli calcolati adesso, e da qui in poi si cambiano a mano nella pagina delle quote: il programma non li rifà più.</span>
       </span>
     </ConfirmDialog>
   </GestionaleLayout>

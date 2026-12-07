@@ -144,6 +144,12 @@ class GeneratePianoRateAction
             throw new SpesaNegativaNelPianoException($pianoRate, $speseNegative, $allaCreazione);
         }
 
+        // La tabella in due passaggi (issue #75): un edificio senza tabella interna completa non ha scritto le sue unità, e il motore, che normalizza
+        // sui valori che trova, farebbe pagare la sua parte agli altri edifici. Ci si ferma prima di scrivere qualunque cosa, con il nome dell'edificio.
+        if ($gestione !== null && ($fermo = \App\Services\Tabelle\TabellaInDuePassaggi::fermoDellaGenerazione($gestione)) !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['piano' => $fermo]);
+        }
+
         // R1 della Fase 1-bis (1.11.0-beta.35): una fattura stornata quando lo storno non guardava i piani è rimasta nel
         // suo piano, e il motore non esclude le stornate. Ci si ferma prima di scrivere qualunque cosa.
         if ($pianoRate->tipo === 'straordinario') {
