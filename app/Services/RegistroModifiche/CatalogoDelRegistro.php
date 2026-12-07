@@ -143,6 +143,7 @@ final class CatalogoDelRegistro
         Models\NotificationPreference::class => 'preferenze personali di chi riceve le notifiche',
         Models\UserPreference::class => 'preferenze personali dell\'interfaccia',
         Models\PreferenzaTabellaUtente::class => 'preferenze personali delle tabelle',
+        Models\RigaPrimoPassaggio::class => 'le righe degli edifici di una tabella in due passaggi (issue #75): il loro effetto entra nel registro con il ricalcolo dei millesimi della tabella (`TabellaInDuePassaggi::ricalcola`), con le unità cambiate e il perché',
         Models\RiquadroChiuso::class => 'preferenze personali dell\'interfaccia: il riquadro che un utente ha chiuso',
         Gestionale\RispostaPromemoria::class => 'ha già il suo registro (`RegistroDelGesto`)',
         Gestionale\RendicontoVersione::class => 'ha già le versioni: la versione di prima resta, «sostituita»',

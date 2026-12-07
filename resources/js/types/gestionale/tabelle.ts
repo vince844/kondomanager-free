@@ -19,6 +19,10 @@ export interface Tabella {
   note?: string;
   attiva: boolean;
   numero_decimali: number;
+  /** Come si forma la tabella (issue #75): a mano, o in due passaggi. */
+  formazione?: 'a_mano' | 'due_passaggi';
+  /** La voce «Edifici» nel menu della tabella: la tabella è in due passaggi, o il condominio ha delle palazzine. */
+  con_edifici?: boolean;
   data_inizio?: string | null; 
   data_fine?: string | null; 
   created_by?: number | null;
