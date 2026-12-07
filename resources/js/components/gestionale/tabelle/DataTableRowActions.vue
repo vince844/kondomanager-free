@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Trash2, FilePenLine, MoreHorizontal, Percent } from 'lucide-vue-next'
+import { Trash2, FilePenLine, MoreHorizontal, Percent, Building2 } from 'lucide-vue-next'
 import { usePermission } from "@/composables/permissions"
 import { Permission } from "@/enums/Permission"
 import type { Tabella } from '@/types/gestionale/tabelle'
@@ -96,6 +96,17 @@ function deleteTabella() {
           </Link>
         </DropdownMenuItem>
 
+
+        <!-- La tabella in due passaggi (issue #75): gli edifici del primo passaggio. Solo dove ha senso: un condominio con le palazzine. -->
+        <DropdownMenuItem v-if="tabella.con_edifici">
+          <Link
+            :href="route(generateRoute('gestionale.tabelle.edifici.index'), { condominio: condominio.id, tabella: tabella.id })"
+            class="flex items-center gap-2"
+          >
+            <Building2 class="w-4 h-4 text-xs" />
+            Edifici
+          </Link>
+        </DropdownMenuItem>
 
       <DropdownMenuItem v-if="puoModificare">
         <Link

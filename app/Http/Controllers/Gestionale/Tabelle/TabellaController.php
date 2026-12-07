@@ -284,6 +284,13 @@ class TabellaController extends Controller
             }
 
             // R15 del progetto della tappa 2: la tabella del valore di un'assemblea o di un punto non si elimina.
+            // La tabella interna di un edificio non si toglie da sotto la tabella in due passaggi che la usa (issue #75).
+            $inDuePassaggi = \App\Services\Tabelle\TabellaInDuePassaggi::cheUsano($tabella)->pluck('nome')->all();
+            if ($inDuePassaggi !== []) {
+                return back()->with($this->flashError('Impossibile eliminare: è la tabella interna di un edificio in «' . implode('», «', $inDuePassaggi)
+                    . '». Scegli prima un\'altra tabella interna nella pagina «Edifici» di quella tabella.'));
+            }
+
             $usata = \App\Services\Assemblee\GuardieDiCancellazione::perLaTabella($tabella);
             if ($usata !== null) {
                 return back()->with($this->flashError($usata));

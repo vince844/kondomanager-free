@@ -282,6 +282,12 @@ Route::prefix('/gestionale/{condominio}')
     Route::prefix('tabelle/{tabella}')->group(function () {
         Route::get('/quote', [TabellaQuotaController::class, 'index'])->name('tabelle.quote.index');
         Route::put('/quote', [TabellaQuotaController::class, 'update'])->name('tabelle.quote.update');
+        // La tabella in due passaggi (issue #75): gli edifici del primo passaggio.
+        Route::get('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'index'])->name('tabelle.edifici.index');
+        Route::put('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'update'])->name('tabelle.edifici.update');
+        Route::delete('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'destroy'])->name('tabelle.edifici.destroy');
+        Route::post('/edifici/{palazzina}/parti-uguali', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'partiUguali'])
+            ->whereNumber('palazzina')->name('tabelle.edifici.parti-uguali');
     });
 
     Route::resource('esercizi', EsercizioController::class)

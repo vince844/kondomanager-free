@@ -27,6 +27,8 @@ final class TabellaNelRegistro extends SchedaNelRegistro
         'descrizione' => 'Descrizione',
         'note' => 'Note',
         'di_un_gruppo' => 'Tabella di un gruppo (assemblee)',
+        'formazione' => 'Come si forma',
+        'provvisoria' => 'Provvisoria',
     ];
 
     public const FORMATI = [
@@ -35,6 +37,8 @@ final class TabellaNelRegistro extends SchedaNelRegistro
         'quota' => ['scelta', ['millesimi' => 'Millesimi', 'persone' => 'Persone', 'quote' => 'Quote', 'kwatt' => 'Kilowatt', 'mtcubi' => 'Metri cubi']],
         'numero_decimali' => 'numero',
         'di_un_gruppo' => 'si_no',
+        'formazione' => ['scelta', ['a_mano' => 'A mano', 'due_passaggi' => 'In due passaggi']],
+        'provvisoria' => 'si_no',
     ];
 
     /** Non in pagina: il condominio dall'indirizzo, palazzina e scala (il riquadro è caduto), le regole di calcolo, la data di fine. */

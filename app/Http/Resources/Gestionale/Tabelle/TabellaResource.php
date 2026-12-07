@@ -18,6 +18,14 @@ class TabellaResource extends JsonResource
      *
      * @return array<string, mixed>
      */
+    /** @var array<int, bool> una lettura per condominio, non una per riga dell'elenco */
+    private static array $palazzine = [];
+
+    private static function haPalazzine(int $condominioId): bool
+    {
+        return self::$palazzine[$condominioId] ??= \Illuminate\Support\Facades\DB::table('palazzine')->where('condominio_id', $condominioId)->exists();
+    }
+
     public function toArray(Request $request): array
     {
          return [
@@ -28,6 +36,10 @@ class TabellaResource extends JsonResource
             'note'               => $this->note,
             'quota'              => $this->quota,
             'numero_decimali'    => $this->numero_decimali,
+            // Come si forma la tabella (issue #75): a mano, o in due passaggi.
+            'formazione'         => $this->formazione ?? 'a_mano',
+            // La voce «Edifici» nel menu: la tabella è già in due passaggi, o il condominio ha delle palazzine fra cui dividere.
+            'con_edifici'        => ($this->formazione ?? 'a_mano') === 'due_passaggi' || self::haPalazzine((int) $this->condominio_id),
             'immobili_count'     => $this->whenCounted('quote'),
             'conti_count'        => $this->whenCounted('conti'),
             'palazzina'          => new PalazzinaResource($this->whenLoaded('palazzina')),
