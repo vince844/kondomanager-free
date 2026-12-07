@@ -33,6 +33,7 @@ class GenerateSaldiAction
         // un piano che aveva assorbito i pregressi li faceva sparire dalle
         // quote (il piano ripartiva dal solo preventivo) e il lucchetto restava
         // chiuso senza più nessuno in grado di riaprirlo.
+        $regoleSeparate = isset($pianoRate->regole_rate['pregresso']);
         $saldiDaApplicare = Saldo::where('gestione_id', $gestione->id)
             // I debiti verso fornitori vivono nella stessa tabella e non devono
             // MAI essere candidati a un piano rate. Oggi ne restano fuori perché
@@ -44,6 +45,7 @@ class GenerateSaldiAction
                   ->orWhere('piano_rate_id', $pianoRate->id);
             })
             ->where('saldo_iniziale', '!=', 0)
+            ->when($regoleSeparate, fn ($q) => $q->orderBy('id'))
             ->get();
 
         if ($saldiDaApplicare->isEmpty()) {
@@ -62,7 +64,8 @@ class GenerateSaldiAction
                     $saldo->anagrafica_id,
                     $saldo->immobile_id,
                     $saldo->saldo_iniziale, // Importo in centesimi dal DB
-                    $this->creaMeta($saldo, 'nominale')
+                    $this->creaMeta($saldo, 'nominale'),
+                    $regoleSeparate
                 );
                 continue;
             }
@@ -95,7 +98,8 @@ class GenerateSaldiAction
                         // Il vecchio `* 100` qui la convertiva una seconda volta:
                         // un riparto manuale di 250,00 € addebitava 25.000,00 €.
                         $segno * abs((int) $rip['importo']),
-                        $this->creaMeta($saldo, 'solidale_manuale', scelta: 'amministratore')
+                        $this->creaMeta($saldo, 'solidale_manuale', scelta: 'amministratore'),
+                        $regoleSeparate
                     );
                 }
             } else {
@@ -133,7 +137,8 @@ class GenerateSaldiAction
                             $anagraficaId,
                             $saldo->immobile_id,
                             $importoProQuota,
-                            $this->creaMeta($saldo, 'solidale_automatico', $persona['quota'], $persona['tipologia'], $giorno?->toDateString(), $scelta, $sceltaDiPrima)
+                            $this->creaMeta($saldo, 'solidale_automatico', $persona['quota'], $persona['tipologia'], $giorno?->toDateString(), $scelta, $sceltaDiPrima),
+                            $regoleSeparate
                         );
                     }
                 }
@@ -308,6 +313,18 @@ class GenerateSaldiAction
             $regole = is_string($q->regole_calcolo) ? (json_decode($q->regole_calcolo, true) ?: []) : (array) $q->regole_calcolo;
             $usato = (int) ($regole['importi']['saldo_usato'] ?? 0);
             $dettagli = $regole['dettagli_saldo'] ?? [];
+            if (isset($dettagli[0]['quota_nella_rata'])) {
+                foreach ($dettagli as $meta) {
+                    if (!str_starts_with((string) ($meta['tipo_riparto'] ?? ''), 'solidale')) {
+                        continue;
+                    }
+                    $id = (int) $meta['saldo_origine_id'];
+                    $persona = (int) $q->anagrafica_id;
+                    $perSaldo[$id][$persona] = ($perSaldo[$id][$persona] ?? 0) + (int) $meta['quota_nella_rata'];
+                }
+
+                continue;
+            }
             $dettagli = isset($dettagli['saldo_origine_id']) ? [$dettagli] : array_values(array_filter((array) $dettagli, fn ($d) => is_array($d) && isset($d['saldo_origine_id'])));
             $solidali = array_values(array_filter($dettagli, fn (array $d) => str_starts_with((string) ($d['tipo_riparto'] ?? ''), 'solidale')));
             if ($usato === 0 || $solidali === []) {
@@ -800,7 +817,7 @@ class GenerateSaldiAction
         return $persone;
     }
 
-    private function assegnaQuota(array &$distribuzione, int $anagraficaId, ?int $immobileId, int $importo, array $meta): void
+    private function assegnaQuota(array &$distribuzione, int $anagraficaId, ?int $immobileId, int $importo, array $meta, bool $regoleSeparate): void
     {
         $immobileKey = $immobileId ?? 0; // Usiamo 0 come fallback se il saldo non è legato a un immobile
 
@@ -818,6 +835,9 @@ class GenerateSaldiAction
 
         // FIX: Sommiamo l'importo calcolato alla chiave corretta
         $distribuzione[$anagraficaId][$immobileKey]['importo'] += $importo;
+        if ($regoleSeparate) {
+            $meta['importo_assegnato'] = $importo;
+        }
         $distribuzione[$anagraficaId][$immobileKey]['meta_storico'][] = $meta;
     }
 

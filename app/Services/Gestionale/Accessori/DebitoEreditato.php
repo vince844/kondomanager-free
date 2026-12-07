@@ -666,7 +666,9 @@ final class DebitoEreditato
                 $emissioni[(int) $r->id] = $diRata === [] ? null : (object) ['il' => min(array_values($diRata)), 'suo' => $diRata[$erede . '|' . $immobileId] ?? null];
             }
             foreach ($rate as $r) {
-                $parte = match ($piano->metodo_distribuzione) {
+                $regola = $piano->regolaPregresso('debiti');
+                $parte = match ($regola['modo']) {
+                    'rata' => (int) $r->numero_rata === (int) $regola['rata'] ? $arretrato : 0,
                     'prima_rata' => (int) $r->numero_rata === 1 ? $arretrato : 0,
                     'tutte_rate' => (int) $r->numero_rata >= 1 ? \App\Actions\PianoRate\GenerateRateQuotesAction::fettina($arretrato, $ordinarie, (int) $r->numero_rata) : 0,
                     'rata_zero' => (int) $r->numero_rata === 0 ? $arretrato : 0,

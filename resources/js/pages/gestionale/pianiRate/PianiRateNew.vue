@@ -235,6 +235,12 @@ const destinatariWarning = computed<DestinatarioCambiato[] | null>(
     () => usePage<{ flash: { destinatari_warning?: DestinatarioCambiato[] } }>().props.flash?.destinatari_warning ?? null
 )
 
+const segniPregresso = ['debiti', 'crediti'] as const;
+type SegnoPregresso = typeof segniPregresso[number];
+type ModoPregresso = 'rata_zero' | 'prima_rata' | 'rata' | 'tutte_rate' | 'esaurimento';
+type RegolaPregresso = { modo: ModoPregresso; rata: number | null };
+const etichettePregresso = { debiti: 'Debiti pregressi', crediti: 'Crediti pregressi' };
+
 const form = useForm({
   tipo: 'ordinario',
   origine: '',
@@ -242,6 +248,10 @@ const form = useForm({
   nome: '',
   descrizione: '',
   metodo_distribuzione: 'rata_zero',
+  pregresso: {
+    debiti: { modo: 'rata_zero', rata: null },
+    crediti: { modo: 'rata_zero', rata: null },
+  } as Record<SegnoPregresso, RegolaPregresso>,
   saldi_config: [] as any[],
   numero_rate: 12,
   giorno_scadenza: 5,
@@ -341,16 +351,27 @@ const chiPagaAChiVa = (r: RigaAChiVa): PersonaAChiVa[] => {
 const fraseAChiVa = (r: RigaAChiVa) => (r.quando === 'prima' ? 'Fattura di prima dell\'esercizio' : 'Fattura di dopo la fine dell\'esercizio')
   + (r.passaggio ? `: ${r.passaggio}.` : '.');
 
-// Il pregresso dentro le rate: con «Somma alla prima rata» o «Spalma su tutte le rate» il riquadro dice che cosa succede, con le cifre della gestione.
-// Non sul piano dei soli saldi («Rendi incassabili questi saldi»), che non ha rate dell'anno in cui fonderlo.
-const avvisoPregressoNelleRate = computed(() => form.metodo_distribuzione !== 'rata_zero' && !props.precompilato);
+const sceltePregresso: { value: ModoPregresso; label: string; debiti?: string; crediti: string }[] = [
+  { value: 'rata_zero', label: 'Rata 0 separata (consigliata)', debiti: 'Il debito resta visibile in una rata separata.', crediti: 'Il credito resta visibile in una rata separata.' },
+  { value: 'prima_rata', label: 'Prima rata', debiti: 'Il debito si aggiunge alla prima rata.', crediti: 'Il credito riduce la prima rata, anche sotto zero.' },
+  { value: 'rata', label: 'Una rata a scelta', debiti: 'Il debito si aggiunge alla rata che indichi.', crediti: 'Il credito riduce la rata che indichi, anche sotto zero.' },
+  { value: 'tutte_rate', label: 'Tutte le rate in parti uguali', debiti: 'Il debito si divide in parti uguali fra le rate.', crediti: 'Il credito si divide in parti uguali fra le rate.' },
+  { value: 'esaurimento', label: 'A esaurimento', crediti: 'Il credito scala le rate della stessa unità, dalla prima in avanti. Se supera le rate dell’anno, quello che avanza resta sull’ultima rata, in negativo.' },
+];
+const sceltePerSegno = (segno: SegnoPregresso) => sceltePregresso.filter(scelta => scelta[segno]);
 const cifrePregresso = computed(() => {
-  if (!saldoGestioneCorrente.value.hasSaldi) return null;
-  const debiti = saldiDettaglio.value.filter(s => s.importo > 0).reduce((a, s) => a + s.importo, 0);
-  const crediti = saldiDettaglio.value.filter(s => s.importo < 0).reduce((a, s) => a - s.importo, 0);
-  const unita = new Set(saldiDettaglio.value.filter(s => s.importo !== 0).map(s => s.immobile_id ?? `s${s.id}`)).size;
-  return { debiti, crediti, unita };
+  const debiti = saldiDettaglio.value.filter(s => s.importo > 0);
+  const crediti = saldiDettaglio.value.filter(s => s.importo < 0);
+  const cifre = (saldi: typeof debiti) => ({
+    importo: saldi.reduce((totale, s) => totale + Math.abs(s.importo), 0),
+    unita: new Set(saldi.map(s => s.immobile_id ?? `s${s.id}`)).size,
+  });
+  return { debiti: cifre(debiti), crediti: cifre(crediti) };
 });
+const usaRataSeparata = (segno: SegnoPregresso) => {
+  form.pregresso[segno] = { modo: 'rata_zero', rata: null };
+  form.clearErrors(`pregresso.${segno}.modo`, `pregresso.${segno}.rata`);
+};
 
 // Il messaggio del server — una generazione fermata («Urgenza» con una pregressa senza periodo), una gestione senza piano
 // dei conti — e gli errori sulle fatture del carrello (una stornata nel frattempo). La pagina non li mostrava: «Salva»
@@ -367,6 +388,10 @@ const haUnPostoAccanto = (campo: string): boolean => {
   if (['nome', 'gestione_id', 'numero_rate', 'data_prima_scadenza'].includes(campo)) return true;
   if (campo.startsWith('ripianamento')) return ripianamentoSiVede.value;
   if (campo === 'metodo_distribuzione') return mostraDistribuzioneSaldo.value;
+  const campoPregresso = /^pregresso\.(debiti|crediti)\.(modo|rata)$/.exec(campo);
+  if (campoPregresso && mostraDistribuzioneSaldo.value && !props.precompilato) {
+    return campoPregresso[2] === 'modo' || form.pregresso[campoPregresso[1] as SegnoPregresso].modo === 'rata';
+  }
   if (campo === 'data_delibera_assemblea' || campo === 'delibera_id') return dataDeliberaVisibile.value;
   if (campo === 'tipo_autorizzazione' || campo === 'motivazione_autorizzazione') return scudoVisibile.value || gestioneStraordinaria.value;
   // Coda 688: il giorno dei lavori urgenti ha il suo posto nel riquadro «La delibera, o l'urgenza», sulle due schede.
@@ -1009,6 +1034,17 @@ const totaleStraordinarioSelezionatoFormatted = computed(() => {
 });
 
 const scadenze = ref<string[]>([]);
+const opzioniRataPregresso = computed(() => scadenze.value.map((scadenza, i) => {
+  const data = scadenza.split('-').reverse().join('/');
+  return { value: i + 1, data, label: `Rata ${i + 1} · ${data}` };
+}));
+const rataDelPregresso = (segno: SegnoPregresso) =>
+  opzioniRataPregresso.value.find(rata => rata.value === form.pregresso[segno].rata);
+const pregressoPersonalizzato = computed(() => mostraDistribuzioneSaldo.value && !props.precompilato
+  && segniPregresso.some(segno => form.pregresso[segno].modo !== 'rata_zero'));
+const errorePregresso = (segno: SegnoPregresso) => form.pregresso[segno].modo === 'rata' && !rataDelPregresso(segno)
+  ? 'Scegli una rata con una scadenza nel calendario del piano.' : '';
+const pregressoNonValido = computed(() => pregressoPersonalizzato.value && segniPregresso.some(errorePregresso));
 const attesaScadenze = ref(false);
 const erroreScadenze = ref('');
 const valoriRate = ref<string[]>([]);
@@ -1140,7 +1176,7 @@ const handleProcediDestinatari = (nota: string) => {
 
 const submit = () => {
   // Coda 686 (b): senza una fattura scelta la richiesta sarebbe rifiutata; il pulsante lo dice già, e qui non parte.
-  if (senzaFattureScelte.value || erroreDistribuzione.value) return;
+  if (senzaFattureScelte.value || erroreDistribuzione.value || pregressoNonValido.value) return;
 
   // 1. Prepariamo i capitoli solo se siamo in ordinario
   // Il piano dei saldi non manda voci.
@@ -1176,8 +1212,9 @@ const submit = () => {
       : { saldo_id: s.id, alla_data: s.alla_data });
 
   // 4. Invio. Coda 688: il giorno dei lavori viaggia solo con «Urgenza», sulle due schede (il campo resta com'è, per un secondo invio).
-  form.transform((dati) => ({
+  form.transform(({ pregresso, ...dati }) => ({
     ...dati,
+    ...(pregressoPersonalizzato.value ? { pregresso } : {}),
     distribuzione_rate: !props.precompilato ? form.distribuzione_rate : null,
     pesi_rate: !props.precompilato && form.distribuzione_rate ? pesiRate.value : [],
     ...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? '') })).post(route(...generateRoute(
@@ -1443,15 +1480,14 @@ const submit = () => {
                   <div>
                     <h4 class="font-bold text-blue-900 dark:text-blue-100 text-sm">Saldi iniziali rilevati per questa gestione</h4>
                     <p class="text-xs text-blue-700 dark:text-blue-300 mt-1">
-                      <template v-if="saldoGestioneCorrente.countNominali > 0 && saldoGestioneCorrente.countSolidali > 0">
-                        {{ saldoGestioneCorrente.countNominali }} nominali · {{ saldoGestioneCorrente.countSolidali }} solidali (Art. 63) —
+                      <template v-if="saldoGestioneCorrente.countNominali">
+                        {{ saldoGestioneCorrente.countNominali }} {{ saldoGestioneCorrente.countNominali === 1 ? 'saldo nominale' : 'saldi nominali' }}
                       </template>
-                      <template v-else-if="saldoGestioneCorrente.countNominali > 0">
-                        {{ saldoGestioneCorrente.countNominali }} saldi nominali —
+                      <template v-if="saldoGestioneCorrente.countSolidali">
+                        {{ saldoGestioneCorrente.countNominali ? '· ' : '' }}{{ saldoGestioneCorrente.countSolidali }}
+                        {{ saldoGestioneCorrente.countSolidali === 1 ? 'saldo solidale' : 'saldi solidali' }} (Art. 63)
                       </template>
-                      <template v-else>
-                        {{ saldoGestioneCorrente.countSolidali }} saldi solidali (Art. 63) —
-                      </template>
+                      —
                       Totale netto:
                       <!-- Il più sta sul DEBITO, come in SaldiDetailPanel: positivo = debito è
                            la convenzione dei dati, e questa pagina la stampava al rovescio. -->
@@ -1494,91 +1530,126 @@ const submit = () => {
             </div>
             <!-- ── FINE BANNER ────────────────────────────────────────────── -->
 
-            <div v-if="mostraDistribuzioneSaldo" class="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-                
-                <div>
-                  <div class="flex items-center gap-2 mb-2">
-                    <Label class="text-sm font-bold text-slate-700 dark:text-slate-300">Metodo di distribuzione</Label>
-                    <HoverCard>
-                      <HoverCardTrigger as-child>
-                        <button type="button" class="cursor-pointer">
-                          <Info class="w-4 h-4 text-slate-400 hover:text-slate-600 transition-colors" />
-                        </button>
-                      </HoverCardTrigger>
-                      <HoverCardContent class="w-96 z-50 p-4 shadow-xl border-blue-100">
-                        <div class="space-y-3 text-sm">
-                          <h4 class="font-bold text-slate-800 flex items-center gap-2 border-b pb-2">
-                            <Wallet class="w-4 h-4 text-blue-600" /> Gestione saldi pregressi
-                          </h4>
-                          <div class="space-y-2">
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-emerald-700">Crea rata separata (Rata 0):</strong><br>
-                              <span class="opacity-90">Opzione consigliata. Crea una rata iniziale dedicata solo ai debiti/crediti dell'anno precedente. Fondamentale per la massima trasparenza e per gestire correttamente i subentri.</span>
-                            </p>
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-slate-700">Somma alla prima rata:</strong><br>
-                              <span class="opacity-90">Somma i vecchi debiti alla Rata 1 del nuovo preventivo. Metodo tradizionale, ma rende difficile distinguere la competenza.</span>
-                            </p>
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-slate-700">Spalma su tutte le rate:</strong><br>
-                              <span class="opacity-90">Divide il debito/credito in parti uguali su tutte le rate dell'anno. Sconsigliato perché maschera l'importo reale della gestione corrente.</span>
-                            </p>
-                          </div>
-                        </div>
-                      </HoverCardContent>
-                    </HoverCard>
-                  </div>
+            <div v-if="mostraDistribuzioneSaldo" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
+              <div class="border-b border-slate-100 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
+                <h4 class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  <Wallet class="h-4 w-4 text-slate-500" /> Distribuzione dei saldi pregressi
+                </h4>
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Scegli come riportare i debiti e i crediti degli anni precedenti nel piano rate.</p>
+              </div>
 
+              <div class="grid grid-cols-1 items-start gap-8 p-5 md:grid-cols-2">
+                <div v-if="!precompilato" class="space-y-5">
+                  <div v-for="segno in segniPregresso" :key="segno">
+                    <div class="mb-2 flex items-center gap-2">
+                      <Label :for="`pregresso-${segno}`" class="text-sm font-bold text-slate-700 dark:text-slate-300">{{ etichettePregresso[segno] }}</Label>
+                      <HoverCard>
+                        <HoverCardTrigger as-child>
+                          <button type="button" class="cursor-pointer" :aria-label="`Spiegazione: ${etichettePregresso[segno]}`">
+                            <Info class="h-4 w-4 text-slate-400 transition-colors hover:text-slate-600" />
+                          </button>
+                        </HoverCardTrigger>
+                        <HoverCardContent class="z-50 w-96 space-y-2 border-blue-100 p-4 text-xs shadow-xl">
+                          <p v-for="scelta in sceltePerSegno(segno)" :key="scelta.value">
+                            <strong>{{ scelta.label }}</strong> — {{ scelta[segno] }}
+                          </p>
+                          <p v-if="segno === 'crediti'">
+                            Con «A esaurimento» tre rate da € 300,00 e € 400,00 di credito danno € 0,00 · € 200,00 · € 300,00; con «Prima rata» −€ 100,00 · € 300,00 · € 300,00.
+                          </p>
+                        </HoverCardContent>
+                      </HoverCard>
+                    </div>
+
+                    <v-select
+                      :input-id="`pregresso-${segno}`"
+                      :data-testid="`pregresso-${segno}`"
+                      :options="sceltePerSegno(segno)"
+                      class="v-select-custom w-full bg-white text-sm dark:bg-slate-950"
+                      v-model="form.pregresso[segno].modo"
+                      :reduce="opt => opt.value"
+                      :clearable="false"
+                      @update:modelValue="form.clearErrors(`pregresso.${segno}.modo`, `pregresso.${segno}.rata`)"
+                    />
+                    <InputError :message="form.errors[`pregresso.${segno}.modo`]" class="mt-1" />
+
+                    <div v-if="form.pregresso[segno].modo === 'rata'" class="mt-3 space-y-1">
+                      <Label :for="`pregresso-rata-${segno}`">Rata per {{ segno === 'debiti' ? 'i debiti' : 'i crediti' }}</Label>
+                      <v-select
+                        :input-id="`pregresso-rata-${segno}`"
+                        :data-testid="`pregresso-rata-${segno}`"
+                        :options="opzioniRataPregresso"
+                        class="v-select-custom w-full bg-white text-sm dark:bg-slate-950"
+                        v-model="form.pregresso[segno].rata"
+                        :reduce="opt => opt.value"
+                        :clearable="false"
+                        placeholder="Scegli una rata"
+                        @update:modelValue="form.clearErrors(`pregresso.${segno}.rata`)"
+                      />
+                      <InputError :message="form.errors[`pregresso.${segno}.rata`] || errorePregresso(segno)" />
+                    </div>
+
+                    <p v-if="form.pregresso[segno].modo === 'esaurimento'" class="mt-2 text-xs text-muted-foreground">
+                      {{ sceltePregresso.find(scelta => scelta.value === 'esaurimento')?.crediti }}
+                    </p>
+
+                    <div v-if="form.pregresso[segno].modo !== 'rata_zero'" :data-testid="`avviso-pregresso-${segno}`"
+                         class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                      <p class="mb-1.5 flex items-center gap-1.5 font-bold"><AlertTriangle class="h-3.5 w-3.5 shrink-0" /> Il pregresso dentro le rate</p>
+                      <ul class="list-disc space-y-0.5 pl-4 leading-relaxed">
+                        <li v-if="segno === 'debiti' && form.pregresso.debiti.modo === 'prima_rata'">Il debito di ognuno si aggiunge alla prima rata.</li>
+                        <li v-else-if="segno === 'debiti' && form.pregresso.debiti.modo === 'tutte_rate'">Il debito di ognuno si divide fra le rate.</li>
+                        <li v-if="segno === 'debiti'">Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo.</li>
+                        <li v-else-if="['tutte_rate', 'esaurimento'].includes(form.pregresso[segno].modo)">Un credito di prima riduce le rate e non si vede più a parte.</li>
+                        <li v-else>Un credito di prima riduce la rata e non si vede più a parte.</li>
+                        <li v-if="segno === 'debiti' && form.pregresso.debiti.modo === 'rata' && (rataDelPregresso('debiti')?.value ?? 0) > 1">
+                          Il debito degli anni prima scade con la rata {{ rataDelPregresso('debiti')?.value }}, il {{ rataDelPregresso('debiti')?.data }}, non con la prima.
+                        </li>
+                      </ul>
+                      <p v-if="saldoGestioneCorrente.hasSaldi" class="mt-1.5" :data-testid="`avviso-pregresso-cifre-${segno}`">
+                        In questa gestione: <strong>{{ euro(cifrePregresso[segno].importo / 100) }}</strong> di {{ segno }},
+                        su {{ cifrePregresso[segno].unita }} unità.
+                      </p>
+                      <Button type="button" variant="outline" size="sm" class="mt-2 h-7 border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:bg-slate-950 dark:text-amber-100"
+                              :data-testid="`usa-la-rata-separata-${segno}`" @click="usaRataSeparata(segno)">
+                        Usa la rata separata
+                      </Button>
+                    </div>
+                  </div>
+                  <InputError :message="form.errors.metodo_distribuzione" class="mt-1" />
+                </div>
+
+                <div v-else>
+                  <Label for="metodo-distribuzione-saldi" class="mb-2">Metodo di distribuzione</Label>
                   <v-select
+                    input-id="metodo-distribuzione-saldi"
                     :options="[
                       { label: 'Crea rata separata (Rata 0 - Consigliata)', value: 'rata_zero' },
                       { label: 'Somma alla prima rata', value: 'prima_rata' },
-                      { label: 'Spalma su tutte le rate', value: 'tutte_rate' }
+                      { label: 'Spalma su tutte le rate', value: 'tutte_rate' },
                     ]"
-                    class="bg-white dark:bg-slate-950 text-sm w-full v-select-custom"
+                    class="v-select-custom w-full bg-white text-sm dark:bg-slate-950"
                     v-model="form.metodo_distribuzione"
                     :reduce="opt => opt.value"
                     :clearable="false"
                     @update:modelValue="form.clearErrors('metodo_distribuzione')"
                   />
                   <InputError :message="form.errors.metodo_distribuzione" class="mt-1" />
-
-                  <!-- Il pregresso dentro le rate: l'avviso informa, la scelta resta all'amministratore. -->
-                  <div v-if="avvisoPregressoNelleRate" data-testid="avviso-pregresso-nelle-rate"
-                       class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                    <p class="mb-1.5 flex items-center gap-1.5 font-bold"><AlertTriangle class="h-3.5 w-3.5 shrink-0" /> Il pregresso dentro le rate</p>
-                    <ul class="space-y-0.5 leading-relaxed">
-                      <li v-if="form.metodo_distribuzione === 'prima_rata'">· Il pregresso di ognuno si aggiunge alla rata 1.</li>
-                      <li v-else>· Il pregresso di ognuno si divide fra le rate.</li>
-                      <li>· Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo.</li>
-                      <li>· Un credito di prima riduce la rata e non si vede più a parte.</li>
-                    </ul>
-                    <p v-if="cifrePregresso" class="mt-1.5" data-testid="avviso-pregresso-cifre">
-                      In questa gestione: <strong>{{ euro(cifrePregresso.debiti / 100) }}</strong> di debiti e <strong>{{ euro(cifrePregresso.crediti / 100) }}</strong> di crediti,
-                      su {{ cifrePregresso.unita === 1 ? '1 unità' : `${cifrePregresso.unita} unità` }}.
-                    </p>
-                    <Button type="button" variant="outline" size="sm" class="mt-2 h-7 border-amber-300 bg-white px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:bg-slate-950 dark:text-amber-100"
-                            data-testid="usa-la-rata-separata" @click="form.metodo_distribuzione = 'rata_zero'">
-                      Usa la rata separata
-                    </Button>
-                  </div>
                 </div>
 
-                <div class="flex flex-col justify-center h-full border-t md:border-t-0 md:border-l border-slate-100 dark:border-slate-800 pt-5 md:pt-0 md:pl-8">
+                <div class="flex h-full flex-col justify-center border-t border-slate-100 pt-5 dark:border-slate-800 md:border-l md:border-t-0 md:pl-8 md:pt-0">
                   
                   <div class="space-y-3 mb-4">
-                    <h5 class="text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                    <h5 class="text-xs font-bold text-slate-800 dark:text-slate-200">
                       Gestione saldi pregressi (Art. 63)
                     </h5>
                     <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-2 leading-relaxed">
                       <li class="flex items-start gap-2">
                         <div class="w-1.5 h-1.5 rounded-full bg-slate-300 mt-1.5 shrink-0"></div>
-                        <span><strong>Saldi Nominali:</strong> Vengono emessi automaticamente in base all'intestazione. Non richiedono configurazione.</span>
+                        <span><strong>Saldi nominali:</strong> vengono emessi automaticamente in base all'intestazione. Non richiedono configurazione.</span>
                       </li>
                       <li class="flex items-start gap-2">
                         <div class="w-1.5 h-1.5 rounded-full bg-indigo-400 mt-1.5 shrink-0"></div>
-                        <span><strong>Saldi Solidali:</strong> Legati all'immobile, il sistema li ripartirà <strong>in automatico</strong> fra chi ne era titolare il primo giorno del loro esercizio, con un diritto reale sull'unità — mai l'inquilino, che verso il condominio non è debitore. Apri il pulsante qui sotto per <strong>vedere chi pagherà</strong> prima di generare, per scegliere a chi va un pregresso che tocca un passaggio, o per un riparto a mano.</span>
+                        <span><strong>Saldi solidali:</strong> legati all'immobile, il sistema li ripartirà <strong>in automatico</strong> fra chi ne era titolare il primo giorno del loro esercizio, con un diritto reale sull'unità — mai l'inquilino, che verso il condominio non è debitore. Apri il pulsante qui sotto per <strong>vedere chi pagherà</strong> prima di generare, per scegliere a chi va un pregresso che tocca un passaggio, o per un riparto a mano.</span>
                       </li>
                     </ul>
                   </div>
@@ -1587,7 +1658,7 @@ const submit = () => {
                     <Button 
                       type="button" 
                       variant="outline" 
-                      class="w-full h-10 border-indigo-200 text-indigo-700 bg-indigo-50/30 hover:bg-indigo-50 hover:text-indigo-800 transition-colors font-bold text-xs uppercase tracking-widest shadow-sm"
+                      class="h-10 w-full border-amber-300 bg-white text-sm font-semibold text-amber-900 hover:bg-amber-100 dark:bg-slate-950 dark:text-amber-100"
                       :disabled="!form.gestione_id || isLoadingSaldi || !saldoGestioneCorrente.hasSaldi"
                       @click="apriConfigurazioneSaldi"
                     >
@@ -2385,7 +2456,7 @@ const submit = () => {
           <!-- Coda 686 (b): senza una fattura scelta il pulsante non manda una richiesta destinata al rifiuto, e la scritta dice perché (non è un pulsante
                spento muto: resta raggiungibile da tastiera, e chi lo legge sa che cosa manca). P9 della Fase 1-bis della beta.12: la frase a dimensione
                normale e con la maiuscola solo all'inizio; «Salva piano rate» resta nella forma dei pulsanti di salvataggio del gestionale. -->
-          <Button type="submit" :disabled="form.processing || competenzeConErrori || Boolean(erroreDistribuzione)"
+          <Button type="submit" :disabled="form.processing || competenzeConErrori || Boolean(erroreDistribuzione) || pregressoNonValido"
                   :aria-disabled="senzaFattureScelte ? 'true' : undefined" data-pulsante="salva"
                   class="h-9 px-8 shadow-md gap-2"
                   :class="senzaFattureScelte

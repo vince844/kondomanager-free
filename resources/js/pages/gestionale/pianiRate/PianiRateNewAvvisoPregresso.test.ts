@@ -4,13 +4,14 @@
 // @vitest-environment jsdom
 
 /**
- * Il pregresso dentro le rate, nel nuovo piano rate: con «Somma alla prima rata» o «Spalma su tutte le rate» il riquadro sotto il
- * menu dice che cosa succede al pregresso, con le cifre della gestione, e «Usa la rata separata» riporta il menu alla rata 0. Con la rata 0, o sul piano
- * dei soli saldi, il riquadro non c'è. E sotto «Emissione globale» la riga della voce che un altro piano chiede solo in parte.
+ * Caso: Ugo ha un debito pregresso di \u20ac 120,00 sull'unit\u00e0 1, Bice ha
+ * un credito pregresso di \u20ac 30,00 sull'unit\u00e0 2. Ogni avviso mostra la
+ * propria cifra e la rata scelta mostra la scadenza. La scelta separata
+ * si ripristina per un solo segno. Si controllano anche il piano dei soli
+ * saldi e la disponibilit\u00e0 del pulsante di configurazione.
  *
- * Caso: Ugo con un debito di prima di € 120,00 sull'unità 1, Bice con un credito di prima di € 30,00 sull'unità 2.
- *
- * Cosa resta scoperto: il disegno a 375 px e il tema scuro, a video.
+ * Cosa resta scoperto: il disegno a 375 px e il tema scuro a video;
+ * il calcolo e l'emissione delle quote sono provati in PHP.
  */
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -53,6 +54,7 @@ afterEach(() => { pagina?.unmount(); pagina = null; document.body.innerHTML = ''
 
 async function monta(precompilato: unknown = null) {
     axios.get.mockReset();
+    axios.post.mockResolvedValue({ data: { date: ['2027-01-05', '2027-02-05', '2027-03-05'], preventivo_cents: 0 } });
     axios.get.mockImplementation(async (url?: string) => ({ data: url?.includes('fetch-saldi-analitici') ? SALDI.map((s) => ({ ...s })) : [] }));
     pagina = mount(PianiRateNew, {
         attachTo: document.body,
@@ -71,45 +73,46 @@ async function monta(precompilato: unknown = null) {
 }
 
 const form = () => (pagina!.vm as any).form;
-const avviso = () => document.body.querySelector('[data-testid="avviso-pregresso-nelle-rate"]');
+const elemento = (id: string) => document.body.querySelector('[data-testid="' + id + '"]');
 const testo = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 describe('il pregresso dentro le rate', () => {
-    test('«Somma alla prima rata»: il riquadro con le tre righe a schema e le cifre della gestione; «Usa la rata separata» torna alla rata 0', async () => {
+    test('debiti e crediti hanno ciascuno il proprio avviso e il proprio ripristino', async () => {
         await monta();
-        expect(avviso()).toBeNull();
+        expect(elemento('avviso-pregresso-debiti')).toBeNull();
+        expect(elemento('avviso-pregresso-crediti')).toBeNull();
 
-        form().metodo_distribuzione = 'prima_rata';
+        form().pregresso.debiti.modo = 'prima_rata';
+        form().pregresso.crediti.modo = 'esaurimento';
         await flushPromises();
-        const t = testo(avviso());
-        expect(t).toContain('Il pregresso dentro le rate');
-        expect(t).toContain('Il pregresso di ognuno si aggiunge alla rata 1.');
-        expect(t).toContain('Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo.');
-        expect(t).toContain('Un credito di prima riduce la rata e non si vede più a parte.');
-        expect(testo(document.body.querySelector('[data-testid="avviso-pregresso-cifre"]')))
-            .toBe('In questa gestione: € 120,00 di debiti e € 30,00 di crediti, su 2 unità.');
+        expect(testo(elemento('avviso-pregresso-debiti'))).toContain('Un debito di prima resta riconoscibile');
+        expect(testo(elemento('avviso-pregresso-crediti'))).toContain('Un credito di prima riduce le rate e non si vede pi\u00f9 a parte.');
+        expect(testo(elemento('avviso-pregresso-cifre-debiti'))).toBe('In questa gestione: \u20ac 120,00 di debiti, su 1 unit\u00e0.');
+        expect(testo(elemento('avviso-pregresso-cifre-crediti'))).toBe('In questa gestione: \u20ac 30,00 di crediti, su 1 unit\u00e0.');
 
-        (document.body.querySelector('[data-testid="usa-la-rata-separata"]') as HTMLButtonElement).click();
+        (elemento('usa-la-rata-separata-debiti') as HTMLButtonElement).click();
         await flushPromises();
-        expect(form().metodo_distribuzione).toBe('rata_zero');
-        expect(avviso()).toBeNull();
+        expect(form().pregresso.debiti.modo).toBe('rata_zero');
+        expect(form().pregresso.crediti.modo).toBe('esaurimento');
+        expect(elemento('avviso-pregresso-debiti')).toBeNull();
+        expect(elemento('avviso-pregresso-crediti')).not.toBeNull();
     });
 
-    test('«Spalma su tutte le rate»: il pregresso si divide fra le rate', async () => {
+    test('la rata scelta mostra la data nel menu e nell avviso dei debiti', async () => {
         await monta();
-        form().metodo_distribuzione = 'tutte_rate';
-        await flushPromises();
+        form().pregresso.debiti.modo = 'rata';
+        form().pregresso.debiti.rata = 3;
 
-        expect(testo(avviso())).toContain('Il pregresso di ognuno si divide fra le rate.');
-        expect(testo(avviso())).not.toContain('si aggiunge alla rata 1');
+        await vi.waitFor(() => {
+            expect(testo(elemento('pregresso-rata-debiti'))).toContain('Rata 3 \u00b7 05/03/2027');
+        });
+        expect(testo(elemento('avviso-pregresso-debiti'))).toContain('Il debito degli anni prima scade con la rata 3, il 05/03/2027, non con la prima.');
     });
 
-    test('il piano dei soli saldi non ha il riquadro, anche con «Somma alla prima rata»', async () => {
+    test('il piano dei soli saldi usa il metodo precompilato', async () => {
         await monta({ origine: 'saldi', gestione_id: 35, nome: 'Saldi 2025', numero_rate: 1, metodo_distribuzione: 'prima_rata', totale: 9000 });
-        form().metodo_distribuzione = 'prima_rata';
-        await flushPromises();
-
-        expect(avviso()).toBeNull();
+        expect(elemento('pregresso-debiti')).toBeNull();
+        expect(elemento('pregresso-crediti')).toBeNull();
     });
 });
 

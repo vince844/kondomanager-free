@@ -98,14 +98,15 @@ function ideEreditata(array $proposta, array $s, string $chi): ?array
  * con il metodo dato, la prima scadenza il 31/03/2027 (poi ogni tre mesi), emesso alla data data (null: non emesso). L'esercizio della prova si allunga al
  * 31/12/2027.
  */
-function idePianoNuovo($test, array $s, string $metodo = 'prima_rata', int $rate = 1, ?string $emissione = '2027-01-15', array $daEmettere = [1], int $voceCents = 1000): PianoRate
+function idePianoNuovo($test, array $s, string $metodo = 'prima_rata', int $rate = 1, ?string $emissione = '2027-01-15', array $daEmettere = [1], int $voceCents = 1000, ?array $pregresso = null): PianoRate
 {
     DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     DB::table('gestioni')->where('id', $s['g']->id)->update(['data_fine' => '2027-12-31']);
     $voce = cpmVoce($s, 'Manutenzione albero', [[$s['generali'], 100]], 'spesa', $voceCents);
     $piano = PianoRate::create(['gestione_id' => $s['g']->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'nome' => 'Preventivo 2027',
         'stato' => 'approvato', 'tipo' => 'ordinario', 'numero_rate' => $rate, 'giorno_scadenza' => 31, 'data_prima_scadenza' => '2027-03-31',
-        'metodo_distribuzione' => $metodo, 'applica_saldi' => true]);
+        'metodo_distribuzione' => $metodo, 'applica_saldi' => true,
+        ...($pregresso === null ? [] : ['regole_rate' => ['v' => 1, 'pregresso' => $pregresso]])]);
     $piano->capitoli()->attach($voce->id, ['importo' => $voceCents, 'note' => 'La voce del piano nuovo']);
     app(\App\Actions\PianoRate\GeneratePianoRateAction::class)->execute($piano, forzaApplicazioneSaldi: true, accettaDestinatari: true, notaDestinatari: 'Prova', esercizio: $s['e']);
     $piano = $piano->fresh();

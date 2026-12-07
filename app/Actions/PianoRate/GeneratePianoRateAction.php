@@ -450,7 +450,8 @@ class GeneratePianoRateAction
         // 4. Generazione Date
         $dateRate = $this->dateRateAction->execute($pianoRate, $gestione);
         // Un piano di soli saldi con «Rata 0»: i saldi stanno tutti nella rata 0, e le rate ordinarie sarebbero a zero.
-        if ($totaliPerImmobile === [] && $pianoRate->metodo_distribuzione === 'rata_zero') {
+        if ($totaliPerImmobile === [] && $pianoRate->regolaPregresso('debiti')['modo'] === 'rata_zero'
+            && $pianoRate->regolaPregresso('crediti')['modo'] === 'rata_zero') {
             $dateRate = [];
         }
 
@@ -477,7 +478,7 @@ class GeneratePianoRateAction
         // e lo fa a proprio nome: così lo stato del wallet non può divergere da
         // ciò che il piano contiene davvero.
         if ($gestione) {
-            [$saldiConsumatiIds, $totaleSaldi] = $this->riepilogaSaldiConsumati($saldi);
+            [$saldiConsumatiIds, $totaleSaldi] = $this->riepilogaSaldiConsumati($saldi, isset($pianoRate->regole_rate['pregresso']));
 
             $this->saldoService->sincronizzaLucchetti(
                 $pianoRate,
@@ -807,7 +808,7 @@ class GeneratePianoRateAction
      */
     private function guardiaNessunaQuota(PianoRate $pianoRate, Gestione $gestione, array $totaliPerImmobile, array $saldi, array $scoperti = []): void
     {
-        if ($totaliPerImmobile !== [] || $this->conSaldiDaIncassare($saldi)) {
+        if ($totaliPerImmobile !== [] || $this->conSaldiDaIncassare($saldi, isset($pianoRate->regole_rate['pregresso']))) {
             return;
         }
         Log::error("GeneratePianoRate: GUARD — totaliPerImmobile vuoto per piano_rate_id={$pianoRate->id}. Generazione bloccata.", [
@@ -900,11 +901,14 @@ class GeneratePianoRateAction
     }
 
     /** Almeno un saldo diverso da zero entra nelle quote. */
-    private function conSaldiDaIncassare(array $saldi): bool
+    private function conSaldiDaIncassare(array $saldi, bool $regoleSeparate): bool
     {
         foreach ($saldi as $perImmobile) {
             foreach ((array) $perImmobile as $dati) {
                 if ((int) ($dati['importo'] ?? 0) !== 0) {
+                    return true;
+                }
+                if ($regoleSeparate && array_filter($dati['meta_storico'], fn (array $meta) => $meta['importo_assegnato'] !== 0)) {
                     return true;
                 }
             }
@@ -960,24 +964,24 @@ class GeneratePianoRateAction
      * @param array $saldi Formato di GenerateSaldiAction: [anagrafica][immobile] => ['importo', 'meta_storico']
      * @return array{0: int[], 1: int}
      */
-    private function riepilogaSaldiConsumati(array $saldi): array
+    private function riepilogaSaldiConsumati(array $saldi, bool $regoleSeparate): array
     {
         $ids = [];
         $totale = 0;
 
         foreach ($saldi as $immobiliSaldi) {
             foreach ($immobiliSaldi as $dati) {
-                // Una coppia che si azzera (un debito e un credito che si
-                // compensano) non produce alcuna quota: GenerateRateQuotesAction
-                // la salta. Bloccare quei saldi renderebbe falsa l'invariante
-                // "intestati = finiti nelle quote" su cui poggia lo sblocco.
-                if ((int) ($dati['importo'] ?? 0) === 0) {
+                // Le regole distinte conservano i saldi di origine anche quando la somma è zero.
+                if (! $regoleSeparate && (int) ($dati['importo'] ?? 0) === 0) {
                     continue;
                 }
 
                 $totale += (int) $dati['importo'];
 
                 foreach ($dati['meta_storico'] ?? [] as $meta) {
+                    if ($regoleSeparate && $meta['importo_assegnato'] === 0) {
+                        continue;
+                    }
                     if (!empty($meta['saldo_origine_id'])) {
                         $ids[] = (int) $meta['saldo_origine_id'];
                     }

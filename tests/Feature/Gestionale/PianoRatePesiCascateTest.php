@@ -18,7 +18,7 @@ beforeEach(function () {
     b52tSqliteJson();
 });
 
-it('mantiene il conguaglio del subentro anche con un credito pregresso e rate di importo diverso', function (string $metodo, ?array $pesi) {
+it('mantiene il conguaglio del subentro anche con un credito pregresso e rate di importo diverso', function (string $metodo, ?array $pregresso, ?array $pesi) {
     $this->travelTo('2026-01-31 10:00:00');
     $s = b59pScenarioBase($this, '1.200,00');
     $s['unita']['C']->delete();
@@ -34,6 +34,7 @@ it('mantiene il conguaglio del subentro anche con un credito pregresso e rate di
 
     $piano = b59pCreaDallaPagina($this, $s, [
         'numero_rate' => 3, 'metodo_distribuzione' => $metodo,
+        ...($pregresso === null ? [] : ['pregresso' => $pregresso]),
         'distribuzione_rate' => $pesi === null ? null : 'percentuali', 'pesi_rate' => $pesi ?? [],
     ]);
     b52tApprova($this, $s, $piano);
@@ -57,5 +58,11 @@ it('mantiene il conguaglio del subentro anche con un credito pregresso e rate di
     $estratto = app(EstrattoContoDellaPersona::class);
     expect($estratto->ledger($s['c'], $s['e'], $venditore)[1]['saldo_raw'])->toBe(-39808)
         ->and($estratto->ledger($s['c'], $s['e'], $acquirente)[1]['saldo_raw'])->toBe(109808);
-})->with(['prima_rata', 'tutte_rate', 'rata_zero'])
+})->with([
+    'prima rata storica' => ['prima_rata', null],
+    'tutte le rate storiche' => ['tutte_rate', null],
+    'rata zero storica' => ['rata_zero', null],
+    'crediti a esaurimento' => ['rata_zero', ['debiti' => ['modo' => 'rata_zero'], 'crediti' => ['modo' => 'esaurimento']]],
+    'crediti sulla terza rata' => ['rata_zero', ['debiti' => ['modo' => 'rata_zero'], 'crediti' => ['modo' => 'rata', 'rata' => 3]]],
+])
     ->with(['rate uguali' => [null], '50/25/25' => [[5000, 2500, 2500]], '20/30/50' => [[2000, 3000, 5000]]]);

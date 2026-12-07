@@ -106,7 +106,7 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
                 // Questa query viene eseguita solo se NON stiamo processando la rata 0 stessa 
                 // E SOLO SE il piano rate è configurato esplicitamente per usare la rata zero.
                 $creditiRataZero = [];
-                if ($rata->numero_rata > 0 && $pianoRate->metodo_distribuzione === 'rata_zero') {
+                if ($rata->numero_rata > 0 && $pianoRate->regolaPregresso('crediti')['modo'] === 'rata_zero') {
                     
                     $rateZero = $pianoRate->rate()->where('numero_rata', 0)->first();
                     

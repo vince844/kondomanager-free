@@ -223,7 +223,9 @@ final class VersamentoDegliEredi
             return null;
         }
         $rate = DB::table('rate')->where('piano_rate_id', $piano->id)->orderBy('numero_rata')->get(['numero_rata', 'stato']);
-        [$dove, $quali] = match ($piano->metodo_distribuzione) {
+        $regola = $piano->regolaPregresso('debiti');
+        [$dove, $quali] = match ($regola['modo']) {
+            'rata' => ['nella Rata ' . $regola['rata'] . ' — ' . $piano->nome, $rate->where('numero_rata', $regola['rata'])],
             'prima_rata' => ['nella Rata 1 — ' . $piano->nome, $rate->where('numero_rata', 1)],
             'rata_zero' => ['nella Rata 0 (pregresso) — ' . $piano->nome, $rate->where('numero_rata', 0)],
             'tutte_rate' => ['nelle rate di «' . $piano->nome . '»', $rate->where('numero_rata', '>', 0)],
