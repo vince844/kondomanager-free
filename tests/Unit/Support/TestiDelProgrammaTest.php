@@ -98,13 +98,21 @@ it('i tre README nominano il pulsante «Aggiorna il database» della pagina di c
     'portoghese' => ['README.pt-br.md', 'carregue em **"Aggiorna il database"**', '- Execução das migrações da base de dados.'],
 ]);
 
-it('Coda 902 — chi non ha un esercizio aperto lo riapre, non ne crea uno: il pulsante «Crea» non c\'è', function () {
+it('Coda 902 — dopo la fine dell\'esercizio in corso la pagina del pagamento manda ad aprire il nuovo dall\'elenco, non a cambiare lo stato né a crearne uno', function () {
     $pagamento = file_get_contents(testiRadice('resources/js/pages/gestionale/movimenti/pagamenti/PagamentoEdit.vue'));
+
+    // Dalla 1.13.0-beta.2 (tappa 3) lo stato non si cambia a mano: il nuovo esercizio si apre con «Apri il 2027» dall'elenco degli esercizi.
+    expect($pagamento)->not->toContain('mettendo lo stato')
+        ->toContain("apri il nuovo dall'elenco degli esercizi")
+        ->not->toContain('crea un nuovo esercizio');
+});
+
+it('1.13.0-beta.2 — l\'importazione senza un esercizio in corso non manda a cambiare lo stato, né a «Nuovo esercizio», che non c\'è più (decisione 1216)', function () {
     $importazione = file_get_contents(testiRadice('app/Services/Import/ImportVerificaService.php'));
 
-    expect($pagamento)->toContain('riaprine uno da «Esercizi», mettendo lo stato su «Aperto»')
-        ->not->toContain('crea un nuovo esercizio')
-        ->and($importazione)->toContain('Riaprine uno dal condominio')
-        ->not->toContain('«Nuovo ');
+    expect($importazione)->toContain('non ha un esercizio aperto: non ci si può importare niente.')
+        ->not->toContain('Crealo dal condominio')
+        ->not->toContain('con «Nuovo \'')
+        ->not->toContain('mettendo lo ');
 });
 

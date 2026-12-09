@@ -12,8 +12,8 @@
  * Una gestione legata a un esercizio in più compare nelle sue pagine, nei suoi piani rate e nel suo consuntivo.
  *
  * Adesso: con la pagina di un esercizio aperto, la gestione resta in quell'esercizio, e si torna all'elenco delle gestioni di quella
- * pagina. Dalla pagina di un esercizio chiuso resta la strada di prima (Coda 438 e 439): «Modifica gestione» porta la gestione
- * anche nell'esercizio aperto (con due aperti, il più recente).
+ * pagina. Dalla pagina di un esercizio chiuso c'era la strada delle Code 438 e 439, che portava la gestione anche nell'esercizio aperto:
+ * dalla 1.13.0-beta.2 (decisione 1240) lì «Modifica gestione» si rifiuta, e la gestione si porta nell'in corso con «Aggancia al …».
  */
 
 use App\Models\Condominio;
@@ -87,14 +87,15 @@ it('dalla pagina del 2025, con il 2026 aperto e più recente, la gestione del 20
         ->and(DB::table('esercizio_gestione')->where('esercizio_id', $e26->id)->count())->toBe(0);
 });
 
-it('dalla pagina di un esercizio chiuso resta la strada di prima: la gestione va anche nell\'esercizio aperto', function () {
+it('dalla pagina di un esercizio bloccato «Modifica gestione» si rifiuta (1240): la gestione non va nell\'esercizio aperto', function () {
     $c = Condominio::factory()->create();
     $e26 = b14gmEsercizio($c, 2026);
     $g = b14gmGestione($c, $e26, 2026, 'Fondo lavori');
-    $e26->update(['stato' => 'chiuso']);
-    $e27 = b14gmEsercizio($c, 2027);
+    $e26->update(['stato' => 'bloccato']);
+    b14gmEsercizio($c, 2027);
 
-    b14gmModifica($this, $c, $e26, $g, 2026)->assertSessionHasNoErrors();
+    b14gmModifica($this, $c, $e26, $g, 2026);
 
-    expect(b14gmLegami($g))->toBe([$e26->id, $e27->id]);
+    expect(session('message.message'))->toBe('Il 2026 è bloccato: le sue gestioni non cambiano')
+        ->and(b14gmLegami($g))->toBe([$e26->id]);
 });

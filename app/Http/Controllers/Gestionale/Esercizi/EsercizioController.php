@@ -6,17 +6,16 @@
 namespace App\Http\Controllers\Gestionale\Esercizi;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Gestionale\Esercizio\CreateEsercizioRequest;
 use App\Http\Requests\Gestionale\Esercizio\EsercizioIndexRequest;
 use App\Http\Requests\Gestionale\Esercizio\UpdateEsercizioRequest;
 use App\Http\Resources\Condominio\CondominioResource;
 use App\Http\Resources\Gestionale\Esercizi\EsercizioResource;
 use App\Models\Condominio;
 use App\Models\Esercizio;
-use App\Models\Gestione;
 use App\Models\Gestionale\ScritturaContabile;
-use App\Services\CondominioService;
-use App\Services\RegistroModifiche\RegistroModifiche;
+use App\Services\Documenti\ArchivioDocumenti;
+use App\Services\Gestionale\Esercizi\DateDellaPrimaOrdinaria;
+use App\Services\Gestionale\Esercizi\RiepilogoDellApertura;
 use App\Traits\HandleFlashMessages;
 use App\Traits\OrdinaElenco;
 use App\Traits\PaginaElenco;
@@ -72,7 +71,9 @@ class EsercizioController extends Controller
             ->when($validated['nome'] ?? false, function ($query, $name) {
                 $query->where('nome', 'like', "%{$name}%");
             })
-            ->tap(fn ($q) => $this->ordina($q, $validated, EsercizioIndexRequest::colonneOrdinabili(), predefinita: 'nome'))
+            // Coda 988 (decisione 1193): si parte dal più nuovo, l'esercizio in corso sopra. La freccia non si accende per l'ordine di partenza, come negli
+            // altri elenchi che partono decrescenti (`sort` resta null): accesa, il terzo clic sull'intestazione non la toglierebbe più.
+            ->tap(fn ($q) => $this->ordina($q, $validated, EsercizioIndexRequest::colonneOrdinabili(), predefinita: 'data_inizio', versoPredefinito: 'desc'))
             ->paginate($validated['per_page']);
 
         // Get the current active and open esercizio this is important to navigate gestioni menu
@@ -87,6 +88,11 @@ class EsercizioController extends Controller
             'stati_rendiconto' => \App\Services\Gestionale\VersioniDelRendiconto::statiInTesta(collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
             // Coda 525: gli esercizi con le date sovrapposte (da versioni di prima, o dall'importazione): la riga lo dice, e si correggono le date.
             'sovrapposizioni' => (object) \App\Support\EserciziSovrapposti::delCondominio((int) $condominio->id),
+            // «Apri il 2027» (1.13.0-beta.2, tappa 3): l'etichetta, il giorno da cui si apre, se oggi si apre e la pagina; null senza un esercizio in corso.
+            'apertura' => \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::pulsante($condominio),
+            // Il riepilogo dell'apertura (1154): gli esercizi della pagina che lo hanno, con l'indirizzo per scaricarlo.
+            'riepiloghi' => (object) RiepilogoDellApertura::indirizzi($condominio,
+                collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
             'meta'       => [
                 'current_page' => $esercizi->currentPage(),
                 'last_page'    => $esercizi->lastPage(),
@@ -100,118 +106,14 @@ class EsercizioController extends Controller
     }
 
     /**
-     * Display the form for creating a new exercise for a condominium.
-     * 
-     * This method prepares and returns the necessary data to render the exercise creation form.
-     * It provides the current condominium context, active exercise for navigation,
-     * and the list of all condominiums for breadcrumb navigation.
-     *
-     * @param Condominio $condominio The condominium for which the new exercise will be created
-     * 
-     * @return Response Inertia response rendering the exercise creation form with context data
-     * 
-     * @uses getCondomini() Retrieves all condominiums for navigation dropdown
-     * @uses getEsercizioCorrente() Gets the current active exercise for menu navigation
-     * 
-     * @responseIncludes
-     * - condominio: Current condominium context
-     * - esercizio: Currently active exercise for navigation menu
-     * - condomini: List of all condominiums for breadcrumb dropdown
+     * «Nuovo esercizio» non c'è più (decisione 1216): il suo indirizzo porta al wizard «Apri il …» di questo condominio, non ad «Apri gli esercizi» di
+     * tutti. Il primo esercizio nasce con il condominio (`CondominioService::createEsercizioForCondominio`), l'anno dopo quello in corso si apre dal wizard,
+     * un anno passato lo crea solo l'importazione (decisione 1177). Con un esercizio in corso la pagina non creava mai niente. Senza un esercizio in corso
+     * il wizard torna all'elenco degli esercizi con la sua frase (`AperturaRifiutataException::senzaInCorso`).
      */
-    public function create(Condominio $condominio): Response
+    public function create(Condominio $condominio): RedirectResponse
     {
-        $condomini = $this->getCondomini();
-
-        // Get the current active and open esercizio this is important to navigate gestioni menu
-        $esercizio = $this->getEsercizioCorrente($condominio);
-
-        return Inertia::render('gestionale/esercizi/EserciziNew', [
-            'condominio' => $condominio,
-            'esercizio'  => $esercizio,
-            'condomini'  => $condomini,
-        ]);
-    }
-
-    /**
-     * Store a newly created exercise in storage.
-     * 
-     * This method handles the creation of a new exercise for the specified condominium.
-     * It validates the incoming request data, creates the exercise record, and returns
-     * appropriate feedback to the user. Any exceptions during the process are logged
-     * for debugging purposes.
-     *
-     * @param CreateEsercizioRequest $request The validated request containing exercise data
-     * @param Condominio $condominio The condominium to which the exercise belongs
-     * 
-     * @return RedirectResponse Redirects to the exercises index page with flash message
-     * 
-     * @throws \Throwable Logs any exceptions that occur during the creation process
-     * 
-     * @uses CreateEsercizioRequest::validated() Gets validated exercise data
-     * @uses Esercizio::create() Persists the new exercise record
-     * @uses CondominioService::createDefaultGestione() Attaches the ordinary management to the new exercise
-     * 
-     * @flashMessages
-     * - Success: 'gestionale.success_create_esercizio'
-     * - Error: 'gestionale.error_create_esercizio'
-     * 
-     * @logContext
-     * - condominio_id: ID of the related condominium
-     * - message: Exception message
-     * - trace: Full exception stack trace
-     */
-    public function store(CreateEsercizioRequest $request, Condominio $condominio): RedirectResponse
-    {
-        try {
-            
-            $data = $request->validated();
-
-            // L'esercizio nasce con la gestione ordinaria agganciata, come alla creazione del condominio: senza, l'anno nuovo non aveva nessuna
-            // gestione. In una transazione: se l'aggancio non riesce, l'esercizio non resta creato a metà.
-            // Con più gestioni ordinarie si aggancia la prima attiva (`CondominioService::gestioneDaAgganciare`), e il messaggio dice quale.
-            $agganciata = DB::transaction(function () use ($data, $condominio) {
-                $esercizio = Esercizio::create($data);
-                $servizio = app(CondominioService::class);
-                $aggancia = fn () => $servizio->createDefaultGestione($condominio, $esercizio);
-
-                // Il legame di una gestione che c'era già va nel registro delle modifiche, come dalla pagina della gestione; una gestione
-                // nuova scrive la sua «Creata».
-                $ordinaria = $servizio->gestioneDaAgganciare($condominio);
-
-                return $ordinaria === null ? $aggancia() : RegistroModifiche::legame($ordinaria, 'esercizi', 'Esercizi', $aggancia);
-            });
-
-            return to_route('admin.gestionale.esercizi.index', $condominio)
-                ->with($this->flashSuccess(__('gestionale.success_create_esercizio') . ' ' . $this->fraseDellaGestione($condominio, $agganciata)));
-
-        } catch (\Throwable $e) {
-            Log::error('Error creating esercizio', [
-                'condominio_id' => $condominio->id,
-                'message'       => $e->getMessage(),
-                'trace'         => $e->getTraceAsString(),
-            ]);
-
-            return to_route('admin.gestionale.esercizi.index', $condominio)
-                ->with($this->flashError(__('gestionale.error_create_esercizio')));
-        }
-    }
-
-
-    /**
-     * Quale gestione ordinaria l'esercizio nuovo ha ricevuto; con più di una, che è la prima attiva e quali restano fuori.
-     */
-    private function fraseDellaGestione(Condominio $condominio, Gestione $agganciata): string
-    {
-        $frase = sprintf('La gestione «%s» è agganciata all\'esercizio nuovo', $agganciata->nome);
-        $altre = $condominio->gestioni()->where('tipo', 'ordinaria')->whereKeyNot($agganciata->id)->orderBy('id')->pluck('nome')->map(fn ($n) => '«' . $n . '»')->all();
-        if ($altre === []) {
-            return $frase . '.';
-        }
-        $ultima = array_pop($altre);
-        $elenco = $altre === [] ? $ultima : implode(', ', $altre) . ' e ' . $ultima;
-
-        return $frase . ($agganciata->attiva ? ': è la prima gestione ordinaria attiva. ' : ': nessuna gestione ordinaria è attiva, ed è la prima. ')
-            . $elenco . (count($altre) > 0 ? ' non sono agganciate: se serve, le agganci dalla loro pagina.' : ' non è agganciata: se serve, la agganci dalla sua pagina.');
+        return to_route('admin.gestionale.esercizi.apertura', $condominio);
     }
 
     /**
@@ -236,6 +138,7 @@ class EsercizioController extends Controller
     {
         return Inertia::render('gestionale/esercizi/EserciziEdit', [
             'condominio' => $condominio,
+            'condomini'  => CondominioResource::collection($this->getCondomini()),
             'esercizio'  => new EsercizioResource($esercizio),
             'stato_rendiconto' => \App\Services\Gestionale\VersioniDelRendiconto::statoInTesta($esercizio),
         ]);
@@ -273,11 +176,13 @@ class EsercizioController extends Controller
     {
         try {
 
-            $data = $request->validated();
-            $esercizio->update($data);
+            // Lo stato non cambia dalla modifica (Coda 295, decisione 1082): lo cambiano l'apertura e, nella beta.3, approvazione, chiusura e blocco.
+            $data = \Illuminate\Support\Arr::except($request->validated(), ['stato']);
+            // Coda 986 (decisione 1206): la prima ordinaria che aveva le date dell'esercizio le segue, e il messaggio lo dice.
+            $segue = DateDellaPrimaOrdinaria::aggiorna($esercizio, $data);
 
             return to_route('admin.gestionale.esercizi.index', $condominio)
-                ->with($this->flashSuccess(__('gestionale.success_update_esercizio')));
+                ->with($this->flashSuccess(__('gestionale.success_update_esercizio') . ($segue === null ? '' : ' ' . $segue)));
 
         } catch (\Throwable $e) {
 
@@ -394,8 +299,19 @@ class EsercizioController extends Controller
                     ));
             }
 
-            // Elimina solo esercizi chiusi, non ultimi e senza alcun movimento contabile
-            $esercizio->delete();
+            // Elimina solo esercizi chiusi, non ultimi e senza alcun movimento contabile.
+            // Il riepilogo dell'apertura (decisione 1154) è un documento legato all'esercizio senza chiave: se ne va con lui, la riga nella stessa
+            // transazione e il file dopo, quando l'eliminazione è sicura (un file tolto non torna indietro con la transazione).
+            $riepiloghi = RiepilogoDellApertura::tuttiDellEsercizio($condominio, $esercizio);
+            DB::transaction(function () use ($esercizio, $riepiloghi) {
+                foreach ($riepiloghi as $riepilogo) {
+                    $riepilogo->delete();
+                }
+                $esercizio->delete();
+            });
+            foreach ($riepiloghi as $riepilogo) {
+                app(ArchivioDocumenti::class)->elimina($riepilogo->path);
+            }
 
             return to_route('admin.gestionale.esercizi.index', $condominio)
                 ->with($this->flashSuccess(__('gestionale.success_delete_esercizio')));
@@ -443,6 +359,18 @@ class EsercizioController extends Controller
                 .' (nella situazione debitoria del fornitore, non nella sezione «Saldi Iniziali»)';
         }
 
+        // Decisione 1139: l'origine dichiarata dei saldi di un altro esercizio (`saldi.esercizio_origine_id`). La chiave la metterebbe a null, e il saldo
+        // non direbbe più da quale esercizio viene: un saldo dell'anno chiuso che cambia senza passare dalla guardia.
+        $origine = DB::table('saldi')->join('esercizi as altro', 'altro.id', '=', 'saldi.esercizio_id')
+            ->where('saldi.esercizio_origine_id', $esercizio->id)->where('saldi.esercizio_id', '!=', $esercizio->id)
+            ->get(['altro.nome', 'altro.data_inizio']);
+        if ($origine->isNotEmpty()) {
+            $altri = $origine->sortBy('data_inizio')->pluck('nome')->unique()->values();
+            $frasi[] = ($origine->count() === 1 ? '1 saldo' : "{$origine->count()} saldi")
+                .($altri->count() === 1 ? ' di un altro esercizio' : ' di altri esercizi').' ('.$nomi($altri).') che '
+                .($origine->count() === 1 ? 'viene' : 'vengono').' da questo esercizio';
+        }
+
         $creditiResidui = DB::table('crediti_residui')->where('esercizio_id', $esercizio->id)->count();
         if ($creditiResidui > 0) {
             $frasi[] = $creditiResidui === 1 ? '1 credito residuo' : "{$creditiResidui} crediti residui";
@@ -473,6 +401,15 @@ class EsercizioController extends Controller
         if ($giaVersato > 0) {
             $frasi[] = ($giaVersato === 1 ? '1 importo già versato per questo esercizio' : "{$giaVersato} importi già versati per questo esercizio")
                 .' (pagina «Già versato»)';
+        }
+
+        // La fotografia del preventivo (decisione 1122): con l'esercizio se ne andrebbe il suo preventivo, e le sue pagine leggerebbero quello di dopo.
+        // Un anno nato con la copia del preventivo (importazione; «Nuovo esercizio» fino alla decisione 1216) non è trattenuto dalla sua fotografia: sono importi che il programma già
+        // leggeva, e se l'anno ha registrazioni lo tengono quelle. Conta la fotografia del clic dell'apertura.
+        $fotografate = \App\Services\Gestionale\ImportoDellaVoce::eUnaCopiaDellaNascita($esercizio) ? 0
+            : DB::table(\App\Services\Gestionale\ImportoDellaVoce::TABELLA)->where('esercizio_id', $esercizio->id)->where('importo', '!=', 0)->count();
+        if ($fotografate > 0) {
+            $frasi[] = 'il preventivo fermato all\'apertura dell\'esercizio successivo (' . ($fotografate === 1 ? '1 voce' : "{$fotografate} voci") . ')';
         }
 
         $fatture = DB::table('fatture_passive')->where('esercizio_id', $esercizio->id)->count();

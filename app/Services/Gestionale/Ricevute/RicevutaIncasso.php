@@ -5,6 +5,7 @@
 
 namespace App\Services\Gestionale\Ricevute;
 
+use App\Actions\Gestionale\Movimenti\StornoIncassoRateAction;
 use App\Enums\TipoMovimentoContabile;
 use App\Models\Anagrafica;
 use App\Models\Gestionale\RataQuote;
@@ -199,8 +200,9 @@ class RicevutaIncasso
             'numero'          => $incasso->numero_protocollo,
             'data_versamento' => $incasso->data_competenza?->format('Y-m-d'),
             'causale'         => $incasso->causale,
-            'annullato'       => $incasso->stato === 'annullata',
-            'storno'          => $incasso->stato === 'annullata' ? $this->storno($incasso) : null,
+            // B9 (1.13.0-beta.2): stornato anche quando l'originale sta in un anno approvato o bloccato e resta «registrata» (decisione 1081).
+            'annullato'       => StornoIncassoRateAction::giaStornata((int) $incasso->id),
+            'storno'          => StornoIncassoRateAction::giaStornata((int) $incasso->id) ? $this->storno($incasso) : null,
             'condominio'      => [
                 'nome'           => $condominio?->nome,
                 'indirizzo'      => trim(implode(' ', array_filter([
@@ -254,7 +256,7 @@ class RicevutaIncasso
      */
     public function daIstantanea(array $istantanea, ScritturaContabile $incasso): array
     {
-        $istantanea['annullato'] = $incasso->stato === 'annullata';
+        $istantanea['annullato'] = StornoIncassoRateAction::giaStornata((int) $incasso->id);
         $istantanea['storno'] = $istantanea['annullato'] ? $this->storno($incasso) : null;
         if (! empty($istantanea['posizione']['id']) && ($persona = Anagrafica::find($istantanea['posizione']['id'])) !== null) {
             $istantanea['posizione']['indirizzo'] = $persona->indirizzo;
@@ -359,7 +361,7 @@ class RicevutaIncasso
             fn ($v) => ($v['stornato_il'] ?? null) === null && ($v['coppie'] ?? []) !== [])))->unique()->values()->all();
         $versati = DB::table('righe_scritture as rs')->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
             ->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')
-            ->whereIn('sc.id', $conLaCoppia ?: [0])->whereNull('sc.deleted_at')->where('sc.stato', '!=', 'annullata')->where('cc.ruolo', 'crediti_condomini')
+            ->whereIn('sc.id', $conLaCoppia ?: [0])->whereNull('sc.deleted_at')->whereRaw('NOT ' . StornoIncassoRateAction::stornataSql('sc.id', 'sc.stato'))->where('cc.ruolo', 'crediti_condomini')
             ->whereNotNull('rs.rata_id')->where('rs.riferimento_type', Anagrafica::class)->where('rs.riferimento_id', $erede)->where('rs.anagrafica_id', '!=', $erede)
             ->groupBy('sc.id', 'sc.data_competenza', 'rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id')
             ->select(['sc.id as scrittura_id', 'sc.data_competenza', 'rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id'])
@@ -436,18 +438,19 @@ class RicevutaIncasso
             ->whereIn('quota_scrittura.rate_quota_id', $quoteIds)
             ->where('s.id', '<', $incasso->id)
             ->whereNull('s.deleted_at')
-            ->where('s.stato', '!=', 'annullata')
+            ->whereRaw('NOT ' . StornoIncassoRateAction::stornataSql('s.id', 's.stato'))
             ->where('s.tipo_movimento', '!=', TipoMovimentoContabile::RETTIFICA->value)
-            ->get([
+            ->select([
                 'quota_scrittura.rate_quota_id as quota_id',
                 'quota_scrittura.importo_pagato as importo',
                 's.tipo_movimento as tipo',
-                'padre.stato as padre_stato',
-            ]);
+            ])
+            ->selectRaw('CASE WHEN padre.id IS NOT NULL AND ' . StornoIncassoRateAction::stornataSql('padre.id', 'padre.stato') . ' THEN 1 ELSE 0 END as padre_stornato')
+            ->get();
 
         $prima = [];
         foreach ($righe as $r) {
-            if ($r->tipo === TipoMovimentoContabile::STORNO_CREDITO->value && $r->padre_stato === 'annullata') {
+            if ($r->tipo === TipoMovimentoContabile::STORNO_CREDITO->value && (int) $r->padre_stornato === 1) {
                 continue;
             }
             $prima[$r->quota_id] = ($prima[$r->quota_id] ?? 0) + (int) $r->importo;
@@ -480,6 +483,7 @@ class RicevutaIncasso
     {
         $rettifica = ScritturaContabile::where('scrittura_padre_id', $incasso->id)
             ->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)
+            ->where('causale', 'like', StornoIncassoRateAction::CAUSALE . '%')
             ->orderBy('id')
             ->first();
 

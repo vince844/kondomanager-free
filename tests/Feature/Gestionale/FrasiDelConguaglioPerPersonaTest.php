@@ -99,7 +99,7 @@ it('la stringa che prometteva il conguaglio di fine anno, e che nessuna pagina u
 
 it('le frasi già giuste restano: «niente conguaglio di fine anno» dei piani, il conguaglio del consuntivo della nota di credito, il vincolo per chi costruirà la chiusura', function () {
     expect(fcpFile('resources/js/pages/gestionale/pianiRate/PianiRateShow.vue'))->toContain('niente «addebito manuale», niente «conguaglio di fine anno».')
-        ->and(fcpFile('resources/js/components/guides/PianoRateDettaglioGuide.vue'))->toContain('nessun «conguaglio di fine anno» la sistema')
+        ->and(fcpFile('resources/js/components/guides/PianoRateDettaglioGuide.vue'))->toContain('lo recupererà il conguaglio') // decisione 1159 (c): dopo l'apertura il residuo di «Sposta spesa» lo recupera il conguaglio
         ->and(fcpFile('app/Models/Gestionale/FatturaPassiva.php'))->toContain('di solito nel conguaglio del consuntivo')
         ->and(fcpFile('app/Services/Gestionale/FatturaPassivaService.php'))->toContain('NON C\'È UN RAMO per strategia_rientro === \'conguaglio_fine_anno\'')
         ->toContain('TODO(chiusura esercizio, non ancora costruita)');

@@ -159,11 +159,14 @@ class Cassa extends Model
         }
 
         // Coda 754 (1), decisione 696 (D3): eliminandola, la sua apertura si storna (`CassaController::destroy`). In un esercizio chiuso non si scrive.
-        $inUnChiuso = $this->apertureValide()->first(fn (ScritturaContabile $a) => $a->esercizio?->stato === 'chiuso');
+        $inUnChiuso = $this->apertureValide()->first(fn (ScritturaContabile $a) => $a->esercizio?->chiusoAllaScrittura() === true);
         if ($inUnChiuso) {
+            // Il nome e lo stato in parole, come le altre frasi della 1.13: «nell'«Esercizio 2026», bloccato, che non cambia più», non «che è chiuso».
             return 'Questa risorsa ha la sua apertura di ' . \App\Helpers\MoneyHelper::format($this->importoDellApertura($inUnChiuso))
-                . ' del ' . $inUnChiuso->data_competenza?->format('d/m/Y') . " nell'esercizio «" . $inUnChiuso->esercizio->nome . '», che è chiuso: '
-                . "eliminandola, l'apertura andrebbe stornata in un esercizio chiuso. Se non la usi più, lasciala in elenco con il suo storico: il saldo lo sposti con un giroconto.";
+                . ' del ' . $inUnChiuso->data_competenza?->format('d/m/Y') . ' '
+                . \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::nominato((string) $inUnChiuso->esercizio->nome, 'nel') . ', '
+                . \App\Models\Esercizio::statoInParole($inUnChiuso->esercizio->stato) . ', che non cambia più: '
+                . "eliminandola, l'apertura andrebbe stornata lì. Se non la usi più, lasciala in elenco con il suo storico: il saldo lo sposti con un giroconto.";
         }
 
         // Rilievo 5 dello scettico della tappa 6 della 1.12.0-beta.14: un fondo che copre una fattura con il giroconto ancora da confermare (la pregressa

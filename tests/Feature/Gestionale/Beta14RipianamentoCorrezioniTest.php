@@ -190,15 +190,16 @@ it('6b (743) l\'esercizio della pregressa chiuso: il compito apre la pagina di o
     $r = b14t4cDebito($this);
     $s = $r['s'];
     [$e2] = b14t4c2027($this, $r, true);
-    $s->e->update(['stato' => 'chiuso']);
+    $s->e->update(['stato' => 'bloccato']);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2027-02-10 10:00:00'));
 
     $url = \App\Services\Gestionale\Inbox\TipiDeiCompiti::azione('pianifica_ripianamento_deficit', $r['compito']->fresh())['url'];
     expect($url)->toContain('/esercizi/' . $e2->id . '/')->toContain('ripianamento=' . $r['compito']->id);
     $this->withoutVite();
     $this->actingAs($s->admin)->get(route('admin.gestionale.esercizi.piani-rate.create', [$s->c, $e2]) . '?tipo=straordinario&ripianamento=' . $r['compito']->id)
+        // Dalla 1.13.0-beta.2 (G27) la frase dice lo stato vero dell'esercizio, non «chiuso».
         ->assertOk()->assertInertia(fn ($p) => $p->where('ripianamento.altrove', fn ($frase) => is_string($frase) && str_contains($frase, '«Esercizio 2026»')
-            && str_contains($frase, 'chiuso')));
+            && str_contains($frase, 'bloccato')));
 });
 
 it('7 (743) due debiti ereditati: il massimo di ogni compito è vero, la cifra deliberata passa, e il disavanzo che resta lo ricorda un compito', function () {

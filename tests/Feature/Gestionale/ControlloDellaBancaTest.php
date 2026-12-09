@@ -414,14 +414,14 @@ it('«registrato due volte» solo se i due movimenti pagano la stessa cosa: due 
     expect($r['conto']['differenza'])->toBe(10000)->and($r['piste'])->toHaveKey('doppio');
 });
 
-it('la spesa della banca già compilata con l\'esercizio dell\'estratto chiuso: si registra nell\'esercizio aperto con la data dell\'estratto, e il controllo torna', function () {
+it('la spesa della banca già compilata con l\'esercizio dell\'estratto bloccato: si registra nell\'esercizio in corso al suo primo giorno, e il controllo del 2026 resta una segnalazione', function () {
     $s = cdbViaVerdi($this);
     cdbGiorno($this, '2027-03-01');
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($e27, $s['g']->id);
     // La voce della spesa con il suo conto di costo, come le voci che la regolazione immediata offre.
     DB::table('conti')->where('id', $s['manutenzioni']->id)->update(['conto_contabile_id' => $s['giornale']['costi']]);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $r = cdbConEstratto($this, $s, 464500);
     $query = $r['piste']['spese_banca']['correzione']['query'];
     expect($query)->not->toHaveKey('esercizio_id')->and($query['data'])->toBe('2026-12-31');
@@ -434,8 +434,11 @@ it('la spesa della banca già compilata con l\'esercizio dell\'estratto chiuso: 
         'conto_id' => $s['manutenzioni']->id, 'cassa_id' => $s['cassa']->id, 'data_operazione' => $query['data'], 'causale' => $query['causale'], 'importo' => $query['importo']])
         ->assertSessionHasNoErrors();
     $spesa = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'regolazione_immediata')->first();
-    expect((int) $spesa->esercizio_id)->toBe($e27->id)->and(substr((string) $spesa->data_competenza, 0, 10))->toBe('2026-12-31')
-        ->and(cdbConEstratto($this, $s, 464500)['bc']['esito'])->toBe('quadra');
+    // Dalla 1.13.0-beta.2 la data nel 2026 bloccato va nell'in corso al suo primo giorno (decisione 1096): la spesa sta nel 2027 il 01/01/2027.
+    expect((int) $spesa->esercizio_id)->toBe($e27->id)->and(substr((string) $spesa->data_competenza, 0, 10))->toBe('2027-01-01')
+        // Il 2026 bloccato non cambia: la spesa del 31/12/2026 non entra più nel suo controllo, che resta una segnalazione (prima tornava, con la spesa
+        // scritta nel 2027 con la data del 2026).
+        ->and(cdbConEstratto($this, $s, 464500)['bc']['esito'])->toBe('segnalazione');
 });
 
 it('«Ignora» chiede la nota, resta nel registro con chi e quando, non si ripropone e si riapre; la pagina della nota non lo cambia', function () {

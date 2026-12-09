@@ -138,7 +138,7 @@ test('Coda 313 — l\'emissione in un esercizio chiuso: la rettifica va nell\'es
     // L'esercizio 2026 delle emissioni si chiude, il 2027 è aperto, oggi è il 15/02/2027. A mano: due rettifiche da 61000, nell'esercizio
     // 2027, con data 15/02/2027; nessuna scrittura né riga nuova nell'esercizio 2026; «Crediti» di Interno 1 da 244000 a 122000.
     [$s, $piano] = b15raGiaScritte($this);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $nuovo = (int) DB::table('esercizi')->insertGetId(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'stato' => 'aperto', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'created_at' => now(), 'updated_at' => now()]);
     legaAEsercizio(\App\Models\Esercizio::findOrFail($nuovo), (int) $s['g']->id);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2027-02-15 10:00:00', 'Europe/Rome'));
@@ -172,7 +172,7 @@ test('Coda 313 — l\'emissione in un esercizio chiuso: la rettifica va nell\'es
 
 test('Coda 313 — l\'emissione in un esercizio chiuso senza un esercizio aperto alla data di oggi: la voce resta elencata, con il perché, e non si scrive niente', function () {
     [$s] = b15raGiaScritte($this);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $prima = b15raImpronta($s);
 
     $card = b15raCard($this, $s);

@@ -98,7 +98,7 @@ it('una quota del 2026 addebitata nel 2027, con il 2026 chiuso, sta nel piano de
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $g2027 = Gestione::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2027', 'tipo' => 'ordinaria', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
     legaAEsercizio($e2027, $g2027->id);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
 
     // Nell'esercizio chiuso non si scrive.
     $this->travelTo('2027-03-10 10:00:00');

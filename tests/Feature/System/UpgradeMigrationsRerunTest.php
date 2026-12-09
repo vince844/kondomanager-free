@@ -533,6 +533,19 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // I «Pagare» aperti di note, fatture stornate, eliminate, già pagate o a zero si chiudono con la frase (Coda 947, decisioni 1032 (3) e 1047 (2)): solo dati; rieseguita non
     // trova niente. Il prima e dopo e la seconda corsa sono in `tests/Feature/Gestionale/CompitoPagareDopoLoStornoTest.php`.
     '2026_12_05_100000_chiudi_i_compiti_pagare_senza_niente_da_pagare',
+    // I quattro momenti dell'esercizio (1.13.0-beta.2, decisioni 1081, 1093, 1118, 1120): su MySQL la colonna si allarga, le righe si portano e la colonna si
+    // stringe, ognuno con la sua guardia; su SQLite la tabella si rifà solo se ha ancora il vincolo dei due valori. Le righe, le tre corse e l'interruzione a
+    // metà sono in `tests/Feature/Gestionale/Beta2_113QuattroMomentiTest.php`.
+    '2026_12_06_100000_quattro_momenti_degli_esercizi',
+    // La data dell'atto di un passaggio (1.13.0-beta.2, decisioni 1113 e 1130): `subentri.data_atto`, vuota di serie, una guardia sulla colonna, nessun dato
+    // riscritto. Il suo uso lo prova `tests/Feature/Gestionale/Beta2_113TitolaritaNellAnnoChiusoTest.php`.
+    '2026_12_06_110000_add_data_atto_to_subentri_table',
+    // La fotografia del preventivo (1.13.0-beta.2, decisione 1122): la tabella, l'indice unico e le due chiavi, ognuno con la sua guardia; nessun dato.
+    // Il suo uso lo prova `tests/Feature/Gestionale/Beta2_113FotografiaDelPreventivoTest.php`.
+    '2026_12_06_120000_create_fotografie_del_preventivo_table',
+    // Il già versato per esercizio (1.13.0-beta.2, decisioni 1144, 1139 e 1115): il vincolo unico di `contributi_versati` diventa voce, unità, persona ed
+    // esercizio; prima il nuovo, se manca, poi via il vecchio, se c'è; nessun dato. Il suo uso lo prova `tests/Feature/Gestionale/Beta2_113GiaVersatoPerEsercizioTest.php`.
+    '2026_12_07_100000_contributi_versati_indice_con_esercizio',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {

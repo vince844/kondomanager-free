@@ -481,14 +481,15 @@ final class DefuntoNelPiano
     }
 
     /**
-     * I giorni dei decessi delle successioni, senza ripetizioni, nell'ordine delle successioni.
+     * I giorni dei decessi delle successioni, senza ripetizioni, nell'ordine delle successioni. Il giorno del decesso è `dataDellAtto()`: nella successione
+     * registrata dopo l'approvazione dell'anno della morte la decorrenza è il primo giorno dell'in corso (decisione 1143).
      *
      * @param list<Subentro> $successioni
      * @return list<string>
      */
     private static function decessi(array $successioni): array
     {
-        return array_values(array_unique(array_map(fn (Subentro $x) => $x->decorrenza->toDateString(), $successioni)));
+        return array_values(array_unique(array_map(fn (Subentro $x) => $x->dataDellAtto()->toDateString(), $successioni)));
     }
 
     /**
@@ -761,8 +762,8 @@ final class DefuntoNelPiano
     }
 
     /**
-     * I saldi che questa generazione assorbe nelle quote delle persone, sulla gestione e l'unità del piano, di ogni esercizio, per persona: la
-     * selezione di `GenerateSaldiAction` (liberi nel Wallet, o già di questo piano, per gestione: Coda 332), senza le righe dei passaggi, le righe
+     * I saldi che questa generazione assorbe nelle quote delle persone, sulla gestione e l'unità del piano, per persona: la selezione di
+     * `GenerateSaldiAction` (liberi nel Wallet negli esercizi del piano, o già di questo piano: `SaldiDelPiano`, decisione 1106), senza le righe dei passaggi, le righe
      * legate a un passaggio (le legge `saldiLegati`) e i debiti verso i fornitori. Un saldo della
      * 1.7.x o della 1.8.x, senza piano e con `is_applicato` falso, è libero come uno registrato adesso. Chi ha più saldi li somma.
      *
@@ -785,13 +786,14 @@ final class DefuntoNelPiano
     {
         return Saldo::whereIn('anagrafica_id', $persone ?: [0])->where('gestione_id', $piano->gestione_id)->where('immobile_id', $immobileId)
             ->whereNull('subentro_id')->whereNull('passaggio_id')->whereNull('fornitore_id')->where('saldo_iniziale', '!=', 0)
-            ->where(fn ($q) => $q->where('is_applicato', false)->orWhere('piano_rate_id', $piano->id))
+            // Decisione 1106: la stessa scelta della generazione, gli esercizi del piano.
+            ->tap(fn ($q) => \App\Services\Gestionale\SaldiDelPiano::filtra($q, $piano))
             ->get();
     }
 
     /**
      * Le righe del Wallet legate alle successioni della voce che questa generazione assorbe, per persona: sulla gestione e l'unità del piano,
-     * libere o già di questo piano, senza filtro d'esercizio (la generazione le prende per gestione). Chi ne ha più d'una le somma.
+     * libere negli esercizi del piano o già di questo piano (`SaldiDelPiano`, decisione 1106), come le prende la generazione. Chi ne ha più d'una le somma.
      *
      * @param list<int> $persone
      * @param list<int> $passaggiIds le successioni padre
@@ -816,7 +818,7 @@ final class DefuntoNelPiano
         // successione, l'avviso diceva «il saldo legato alla successione è di € 32,79 a debito invece di € 1,74 a credito: correggilo dal Wallet».
         return VersamentoDegliEredi::senzaLeCoppie(Saldo::whereIn('anagrafica_id', $persone ?: [0])->whereIn('passaggio_id', $passaggiIds ?: [0]))->where('gestione_id', $piano->gestione_id)
             ->where('immobile_id', $immobileId)->where('saldo_iniziale', '!=', 0)
-            ->where(fn ($q) => $q->where('is_applicato', false)->orWhere('piano_rate_id', $piano->id))
+            ->tap(fn ($q) => \App\Services\Gestionale\SaldiDelPiano::filtra($q, $piano))
             ->get();
     }
 
@@ -1208,7 +1210,9 @@ final class DefuntoNelPiano
         $quando = count($giorni) === 1 ? 'Il decesso è del ' . $giorni[0] : 'I decessi sono del ' . implode(' e del ', $giorni);
         $registrata = $una ? 'la successione è registrata su ' . $dove : 'le successioni sono registrate su ' . $dove;
         // Rilievo 3 dello scettico della tappa 2: la riga del defunto su quest'unità ancora aperta dopo il decesso. Il primo decesso: i giorni dopo non sono suoi.
-        $decesso = min($decessi);
+        // Le righe e il piano leggono il giorno dei conti, la decorrenza: nella successione tardiva è il primo giorno dell'in corso, e il decesso, per la frase,
+        // è la data dell'atto (decisione 1143).
+        $decesso = min(array_map(fn (Subentro $x) => $x->decorrenza->toDateString(), $successioni));
         $aperta = \Illuminate\Support\Facades\DB::table('anagrafica_immobile')->where('anagrafica_id', $defuntoId)->where('immobile_id', $immobileId)->where('attivo', true)
             ->where(fn ($q) => $q->whereNull('data_fine')->orWhere('data_fine', '>=', $decesso))->exists();
         $partiDaDecidere = true;
@@ -1219,7 +1223,7 @@ final class DefuntoNelPiano
         } elseif ($prima === 0) {
             // Fase 1-bis della beta.14: la riga è ancora aperta e tutti i giorni calcolati sono dopo il decesso: non c'è niente da dividere, la voce dice solo la strada.
             $frase = sprintf('La riga di %s su %s è ancora aperta dopo il decesso del %s: il piano calcola a suo nome %s per i giorni dopo, che non sono suoi. Registra la successione anche su %s, poi genera di nuovo il piano; le righe del Wallet non chiudono questa voce.',
-                $defunto, $unita, CarbonImmutable::parse($decesso)->locale('it')->translatedFormat('j F Y'), $quanto($cifra), $unita);
+                $defunto, $unita, CarbonImmutable::parse(min($decessi))->locale('it')->translatedFormat('j F Y'), $quanto($cifra), $unita);
             $partiDaDecidere = false;
         } else {
             $frase = sprintf('Il piano calcola ancora per %s %s su %s, per i giorni in cui ne era titolare. %s e %s: %s. Decidi tu come dividerli; le righe del Wallet non chiudono questa voce.',

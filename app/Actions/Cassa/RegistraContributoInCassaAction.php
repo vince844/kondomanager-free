@@ -8,6 +8,10 @@ namespace App\Actions\Cassa;
 use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
 use App\Models\Esercizio;
+use App\Exceptions\Gestionale\EsercizioDaAprireException;
+use App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
+use App\Services\Gestionale\Esercizi\EsitoDellaData;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\ScritturaContabile;
@@ -60,42 +64,48 @@ class RegistraContributoInCassaAction
     /**
      * Perché l'accredito su questa cassa non si potrebbe scrivere, o `null` se si può (Coda 754 (9)). Le stesse condizioni di `execute`, lette una volta
      * sola: chi salva il già versato le guarda prima di scrivere le righe, così una riga «registrata in cassa» non resta mai senza la sua scrittura.
+     *
+     * @throws EsercizioDaAprireException oggi è dopo la fine dell'esercizio in corso: va aperto il prossimo
      */
     public static function motivoDelRifiuto(Cassa $cassa): ?string
     {
         if (! $cassa->conto_contabile_id) {
             return self::CASSA_SENZA_CONTO;
         }
-        if (! self::esercizioPer($cassa)) {
+        if (! self::esitoPer($cassa)) {
             return self::SENZA_ESERCIZIO;
         }
 
         return self::contropartitaPer($cassa) ? null : self::SENZA_PASSATE_GESTIONI;
     }
 
+    /** @throws EsercizioDaAprireException oggi è dopo la fine dell'esercizio in corso (`esitoPer`) */
     public function execute(Cassa $cassa, int $importoCents, string $causale): bool
     {
         if ($importoCents <= 0 || ! $cassa->conto_contabile_id) {
             return false;
         }
 
-        $esercizio = self::esercizioPer($cassa);
+        $esito = self::esitoPer($cassa);
         $contropartita = self::contropartitaPer($cassa);
 
-        if (! $esercizio || ! $contropartita) {
+        if (! $esito || ! $contropartita) {
             return false;
         }
+        $esercizio = $esito->esercizio;
 
-        // Il giorno è quello dell'amministratore, non il giorno UTC del server: alle 00:30 di Roma del 01/01 `now()` è ancora il 31/12.
+        // Il giorno è quello dell'amministratore, non il giorno UTC del server: alle 00:30 di Roma del 01/01 `now()` è ancora il 31/12. A giornale va
+        // il giorno che dice il servizio.
         $oggi = DateHelper::oggiUtente();
+        $giornoNelGiornale = $esito->dataNelGiornale;
 
-        DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importoCents, $causale, $oggi) {
+        DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importoCents, $causale, $oggi, $giornoNelGiornale) {
             $scrittura = ScritturaContabile::create([
                 'condominio_id'      => $cassa->condominio_id,
                 'gestione_id'        => null,
                 'esercizio_id'       => $esercizio->id,
                 'data_registrazione' => $oggi,
-                'data_competenza'    => $oggi,
+                'data_competenza'    => $giornoNelGiornale,
                 'causale'            => mb_substr($causale, 0, 255),
                 'tipo_movimento'     => TipoMovimentoContabile::ACCANTONAMENTO,
                 'stato'              => 'registrata',
@@ -124,16 +134,22 @@ class RegistraContributoInCassaAction
         return true;
     }
 
-    /** L'esercizio dell'accredito: l'ultimo aperto, altrimenti l'ultimo del condominio. */
-    private static function esercizioPer(Cassa $cassa): ?Esercizio
+    /**
+     * L'esercizio dell'accredito, con la data di oggi: quello che dice il servizio (1.13.0-beta.2, G02). Senza un esercizio in corso nessuno: prima
+     * ricadeva sull'ultimo esercizio del condominio, anche chiuso. Con oggi oltre la fine dell'in corso il rifiuto «apri il 2027» passa a chi salva,
+     * che lo rimanda alla pagina con il suo codice e i dati del pulsante, come gli altri flussi (tappa 3 della 1.13.0-beta.2): non è «crea l'esercizio».
+     *
+     * @throws EsercizioDaAprireException
+     */
+    private static function esitoPer(Cassa $cassa): ?EsitoDellaData
     {
-        return Esercizio::where('condominio_id', $cassa->condominio_id)
-            ->where('stato', 'aperto')
-            ->orderByDesc('data_inizio')
-            ->first()
-            ?? Esercizio::where('condominio_id', $cassa->condominio_id)
-                ->orderByDesc('data_inizio')
-                ->first();
+        try {
+            return EsercizioDellaData::per((int) $cassa->condominio_id, DateHelper::oggiUtente());
+        } catch (EsercizioDaAprireException $e) {
+            throw $e;
+        } catch (RifiutoDellEsercizioDellaData) {
+            return null;
+        }
     }
 
     /** La contropartita: il conto di sistema «Fondo Passate Gestioni». */

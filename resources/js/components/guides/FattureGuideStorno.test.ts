@@ -49,3 +49,13 @@ describe('FattureGuide — l\'eccezione dello storno (Coda 455, punto 6d)', () =
         expect(sorgente).toContain('Il motivo che leggi è esattamente quello che applicherebbe il sistema se provassi: non è una previsione, è la stessa regola.');
     });
 });
+
+describe('FattureGuide — lo storno di una fattura di un anno chiuso (Coda 981)', () => {
+    test('dice dove va la nota, anno per anno, e che lo storno aggancia la gestione che l\'esercizio in corso non ha', () => {
+        expect(sorgente).toContain('Anno terminato: la nota resta nel suo anno, alla data della fattura.');
+        expect(sorgente).toContain("Anno approvato o bloccato: la nota va nell'esercizio in corso, al suo primo giorno.");
+        expect(sorgente).toContain(
+            'Se la gestione della fattura non è nell\'esercizio in corso, la finestra dello storno lo dice prima di confermare, e lo storno la aggancia, come «Aggancia al …».',
+        );
+    });
+});

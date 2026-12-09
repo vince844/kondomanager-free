@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * piano non si propone nessuno e la finestra lo dice. «Straordinaria» è la natura della gestione, non il tipo del piano.
  *
  * Che cosa non copre: la finestra a video (la parola `nessuna_proposta` la mostra `NuovoAddebitoDialog.vue`, provata in `NuovoAddebitoDialog.test.ts`); le spese con la competenza scritta sulla
- * fattura (vale la competenza, non la delibera); `NotaSolidarieta.php:357-362` e `SeiMesi.php:228`, che usano la delibera del piano (fuori, nel verbale).
+ * fattura (vale la competenza, non la delibera); `NotaSolidarieta.php:376-381` e `SeiMesi.php:229`, che usano la delibera del piano (fuori, nel verbale).
  */
 
 beforeEach(function () {
@@ -31,7 +31,7 @@ beforeEach(function () {
     $this->andrea->assignRole(Role::AMMINISTRATORE->value);
     $this->c = Condominio::factory()->create(['nome' => 'Via Roma 12']);
     $this->e2026 = Esercizio::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Esercizio 2026', 'data_inizio' => '2026-01-01',
-        'data_fine' => '2026-12-31', 'stato' => 'chiuso']);
+        'data_fine' => '2026-12-31', 'stato' => 'bloccato']);
     $this->e2027 = Esercizio::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01',
         'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->g = Gestione::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Rifacimento del tetto', 'tipo' => 'straordinaria',

@@ -38,6 +38,8 @@ import {
     Landmark, Lock, Printer, RotateCcw, Users,
 } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { descrizioneMotivo, righeProspetto, testoScadenza, totaleDebito } from '@/lib/gestionale/f24/prospetto';
 import type { Building } from '@/types/buildings';
@@ -107,8 +109,8 @@ const mostraGuida = ref(false);
 /**
  * Che cosa dice la scheda di una delega di un esercizio che non è il corrente (Coda 314).
  *
- * La scrittura del versamento e quella dello storno stanno nell'esercizio della delega (`ConfermaVersamentoF24Action`,
- * `StornaVersamentoF24Action`), anche se quell'esercizio è chiuso. La frase lo dice dove c'è ancora qualcosa da registrare:
+ * Dalla 1.13.0-beta.2 la scrittura del versamento e quella dello storno stanno nell'esercizio della loro data (`ConfermaVersamentoF24Action`,
+ * `StornaVersamentoF24Action`, righe G03 e G12 della tabella stato × azione), non in quello della delega. La frase lo dice dove c'è ancora qualcosa da registrare:
  * il versamento su una delega in bozza o confermata, lo storno su una versata. Su una stornata o annullata non c'è più
  * niente da registrare: dice solo di che esercizio è.
  */
@@ -122,11 +124,11 @@ const fraseEsercizio = computed(() => {
     const base = `Delega dell'esercizio «${nome}», che non è quello corrente`;
 
     if (puoVersare.value) {
-        return `${base}: la scrittura del versamento va in quell'esercizio, anche se è chiuso.`;
+        return `${base}: la scrittura del versamento va nell'esercizio della data del versamento, non per forza in questo.`;
     }
 
     if (isVersata.value) {
-        return `${base}: se ne storni il versamento, la scrittura di storno va in quell'esercizio, anche se è chiuso.`;
+        return `${base}: se ne storni il versamento, la scrittura di storno va nell'esercizio della data dello storno, non per forza in questo.`;
     }
 
     return `${base}.`;
@@ -348,6 +350,9 @@ const storna = () => {
                 </template>
             </PageHeaderGuide>
 
+            <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire class="no-print" :condominio-id="props.condominio.id" />
+
             <div class="solo-stampa mb-6 border-b border-slate-300 pb-4">
                 <h1 class="text-xl font-bold text-slate-900">Delega F24 — Ritenute d'acconto</h1>
                 <p class="mt-1 text-sm text-slate-700">
@@ -407,7 +412,7 @@ const storna = () => {
                 </p>
 
                 <!-- Coda 314: lo scadenziario raccoglie le deleghe di tutti gli esercizi, e la scrittura del versamento (o
-                     quella dello storno) sta nell'esercizio della delega fino al modulo di chiusura. -->
+                     quella dello storno) sta nell'esercizio della sua data (1.13.0-beta.2). -->
                 <p v-if="fraseEsercizio" class="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
                     <Info class="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>{{ fraseEsercizio }}</span>
@@ -715,6 +720,9 @@ const storna = () => {
                     <p v-if="formVersamento.errors.versamento" class="text-sm text-rose-600">
                         {{ formVersamento.errors.versamento }}
                     </p>
+                    <!-- Il rifiuto «apri il 2027» ha la sua chiave (decisione 1125): la data oltre la fine dell'esercizio in corso. Il riquadro
+                         comune lo mostra con il pulsante. -->
+                    <RifiutoEsercizioDaAprire solo-rifiuto :errore="fraseDaAprire(formVersamento.errors)" :condominio-id="props.condominio.id" />
                     <p v-if="formVersamento.errors.cassa_id" class="text-sm text-rose-600">
                         {{ formVersamento.errors.cassa_id }}
                     </p>
@@ -778,6 +786,8 @@ const storna = () => {
                         <p v-if="formStorno.errors.motivo || formStorno.errors.storno" class="text-xs text-rose-600 mt-1">
                             {{ formStorno.errors.motivo || formStorno.errors.storno }}
                         </p>
+                        <!-- Il rifiuto «apri il 2027» (decisione 1125): il riquadro comune, con il pulsante. -->
+                        <RifiutoEsercizioDaAprire solo-rifiuto class="mt-2" :errore="fraseDaAprire(formStorno.errors)" :condominio-id="props.condominio.id" />
                     </div>
                     <div class="flex items-center justify-end gap-2">
                         <Button variant="ghost" @click="mostraStorno = false">Annulla</Button>

@@ -35,9 +35,15 @@ const props = withDefaults(defineProps<{
 const piatto = (t: string) =>
   t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+/**
+ * Il rifiuto «apri il 2027» ha il suo riquadro, con il pulsante che porta all'apertura (`RifiutoEsercizioDaAprire`, decisione 1125): qui non si
+ * ripete.
+ */
+const CHIAVI_CON_RIQUADRO_PROPRIO = ['esercizio_da_aprire'];
+
 const voci = computed(() =>
   Object.entries(props.errors ?? {})
-    .filter(([, messaggio]) => Boolean(messaggio))
+    .filter(([chiave, messaggio]) => Boolean(messaggio) && !CHIAVI_CON_RIQUADRO_PROPRIO.includes(chiave))
     .map(([chiave, messaggio]) => {
       const etichetta = props.labels[chiave] ?? null;
 

@@ -55,7 +55,7 @@ function b15dsScenario($test, bool $chiuso2026): array
     if ($chiuso2026) {
         $e27 = Esercizio::create(['condominio_id' => $condominio->id, 'nome' => 'Esercizio 2027', 'stato' => 'aperto', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
         DB::table('esercizio_gestione')->insert(['esercizio_id' => $e27->id, 'gestione_id' => $gestione->id, 'attiva' => true, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+        DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
     }
     $test->travelTo(\Carbon\Carbon::parse('2027-01-10 10:00:00'));
 
@@ -79,12 +79,13 @@ test('nello stesso esercizio, ancora aperto: lo storno della regolazione e quell
         ->and($stornoReg->fresh()->data_registrazione->format('Y-m-d'))->toBe('2027-01-10');
 });
 
-test('con l\'esercizio dell\'originale chiuso: lo storno va nell\'esercizio aperto, con la data di oggi', function () {
+test('con l\'esercizio dell\'originale chiuso: lo storno va nell\'esercizio in corso, al suo primo giorno', function () {
     $s = b15dsScenario($this, chiuso2026: true);
 
     $stornoReg = app(StornaRegolazioneImmediataAction::class)->execute($s['regolazione']->fresh(), $s['c'], 'Bollo registrato due volte');
     $stornoGir = app(StornaGirocontoAction::class)->execute($s['giroconto']->fresh(), $s['c'], 'Prelievo mai fatto');
 
-    expect([b15dsData($stornoReg), (int) $stornoReg->esercizio_id])->toBe(['2027-01-10', (int) $s['e27']->id])
-        ->and([b15dsData($stornoGir), (int) $stornoGir->esercizio_id])->toBe(['2027-01-10', (int) $s['e27']->id]);
+    // Senza la natura vale la data dell'originale; in un anno bloccato l'in corso al suo primo giorno (decisioni 1096, 1099), non più oggi.
+    expect([b15dsData($stornoReg), (int) $stornoReg->esercizio_id])->toBe(['2027-01-01', (int) $s['e27']->id])
+        ->and([b15dsData($stornoGir), (int) $stornoGir->esercizio_id])->toBe(['2027-01-01', (int) $s['e27']->id]);
 });

@@ -132,6 +132,15 @@ defineEmits(['update:open']);
                 <strong>Lo storno è reversibile, e quasi nessuno lo sa.</strong> La nota di credito che genera è a sua volta una fattura aperta, quindi eliminabile: eliminandola, la fattura originale torna allo stato calcolato dai pagamenti reali. Se hai stornato per sbaglio, non sei in un vicolo cieco.
               </div>
             </div>
+            <div class="mt-4 p-4 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-storno-anno-chiuso">
+              <!-- prova: app/Services/Gestionale/Esercizi/AggancioDelloStorno.php «frase», app/Http/Controllers/Gestionale/Movimenti/StornoFatturaController.php «AggancioDellaGestione::aggancia» -->
+              <p><strong class="text-slate-800 dark:text-slate-200">Lo storno di una fattura di un anno chiuso.</strong></p>
+              <ul class="mt-1 list-disc space-y-1 pl-5">
+                <li>Anno terminato: la nota resta nel suo anno, alla data della fattura.</li>
+                <li>Anno approvato o bloccato: la nota va nell'esercizio in corso, al suo primo giorno.</li>
+                <li>Se la gestione della fattura non è nell'esercizio in corso, la finestra dello storno lo dice prima di confermare, e lo storno la aggancia, come «Aggancia al …».</li>
+              </ul>
+            </div>
             <div class="mt-4 p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[13px] text-slate-700 dark:text-slate-300">
               <strong>La fattura nuova al posto di una annullata.</strong> Se la fattura stornata, o corretta da una nota collegata, è in un piano rate che ha già incassato, quel piano continua a chiederla. Il carrello dello straordinario lo dice sulla fattura nuova dello stesso fornitore: mettila a rate per la sola differenza, o correggi prima quel piano.
             </div>

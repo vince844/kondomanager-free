@@ -38,7 +38,9 @@ return new class extends Migration
         // riprendibile. Il vincolo c'è già: non resta nulla da fare.
         // Dalla 1.11.0-beta.31 il vincolo è per persona (`cv_target_immobile_persona_unique`): su un database
         // già migrato il dedup per unità qui sotto non deve più girare, cancellerebbe righe legittime.
-        if (Schema::hasIndex('contributi_versati', 'cv_target_immobile_unique') || Schema::hasIndex('contributi_versati', 'cv_target_immobile_persona_unique')) {
+        // Dalla 1.13.0-beta.2 è per persona ed esercizio (`cv_target_immobile_persona_esercizio_unique`, decisione 1144): vale lo stesso.
+        if (Schema::hasIndex('contributi_versati', 'cv_target_immobile_unique') || Schema::hasIndex('contributi_versati', 'cv_target_immobile_persona_unique')
+            || Schema::hasIndex('contributi_versati', 'cv_target_immobile_persona_esercizio_unique')) {
             return;
         }
 

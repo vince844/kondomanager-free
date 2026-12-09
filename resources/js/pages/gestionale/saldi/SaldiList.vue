@@ -37,7 +37,16 @@ const props = defineProps<{
   saldi_col_lucchetto_senza_piano?: Array<{
     gestione_id: number; gestione: string; numero: number; totale: number; unita: Array<{ immobile_id: number; nome: string }>;
   }>;
+  // Decisione 1105 (S02): l'in corso e i terminati, se ce n'è uno; la pagina mostra quello scelto. Nel terminato i saldi si correggono e non si aggiungono.
+  esercizi_della_pagina?: Array<{ id: number; nome: string; stato: string; scelto: boolean }>;
+  terminato?: boolean;
+  frase_del_terminato?: string | null;
 }>();
+
+// Dall'in corso al terminato e ritorno: la stessa pagina con l'esercizio nell'indirizzo (l'in corso senza).
+const versoLEsercizio = (e: { id: number; stato: string }) => route(generateRoute('gestionale.saldi.index'), {
+  condominio: props.condominio.id, ...(e.stato === 'in corso' ? {} : { esercizio: e.id }),
+});
 
 // «Rendi incassabili questi saldi»: un saldo si incassa solo dentro una rata. Il pulsante apre la creazione del piano già compilata.
 const euro = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -169,6 +178,22 @@ const pageGuides = [
         @open-text-guide="showGuide = true"
       />
 
+      <div v-if="(esercizi_della_pagina ?? []).length" class="flex flex-wrap items-center gap-2" data-testid="esercizi-della-pagina">
+        <Link v-for="e in esercizi_della_pagina" :key="e.id" :href="versoLEsercizio(e)" :data-testid="`esercizio-dei-saldi-${e.id}`"
+              :aria-current="e.scelto ? 'page' : undefined"
+              class="inline-flex h-[30px] items-center rounded-md border px-3 text-xs font-semibold"
+              :class="e.scelto
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'">
+          {{ e.nome }}, {{ e.stato }}
+        </Link>
+      </div>
+
+      <p v-if="terminato && frase_del_terminato" data-testid="frase-del-terminato"
+         class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
+        {{ frase_del_terminato }}
+      </p>
+
       <div class="flex justify-end">
         <button type="button" data-testid="origine-in-blocco" @click="apriOrigine()"
                 class="text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-md px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
@@ -184,8 +209,7 @@ const pageGuides = [
           <p v-for="(altro, i) in libero.altri_esercizi ?? []" :key="i" data-testid="saldi-di-altri-esercizi"
              class="text-xs text-amber-800 dark:text-amber-300">
             di cui {{ altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi` }}, <strong>{{ euro(altro.totale) }}</strong>, dell'esercizio
-            {{ nomeEsercizio(altro.esercizio) }}: questa pagina non {{ altro.numero === 1 ? 'lo' : 'li' }} mostra, ma il piano
-            {{ altro.numero === 1 ? 'lo' : 'li' }} prende.
+            {{ nomeEsercizio(altro.esercizio) }}: nella creazione del piano {{ altro.numero === 1 ? 'è a parte, e il piano lo prende se resta spuntato' : 'sono a parte, e il piano li prende se restano spuntati' }}.
           </p>
         </div>
         <Link :href="versoIlPiano(libero.gestione_id)"
@@ -302,6 +326,7 @@ const pageGuides = [
               :valori-in-centesimi="true"
               :esercizi="esercizi ?? []"
               :frase-origine="frase_origine ?? ''"
+              :terminato="!!terminato"
               @dichiara-origine="(id: number) => apriOrigine([id])"
             />
           </div>

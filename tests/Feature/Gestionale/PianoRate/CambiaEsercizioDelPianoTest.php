@@ -110,7 +110,7 @@ it('il piano con una rata emessa non cambia esercizio, e la pagina dice perché'
 
 it('un esercizio chiuso non si offre e non si accetta; il piano di un altro condominio non si tocca: 404', function () {
     $s = b15ceScenario($this);
-    $s['e27']->update(['stato' => 'chiuso']);
+    $s['e27']->update(['stato' => 'bloccato']);
 
     expect(b15ceRiga($this, $s, $s['e'])['scelte'])->toBe([]);
     b15ceCambia($this, $s, $s['e27'])->assertSessionHasErrors('esercizio_id');

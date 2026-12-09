@@ -127,7 +127,8 @@ class CommissioniSenzaVoce
     public function perEsercizio(Condominio $condominio, Esercizio $esercizio): array
     {
         $righe = $this->righeSenzaVoce($condominio)->where('sc.esercizio_id', $esercizio->id)->get();
-        $aperto = $esercizio->stato === 'aperto';
+        // X08 (1.13.0-beta.2): il rendiconto del terminato si prepara adesso, quindi la voce si dà anche lì.
+        $aperto = $esercizio->scrivibile();
         $gestioni = Gestione::query()->where('condominio_id', $condominio->id)->pluck('nome', 'id');
 
         $originali = $righe->where('tipo_movimento', TipoMovimentoContabile::PAGAMENTO_FORNITORE->value);
@@ -161,7 +162,7 @@ class CommissioniSenzaVoce
                 ->where('rs.scrittura_id', $s->scrittura_padre_id)->where('rs.tipo_riga', 'dare')->orderBy('rs.id')->first(['conti.nome as voce', 'g.nome as gestione']);
             $commissioni[] = $this->commissione([$this->riga($s)], $s, $gestioni, $aperto && $voceDiAllora !== null, match (true) {
                 $voceDiAllora !== null => self::motivoStornoDiUnaVoceDiUnAltroEsercizio($nome, (string) $voceDiAllora->voce, (string) $voceDiAllora->gestione, $aperto),
-                ($esercizioOriginale->stato ?? 'chiuso') === 'chiuso' => self::motivoStornoDiUnAltroEsercizio($nome),
+                Esercizio::statoChiusoAllaScrittura($esercizioOriginale->stato ?? Esercizio::BLOCCATO) => self::motivoStornoDiUnAltroEsercizio($nome),
                 default => "È lo storno di una commissione dell'esercizio «{$nome}»: la commissione e lo storno stanno in due esercizi, e la voce non si assegna a uno solo dei due.",
             }, soloOrdinarie: $voceDiAllora !== null);
         }
@@ -207,7 +208,7 @@ class CommissioniSenzaVoce
      */
     public function assegna(Condominio $condominio, Esercizio $esercizio, ?array $ids, ?int $gestioneId, int $voceId): array
     {
-        if ($esercizio->stato !== 'aperto') {
+        if (! $esercizio->scrivibile()) {
             throw new \DomainException(self::fraseChiusoPerLElenco((string) $esercizio->nome, $this->perEsercizio($condominio, $esercizio)['commissioni']));
         }
 
@@ -244,6 +245,8 @@ class CommissioniSenzaVoce
             $prima = DB::table('righe_scritture as rs')->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')->whereIn('rs.id', $righe)
                 ->get(['rs.id', 'rs.note', 'cc.nome', 'cc.ruolo'])->keyBy('id');
             // Le due colonne dicono che la riga ha preso la voce da qui: «Assegnate da qui» la elenca, e da lì la voce si cambia o si toglie.
+            // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeRighe($righe, 'la voce data alle commissioni senza voce');
             $cambiate = DB::table('righe_scritture')->whereIn('id', $righe)->whereNull('voce_spesa_id')
                 ->update(['voce_spesa_id' => $voce->id, 'conto_contabile_id' => $voce->conto_contabile_id, 'voce_assegnata_il' => now(),
                     'voce_assegnata_da' => auth()->id(), 'updated_at' => now()]);
@@ -454,7 +457,7 @@ class CommissioniSenzaVoce
     /** Cambia (con la voce) o toglie (senza) la voce delle righe scelte fra le assegnate da qui. */
     private function riscrivi(Condominio $condominio, Esercizio $esercizio, array $ids, ?int $voceId): array
     {
-        if ($esercizio->stato !== 'aperto') {
+        if (! $esercizio->scrivibile()) {
             throw new \DomainException(self::fraseChiusoPerCambiare((string) $esercizio->nome));
         }
         $ids = array_values(array_unique(array_map('intval', $ids)));
@@ -510,6 +513,7 @@ class CommissioniSenzaVoce
                         $campi = ['voce_spesa_id' => null, 'conto_contabile_id' => $conto, 'voce_assegnata_il' => null, 'voce_assegnata_da' => null];
                         $frase = 'Voce tolta il '.$giorno.($chi ? ' da '.$chi : '').': era «'.$r->voce.'»';
                     }
+                    \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeRighe([$r->id], 'la voce cambiata di una commissione');
                     DB::table('righe_scritture')->where('id', $r->id)
                         ->update($campi + ['note' => trim(((string) $r->note).' '.$frase), 'updated_at' => now()]);
                     $prima[] = (string) $r->voce;

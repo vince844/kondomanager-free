@@ -162,10 +162,11 @@ it('una riga legata ferma in un piano con quote a giornale non impedisce la riga
 
 it('stessa persona, stesso passaggio, esercizio diverso: la riga legata dell\'esercizio di prima non è un doppione di quella dell\'esercizio aperto', function () {
     $s = sl53Scenario($this);
-    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($prima, $s['g']->id);
-    Saldo::create(['esercizio_id' => $prima->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['Elsa']->id, 'immobile_id' => $s['unita']->id,
-        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 3000, 'origine' => 'manuale', 'is_applicato' => false, 'passaggio_id' => $s['vendita']->id]);
+    // La riga c'era prima della chiusura (1.13.0-beta.2: l'esercizio bloccato non riceve più saldi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($prima->id, fn () => Saldo::create(['esercizio_id' => $prima->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['Elsa']->id, 'immobile_id' => $s['unita']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 3000, 'origine' => 'manuale', 'is_applicato' => false, 'passaggio_id' => $s['vendita']->id]));
 
     $r = sl53Posta($this, $s, 'Elsa', 6016, (int) $s['vendita']->id);
 

@@ -80,7 +80,7 @@ class Subentro extends Model
 
     protected $fillable = [
         'condominio_id', 'immobile_id', 'subentro_padre_id', 'insieme_id', 'anagrafica_uscente_id', 'anagrafica_entrante_id',
-        'riga_uscente_id', 'riga_entrante_id', 'tipologia', 'tipo_passaggio', 'decorrenza',
+        'riga_uscente_id', 'riga_entrante_id', 'tipologia', 'tipo_passaggio', 'decorrenza', 'data_atto',
         'data_fine_locazione', 'regime_contratto', 'estremi_titolo', 'copia_autentica_il', 'documento_id',
         'nota', 'nota_cancello', 'nota_conguaglio', 'conguaglio_annullato_il', 'nota_annullamento_conguaglio', 'utente_id',
         'annullato_il', 'annullato_da', 'nota_annullamento', 'registro', 'interessi_del_defunto', 'interessi_eredi',
@@ -88,6 +88,8 @@ class Subentro extends Model
 
     protected $casts = [
         'decorrenza' => 'date:Y-m-d',
+        // Decisione 1113: la data dell'atto quando la titolarità cambia dopo, dal primo giorno dell'esercizio in corso; vuota, è la decorrenza.
+        'data_atto' => 'date:Y-m-d',
         'copia_autentica_il' => 'date:Y-m-d',
         'data_fine_locazione' => 'date:Y-m-d',
         'conguaglio_annullato_il' => 'datetime',
@@ -115,6 +117,12 @@ class Subentro extends Model
     public function scopeConAnnullati($query)
     {
         return $query->withoutGlobalScope('non_annullati');
+    }
+
+    /** La data dell'atto: quella scritta quando la titolarità cambia dopo (decisione 1113), altrimenti la decorrenza. */
+    public function dataDellAtto(): ?\Illuminate\Support\Carbon
+    {
+        return $this->data_atto ?? $this->decorrenza;
     }
 
     public function annullato(): bool

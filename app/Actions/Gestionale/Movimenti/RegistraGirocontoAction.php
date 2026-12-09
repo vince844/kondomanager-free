@@ -11,6 +11,7 @@ use App\Exceptions\Gestionale\GirocontoNonAmmessoException;
 use App\Helpers\MoneyHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\FatturaCopertura;
 use App\Models\Gestionale\ScritturaContabile;
@@ -50,6 +51,12 @@ class RegistraGirocontoAction
 
     public function execute(array $validated, Condominio $condominio, Esercizio $esercizio): ScritturaContabile
     {
+        // L'esercizio e il giorno del giornale li dice la data dell'operazione (1.13.0-beta.2, G04): il terminato se cade lì, l'in corso al suo primo giorno
+        // se cade in un anno approvato o bloccato (1096), il rifiuto oltre la fine dell'in corso (1095). L'esercizio del modulo è solo la proposta.
+        $dove = EsercizioDellaData::per((int) $condominio->id, (string) $validated['data_operazione']);
+        $esercizio = $dove->esercizio;
+        $validated['data_operazione'] = $dove->dataNelGiornale;
+
         $importoCents = MoneyHelper::toCents($validated['importo']);
 
         if ($importoCents <= 0) {

@@ -37,9 +37,14 @@ interface Props {
   pianoContoId: number
   tabelle?: Array<{ id: number; nome: string }>
   fornitori?: Array<{ id: number; ragione_sociale: string }>
+  /**
+   * Decisioni 1138 e 1140 (1.13.0-beta.2): dalla pagina di un esercizio terminato l'importo della voce è fermo, e una voce non diventa
+   * capitolo (porterebbe a € 0,00 il preventivo dell'esercizio dopo). La frase del server (`ImportoDellaVoce::fraseDelTerminato`); null nell'in corso.
+   */
+  importoFermo?: string | null
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { importoFermo: null })
 const emit = defineEmits<Emits>()
 
 const isCapitolo = ref(false)
@@ -116,7 +121,11 @@ watch(
  */
 const blocco = computed(() => props.conto?.blocco ?? null)
 const isBloccata = computed(() => blocco.value !== null)
-const isImportoLocked = isBloccata
+// Decisione 1122: se i piani che tengono la voce sono tutti di esercizi fotografati, l'importo (il preventivo dell'esercizio in corso) si scrive.
+const isImportoLocked = computed(() => isBloccata.value && !props.conto?.importo_fuori_dal_blocco)
+// Il terminato (1138, 1140): l'importo non si scrive, e una voce che non è già capitolo non lo diventa. Il capitolo che torna voce resta possibile.
+const importoFermo = computed(() => props.importoFermo ?? null)
+const capitoloFermo = computed(() => importoFermo.value !== null && !props.conto?.is_capitolo)
 /** I capitoli padre che un piano approvato tiene: la voce spostata sotto di loro cambierebbe quel piano, e il salvataggio lo rifiuta. */
 const capitoloSelezionabile = (c: CapitoloDropdown) => !c.blocco
 const ciSonoCapitoliBloccati = computed(() => capitoli.value.some((c) => !!c.blocco))
@@ -445,7 +454,7 @@ const submit = () => {
               <Label for="editIsCapitolo" class="cursor-pointer">
                 {{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.is_expense_chapter') }}
               </Label>
-              <Switch id="editIsCapitolo" v-model="isCapitolo" :disabled="isSottoConto || hasSottoconti || isBloccata" />
+              <Switch id="editIsCapitolo" v-model="isCapitolo" :disabled="isSottoConto || hasSottoconti || isBloccata || capitoloFermo" />
             </div>
             <div class="flex items-center justify-between">
               <Label for="editIsSottoConto" class="cursor-pointer">
@@ -598,11 +607,12 @@ const submit = () => {
               :money-options="moneyOptions"
               :lazy="true"
               :placeholder="trans('gestionale.list_pages.piani_conti.show.edit_entry_modal.placeholders.amount')"
-              :disabled="isImportoLocked"
-              :class="{ 'opacity-60 bg-gray-100 cursor-not-allowed': isImportoLocked }"
+              :disabled="isImportoLocked || importoFermo !== null"
+              :class="{ 'opacity-60 bg-gray-100 cursor-not-allowed': isImportoLocked || importoFermo !== null }"
               @focus="form.clearErrors('importo')"
             />
-            <InputError :message="form.errors.importo" />
+            <p v-if="importoFermo" class="mt-1 text-xs text-slate-600 dark:text-slate-400" data-testid="importo-fermo">{{ importoFermo }}</p>
+            <InputError v-if="form.errors.importo !== importoFermo" :message="form.errors.importo" />
           </div>
 
           <div>

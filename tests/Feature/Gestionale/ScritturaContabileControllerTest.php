@@ -106,8 +106,9 @@ test('elenca solo le scritture del condominio e dell\'esercizio richiesti', func
     $scritturaGiusta = creaScritturaGiornale($ctx, ['causale' => 'Nel periodo giusto']);
 
     // Stesso condominio, ma un altro esercizio.
-    $altroEsercizio = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'chiuso']);
-    creaScritturaGiornale($ctx, ['esercizio_id' => $altroEsercizio->id, 'causale' => 'Altro esercizio']);
+    $altroEsercizio = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'bloccato']);
+    // La scrittura c'era prima della chiusura (1.13.0-beta.2: l'esercizio bloccato non riceve più registrazioni).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($altroEsercizio->id, fn () => creaScritturaGiornale($ctx, ['esercizio_id' => $altroEsercizio->id, 'causale' => 'Altro esercizio']));
 
     // Un altro condominio, con la sua stessa struttura.
     $altroCtx = setupGiornale();

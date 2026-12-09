@@ -71,7 +71,7 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         // Dettaglio, violata qui venti righe dopo averla scritta.
         //
         // ⚠️ E l'icona non è `FileText`: in questo stesso modulo significa già
-        // «fattura» (FatturaRegisterNew.vue:724, accanto alla parola «Fattura») e
+        // «fattura» (FatturaRegisterNew.vue:733, accanto alla parola «Fattura») e
         // su FatturaShow.vue:502 significa «NESSUN documento allegato», cioè
         // l'opposto di quello che direbbe qui.
         if (fattura.documenti && fattura.documenti.length > 0) {

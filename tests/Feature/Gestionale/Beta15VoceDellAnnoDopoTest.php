@@ -33,7 +33,7 @@ function b15vadScenario($test): array
     $s = accViaVerdi($test);
     $test->travelTo('2026-06-29 10:00:00');
     $rataId = accRegistra($test, $s, accProposta($test, $s, ['Neri'])->json())->assertCreated()->json('rate.0');
-    [$e27, $g27] = adbAnnoDopo($s, 'chiuso');
+    [$e27, $g27] = adbAnnoDopo($s, 'bloccato');
     $pc27 = \App\Models\Gestionale\PianoConto::create(['condominio_id' => $s['c']->id, 'gestione_id' => $g27->id, 'nome' => 'PC 2027']);
 
     return [$s, RataQuote::where('rata_id', $rataId)->firstOrFail(), $e27, $pc27];

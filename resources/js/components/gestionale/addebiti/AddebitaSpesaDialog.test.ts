@@ -241,7 +241,7 @@ describe('gli errori sotto il campo giusto', () => {
         for (const [frase, campo] of [
             ['Scrivi l\'importo dell\'addebito, più di zero.', 'importo'],
             ['La voce «Spese postali» non ha una tabella millesimale: il denaro versato non si dividerebbe nel conguaglio.', 'voce'],
-            ['L\'esercizio «Esercizio 2026» è chiuso: l\'addebito si registra nell\'esercizio aperto.', 'gestione'],
+            ['L\'esercizio «Esercizio 2026», bloccato, non cambia più: l\'addebito si registra nell\'esercizio in corso.', 'gestione'],
             ['Scegli la base della spesa: la legge, il regolamento, una delibera, un provvedimento del giudice o nessuna.', 'base'],
         ] as const) {
             await prova({ addebiti: [frase] });

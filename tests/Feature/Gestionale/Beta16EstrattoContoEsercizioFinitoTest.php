@@ -112,11 +112,11 @@ function t4e_efIncassa(array $s, int $anno, string $il): void
 function t4e_efDueAnni($test): array
 {
     $s = t4e_efCondominio();
-    t4e_efAnno($s, 2025, 'chiuso');
+    t4e_efAnno($s, 2025, 'bloccato');
     t4e_efEmetti($test, $s, 2025, '2025-01-05');
     t4e_efIncassa($s, 2025, '2025-01-10');
     t4e_efAnno($s, 2026, 'aperto');
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
     t4e_efEmetti($test, $s, 2026, '2026-01-05');
 
     return $s;
@@ -177,9 +177,9 @@ it('l\'esercizio di un altro condominio risponde 404, in pagina e nel PDF; un va
 
 it('con il solo 2026 chiuso la pagina e il PDF rispondono, sul 2026, con la riga che dice che non c\'è un esercizio aperto', function () {
     $s = t4e_efCondominio();
-    t4e_efAnno($s, 2026, 'chiuso');
+    t4e_efAnno($s, 2026, 'bloccato');
     t4e_efEmetti($this, $s, 2026, '2026-01-05');
-    DB::table('esercizi')->where('id', $s[2026]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2026]['e']->id)->update(['stato' => 'bloccato']);
 
     $props = t4e_efPagina($this, $s)->assertOk()->viewData('page')['props'];
     expect($props['esercizio']['id'])->toBe($s[2026]['e']->id)

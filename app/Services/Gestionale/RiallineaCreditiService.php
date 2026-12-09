@@ -169,11 +169,13 @@ class RiallineaCreditiService
                 // Il blocco è la prima lettura della transazione: su MySQL l'istantanea delle letture semplici nasce alla prima
                 // lettura senza blocco, e nata prima del blocco non vedrebbe lo storno appena confermato.
                 $padreId = $padri[$voce['scrittura_id']] ?? null;
-                if ($padreId !== null && ScritturaContabile::whereKey($padreId)->lockForUpdate()->value('stato') === 'annullata') {
+                // B9 (1.13.0-beta.2): stornato anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081): si salta, come l'annullata,
+                // invece di arrivare alla guardia dell'anno chiuso.
+                if ($padreId !== null && ScritturaContabile::whereKey($padreId)->lockForUpdate()->exists() && \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $padreId)) {
                     return;
                 }
                 $compensazione = ScritturaContabile::whereKey($voce['scrittura_id'])->lockForUpdate()->firstOrFail();
-                if ($compensazione->stato === 'annullata') {
+                if (\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $compensazione->id)) {
                     return;
                 }
                 [$ancora] = $this->compensazioni($condominio);
@@ -410,8 +412,10 @@ class RiallineaCreditiService
                 'importo'            => $netto,
                 'importo_formattato' => MoneyHelper::format($netto),
             ];
-            if (DB::table('esercizi')->where('id', $c->esercizio_id)->value('stato') !== 'aperto') {
-                $restano[] = ['scrittura_id' => (int) $c->s_id, 'motivo' => "la compensazione prot. {$c->numero_protocollo} di {$voce['persona']} ({$voce['importo_formattato']} sulla rata {$voce['numero_rata']}) è in un esercizio chiuso"];
+            // G23 (1.13.0-beta.2): nel terminato si scrive come nell'in corso; restano le compensazioni di un anno approvato o bloccato.
+            $statoDellaCompensazione = DB::table('esercizi')->where('id', $c->esercizio_id)->value('stato');
+            if (! \App\Models\Esercizio::statoScrivibile($statoDellaCompensazione)) {
+                $restano[] = ['scrittura_id' => (int) $c->s_id, 'motivo' => "la compensazione prot. {$c->numero_protocollo} di {$voce['persona']} ({$voce['importo_formattato']} sulla rata {$voce['numero_rata']}) è in un esercizio {$statoDellaCompensazione}"];
 
                 continue;
             }
@@ -502,8 +506,9 @@ class RiallineaCreditiService
                             ? ['ad_personam' => $adPersonam] : []);
                     })->all(),
                 ];
-                if (($sorella?->esercizio?->stato) !== 'aperto') {
-                    $restano[] = ['rata_id' => (int) $rata->id, 'motivo' => "la rata {$rata->numero_rata} ({$voce['piano']}) è emessa in un esercizio chiuso"];
+                // G24 (1.13.0-beta.2): nel terminato si scrive, con la stessa rata e la stessa data della sorella.
+                if (! \App\Models\Esercizio::statoScrivibile($sorella?->esercizio?->stato)) {
+                    $restano[] = ['rata_id' => (int) $rata->id, 'motivo' => "la rata {$rata->numero_rata} ({$voce['piano']}) è emessa in un esercizio ".($sorella?->esercizio?->stato ?? 'chiuso alla scrittura')];
                     $esito[] = $voce + ['azione' => 'esercizio_chiuso'];
 
                     continue;
@@ -690,7 +695,7 @@ class RiallineaCreditiService
                     'unita'              => (string) ($unita->get($immobileId)?->etichetta ?? ''),
                     'data'               => $emissione?->data_competenza?->format('d/m/Y'),
                     'esercizio'          => $emissione?->esercizio?->nome,
-                    'esercizio_aperto'   => ($emissione?->esercizio?->stato) === 'aperto',
+                    'esercizio_aperto'   => \App\Models\Esercizio::statoScrivibile($emissione?->esercizio?->stato),
                     'importo'            => $doppio,
                     'importo_formattato' => MoneyHelper::format($doppio),
                 ] + self::doveSiScrive($emissione, $apertoOggi);
@@ -715,7 +720,8 @@ class RiallineaCreditiService
         if ($emissione === null) {
             return $resta('l\'emissione della rata non si trova');
         }
-        if (($emissione->esercizio?->stato) === 'aperto') {
+        // G25 (1.13.0-beta.2): con l'emissione nel terminato la chiusura si scrive lì, alla data dell'emissione, come nell'in corso.
+        if (\App\Models\Esercizio::statoScrivibile($emissione->esercizio?->stato)) {
             return ['azione' => 'scrivi', 'emissione_id' => (int) $emissione->id, 'esercizio_id_rettifica' => (int) $emissione->esercizio_id,
                 'gestione_id_rettifica' => $emissione->gestione_id === null ? null : (int) $emissione->gestione_id,
                 'data_competenza_rettifica' => $emissione->data_competenza?->toDateString(), 'nell_esercizio' => $emissione->esercizio?->nome,

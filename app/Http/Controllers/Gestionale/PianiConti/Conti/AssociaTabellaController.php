@@ -13,6 +13,7 @@ use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\PianoConto;
 use App\Models\Tabella;
 use App\Services\Gestionale\BloccoDellaVoce;
+use App\Services\Gestionale\MillesimiConIlTerminato;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,8 @@ class AssociaTabellaController extends Controller
         );
 
         try {
+            // Decisione 1116: con un esercizio terminato il cambio delle tabelle della voce, se cambia il suo conguaglio, chiede la conferma con le cifre.
+            $terminato = $request->boolean(MillesimiConIlTerminato::CAMPO) ? null : MillesimiConIlTerminato::prima((int) $condominio->id);
             DB::beginTransaction();
             // Gesto 7 del registro delle modifiche, voci e tabelle: le tabelle della voce prima, per il campo «Tabelle millesimali».
             $tabelleDellaVocePrima = GestiDelRegistro::tabelleDellaVoce((int) $conto->id);
@@ -115,6 +118,11 @@ class AssociaTabellaController extends Controller
             }
 
             GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima);
+            if ($terminato !== null && ($frase = $terminato->frase()) !== null) {
+                DB::rollBack();
+
+                return redirect()->back()->withErrors([MillesimiConIlTerminato::CAMPO => $frase]);
+            }
             DB::commit();
 
             return redirect()->back()->with('message', [

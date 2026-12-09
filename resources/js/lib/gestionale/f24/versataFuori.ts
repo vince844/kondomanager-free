@@ -10,7 +10,10 @@
 
 export interface EsercizioDellaFinestra {
     nome: string;
+    /** Riceve ancora registrazioni: in corso o terminato (1.13.0-beta.2). */
     aperto: boolean;
+    /** Lo stato dell'esercizio, per la frase («approvato», «bloccato»). */
+    stato?: string;
     dal: string | null;
     al: string | null;
 }
@@ -57,7 +60,7 @@ export function motivoUscitaNonRegistrabile(esercizi: EsercizioDellaFinestra[], 
         return `Il ${giornoItaliano(giorno)} non cade in nessun esercizio del condominio: l'uscita dalla banca non si registra. Scegli «È già nel programma».`;
     }
     if (!contiene.aperto) {
-        return `Il ${giornoItaliano(giorno)} è nell'esercizio «${contiene.nome}», che è chiuso: l'uscita dalla banca non si registra più. Scegli «È già nel programma».`;
+        return `Il ${giornoItaliano(giorno)} è nell'esercizio «${contiene.nome}», ${contiene.stato ?? 'chiuso'}: l'uscita dalla banca non si registra più. Scegli «È già nel programma».`;
     }
 
     return null;

@@ -99,12 +99,13 @@ function b59fPaga(array $ctx, $fattura, string $data, Esercizio $esercizio)
 }
 
 /**
- * L'amministratore chiude a mano il vecchio esercizio e apre il nuovo: è l'unico modo, oggi, di passare all'anno dopo
- * (`CreateEsercizioRequest`: un solo esercizio aperto per condominio).
+ * Il passaggio all'anno dopo scritto nel database, come lo lascia l'apertura guidata: il vecchio esercizio terminato e il nuovo in corso (un solo
+ * esercizio in corso per condominio: `CreazioneDellEsercizio`, `StatoDellEsercizioNuovo`). A gennaio il vecchio è terminato, non bloccato:
+ * il rendiconto non è ancora approvato (decisione 1081).
  */
 function b59fPassaAlNuovo(array $ctx, string $nome, string $dal, string $al): Esercizio
 {
-    $ctx[1]->update(['stato' => 'chiuso']);
+    $ctx[1]->update(['stato' => 'terminato']);
 
     $nuovo = Esercizio::create([
         'condominio_id' => $ctx[0]->id,
@@ -558,9 +559,9 @@ test('Coda 314 — la scheda di una delega di un esercizio non corrente dice il 
     $vedi()->assertInertia(fn (AssertableInertia $page) => $page->where('esercizio_non_corrente', 'Esercizio 2026'));
 });
 
-test('Coda 314 — il versamento di una bozza del 2026 registrato dalla sua scheda a gennaio 2027 scrive nell\'esercizio della delega, come dice la scheda', function () {
-    // Decisione 153.6: l'esercizio della scrittura del versamento resta quello della delega (`ConfermaVersamentoF24Action`)
-    // fino al modulo di chiusura (Coda 295). La frase della scheda lo dice; questo test la tiene vera.
+test('Coda 314 — il versamento di una bozza del 2026 registrato dalla sua scheda a gennaio 2027 scrive nell\'esercizio della sua data, come dice la scheda', function () {
+    // Decisione 153.6 «fino al modulo di chiusura»: dalla 1.13.0-beta.2 (riga G03 della tabella stato × azione) la scrittura del versamento va
+    // nell'esercizio della sua data, non in quello della delega. La frase della scheda lo dice; questo test la tiene vera.
     Carbon::setTestNow('2026-12-01 10:00:00');
     $ctx = b59fCtx();
     $fattura = b59fFattura($ctx, 6000);
@@ -582,14 +583,13 @@ test('Coda 314 — il versamento di una bozza del 2026 registrato dalla sua sche
     $delega->refresh();
     expect($delega->stato)->toBe(StatoDelegaF24::VERSATA)
         ->and((int) $delega->totale_debito)->toBe(24000)
-        ->and((int) $delega->scrittura->esercizio_id)->toBe($ctx[1]->id)
+        ->and((int) $delega->scrittura->esercizio_id)->toBe((int) Esercizio::where('condominio_id', $ctx[0]->id)->where('nome', 'Esercizio 2027')->value('id'))
         ->and($delega->scrittura->data_competenza->toDateString())->toBe('2027-01-18');
 });
 
-test('Coda 314 — lo storno, a gennaio 2027, del versamento di una delega del 2026 scrive nell\'esercizio della delega, come dice la scheda', function () {
-    // Come per il versamento (decisione 153.6), la scrittura di storno sta nell'esercizio della delega
-    // (`StornaVersamentoF24Action`) fino al modulo di chiusura (Coda 295). La frase della scheda di una delega versata di un
-    // altro esercizio lo dice; questo test la tiene vera.
+test('Coda 314 — lo storno, a gennaio 2027, del versamento di una delega del 2026 scrive nell\'esercizio della sua data, come dice la scheda', function () {
+    // Come per il versamento: dalla 1.13.0-beta.2 (riga G12 della tabella stato × azione) la scrittura di storno va nell'esercizio della sua data,
+    // non in quello della delega. La frase della scheda di una delega versata di un altro esercizio lo dice; questo test la tiene vera.
     Carbon::setTestNow('2026-11-05 10:00:00');
     $ctx = b59fCtx();
     $fattura = b59fFattura($ctx, 2500);
@@ -608,7 +608,7 @@ test('Coda 314 — lo storno, a gennaio 2027, del versamento di una delega del 2
 
     $storno = ScritturaContabile::where('scrittura_padre_id', $delega->fresh()->scrittura_contabile_id)->sole();
     expect($delega->fresh()->stato)->toBe(StatoDelegaF24::STORNATA)
-        ->and((int) $storno->esercizio_id)->toBe($ctx[1]->id)
+        ->and((int) $storno->esercizio_id)->toBe((int) Esercizio::where('condominio_id', $ctx[0]->id)->where('nome', 'Esercizio 2027')->value('id'))
         ->and($storno->data_competenza->toDateString())->toBe('2027-01-10');
 });
 
@@ -659,13 +659,11 @@ test('sotto il «Versato» — la delega del 2026 versata il 18/01/2027 si legge
     $delega = DelegaF24::where('condominio_id', $ctx[0]->id)->sole();
     expect(b59fIndice($this, $ctx)->viewData('page')['props']['riepilogo']['nota_versato'])->toBeNull();
 
-    // Il 18/01/2027 si versa la delega del 2026; poi si apre il 2027.
+    // Il 18/01/2027 si versa la delega del 2026, con il 2027 già aperto: dalla 1.13.0-beta.2 senza il 2027 il versamento si rifiuta (decisione 1095).
+    // La scrittura va nel 2027 (G03); il «Versato» resta per l'esercizio della delega.
+    b59fPassaAlNuovo($ctx, 'Esercizio 2027', '2027-01-01', '2027-12-31');
     Carbon::setTestNow('2027-01-18 10:00:00');
     b59fVersa($this, $ctx, $delega, '2027-01-18');
-    expect(b59fIndice($this, $ctx)->viewData('page')['props']['riepilogo']['nota_versato'])
-        ->toBe('Le deleghe del 2026 versate nel 2027 sono nel «Versato» del 2026.');
-
-    b59fPassaAlNuovo($ctx, 'Esercizio 2027', '2027-01-01', '2027-12-31');
     b59fIndice($this, $ctx)->assertInertia(fn (AssertableInertia $page) => $page
         ->where('riepilogo.versato_cents', 0)
         ->where('riepilogo.nota_versato', 'Le deleghe del 2026 versate nel 2027 sono nel «Versato» del 2026.'));

@@ -8,6 +8,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, ref } from "vue";
 import { Head, router, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import MovimentiLayout from '@/layouts/gestionale/MovimentiLayout.vue';
 import DataTable from '@/components/gestionale/movimenti/incassi/DataTable.vue';
 import { createColumns } from '@/components/gestionale/movimenti/incassi/columns';
@@ -261,6 +262,8 @@ const pageGuides = [
             <div v-if="flashMessage" class="mb-3">
               <Alert :message="flashMessage.message" :type="flashMessage.type" />
             </div>
+            <!-- Il ritorno dopo l'apertura, da uno storno di questo elenco: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire class="mb-3" :condominio-id="props.condominio.id" />
 
             <!-- Il riquadro «Crediti da riallineare» (1.11.0-beta.49), come nella bozza della decisione 538: l'icona piccola senza scatola, il titolo e due
                  righe; «Mostra il dettaglio» e «Scrivi le correzioni» insieme a destra; il testo lungo dentro il dettaglio. -->

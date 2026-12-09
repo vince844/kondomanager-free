@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import { useForm, Head, Link, router } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
@@ -24,11 +24,14 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { centsToEuro } from '@/lib/gestionale/money';
 import { REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 import { oggiLocale } from '@/lib/giorno';
 import FinestraContanti from '@/components/gestionale/movimenti/pagamenti/FinestraContanti.vue';
+import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import type { DatiContanti } from '@/lib/gestionale/pagamenti/finestreDelPagamento';
 import {
     ETICHETTA_LASCIA_SENZA_VOCE, FRASE_SENZA_VOCE, FRASE_VOCI_OFFERTE, LASCIA_SENZA_VOCE, mancaLaVoce, puoLasciareSenzaVoce, voceDaInviare, vociOfferte, type VoceCommissione,
@@ -118,6 +121,8 @@ const props = defineProps<{
      * (`BonificoParlanteConRitenutaException`). Con una di loro la spunta del bonifico parlante messa adesso si ferma.
      */
     fatture_con_ritenuta?: Array<{ id: number; numero_documento: string; importo_ritenuta: number; importo_pieno: number; is_pregresso: boolean; frase: string }>;
+    /** L'esercizio della scrittura del pagamento, con le date (la (f) della prova insieme della 1.13.0-beta.2). */
+    esercizio_del_pagamento?: { nome: string; data_inizio: string | null; data_fine: string | null } | null;
 }>();
 
 // ---------------------------------------------------------------------------
@@ -186,6 +191,24 @@ const erroreMotivoContanti = ref<string | null>(null);
 
 // ── Modali errori di dominio — non bypassabili ──
 const showModificaVietataModal = ref(false);
+/**
+ * La (d) della prova insieme della 1.13.0-beta.2: quando il rifiuto viene dalla data cambiata (decisione 1114, la data nuova cade in un altro esercizio),
+ * la finestra offre di restare sul modulo e correggerla; con la data di prima il rifiuto è dell'anno chiuso, e la data non c'entra.
+ */
+const dataDiPrima = props.pagamento.data_pagamento ? String(props.pagamento.data_pagamento).slice(0, 10) : null;
+const dataCambiata = computed(() => form.data_pagamento !== dataDiPrima);
+/** La (f): la data nuova fuori dall'esercizio del pagamento si dice subito, non solo al salvataggio. */
+const avvisoDellaData = computed(() => {
+    const e = props.esercizio_del_pagamento;
+    const d = form.data_pagamento ? String(form.data_pagamento).slice(0, 10) : null;
+    if (!e || !e.data_inizio || !e.data_fine || !d || !dataCambiata.value || (d >= e.data_inizio && d <= e.data_fine)) return null;
+
+    return `Il ${d.split('-').reverse().join('/')} non è ${nominato(e.nome, 'nel')} del pagamento: la modifica non si salva. Per cambiare anno storna il pagamento e registralo di nuovo.`;
+});
+const correggiLaData = () => {
+    showModificaVietataModal.value = false;
+    nextTick(() => (document.getElementById('data_pagamento') as HTMLInputElement | null)?.focus());
+};
 const modificaVietataMsg = ref('');
 
 const showFiscalYearClosedModal = ref(false);
@@ -215,6 +238,8 @@ const genericErrorMsg = ref('');
  */
 const showRifiutoModal = ref(false);
 const rifiutoMotivi = ref<string[]>([]);
+/** Il rifiuto «apri il 2027» (decisione 1125): nella stessa finestra, nel riquadro comune con il pulsante, non fra i motivi. */
+const rifiutoDaAprire = ref<string | null>(null);
 
 /**
  * Le chiavi già servite da una finestra dedicata. Elenco di **esclusione**: dimenticarne una fa
@@ -234,6 +259,8 @@ const CHIAVI_CON_FINESTRA_PROPRIA = [
     'voce_commissione_id',
     // Il pagamento portato in contanti ha la sua finestra, con l'errore del motivo sotto il campo.
     'contanti_motivo', 'contanti_motivo_data', 'motivo_contanti',
+    // Il rifiuto «apri il 2027» (decisione 1125) ha il suo riquadro, con il pulsante, nella finestra del rifiuto.
+    'esercizio_da_aprire',
 ];
 
 /** I motivi del rifiuto che nessuna finestra dedicata mostrerebbe. */
@@ -302,16 +329,26 @@ const bancheNormalizzate = computed(() =>
     props.banche.map(b => ({ ...b, saldo_attuale_cents: b.saldo_attuale || 0 }))
 );
 
+/**
+ * Il conto dopo il pagamento, nella modifica (Coda 1010). Il saldo del conto comprende già questo pagamento, che è registrato: sullo stesso conto
+ * la modifica rimette l'uscita di prima e toglie quella nuova, come il controllo della capienza al salvataggio (`PagamentoFornitoreService`); su un
+ * altro conto l'uscita nuova si toglie per intero. Il conto a € 45.671,50, con dentro il pagamento di € 2.440,00, senza modifiche resta a
+ * € 45.671,50: prima la scheda toglieva di nuovo il pagamento e diceva € 43.231,50. L'avviso scatta come il salvataggio: se la modifica chiede più
+ * di prima e il conto va sotto zero.
+ */
 const bankForecast = computed(() => {
     if (!form.conto_corrente_id) return null;
     const b = bancheNormalizzate.value.find(b => b.id === form.conto_corrente_id);
     if (!b) return null;
 
-    const attualeCents = b.saldo_attuale_cents;
-    const spesaCents   = Math.round(uscitaCassaTotale.value * 100);
-    const postCents    = attualeCents - spesaCents;
+    const nettoCents    = props.pagamento.importo_netto || 0;
+    const nuovaUscita   = nettoCents + commissioniCents.value;
+    const vecchiaUscita = nettoCents + (props.pagamento.importo_commissione || 0);
+    const richiesto     = form.conto_corrente_id === props.pagamento.conto_corrente?.id ? nuovaUscita - vecchiaUscita : nuovaUscita;
+    const attualeCents  = b.saldo_attuale_cents;
+    const postCents     = attualeCents - richiesto;
 
-    return { attuale_cents: attualeCents, post_cents: postCents, isRed: postCents < 0 };
+    return { attuale_cents: attualeCents, post_cents: postCents, isRed: richiesto > 0 && postCents < 0 };
 });
 
 const isDataPagamentoVecchia = computed(() => {
@@ -434,7 +471,8 @@ const handleSubmit = () => {
 
             // ── Ripiego per tutto il resto: rifiuto, non guasto ──
             const motivi = motiviSenzaFinestra(errors as Record<string, string>);
-            if (motivi.length) {
+            rifiutoDaAprire.value = fraseDaAprire(errors);
+            if (motivi.length || rifiutoDaAprire.value) {
                 rifiutoMotivi.value = motivi;
                 showRifiutoModal.value = true;
             }
@@ -503,15 +541,8 @@ watch(() => [form.metodo_pagamento, form.conto_corrente_id], () => { form.motivo
 // ---------------------------------------------------------------------------
 
 
-const transactionStatus = computed(() => {
-    if (!form.conto_corrente_id) return 'SAFE';
-    const b = bancheNormalizzate.value.find(b => b.id === form.conto_corrente_id);
-    if (!b) return 'SAFE';
-
-    const postCents = b.saldo_attuale_cents - form.importo_lordo_cents;
-    if (postCents < 0) return 'WARNING_CASH';
-    return 'SAFE';
-});
+// La striscia gialla segue la scheda del conto (Coda 1010): prima toglieva di nuovo il lordo, che è già nel saldo.
+const transactionStatus = computed(() => (bankForecast.value?.isRed ? 'WARNING_CASH' : 'SAFE'));
 
 const ibanDiscrepanza = computed(() => {
     if (!form.iban_beneficiario) return false;
@@ -574,6 +605,9 @@ const pageGuides: never[] = [];
                 :back-url="route(generateRoute('gestionale.pagamenti-fornitori.index'), { condominio: props.condominio.id })"
                 back-text="Indietro"
             />
+
+            <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
 
             <!-- Banner warning cash -->
             <Transition enter-active-class="transition duration-300 ease-out" enter-from-class="-translate-y-2 opacity-0" enter-to-class="translate-y-0 opacity-100">
@@ -672,13 +706,13 @@ const pageGuides: never[] = [];
                             </div>
                         </div>
 
-                        <!-- Treasury Guardian Light -->
+                        <!-- Il conto dopo il pagamento -->
                         <Transition enter-active-class="transition-all duration-300 ease-out" enter-from-class="opacity-0 -translate-y-2" enter-to-class="opacity-100 translate-y-0">
                             <div v-if="bankForecast" class="rounded-xl border p-4 space-y-3 transition-colors"
                                 :class="bankForecast.isRed ? 'bg-rose-50/50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/50' : 'bg-slate-50 border-slate-200 dark:bg-slate-800/30 dark:border-slate-700'">
                                 <div class="flex items-center gap-2">
                                     <Wallet class="w-4 h-4" :class="bankForecast.isRed ? 'text-rose-500' : 'text-blue-500'" />
-                                    <span class="text-[10px] font-black uppercase tracking-widest" :class="bankForecast.isRed ? 'text-rose-500' : 'text-slate-400'">Treasury Guardian</span>
+                                    <span class="text-[10px] font-black uppercase tracking-widest" :class="bankForecast.isRed ? 'text-rose-500' : 'text-slate-400'">Il conto dopo il pagamento</span>
                                 </div>
                                 <div class="space-y-2">
                                     <div class="flex justify-between text-xs">
@@ -686,8 +720,8 @@ const pageGuides: never[] = [];
                                         <span class="font-bold text-slate-700 dark:text-slate-300">{{ euro(bankForecast.attuale_cents) }}</span>
                                     </div>
                                     <div class="flex justify-between text-xs">
-                                        <span class="text-slate-500 flex items-center gap-1.5">📉 Dopo questo pagamento</span>
-                                        <span class="font-bold" :class="bankForecast.isRed ? 'text-rose-600' : 'text-emerald-600'">{{ euro(bankForecast.post_cents) }}</span>
+                                        <span class="text-slate-500 flex items-center gap-1.5">📉 Dopo la modifica</span>
+                                        <span class="font-bold" :class="bankForecast.post_cents < 0 ? 'text-rose-600' : 'text-emerald-600'">{{ euro(bankForecast.post_cents) }}</span>
                                     </div>
                                 </div>
                                 <div class="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -739,7 +773,8 @@ const pageGuides: never[] = [];
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="space-y-1.5">
                                 <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Data Pagamento *</Label>
-                                <Input type="date" v-model="form.data_pagamento" class="h-9 text-sm" />
+                                <Input id="data_pagamento" type="date" v-model="form.data_pagamento" class="h-9 text-sm" />
+                                <p v-if="avvisoDellaData" data-testid="avviso-della-data" class="text-xs text-amber-700 dark:text-amber-400 leading-snug">{{ avvisoDellaData }}</p>
                             </div>
 
                             <div class="space-y-1.5">
@@ -1172,13 +1207,18 @@ const pageGuides: never[] = [];
                         <div class="p-8 space-y-5">
                             <div class="flex items-start gap-3 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 rounded-xl p-4">
                                 <Info class="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                                <p class="text-[11px] text-blue-700 dark:text-blue-400 leading-relaxed">{{ modificaVietataMsg }}</p>
+                                <p class="text-sm text-blue-700 dark:text-blue-400 leading-relaxed" data-testid="motivo-modifica-vietata">{{ modificaVietataMsg }}</p>
                             </div>
 
-                            <Button @click="() => { showModificaVietataModal = false; router.visit(route(generateRoute('gestionale.pagamenti-fornitori.index'), { condominio: props.condominio.id })); }"
-                                class="w-full h-12 rounded-xl bg-slate-700 hover:bg-slate-800 dark:bg-slate-600 dark:hover:bg-slate-500 text-white font-black uppercase tracking-widest text-[11px]">
-                                Ho capito — Torna all'elenco
-                            </Button>
+                            <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                                <Button variant="outline" class="h-[30px] px-3 text-xs" data-testid="torna-all-elenco"
+                                    @click="() => { showModificaVietataModal = false; router.visit(route(generateRoute('gestionale.pagamenti-fornitori.index'), { condominio: props.condominio.id })); }">
+                                    Torna all'elenco
+                                </Button>
+                                <Button v-if="dataCambiata" class="h-[30px] px-3 text-xs" data-testid="correggi-la-data" @click="correggiLaData">
+                                    Correggi la data
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1214,7 +1254,7 @@ const pageGuides: never[] = [];
                                 <p class="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Come risolvere</p>
                                 <ol class="text-[11px] text-emerald-700 dark:text-emerald-400 space-y-1.5 list-decimal list-inside leading-relaxed">
                                     <li>Torna al form e seleziona un <strong>esercizio aperto</strong> nel campo "Esercizio"</li>
-                                    <li>Se non esiste un esercizio aperto, riaprine uno da «Esercizi», mettendo lo stato su «Aperto»</li>
+                                    <li>Se la data è dopo la fine dell'esercizio in corso, apri il nuovo dall'elenco degli esercizi: con il 2026 in corso, il pulsante è «Apri il 2027»</li>
                                     <li>Una fattura di competenza 2025 può essere pagata in un esercizio 2026 aperto</li>
                                 </ol>
                             </div>
@@ -1390,7 +1430,8 @@ const pageGuides: never[] = [];
                         </div>
 
                         <div class="p-8 space-y-5">
-                            <ul class="space-y-3">
+                            <RifiutoEsercizioDaAprire solo-rifiuto :errore="rifiutoDaAprire" :condominio-id="props.condominio.id" />
+                            <ul v-if="rifiutoMotivi.length" class="space-y-3">
                                 <li v-for="(motivo, i) in rifiutoMotivi" :key="i"
                                     class="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
                                     <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />

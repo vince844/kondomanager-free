@@ -54,7 +54,7 @@ it('Coda 349 — con un esercizio aperto la pagina dei saldi iniziali si apre', 
 
 it('Coda 349 — senza un esercizio aperto la pagina dei saldi rimanda indietro con «Nessun esercizio aperto trovato», e il rimando non si offre', function () {
     [$condominio, $esercizio] = setupContabile();
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     $this->actingAs($this->user)
         ->from(route('admin.gestionale.esercizi.piani-rate.index', [$condominio, $esercizio]))

@@ -165,7 +165,7 @@ test('un utente senza accesso al pannello amministratore prende 403', function (
 test('una nota di credito con importi negativi nel file arriva positiva, pronta per il -1 del servizio', function () {
     // Trovato dalla revisione avversariale della beta.14. FatturaPassivaService::registraFattura()
     // si aspetta SEMPRE una magnitudine positiva in righe.*.importo_imponibile e applica lui
-    // il -1 quando tipo_documento è nota_credito (FatturaPassivaService.php:42). Se questo
+    // il -1 quando tipo_documento è nota_credito (FatturaPassivaService.php:80). Se questo
     // endpoint restituisse il -50 dichiarato nel file, il form lo precompilerebbe negativo e
     // il servizio lo moltiplicherebbe di nuovo per -1: un credito registrato come debito.
     $condominio = Condominio::factory()->create();

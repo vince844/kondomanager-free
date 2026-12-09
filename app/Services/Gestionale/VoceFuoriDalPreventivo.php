@@ -229,30 +229,38 @@ final class VoceFuoriDalPreventivo
 
     /**
      * Gli id, fra quelli dati, dei conti che oggi sono una voce a € 0 per la regola ({@see voce()}): per guardare le righe di una fattura prima di scriverle
-     * (`FatturaPassivaService::motivoComposizioneNelPiano`).
+     * (`FatturaPassivaService::motivoComposizioneNelPiano`). Con l'esercizio della fattura, l'importo è quello del suo preventivo (decisione 1138).
      *
      * @param  list<int>  $contiIds
      * @return list<int>
      */
-    public static function vociAZero(array $contiIds): array
+    public static function vociAZero(array $contiIds, ?int $esercizioId = null): array
     {
         $contiIds = array_values(array_unique(array_filter(array_map('intval', $contiIds))));
         if ($contiIds === []) {
             return [];
         }
 
-        return DB::table('conti as voce_da_guardare')->whereIn('voce_da_guardare.id', $contiIds)->whereExists(fn ($q) => self::voce($q, 'voce_da_guardare', 'id'))
+        return DB::table('conti as voce_da_guardare')->whereIn('voce_da_guardare.id', $contiIds)
+            ->whereExists(fn ($q) => self::voce($q, 'voce_da_guardare', 'id', $esercizioId === null ? null : (string) $esercizioId))
             ->pluck('voce_da_guardare.id')->map(fn ($id) => (int) $id)->all();
     }
 
     /**
      * La voce della riga (`{$righe}.{$colonna}`) vale € 0, è una foglia di spesa non tecnica, e nessun piano in bozza o approvato la chiede con una cifra, né
      * chiede con una cifra il capitolo sopra di lei (fino a tre livelli: il piano dei conti ne ha due).
+     *
+     * L'importo è quello dell'esercizio della fattura, con la regola di `ImportoDellaVoce` (decisione 1138): Pulizie a € 0,00 nel preventivo 2026 (la
+     * fotografia) e a € 1.300,00 nel 2027 è «fuori preventivo» per una fattura del 2026, non per una del 2027. Su una riga di fattura l'esercizio è quello
+     * della sua fattura; per i conti guardati da soli lo dice chi chiama (`$esercizio`, un id), e senza vale `conti.importo`.
      */
-    private static function voce($q, string $righe, string $colonna = 'conto_id'): void
+    private static function voce($q, string $righe, string $colonna = 'conto_id', ?string $esercizio = null): void
     {
+        if ($colonna === 'conto_id') {
+            $esercizio = "(SELECT fattura_della_riga.esercizio_id FROM fatture_passive fattura_della_riga WHERE fattura_della_riga.id = {$righe}.fattura_passiva_id)";
+        }
         $q->select(DB::raw(1))->from('conti as voce_a_zero')->whereColumn('voce_a_zero.id', "{$righe}.{$colonna}")
-            ->where('voce_a_zero.importo', 0)
+            ->whereRaw(ImportoDellaVoce::sqlNellEsercizio('voce_a_zero.id', 'voce_a_zero.importo', $esercizio) . ' = 0')
             ->whereIn('voce_a_zero.tipo', Conto::TIPI_DI_SPESA)
             ->where(fn ($t) => $t->where('voce_a_zero.is_tecnico', false)->orWhereNull('voce_a_zero.is_tecnico'))
             ->whereNotExists(fn ($f) => $f->select(DB::raw(1))->from('conti as figlio_della_voce')->whereColumn('figlio_della_voce.parent_id', 'voce_a_zero.id'))

@@ -17,6 +17,8 @@ import InputError from '@/components/InputError.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import PulsanteGuida from '@/components/PulsanteGuida.vue';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { AlertTriangle, ArrowDownLeft, Info, Landmark, Users } from 'lucide-vue-next';
 import IncassoDaTerziGuide from '@/components/guides/IncassoDaTerziGuide.vue';
@@ -178,6 +180,8 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
                                 <Input id="data_operazione" v-model="form.data_operazione" type="date" :max="oggi" />
                                 <InputError :message="form.errors.data_operazione" />
                             </div>
+                            <!-- Il rifiuto «apri il 2027» (decisione 1125): la data oltre la fine dell'esercizio in corso. Il riquadro comune, con il pulsante. -->
+                            <RifiutoEsercizioDaAprire class="sm:col-span-2" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                             <div class="space-y-1.5">
                                 <Label for="importo">Importo *</Label>
                                 <MoneyInput id="importo" v-model="form.importo" class="h-9 py-1" />

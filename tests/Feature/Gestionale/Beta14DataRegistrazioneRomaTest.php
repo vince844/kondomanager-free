@@ -68,6 +68,8 @@ it('lo storno dell\'incasso, alle 00:30 di Roma del 01/01/2027, porta la data de
     $s = b14DrScenario($this);
     $this->travelTo('2026-12-10 10:00:00');
     $incasso = lcdIncassa($this, $s, 'bianca', [lcdQuota($s, 'bianca', 1) => 30000], '2026-12-10');
+    // Il versamento tornato vale da oggi, il 01/01/2027: chiede il 2027 (decisione 1095).
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     $this->travelTo(Carbon::parse('2027-01-01 00:30:00', 'Europe/Rome'));
 
     lcdStorna($this, $s, $incasso);

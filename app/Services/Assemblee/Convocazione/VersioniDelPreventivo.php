@@ -64,7 +64,7 @@ final class VersioniDelPreventivo
         }
         $esercizio = $this->esercizio($assemblea, $punto);
         [$gestione, $piano] = $this->gestioneEPiano($esercizio);
-        $cifre = $this->cifre($gestione, $piano);
+        $cifre = $this->cifre($gestione, $piano, (int) $esercizio->id);
         if ($cifre['voci'] === []) {
             throw ValidationException::withMessages(['punto' => self::SENZA_VOCI]);
         }
@@ -142,7 +142,7 @@ final class VersioniDelPreventivo
     {
         $gestione = $versione->gestione_id === null ? null : Gestione::query()->find($versione->gestione_id);
         $piano ??= $versione->piano_rate_id === null ? null : PianoRate::query()->find($versione->piano_rate_id);
-        $oggi = $this->cifre($gestione, $piano);
+        $oggi = $this->cifre($gestione, $piano, $versione->esercizio_id === null ? null : (int) $versione->esercizio_id);
         $fermate = (array) $versione->cifre;
         $prima = collect((array) ($fermate['voci'] ?? []))->keyBy(fn ($v) => (int) $v['conto_id']);
         $dopo = collect($oggi['voci'])->keyBy(fn ($v) => (int) $v['conto_id']);
@@ -254,17 +254,20 @@ final class VersioniDelPreventivo
 
     /**
      * Le cifre: le voci di spesa del piano dei conti della gestione con un importo (centesimi), le tabelle con il coefficiente, il totale e il riparto per
-     * tabella (l'importo per il coefficiente, arrotondato al centesimo per voce).
+     * tabella (l'importo per il coefficiente, arrotondato al centesimo per voce). L'importo è quello della voce nell'esercizio (decisione 1122): la
+     * fotografia se c'è, altrimenti `conti.importo`.
      *
      * @return array{voci: list<array<string, mixed>>, totale: int, per_tabella: list<array{tabella: string, importo: int}>, piano_rate_id: ?int, gestione: ?string}
      */
-    private function cifre(?Gestione $gestione, ?PianoRate $piano): array
+    private function cifre(?Gestione $gestione, ?PianoRate $piano, ?int $esercizioId = null): array
     {
         $voci = [];
         $perTabella = [];
         if ($gestione !== null && ($pc = $gestione->pianoConto()->first()) !== null) {
-            $conti = Conto::query()->where('piano_conto_id', $pc->id)->where('tipo', 'spesa')->where('importo', '>', 0)
+            $conti = Conto::query()->where('piano_conto_id', $pc->id)->where('tipo', 'spesa')
                 ->where(fn ($q) => $q->whereNull('is_tecnico')->orWhere('is_tecnico', false))->with('tabelle')->orderBy('id')->get();
+            \App\Services\Gestionale\ImportoDellaVoce::sovrapponi($conti, $esercizioId);
+            $conti = $conti->filter(fn (Conto $c) => (int) $c->importo > 0)->values();
             foreach ($conti as $c) {
                 $tabelle = $c->tabelle->map(fn ($t) => ['nome' => (string) $t->nome, 'coefficiente' => (float) ($t->pivot->coefficiente ?? 100)])->values()->all();
                 $voci[] = ['conto_id' => (int) $c->id, 'nome' => (string) $c->nome, 'importo' => (int) $c->importo, 'tabelle' => $tabelle];

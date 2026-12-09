@@ -55,6 +55,15 @@ final class ConguaglioDelRendiconto
 
     public const FRASE_SEGNO = 'Il segno più vuol dire da versare, il segno meno vuol dire a credito.';
 
+    /**
+     * La scelta per l'inquilino senza rate in un esercizio approvato o bloccato (decisione 1139, come le altre frasi dell'anno chiuso): «L'esercizio
+     * «Esercizio 2026», bloccato, non cambia più: la scelta per l'inquilino senza rate si legge e non si cambia.» La dicono il rifiuto e la finestra della riga.
+     */
+    public static function sceltaNellEsercizioChiuso(Esercizio $esercizio): string
+    {
+        return 'L\'esercizio ' . $esercizio->nomeEStato() . ', non cambia più: la scelta per l\'inquilino senza rate si legge e non si cambia.';
+    }
+
     public const FRASE_COMPETENZA = 'Per competenza: ogni spesa dell\'esercizio è divisa fra chi era titolare nei giorni a cui si riferisce, con le tabelle e i millesimi della voce.';
 
     public const FRASE_GIORNI = 'Accanto a chi ha avuto l\'unità per una parte dell\'anno ci sono i suoi giorni: la sua parte è per quei giorni.';
@@ -797,7 +806,8 @@ final class ConguaglioDelRendiconto
             }
         }
         $nomi = Anagrafica::whereIn('id', array_keys($ids))->pluck('nome', 'id')->all();
-        $chiuso = ($esercizio->stato ?? null) === 'chiuso';
+        $chiuso = $esercizio->chiusoAllaScrittura();
+        $fraseChiusa = $chiuso ? self::sceltaNellEsercizioChiuso($esercizio) : null;
         // La proposta degli anni dopo segue le scelte salvate qui: la finestra lo dice prima di salvare.
         $anniDopo = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->where('stato', 'aperto')
             ->whereDate('data_inizio', '>', $esercizio->data_inizio)->exists();
@@ -811,7 +821,7 @@ final class ConguaglioDelRendiconto
                 $aChi = implode(', ', array_map(fn ($chi) => (string) ($nomi[$chi] ?? ''), $x['chi_ha_le_rate']));
                 $dati = ['gestione_id' => $gestioneId, 'immobile_id' => (int) $iid, 'inquilino_id' => (int) $inq, 'inquilino' => $nome, 'a_chi' => $aChi,
                     'parte' => (int) $x['parte'], 'giorni' => (int) $x['giorni'], 'scelta' => $x['scelta'], 'salvata' => (bool) $x['salvata'],
-                    'importo_inquilino' => (int) $x['importo_inquilino'], 'importo_salvato' => $x['importo_salvato'], 'nota' => $x['nota'], 'chiuso' => $chiuso, 'anni_dopo' => $anniDopo,
+                    'importo_inquilino' => (int) $x['importo_inquilino'], 'importo_salvato' => $x['importo_salvato'], 'nota' => $x['nota'], 'chiuso' => $chiuso, 'frase_chiusa' => $fraseChiusa, 'anni_dopo' => $anniDopo,
                     'altre_non_salvate' => array_values(array_map(fn (array $a) => ['nome' => (string) ($nomi[$a['inquilino_id']] ?? ''), 'scelta' => $a['scelta']],
                         array_diff_key($nonSalvate, [$gestioneId.'|'.$iid.'|'.$inq => true])))];
                 // Per il piede della finestra: il conguaglio di chi ha le rate senza la parte che gli arriva dall'inquilino.

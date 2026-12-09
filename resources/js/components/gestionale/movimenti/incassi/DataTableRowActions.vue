@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import RicevutaDialog from './RicevutaDialog.vue'
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue'
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire'
 import { usePermission } from "@/composables/permissions";
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { RotateCcw, MoreHorizontal, Eye, Printer, AlertTriangle } from 'lucide-vue-next'
@@ -39,8 +41,12 @@ const conferma = computed(() => confermaDelloStorno(statoAnteprima.value, antepr
 // la finestra riparte vuota, perché è un fatto di quel versamento. Senza, il server non storna un incasso.
 const natura = ref<NaturaStorno | null>(null)
 const erroreStorno = ref<string | null>(null)
+// Il rifiuto «apri il 2027» (decisione 1125), con il riquadro comune e il pulsante al posto della riga rossa.
+const rifiutoDaAprire = ref<string | null>(null)
 // Le parole delle due nature (decisione 219): per un incasso fatto solo di credito parlano della compensazione, non di un versamento.
 const soloCredito = computed(() => props.incasso.importo_totale_cents === 0)
+// Stornato con il predicato del server: anche l'originale che resta «registrata» in un anno approvato o bloccato (decisione 1081).
+const stornato = computed(() => props.incasso.stato === 'annullata' || props.incasso.stornato === true)
 const scelte = computed(() => scelteDellaNatura(props.incasso, anteprima.value))
 const avvisoFuoriEsercizio = computed(() => avvisoErroreFuoriEsercizio(anteprima.value, soloCredito.value))
 
@@ -54,6 +60,7 @@ function handleStorno() {
   statoAnteprima.value = 'in_attesa'
   natura.value = null
   erroreStorno.value = null
+  rifiutoDaAprire.value = null
   isAlertOpen.value = true
   // Con un limite di attesa (LT-7): una risposta che non arriva diventa «fallita», e la conferma lo dice.
   axios.get(route(generateRoute('gestionale.movimenti-rate.storno.anteprima'), {
@@ -88,7 +95,10 @@ function confirmStorno() {
     preserveScroll: true,
     onSuccess: () => isAlertOpen.value = false,
     // Il rifiuto del server (la natura mancante o non valida) si legge nella finestra, che resta aperta.
-    onError: (errori: Record<string, string>) => { erroreStorno.value = errori.natura_storno ?? Object.values(errori)[0] ?? 'Lo storno non è stato fatto.' },
+    onError: (errori: Record<string, string>) => {
+      rifiutoDaAprire.value = fraseDaAprire(errori)
+      erroreStorno.value = rifiutoDaAprire.value ? null : (errori.natura_storno ?? Object.values(errori)[0] ?? 'Lo storno non è stato fatto.')
+    },
     onFinish: () => isStorning.value = false
   })
 }
@@ -116,13 +126,13 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
       
       <!-- Anche di un incasso annullato: la finestra dice se la ricevuta era già partita per email e si può rimandare. -->
       <DropdownMenuItem class="whitespace-nowrap" @click="apriRicevuta">
-        <Printer class="w-4 h-4 mr-2" /> {{ incasso.stato === 'annullata' ? 'Stampa o invia ricevuta (annullato)' : 'Stampa o invia ricevuta' }}
+        <Printer class="w-4 h-4 mr-2" /> {{ stornato ? 'Stampa o invia ricevuta (annullato)' : 'Stampa o invia ricevuta' }}
       </DropdownMenuItem>
 
       <DropdownMenuSeparator />
       
       <DropdownMenuItem 
-        v-if="incasso.stato !== 'annullata'" 
+        v-if="!stornato" 
         @click="handleStorno" 
         class="text-red-600 focus:text-red-600 focus:bg-red-50"
       >
@@ -160,6 +170,7 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
       <span>{{ avvisoFuoriEsercizio }}</span>
     </span>
     <span v-if="statoAnteprima === 'fallita'" class="mt-3 block text-xs text-muted-foreground">{{ AVVISO_DATA_NON_VERIFICATA }}</span>
+    <RifiutoEsercizioDaAprire solo-rifiuto class="mt-3" :errore="rifiutoDaAprire" :condominio-id="condominioId" />
     <span v-if="erroreStorno" class="mt-3 block rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200">{{ erroreStorno }}</span>
     <span v-if="statoAnteprima === 'in_attesa'" class="mt-3 block text-xs text-muted-foreground">
       Si verifica se la parte in più di questo incasso è già stata usata o rimborsata…

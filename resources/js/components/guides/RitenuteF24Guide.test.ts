@@ -21,7 +21,7 @@ describe('RitenuteF24Guide', () => {
 
     test('Coda 314 — la guida dice che lo scadenziario raccoglie le ritenute di tutti gli esercizi e in quale esercizio va il versamento', () => {
         expect(sorgente).toContain('Lo scadenzario raccoglie le ritenute da versare e le deleghe non ancora versate di <strong>tutti gli esercizi</strong> del condominio');
-        expect(sorgente).toContain('se ne registri il versamento, la scrittura va in quell\'esercizio');
+        expect(sorgente).toContain('se ne registri il versamento, la scrittura va nell\'esercizio della data del versamento, non per forza in quello della delega');
     });
 
     test('Coda 314 — la guida dice che le ritenute degli esercizi chiusi mai messe in una delega ricompaiono, e che una già versata fuori dal programma si segna, perché annullare la delega non basta', () => {

@@ -5,6 +5,8 @@
 
 namespace App\Services\Gestionale;
 
+use App\Enums\NaturaStorno;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Enums\MetodoPagamento;
 use App\Enums\StatoPagamentoFattura;
 use App\Enums\StatoPagamentoFornitore;
@@ -219,6 +221,13 @@ class PagamentoFornitoreService
                 }
 
                 // ── Step 2: Validazioni cross-field sui dati ora blindati ────
+                // G21 e PG01 (1.13.0-beta.2, 1097): il pagamento va dove dice la sua data, senza scelta. Il terminato se cade lì, l'in corso al suo
+                // primo giorno se cade in un anno approvato o bloccato (1096), il rifiuto oltre la fine dell'in corso (1095). La data del pagamento
+                // resta sul pagamento: è il documento.
+                $dove = EsercizioDellaData::per((int) $data['condominio_id'], (string) $data['data_pagamento']);
+                $data['esercizio_id'] = (int) $dove->esercizio->id;
+                $giornoNelGiornale = $dove->dataNelGiornale;
+
                 $this->validaInput($data, $fatture);
 
                 // ── Step 3: Calcolo importi aggregati ────────────────────────
@@ -263,7 +272,7 @@ class PagamentoFornitoreService
                     // Annotato oggi, nel giorno dell'amministratore; la data del pagamento è la data del fatto. Il registro confronta le due (i
                     // trenta giorni dell'art. 1130 n. 7 c.c.), come per le fatture, gli incassi e i giroconti.
                     'data_registrazione' => \App\Helpers\DateHelper::oggiUtente(),
-                    'data_competenza' => $data['data_pagamento'],
+                    'data_competenza' => $giornoNelGiornale,
                     'causale' => $this->generaCausaleScrittura($fornitore, $fatture),
                     'tipo_movimento' => TipoMovimentoContabile::PAGAMENTO_FORNITORE,
                     'stato' => 'registrata',
@@ -562,9 +571,25 @@ class PagamentoFornitoreService
             ->where('id', $scrittura->esercizio_id)
             ->value('stato');
 
-        if ($statoEsercizio === 'chiuso') {
+        if (Esercizio::statoChiusoAllaScrittura($statoEsercizio)) {
+            // PG03: in un anno approvato o bloccato il pagamento non si modifica (1096, 1114).
+            $nomeEsercizio = DB::table('esercizi')->where('id', $scrittura->esercizio_id)->value('nome');
             throw new PagamentoModificaVietataException(
-                'Il pagamento appartiene a un esercizio chiuso: usa lo storno.'
+                "Il pagamento appartiene all'esercizio «{$nomeEsercizio}», {$statoEsercizio}: usa lo storno."
+            );
+        }
+
+        // PG03 (decisione 1114): la data nuova resta nell'esercizio della scrittura. Spostarla in un altro anno toglierebbe il pagamento dalla
+        // situazione del suo anno, che somma per data, e non dal registro, che somma per esercizio: si storna e si registra di nuovo.
+        // Solo se la data cambia: un pagamento già scritto nell'in corso al suo primo giorno (1096) si modifica negli altri campi.
+        $esitoNuovaData = Carbon::parse($data['data_pagamento'])->toDateString() === $pagamento->data_pagamento?->format('Y-m-d')
+            ? null : EsercizioDellaData::per((int) $pagamento->condominio_id, (string) $data['data_pagamento']);
+        if ($esitoNuovaData !== null && ((int) $esitoNuovaData->esercizio->id !== (int) $scrittura->esercizio_id || $esitoNuovaData->spostata())) {
+            $doveCade = $esitoNuovaData->esercizioDellaData !== null
+                ? 'è ' . \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::nominato((string) $esitoNuovaData->esercizioDellaData->nome, 'nel')
+                : 'non è in nessun esercizio';
+            throw new PagamentoModificaVietataException(
+                'Il ' . Carbon::parse($esitoNuovaData->dataDelDocumento)->format('d/m/Y') . " {$doveCade}: storna il pagamento e registralo di nuovo con la data giusta."
             );
         }
 
@@ -759,7 +784,7 @@ class PagamentoFornitoreService
             $pagamento, $scrittura, $fatture, $data, $voceCommissione, $contoSenzaVoce,
             $nuovoImportoLordo, $nuovoImportoRitenuta, $nuovoImportoNetto, $nuoveCommissioni,
             $nuovoConto, $nuovaData, $nuovoMetodo, $nuovoBonificoParlante, $nuovoTipoDetrazione,
-            $dataPagamentoBefore, $importoRitenutaBefore, $motivoContanti, $eraInContanti, $nuovoInContanti
+            $dataPagamentoBefore, $importoRitenutaBefore, $motivoContanti, $eraInContanti, $nuovoInContanti, $esitoNuovaData
         ) {
             $condominioId = $pagamento->condominio_id;
 
@@ -775,7 +800,8 @@ class PagamentoFornitoreService
             $contoDebitiDiPrima = $this->trovaConto($condominioId, 'debiti_fornitori');
             $commissioneDiPrima = $scrittura->righe()->where('tipo_riga', 'dare')->where('conto_contabile_id', '!=', $contoDebitiDiPrima->id)->orderBy('id')->first();
 
-            // 1. Elimina righe scrittura esistenti
+            // 1. Elimina righe scrittura esistenti. In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture([$scrittura->id], 'le righe del pagamento modificato');
             $scrittura->righe()->delete();
 
             // 2. Elimina pivot fattura_scrittura (eccetto il tipo 'competenza' che non esiste qui)
@@ -787,8 +813,9 @@ class PagamentoFornitoreService
                 ->delete();
 
             // 3. Aggiorna testata scrittura: la data del fatto. La data di registrazione resta quella in cui il pagamento è stato annotato.
+            // Con la data di prima resta il giorno del giornale di prima: per un pagamento scritto nell'in corso al suo primo giorno (1096) è quello.
             $scrittura->update([
-                'data_competenza' => $nuovaData,
+                'data_competenza' => $esitoNuovaData?->dataNelGiornale ?? $scrittura->data_competenza,
             ]);
 
             // 4. Aggiorna testata PagamentoFornitore
@@ -893,26 +920,26 @@ class PagamentoFornitoreService
      * PagamentoFornitore di storno. Il pagamento originale viene marcato 'stornato'.
      * Le fatture toccate tornano al loro stato precedente (ricalcolaStatoFattura).
      *
-     * Storno cross-esercizio (Variante B1):
-     * Se l'esercizio del pagamento originale è chiuso, lo storno viene registrato
-     * nell'esercizio corrente aperto del condominio.
-     * Motivazione: la fattura torna "aperta" nel workflow corrente — l'admin riprova
-     * il pagamento come se l'insoluto fosse un evento dell'esercizio corrente.
+     * L'esercizio e la data dello storno (decisione 1099; tappa 2, la regola della data per gli storni; scettico della tappa 1, M1): secondo la natura,
+     * come lo storno di un incasso, sempre dall'esercizio della data. Con «registrazione sbagliata», o senza natura, alla data del pagamento, nel suo anno
+     * se è in corso o terminato; con «versamento tornato» (il denaro è tornato davvero) con la data di oggi, nell'anno di oggi. Se l'anno della data è
+     * approvato o bloccato, nell'esercizio in corso al suo primo giorno (decisione 1096), con la provenienza in causale (Variante B1). Il pagamento di
+     * € 900,00 del 22/12/2026 messo sulla fattura sbagliata e stornato il 12/01/2027 resta nel 2026 terminato, al 22/12: la banca del 2026 torna quando il
+     * pagamento giusto si registra al 22/12.
      *
      * @param  PagamentoFornitore  $pagamento  Pagamento da stornare (stato=confermato)
      * @param  string  $motivo  Motivazione obbligatoria (audit trail)
-     * @param  int|null  $esercizioId  Override esercizio target (null = auto-detect)
+     * @param  NaturaStorno|null  $natura  Perché si storna: la dice chi storna; senza, è una registrazione sbagliata
      *
      * @throws PagamentoGiaStornatoException
-     * @throws FiscalYearClosedException
-     * @throws NessunEsercizioApertoException
+     * @throws \App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData la data non ha un esercizio dove andare (1095), o il condominio non ha l'in corso
      */
     public function stornaPagamento(
         PagamentoFornitore $pagamento,
         string $motivo,
-        ?int $esercizioId = null
+        ?NaturaStorno $natura = null
     ): PagamentoFornitore {
-        return DB::transaction(function () use ($pagamento, $motivo, $esercizioId) {
+        return DB::transaction(function () use ($pagamento, $motivo, $natura) {
 
             // ── Step 1: Verifica stato ────────────────────────────────────
             if ($pagamento->stato === StatoPagamentoFornitore::STORNATO) {
@@ -933,29 +960,16 @@ class PagamentoFornitoreService
             $scritturaOriginale = $pagamento->scrittura()->with('righe')->firstOrFail();
             $esercizioOriginale = $scritturaOriginale->esercizio;
 
-            // ── Step 2: Scelta esercizio target (Variante B1) ─────────────
-            // Paradigma ledger-centric: la validazione è sull'esercizio DELLA SCRITTURA
-            // che si sta creando (lo storno), non sull'esercizio della fattura.
-            $crossEsercizio = false;
-
-            if ($this->isEsercizioClosed($esercizioOriginale)) {
-                // Esercizio originale chiuso → storno in esercizio corrente aperto
-                $esercizioTarget = $esercizioId
-                    ? Esercizio::findOrFail($esercizioId)
-                    : $this->trovaEsercizioCorrenteAperto($scritturaOriginale->condominio_id);
-
-                if ($this->isEsercizioClosed($esercizioTarget)) {
-                    throw new FiscalYearClosedException(
-                        'Nessun esercizio aperto disponibile per lo storno cross-esercizio '.
-                        "del pagamento #{$pagamento->id}."
-                    );
-                }
-
-                $crossEsercizio = true;
-            } else {
-                // Storno normale: stesso esercizio dell'originale (simmetria DARE/AVERE)
-                $esercizioTarget = $esercizioOriginale;
-            }
+            // ── Step 2: L'esercizio e la data dello storno, dall'esercizio della data (1099) ──
+            $dove = EsercizioDellaData::perLoStorno(
+                (int) $scritturaOriginale->condominio_id,
+                $natura,
+                $scritturaOriginale->data_competenza?->format('Y-m-d'),
+                \App\Helpers\DateHelper::oggiUtente()
+            );
+            $esercizioTarget = $dove->esercizio;
+            $dataStorno = $dove->dataNelGiornale;
+            $crossEsercizio = (int) $esercizioTarget->id !== (int) $scritturaOriginale->esercizio_id;
 
             // ── Step 3: Causale arricchita per cross-esercizio ────────────
             $causaleStorno = $crossEsercizio
@@ -963,7 +977,7 @@ class PagamentoFornitoreService
                     "Storno pag. #%d: %s. Originale in esercizio '%s'.",
                     $pagamento->id,
                     $motivo,
-                    $esercizioOriginale->nome
+                    $esercizioOriginale?->nome ?? '—'
                 )
                 : sprintf('Storno pag. #%d: %s', $pagamento->id, $motivo);
 
@@ -974,7 +988,8 @@ class PagamentoFornitoreService
                 'esercizio_id' => $esercizioTarget->id,
                 // Il giorno dell'amministratore: alle 00:30 di Roma del 01/01 in UTC è ancora il 31/12, e lo storno cambierebbe l'anno chiuso.
                 'data_registrazione' => \App\Helpers\DateHelper::oggiUtente(),
-                'data_competenza' => \App\Helpers\DateHelper::oggiUtente(),
+                // La data che dà la natura, attraverso l'esercizio della data (1099).
+                'data_competenza' => $dataStorno,
                 'causale' => mb_substr($causaleStorno, 0, 255),
                 'tipo_movimento' => TipoMovimentoContabile::STORNO_PAGAMENTO_FORNITORE,
                 'stato' => 'registrata',
@@ -1066,7 +1081,7 @@ class PagamentoFornitoreService
                 'importo_netto' => $pagamento->importo_netto,
                 'importo_commissione' => $pagamento->importo_commissione,
                 'metodo_pagamento' => $pagamento->metodo_pagamento,
-                'data_pagamento' => \App\Helpers\DateHelper::oggiUtente(),
+                'data_pagamento' => $dataStorno,
                 'iban_beneficiario' => $pagamento->iban_beneficiario,
                 'causale_bonifico' => mb_substr(
                     'Storno: '.($pagamento->causale_bonifico ?? ''),
@@ -2003,7 +2018,7 @@ class PagamentoFornitoreService
     private function trovaEsercizioCorrenteAperto(int $condominioId): Esercizio
     {
         $esercizio = Esercizio::where('condominio_id', $condominioId)
-            ->where('stato', '!=', 'chiuso')
+            ->whereIn('stato', Esercizio::SCRIVIBILI)
             ->orderBy('data_fine', 'desc')
             ->first();
 
@@ -2024,7 +2039,7 @@ class PagamentoFornitoreService
      */
     private function isEsercizioClosed(Esercizio $esercizio): bool
     {
-        return $esercizio->stato === 'chiuso';
+        return $esercizio->chiusoAllaScrittura();
     }
 
     /**

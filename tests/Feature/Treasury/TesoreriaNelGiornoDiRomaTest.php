@@ -27,6 +27,10 @@ function ldgCondominio($test, string $primaScadenza, int $giorno, string $romaOg
 {
     $test->travelTo(substr($primaScadenza, 0, 4).'-01-01 10:00:00');
     $s = lcdScenario(['A' => ['rossi', 1000]], 12, 'prima_rata', [], 120000, $primaScadenza, $giorno);
+    // L'esercizio dello scenario è il 2026: dalla 1.13.0-beta.2 l'emissione sta nel periodo dell'esercizio in corso (la 1100), e l'anno
+    // bisestile ha il suo.
+    $anno = substr($primaScadenza, 0, 4);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31"]);
     lcdEmetti($test, $s, range(1, 12), substr($primaScadenza, 0, 4).'-01-01');
     $fornitore = DB::table('fornitori')->insertGetId(['ragione_sociale' => 'Luce srl', 'created_at' => now(), 'updated_at' => now()]);
     DB::table('fatture_passive')->insert(['condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'fornitore_id' => $fornitore, 'tipo_documento' => 'fattura',

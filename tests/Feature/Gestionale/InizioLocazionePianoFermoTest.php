@@ -339,7 +339,7 @@ function ilpfAnnoPrima($test, array $s): PianoRate
     ]);
     app(GeneratePianoRateAction::class)->execute($p, esercizio: $e);
     ilpfEmettiFino($test, $s, $p, '2025-12-31');
-    $e->update(['stato' => 'chiuso']);
+    $e->update(['stato' => 'bloccato']);
 
     return $p;
 }
@@ -642,7 +642,7 @@ function ilpfScenarioGestioneRiusata(): array
     static $seq = 0;
     $seq++;
     $c = Condominio::factory()->create();
-    $e25 = Esercizio::factory()->create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e25 = Esercizio::factory()->create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $e = Esercizio::factory()->create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2026', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $servizio = app(\App\Services\CondominioService::class);
     $gestione = $servizio->createDefaultGestione($c, $e25);

@@ -1691,6 +1691,27 @@ function vaiA(s: Scheda, p?: Parte) {
                     </div>
                   </AccordionContent>
                 </AccordionItem>
+                <!-- Decisioni 1143 e 1146 (1.13.0-beta.2): la successione registrata dopo l'approvazione dell'anno del decesso. -->
+                <AccordionItem value="v48b" class="border-slate-200 last:border-b-0 dark:border-slate-700" data-testid="guida-successione-tardiva">
+                  <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">Il decesso in un anno già approvato</AccordionTrigger>
+                  <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
+                    <p>
+                      Rossi muore il 10/09/2026, il 2026 è approvato, la successione si registra il 15/03/2027.
+                    </p>
+                    <ul class="list-disc space-y-1.5 pl-5">
+                      <li>Si registra con le scelte di sempre. Nei conti gli eredi entrano dal 01/01/2027, il primo giorno dell'esercizio in corso.</li>
+                      <li>Il giorno del decesso resta scritto: lo leggono gli interessi del defunto, il debito ereditato e il piano del defunto.</li>
+                      <li>Il riquadro «Le spese del 2026 dopo il decesso» dice la cifra dal 10/09/2026 al 31/12/2026, la stessa che il conguaglio di una successione registrata in tempo darebbe agli eredi.</li>
+                      <li>«Restano a Rossi» è la proposta e non scrive niente: il 2026 non cambia. Se Rossi non le ha pagate, vanno agli eredi con l'arretrato.</li>
+                      <li>«Passano agli eredi nel 2027» scrive un conguaglio nei saldi del 2027: la cifra in meno a Rossi, in più a ogni erede per la sua quota. Si toglie annullando il passaggio.</li>
+                      <li>Con l'arretrato agli eredi le due scelte danno a ogni erede la stessa cifra.</li>
+                      <li>Senza un esercizio in corso la successione non si registra: prima apri il nuovo esercizio.</li>
+                    </ul>
+                    <p>
+                      Con il 2026 terminato la successione vale dal giorno del decesso, come sempre, e il riquadro non c'è.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
               </Accordion>
             </div>
             <div class="flex items-start gap-3 rounded-lg p-4 bg-slate-50 dark:bg-slate-800/50">

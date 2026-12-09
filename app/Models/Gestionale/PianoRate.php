@@ -229,6 +229,33 @@ class PianoRate extends Model
         return $this->haRateEmesse() || $this->haIncassiRegistrati() || $this->conguagliato();
     }
 
+    /** La frase del piano di un esercizio terminato (decisione 1117). */
+    public const FRASE_TERMINATO = 'si incassa e si emette, ma non si cambia';
+
+    /**
+     * Perché il piano non si cambia, per il suo esercizio, o null se è dell'in corso (decisione 1117; tabella stato × azione, righe P01–P04, X09):
+     * sul piano di un anno terminato restano gli incassi, le emissioni (1100), i solleciti e gli accordi di rientro, che recuperano le rate non pagate;
+     * non si cambiano lo stato, i capitoli e le righe, e non si elimina, perché è la base del rendiconto di quell'anno. In un anno approvato o bloccato
+     * il piano non si cambia più. La chiedono i punti che cambiano un piano, prima di ogni altra regola.
+     */
+    public function fraseDellEsercizio(): ?string
+    {
+        $ragione = $this->ragioneDellEsercizio();
+
+        return $ragione === null ? null : 'Il piano ' . $ragione . '.';
+    }
+
+    /** La stessa ragione senza soggetto, per il pulsante «Ricalcola» della pagina («il piano …»): un piano non in corso non si ricalcola (1122). */
+    public function ragioneDellEsercizio(): ?string
+    {
+        $esercizio = app(\App\Services\Riparto\CompetenzaDelPiano::class)->esercizioDelPiano($this);
+        if ($esercizio === null || $esercizio->inCorso()) {
+            return null;
+        }
+
+        return 'è dell\'esercizio ' . $esercizio->nomeEStato() . ': ' . ($esercizio->terminato() ? self::FRASE_TERMINATO : 'non si cambia più');
+    }
+
     /**
      * Perché il piano non si riscrive più, una ragione per volta (punto 8 della ripresa del giro di verifica della .42): le frasi
      * dicono la ragione vera, non le tre insieme, e così sono anche una verifica dello stato del piano. `incasso` è un movimento su
@@ -480,6 +507,11 @@ class PianoRate extends Model
      */
     public function fermoPerLaPagina(): ?array
     {
+        // Il piano di un anno che non è in corso non si ricalcola, qualunque sia lo stato delle sue rate (decisioni 1117, 1122).
+        if (($ragione = $this->ragioneDellEsercizio()) !== null) {
+            return ['ragioni' => [$ragione], 'passaggi' => [], 'rimedi' => []];
+        }
+
         return $this->conIPassaggiCalcolati(function (self $piano) {
             $ragioni = $piano->ragioniInParole(passaggiAParte: true);
 

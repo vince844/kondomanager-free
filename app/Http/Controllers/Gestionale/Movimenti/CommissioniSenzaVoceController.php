@@ -38,7 +38,8 @@ class CommissioniSenzaVoceController extends Controller
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
 
         $elenco = $commissioni->perEsercizio($condominio, $esercizio);
-        $aperto = $esercizio->stato === 'aperto';
+        // X08 (1.13.0-beta.2): in corso o terminato.
+        $aperto = $esercizio->scrivibile();
 
         return Inertia::render('gestionale/movimenti/commissioniSenzaVoce/CommissioniSenzaVoce', [
             'condominio' => $condominio,

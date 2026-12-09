@@ -57,6 +57,9 @@ defineEmits(['update:open']);
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Le cifre di un blocco.</strong> Quelle dell'esercizio letto da solo: i movimenti degli esercizi dopo non entrano. Se fra due blocchi resta una differenza (un saldo iniziale scritto a mano, un saldo non riportato), una riga la dice.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Un esercizio chiuso.</strong> Si legge com'era alla sua fine e non si modifica: niente addebiti nuovi, «Compensa» o «Rimborsa». La fascia dice quanto deve la persona oggi e porta all'esercizio di oggi.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Sull'esercizio chiuso le rate hanno lo stato che avevano alla sua fine, e «Addebiti personali» conta quelli fino a quell'esercizio.</span></li>
+                                <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue:48 «Dagli anni prima</span>» --><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La riga «Dagli anni prima».</strong> Con l'esercizio in corso in testa, sopra le card dice quanto la persona deve ancora delle rate emesse negli esercizi finiti prima, anno per anno («Rate non pagate degli anni prima»: l'anno apre quell'esercizio).</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Dice anche i saldi riportati con l'origine dichiarata («Saldo riportato»; se è a credito, «Credito riportato»; se è di un'unità senza persona, lo dice: «sull'unità»).</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Senza niente da dire non c'è, e non c'è con un esercizio chiuso in testa.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Dopo l'esercizio di oggi.</strong> Se in un esercizio successivo, non scelto nel menu, ci sono movimenti della persona, una riga sotto il menu lo dice: le cifre di oggi non li contano.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La stampa.</strong> Segue il menu: nella finestra di stampa sono già spuntati gli stessi, e lì li puoi cambiare. Con un esercizio chiuso in testa il saldo si chiama «Saldo al» con la sua data, nella stampa «A DEBITO» al posto di «DA VERSARE», e sotto l'intestazione c'è quanto deve oggi.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Il rimborso del credito si registra solo nell'esercizio aperto. Senza un esercizio aperto, la pagina legge l'ultimo e lo dice.</span></li>
@@ -122,6 +125,8 @@ defineEmits(['update:open']);
                                 <p class="font-semibold text-slate-900 dark:text-white">Credito e debito su gestioni diverse.</p>
                                 <p>Una riga per gestione, separate: per esempio € 200,00 da versare sui lavori straordinari e € 120,00 di credito sull'ordinaria, non un solo «da versare» di € 80,00.</p>
                                 <ul class="list-disc space-y-1 pl-5">
+                                    <li>Le gestioni si leggono con «Per gestione», o con un clic sulla scheda: si apre una fascia sotto le schede; un altro clic la richiude.</li>
+                                    <li>Con il conguaglio di un passaggio la scheda dice di quale, per esempio la vendita del 15/06/2025, e in quante gestioni, e si chiama «Conguaglio da versare» quando è un debito.</li>
                                     <li>Il credito di una gestione copre le rate della stessa gestione.</li>
                                     <li>Dentro la stessa gestione resta il netto.</li>
                                     <li>Il pregresso della rata 0 sta nella gestione del suo piano.</li>
@@ -296,8 +301,9 @@ defineEmits(['update:open']);
                         </p>
                         <ul class="mt-2 list-disc space-y-1 pl-5">
                             <li>
-                                Nell'estratto conto di chi è entrato, il riquadro «Chi risponde in solido» dice, unità per unità, quanto risulta oggi non pagato a
-                                nome di chi è uscito, al netto di quello che il conguaglio della vendita ha già messo a debito di chi compra.
+                                Nell'estratto conto di chi è entrato, un riquadro per unità, chi risponde anche per chi ha venduto, dice per quali anni il
+                                condominio può chiedere a chi compra ciò che chi ha venduto non ha pagato e, in evidenza, quanto risulta oggi non pagato, al netto di
+                                quello che il conguaglio della vendita ha già messo a debito di chi compra.
                             </li>
                             <li>È una nota calcolata dai passaggi registrati: non è una quota e non è un sollecito.</li>
                             <li>Le rate di chi è uscito restano sue.</li>

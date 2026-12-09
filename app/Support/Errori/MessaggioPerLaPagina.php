@@ -49,6 +49,13 @@ final class MessaggioPerLaPagina
      */
     public static function di(Throwable $e, string $operazione, array $contesto = []): string
     {
+        // La guardia degli esercizi (decisione 1131): alla pagina la frase senza il dettaglio tecnico, nel registro tutto, perché è un difetto del punto.
+        if ($e instanceof \App\Exceptions\Gestionale\ScritturaInEsercizioChiusoException) {
+            Log::error($operazione, array_merge($contesto, ['classe' => $e::class, 'eccezione' => $e->getMessage()]));
+
+            return $e->frasePerLaPagina();
+        }
+
         if (self::eUnaRegola($e)) {
             return $e->getMessage();
         }

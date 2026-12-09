@@ -18,6 +18,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw,  User, Building, ArrowRight, FileText, Receipt, ArrowRightLeft, Info, Lock, Wallet } from 'lucide-vue-next';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { usePermission } from "@/composables/permissions";
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire, senzaDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { usePaymentDistribution } from '@/composables/usePaymentDistribution';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import PulsanteGuida from '@/components/PulsanteGuida.vue';
@@ -27,11 +29,12 @@ import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Rata } from '@/types/gestionale/rata';
 import { pianificaCoperture } from '@/lib/gestionale/incassi/pianoCreditoIncasso';
-import { FRASE_VERSAMENTO_ACCORDO, firmaOrdine, fraseFuoriOrdine, imputazioneMancante, SCELTE_IMPUTAZIONE, testoAccordoIncasso, type RispostaOrdine, type SceltaImputazione } from '@/lib/gestionale/incassi/imputazione';
+import { FRASE_VERSAMENTO_ACCORDO, firmaOrdine, fraseFuoriOrdine, imputazioneMancante, schedaFuoriOrdine, SCELTE_IMPUTAZIONE, testoAccordoIncasso, type RispostaOrdine, type SceltaImputazione } from '@/lib/gestionale/incassi/imputazione';
 import { oggiLocale } from '@/lib/giorno';
 import { centesimiAlDebitoEreditato, chiaveEreditato, debitoEreditatoDaMandare, fraseDelDebitoPassato, intestatariDellaRicevuta, perchéNonVaIlDebitoEreditato, scelteAgliEredi,
     spaccatoDellAllocato, tuttoNellaRiga, type DebitoEreditatoDellIncasso, type IntestatarioDellaRicevuta, type SuccessioneDelDefunto } from '@/lib/gestionale/addebiti/debitoEreditatoNellIncasso';
 import { avvisoRataNonEmessa } from '@/lib/gestionale/incassi/rataNonEmessa';
+import PercheNonEmessa from '@/components/gestionale/incassi/PercheNonEmessa.vue';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 
 const props = defineProps<{
@@ -519,6 +522,13 @@ const verificaOrdineFallita = computed(() => ordineCorrente.value?.fallita === t
 // Con la verifica fallita la scelta si mostra lo stesso, facoltativa: chi sa a che cosa va il versamento lo può dire, e il server la usa se
 // la distribuzione si discosta.
 const mostraSceltaImputazione = computed(() => esitoOrdine.value?.esito === 'fuori_ordine' || verificaOrdineFallita.value);
+// La D della 1230: lo schema della rata più vecchia lasciata aperta; con un accordo di rientro resta la frase.
+const schedaOrdine = computed(() => schedaFuoriOrdine(esitoOrdine.value, euroDaCentesimi, (rataId) => rateList.value.some((r) => r.rata_padre_id === rataId), versatoDa.value?.nome ?? null));
+/** «Mostrala nell'elenco»: toglie il filtro della gestione, e la rata torna fra le righe. */
+const mostraLaRataAperta = () => { form.gestione_id = null; };
+/** Il motivo del pulsante spento detto una volta: quando è la domanda dell'ordine, lo dice già il riquadro sopra (1230 (2)). */
+const sceltaMancanteDaDire = computed(() => (mostraSceltaImputazione.value && sceltaMancante.value !== null
+    && sceltaMancante.value === imputazioneMancante(esitoOrdine.value, form.imputazione_scelta, form.imputazione_nota) ? null : sceltaMancante.value));
 const testoFuoriOrdine = computed(() => fraseFuoriOrdine(esitoOrdine.value, euroDaCentesimi, (rataId) => rateList.value.some((r) => r.rata_padre_id === rataId), versatoDa.value?.nome ?? null,
     !!accordoDellaPersona.value));
 
@@ -695,7 +705,8 @@ const previewContabile = computed(() => {
             pagato: p.importo,
             status: status,
             residuo_futuro: residuoDopoPagamento,
-            isCredito: isCredito
+            isCredito: isCredito,
+            nonEmessa: nonEmessa(r),
         };
     }).filter(Boolean) as any[];
 
@@ -726,6 +737,9 @@ const nonEmesseScelte = (verso: (importo: number) => boolean) => form.dettaglio_
 const rateNonEmesseSpuntate = computed(() => nonEmesseScelte((importo) => importo > 0));
 const rateNonEmesseDaCuiSiPreleva = computed(() => nonEmesseScelte((importo) => importo < 0));
 const avvisoNonEmessa = computed(() => avvisoRataNonEmessa(rateNonEmesseSpuntate.value, rateNonEmesseDaCuiSiPreleva.value));
+/** La 1230 (1): la riga «Non ancora emessa» sta sotto ogni rata non emessa che l'incasso tocca, e l'anteprima ne ripete solo l'etichetta. */
+const nonEmessa = (r: any) => !!r && (!r.is_emitted || Number(r.is_emitted) === 0);
+const nonEmessaScelta = (r: any) => nonEmessa(r) && form.dettaglio_pagamenti.some((p: any) => p.rata_id === r.id && Number(p.importo) !== 0);
 
 /**
  * Numero di serie della ricerca in corso.
@@ -1121,9 +1135,11 @@ const toggleSearchMode = (newMode: 'persona' | 'immobile') => {
  * smesso di esserlo alla prima guardia nuova. Qui una guardia nuova è visibile da subito, senza
  * che nessuno si ricordi di aggiungerla. Il prezzo è che i due campi con errore in linea lo
  * mostrano anche nel riepilogo: una ripetizione, contro il rischio di un rifiuto muto.
+ *
+ * L'unica chiave che il riepilogo non ripete è il rifiuto «apri il 2027» (decisione 1125): ha il suo riquadro, con il pulsante, sopra il riepilogo.
  */
 const erroriIncasso = computed<string[]>(() =>
-    Object.values(form.errors).filter((m): m is string => typeof m === 'string' && m.length > 0)
+    Object.values(senzaDaAprire(form.errors)).filter((m): m is string => typeof m === 'string' && m.length > 0)
 );
 
 const submit = async () => {
@@ -1774,6 +1790,7 @@ onMounted(async () => {
                     </div>
 
                     <div class="p-3 bg-slate-50 border-t border-slate-200 shrink-0 dark:bg-slate-900 dark:border-slate-800">
+                        <RifiutoEsercizioDaAprire class="mb-2" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                         <div v-if="erroriIncasso.length" class="mb-2 rounded-lg border border-red-200 bg-red-50 p-3">
                             <div class="flex items-center gap-2 mb-1.5">
                                 <AlertCircle class="w-4 h-4 text-red-600 shrink-0" />
@@ -1788,8 +1805,20 @@ onMounted(async () => {
                         <!-- L'imputazione (decisioni 217 e 218): la distribuzione non segue l'ordine delle scadenze, e chi ha scelto lo dice
                              l'amministratore. Niente è già scelto, salvo il pagamento segnalato dal portale. -->
                         <div v-if="mostraSceltaImputazione" data-testid="scelta-imputazione" class="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
-                            <p v-if="testoFuoriOrdine" class="text-xs leading-snug text-amber-900 dark:text-amber-100">{{ testoFuoriOrdine }}</p>
-                            <p class="mt-2 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-200">Chi ha scelto a che cosa va?</p>
+                            <div v-if="schedaOrdine" data-testid="scheda-ordine">
+                                <p class="text-xs font-semibold text-amber-900 dark:text-amber-100" data-testid="titolo-ordine">{{ schedaOrdine.titolo }}</p>
+                                <p class="mt-0.5 text-xs text-amber-900 dark:text-amber-100">{{ schedaOrdine.riga }}</p>
+                                <div class="mt-1.5 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-white px-2.5 py-1.5 dark:border-amber-800 dark:bg-slate-900">
+                                    <span class="min-w-0 text-xs">
+                                        <span class="block font-medium text-slate-900 dark:text-slate-100" data-testid="rata-ordine">{{ schedaOrdine.rata.nome }}</span>
+                                        <span class="block text-[11px] text-slate-500">{{ schedaOrdine.rata.dettagli }}</span>
+                                    </span>
+                                    <span class="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ schedaOrdine.rata.importo }}</span>
+                                </div>
+                                <Button v-if="schedaOrdine.nascosta" type="button" variant="outline" size="sm" class="mt-1.5 h-7 bg-white text-xs" data-testid="mostra-la-rata" @click="mostraLaRataAperta">Mostrala nell'elenco</Button>
+                            </div>
+                            <p v-else-if="testoFuoriOrdine" class="text-xs leading-snug text-amber-900 dark:text-amber-100">{{ testoFuoriOrdine }}</p>
+                            <p class="mt-2 text-xs font-semibold text-amber-900 dark:text-amber-100">Chi ha scelto a che cosa va?</p>
                             <div class="mt-1 space-y-1" role="radiogroup" aria-label="Chi ha scelto a che cosa va il versamento">
                                 <label v-for="s in SCELTE_IMPUTAZIONE" :key="s.valore" class="flex cursor-pointer items-center gap-2 text-xs text-slate-800 dark:text-slate-100">
                                     <input v-model="form.imputazione_scelta" type="radio" name="imputazione_scelta" :value="s.valore" @change="cambiaSceltaImputazione" />
@@ -1809,7 +1838,7 @@ onMounted(async () => {
                         <p v-if="verificaOrdineFallita" class="mb-2 px-1 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
                             Non è stato possibile verificare l'ordine delle scadenze: l'incasso si registra lo stesso. Se non lo segue e non rispondi alla domanda qui sopra, resta segnato «fuori ordine, non dichiarata».
                         </p>
-                        <p v-if="sceltaMancante" class="mb-2 px-1 text-[11px] leading-snug text-sky-800 dark:text-sky-200">{{ sceltaMancante }}</p>
+                        <p v-if="sceltaMancanteDaDire" class="mb-2 px-1 text-[11px] leading-snug text-sky-800 dark:text-sky-200">{{ sceltaMancanteDaDire }}</p>
                         <!-- Decisione 538: la parte sul debito ereditato non è una rata del pagante, ma è allocata: lo spaccato, e il totale che li somma. -->
                         <dl v-if="spaccatoAllocato" data-testid="spaccato-allocato" class="mb-1 space-y-0.5 px-1 text-xs">
                             <div class="flex items-center justify-between gap-2">
@@ -1879,8 +1908,8 @@ onMounted(async () => {
                         <div class="px-3 py-2 border-b bg-gray-50/50 flex justify-between items-center shrink-0">
                             <div class="flex items-center gap-4">
                                 <div class="flex items-center bg-white border rounded-md px-1 py-0.5 h-7 shadow-sm cursor-pointer select-none" @click="toggleMode">
-                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
-                                    <div class="px-2 py-0.5 rounded text-[10px] font-bold transition-all uppercase" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
+                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
+                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
                                 </div>
 
                                 <div class="flex items-center gap-2 ml-2 border-l pl-4">
@@ -1892,7 +1921,7 @@ onMounted(async () => {
                                     >
                                     <!-- Le scadute sono quelle con la scadenza passata, emesse o no (decisione 218): il badge «Scaduta» c'è solo sulle emesse,
                                          e il titolo lo dice. -->
-                                    <label for="toggle-scadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse" class="text-[10px] font-bold uppercase text-slate-500 cursor-pointer select-none">
+                                    <label for="toggle-scadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse" class="text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
                                         Mostra scadute
                                     </label>
                                 </div>
@@ -1983,10 +2012,7 @@ onMounted(async () => {
                                 </div>
                             </div>
 
-                            <div v-if="rateList.length > 0 && !hasSaldoPregressoInLista" class="bg-emerald-50/80 border-b border-emerald-100 px-3 py-2 flex items-center text-emerald-700 shrink-0">
-                                <CheckCircle2 class="w-4 h-4 mr-2 text-emerald-500" />
-                                <span class="text-[11px] font-medium">Situazione pregressa regolare. Procedi con l'incasso delle rate ordinarie.</span>
-                            </div>
+                            <!-- «Situazione pregressa regolare» non c'è più: la barra verde non diceva niente da fare (1230 (3)). -->
 
                             <div v-if="spaccatoCreditoDisponibile.length > 0" class="bg-blue-50/80 px-3 py-2 flex items-center gap-2 text-blue-700 shrink-0 flex-wrap" :class="domandaFraGestioni ? 'border-b border-blue-100/0' : 'border-b border-blue-100'">
                                 <Wallet class="w-4 h-4 text-blue-500 shrink-0" />
@@ -2076,6 +2102,7 @@ onMounted(async () => {
                                         </td>
                                         <td class="p-3 align-top">
                                             <div class="text-xs font-bold text-gray-800 mb-0.5">{{ r.descrizione }}</div>
+                                            <PercheNonEmessa v-if="avvisoNonEmessa && nonEmessaScelta(r)" :punti="avvisoNonEmessa.punti" />
                                             <div v-if="(r.in_accordo ?? 0) > 0" class="text-[10px] text-sky-700 font-medium" data-testid="parte-nell-accordo">nell'accordo di rientro: {{ euro(r.in_accordo ?? 0) }}</div>
 
                                             <div class="text-[11px] text-blue-600 font-medium flex items-center gap-1 max-w-[200px]" :title="r.intestatari_full || r.intestatario">
@@ -2228,19 +2255,7 @@ onMounted(async () => {
                                 </div>
                             </div>
 
-                            <!-- L'incasso su una rata non ancora emessa resta permesso: l'avviso sta sotto le rate e, se l'elenco scorre, resta in vista. -->
-                            <div v-if="avvisoNonEmessa" class="sticky bottom-0 z-10 bg-white px-3 pb-3 pt-2">
-                                <div data-testid="avviso-rata-non-emessa" role="status"
-                                    class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                                    <p class="flex items-center gap-1.5 text-xs font-bold">
-                                        <AlertTriangle class="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                                        <span data-testid="titolo-rata-non-emessa">{{ avvisoNonEmessa.titolo }}</span>
-                                    </p>
-                                    <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-xs leading-snug">
-                                        <li v-for="(punto, i) in avvisoNonEmessa.punti" :key="i">{{ punto }}</li>
-                                    </ul>
-                                </div>
-                            </div>
+                            <!-- L'incasso su una rata non ancora emessa resta permesso: la riga «Non ancora emessa» sta sotto la rata (1230 (1)). -->
                         </div>
                     </div>
 
@@ -2289,7 +2304,7 @@ onMounted(async () => {
                             <div class="space-y-2">
                                 <div v-for="riga in previewContabile.righe" :key="riga.id" class="flex justify-between items-start text-xs border-b border-slate-800 pb-2 last:border-0 last:pb-0">
                                     <div class="flex-1 mr-4">
-                                        <div class="font-medium text-slate-200">{{ riga.descrizione }}</div>
+                                        <div class="font-medium text-slate-200">{{ riga.descrizione }}<span v-if="riga.nonEmessa" data-testid="anteprima-non-emessa" class="ml-1.5 inline-flex items-center rounded-md border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-amber-300">Non emessa</span></div>
 
                                         <div v-if="riga.status === 'PARZIALE'" class="mt-0.5 text-amber-500 text-[10px] font-bold">
                                             Resta da pagare: {{ euro(riga.residuo_futuro) }}

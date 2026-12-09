@@ -117,8 +117,11 @@ class FetchCapitoliPerGestioneController extends Controller
             // nel selettore di un piano NUOVO, che l'amministratore deve sapere perché una voce
             // risulta scoperta, non solo che lo è. Saldo netto, non semplice presenza: una voce
             // stornata per intero non deve portare l'etichetta (Fase 1-bis, stesso fix di
-            // PianoRateController).
-            $pianiRateIds = $gestione->pianiRate()->pluck('id');
+            // PianoRateController). Solo i piani di questo esercizio (1159, come la Coda 438 per il pianificato): l'ordinaria che continua ha anche
+            // il piano dell'anno prima, e lo spostamento fatto lì non lascia scoperta la voce nel nuovo.
+            $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+            $pianiRateIds = $gestione->pianiRate()->get()
+                ->filter(fn ($piano) => (int) ($competenza->esercizioDelPiano($piano)?->id ?? 0) === (int) $esercizioId)->pluck('id');
             $ceduto = BudgetMovement::whereIn('piano_rate_id', $pianiRateIds)
                 ->selectRaw('source_conto_id, SUM(amount) as tot')
                 ->groupBy('source_conto_id')
@@ -136,8 +139,10 @@ class FetchCapitoliPerGestioneController extends Controller
 
             // Chiamata al servizio
             // Coda 438: il pianificato dei soli piani di questo esercizio, come lo speso (`$fatturatoMap`): sulla gestione usata in più esercizi le voci
-            // del piano dell'anno prima si scelgono nel piano dell'anno dopo.
-            $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, (int) $esercizioId);
+            // del piano dell'anno prima si scelgono nel piano dell'anno dopo. Non per la straordinaria che continua: il suo preventivo è quello dei
+            // lavori, e la voce a rate nel piano dell'anno prima resta coperta (decisione 1147; 1.13.0-beta.2).
+            $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap,
+                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::esercizioDeiPiani($gestione, $esercizioDelPiano), (int) $esercizioId);
             $capitoliFinanziabiliRaw = collect($coverageService->getCapitoliFinanziabili($analisiBilancio, $vociDaSpostaSpesa))->keyBy('id');
 
             // La competenza già dichiarata sulla voce in un piano di questa gestione (decisione 20): la scheda

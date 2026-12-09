@@ -5,6 +5,7 @@
 
 namespace App\Services\Import;
 
+use App\Models\Esercizio;
 use App\Services\Import\Canonical\CanonicalCondominio;
 use App\Services\Import\Canonical\CanonicalSaldiApertura;
 use App\Services\Import\Canonical\CanonicalSaldo;
@@ -155,6 +156,11 @@ final class AnteprimaImport
             return null;
         }
 
+        // Che stato prende l'anno del file e dove vanno i suoi saldi (tappa 4a, decisioni 1104 e 1123): lo dice l'anteprima, prima di scrivere. Un anno
+        // straordinario non crea un esercizio (è una gestione), e un condominio nuovo non ha altri esercizi: niente da dire.
+        $anno = $e === null || $e->eStraordinario() ? null
+            : AnnoImportato::per($c instanceof CanonicalCondominio ? (new RicercaEsistenti)->condominio($c) : null, $e);
+
         return [
             'nome' => $c->nome,
             'codice_fiscale' => $c->codiceFiscale,
@@ -164,6 +170,10 @@ final class AnteprimaImport
                 'dal' => $e->dataInizio->format('d/m/Y'),
                 'al' => $e->dataFine->format('d/m/Y'),
                 'solare' => $e->isSolare(),
+                // Lo stato con cui nasce, o che ha già in archivio, in parole; la frase per chi legge; se i saldi vanno nell'esercizio in corso, quale.
+                'stato' => $anno === null ? null : ($anno->rifiuto !== null ? 'rifiutato' : Esercizio::statoInParole($anno->stato)),
+                'frase_stato' => $anno?->frase(),
+                'saldi_in' => $anno?->saldiNelInCorso() ? (string) $anno->inCorso->nome : null,
             ],
         ];
     }

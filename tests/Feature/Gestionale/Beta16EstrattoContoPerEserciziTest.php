@@ -121,7 +121,7 @@ function t4x_dueAnni($test): array
     t4x_emetti($test, $s, 2025, '2025-01-05');
     t4x_incassa($s, 2025, '2025-03-20', 40.00);
     t4x_anno($s, 2026);
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
     t4x_emetti($test, $s, 2026, '2026-01-05');
     // Il debito del 2025 si paga con la rata del 2026, € 160,00 in tutto: € 60,00 sulla rata del 2025 e € 100,00 su quella del 2026.
     t4x_incassa($s, 2025, '2026-02-12', 60.00, 2026);
@@ -231,7 +231,9 @@ it('un movimento è dell\'esercizio della sua scrittura, non della sua data: un 
     t4x_emetti($this, $s, 2025, '2025-01-05');
     t4x_anno($s, 2026);
     t4x_incassa($s, 2025, '2026-01-10', 100.00);
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    // Come lo scriveva la versione di prima: dalla 1.13.0-beta.2 l'incasso va nell'esercizio della sua data (G07), il 2026. Qui si riporta nel 2025.
+    DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'incasso_rata')->update(['esercizio_id' => $s[2025]['e']->id]);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
 
     $props = t4x_pagina($this, $s, (string) $s[2025]['e']->id)->assertOk()->viewData('page')['props'];
     expect(collect($props['blocchi'][0]['righe'])->pluck('data')->all())->toBe(['05/01/2025', '10/01/2026'])
@@ -281,7 +283,8 @@ it('la stampa segue il menu: gli stessi esercizi, lo stesso ordine, le stesse ri
     expect($testo)->toContain('Esercizi: 2026 e 2025')
         ->and($testo)->toContain('MOVIMENTI CONTABILI ESERCIZI 2026 E 2025')
         ->and($testo)->toContain('Esercizio 2026 · aperto')
-        ->and(strpos($testo, 'Esercizio 2026 · aperto'))->toBeLessThan(strpos($testo, 'Esercizio 2025 · chiuso'))
+        // 1.13.0-beta.2: la stampa scrive lo stato com'è nel database; il «chiuso» di allora è «bloccato» (le etichette dei quattro momenti sono della tappa delle pagine).
+        ->and(strpos($testo, 'Esercizio 2026 · aperto'))->toBeLessThan(strpos($testo, 'Esercizio 2025 · bloccato'))
         ->and($testo)->toContain('Saldo iniziale Riportato dall\'esercizio 2025, qui sotto')
         ->and($testo)->toContain('Saldo a oggi € 0,00')
         ->and($testo)->toContain('Saldo al 31/12/2025, riportato nel 2026 € 60,00')
@@ -339,7 +342,7 @@ it('la stampa di un esercizio chiuso dice il saldo alla sua fine «A DEBITO», n
         ->and($testo)->not->toContain('SALDO AL 31/12/2025 €');
 
     // Senza un esercizio aperto si legge l'ultimo, chiuso: il saldo alla sua fine, senza un «oggi» di un altro esercizio.
-    DB::table('esercizi')->where('id', $s[2026]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2026]['e']->id)->update(['stato' => 'bloccato']);
     $testo = t4x_testo((string) t4x_stampa($this, $s)->assertOk()->getContent());
     expect($testo)->toContain('Il 2026 com\'era il 31/12/2026.')
         ->and($testo)->toContain('SALDO AL 31/12/2026')
@@ -371,7 +374,7 @@ it('una rata dell\'anno chiuso non versata in quell\'anno è «non pagata» alla
     t4x_anno($s, 2025);
     t4x_emetti($this, $s, 2025, '2025-01-05');
     t4x_anno($s, 2026);
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
     t4x_incassa($s, 2025, '2026-02-12', 100.00, 2026);
 
     $props = t4x_pagina($this, $s, (string) $s[2025]['e']->id)->assertOk()->viewData('page')['props'];
@@ -391,7 +394,7 @@ it('di un esercizio chiuso «Addebiti personali» conta solo gli addebiti fino a
     $addebita($this, $s, 2025, '50,00', '2025-06-01');
     t4x_anno($s, 2026);
     $addebita($this, $s, 2026, '20,00', '2026-03-01');
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
 
     $props = t4x_pagina($this, $s, (string) $s[2025]['e']->id)->assertOk()->viewData('page')['props'];
     expect(array_column($props['addebiti'], 'causale'))->toBe(['Contributo 2025'])
@@ -410,13 +413,13 @@ it('se dopo l\'esercizio di oggi ci sono movimenti della persona, e non sono sce
     // Il 2027 aperto senza movimenti, poi chiuso con il 2026 di nuovo il solo aperto: niente riga.
     $this->travelTo('2027-02-01 10:00:00');
     t4x_anno($s, 2027);
-    DB::table('esercizi')->where('id', $s[2027]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2027]['e']->id)->update(['stato' => 'bloccato']);
     expect(t4x_pagina($this, $s)->assertOk()->viewData('page')['props']['avviso_dopo'])->toBeNull();
 
     // La rata del 2027 emessa: il saldo di oggi non la conta, e la pagina lo dice.
     DB::table('esercizi')->where('id', $s[2027]['e']->id)->update(['stato' => 'aperto']);
     t4x_emetti($this, $s, 2027, '2027-01-05');
-    DB::table('esercizi')->where('id', $s[2027]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2027]['e']->id)->update(['stato' => 'bloccato']);
     $props = t4x_pagina($this, $s)->assertOk()->viewData('page')['props'];
     expect($props['esercizio_di_oggi_id'])->toBe($s[2026]['e']->id)
         ->and($props['stats']['saldo_raw'])->toBe(0)
@@ -439,7 +442,7 @@ it('su un esercizio chiuso la stampa non porta il versato su rate non emesse né
     app(StoreIncassoRateAction::class)->execute(['pagante_id' => $s['ugo']->id, 'cassa_id' => $s['cassa']->id, 'gestione_id' => $s[2025]['g']->id,
         'data_pagamento' => '2025-02-10', 'importo_totale' => 40.00, 'descrizione' => 'Bonifico di Ugo', 'dettaglio_pagamenti' => [['rata_id' => $quota2, 'importo' => 40.00]]],
         $s['c'], $s[2025]['e']);
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
 
     $pagina = t4x_pagina($this, $s)->assertOk();
     $testo = t4x_testo(t4x_stampa($this, $s)->assertOk()->getContent());

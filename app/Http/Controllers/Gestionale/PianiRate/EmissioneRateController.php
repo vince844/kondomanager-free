@@ -153,11 +153,26 @@ class EmissioneRateController extends Controller
         // rata 11 del piano 2026 emessa a gennaio, dopo la chiusura, sta nel 2027, e il riepilogo per competenza la dice nella riga
         // che lega le quote («emesse altrove», `RiepilogoPerCompetenza`). Fermarla qui avrebbe tolto una strada che il rendiconto
         // conosce. Lo stesso ripiego per il piano che non sa dire il suo esercizio.
-        $esercizio = $this->esercizioDelPiano($condominio, $pianoRate);
-
-        if ($esercizio === null) {
-            return $this->ritorno($request, $condominio)->with($this->flashError('Il condominio non ha un esercizio aperto: aprine uno prima di emettere le rate.'));
+        // 1.13.0-beta.2 (G29, decisione 1100): la scrittura dell'emissione sta nell'esercizio in corso, con una data del suo periodo; una data
+        // fuori si rifiuta con la frase che lo dice. Così la situazione al 31/12 dell'anno terminato non conta un credito che il suo registro non
+        // ha. Senza in corso, o con la data oltre la sua fine, i rifiuti del servizio (1121 (e), 1095).
+        try {
+            $esito = \App\Services\Gestionale\Esercizi\EsercizioDellaData::per((int) $condominio->id, (string) $request->input('data_emissione'));
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            $e = $e->perLaPagina();
+            throw $this->dallaDashboard($request) ? $e->redirectTo($this->indirizzoDellaDashboard($condominio)) : $e;
         }
+        if (! $esito->esercizio->inCorso() || $esito->spostata()) {
+            $inCorso = Esercizio::query()->where('condominio_id', $condominio->id)->where('stato', Esercizio::IN_CORSO)->first();
+            $giorno = \Illuminate\Support\Carbon::parse($esito->dataDelDocumento)->format('d/m/Y');
+            $dove = $esito->esercizioDellaData !== null
+                ? "è nell'esercizio «{$esito->esercizioDellaData->nome}», {$esito->esercizioDellaData->stato}"
+                : 'non è in nessun esercizio';
+
+            return $this->ritorno($request, $condominio)->with($this->flashError("Il {$giorno} {$dove}: l'emissione sta nell'esercizio in corso"
+                . ($inCorso !== null ? " «{$inCorso->nome}», con una data dal {$inCorso->data_inizio->format('d/m/Y')} al {$inCorso->data_fine->format('d/m/Y')}." : '.')));
+        }
+        $esercizio = $esito->esercizio;
 
         $inviaNotifiche = $request->boolean('invia_notifiche', true); // Default a true se non passato
         
@@ -729,7 +744,18 @@ class EmissioneRateController extends Controller
         $esercizio = $this->esercizioDelPiano($condominio, $pianoRate);
 
         if ($esercizio === null) {
-            return back()->with($this->flashError('Il condominio non ha un esercizio aperto: l\'emissione non si annulla. Apri l\'esercizio (o riaprilo da «Esercizi»), poi annulla l\'emissione.'));
+            return back()->with($this->flashError('Il condominio non ha un esercizio in corso: l\'emissione non si annulla.'));
+        }
+
+        // X01 (1.13.0-beta.2): l'emissione scritta in un anno approvato o bloccato non si annulla; nel terminato sì, fino all'approvazione. Chiuso è ogni
+        // stato che non si scrive, anche un `chiuso` rimasto (scettico della tappa 2, B1): prima passava di qui e finiva in «Si è verificato un errore».
+        $chiusoAllaScrittura = Esercizio::query()
+            ->whereIn('id', ScritturaContabile::query()->whereIn('id', $rata->rateQuote()->whereNotNull('scrittura_contabile_id')->select('scrittura_contabile_id'))
+                ->select('esercizio_id'))
+            ->whereNotIn('stato', Esercizio::SCRIVIBILI)
+            ->first();
+        if ($chiusoAllaScrittura !== null) {
+            return back()->with($this->flashError("L'emissione è nell'esercizio {$chiusoAllaScrittura->nomeEStato()}: non si annulla."));
         }
 
         // `≠ 0` e non `> 0`: una quota a credito compensata o rimborsata ha `importo_pagato` negativo (B2, S6).
@@ -826,6 +852,9 @@ class EmissioneRateController extends Controller
                     $scrittureIds = $scrittureIds->merge(ScritturaContabile::whereIn('scrittura_padre_id', $scrittureIds)
                         ->where('tipo_movimento', 'emissione_rata')->pluck('id'))->unique()->values();
                     ScritturaContabile::whereIn('id', $scrittureIds)->whereNotNull('scrittura_padre_id')->update(['scrittura_padre_id' => null]);
+                    // Le cancellazioni in blocco non passano dagli eventi del modello: la guardia si chiede qui (A4).
+                    \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controlla(ScritturaContabile::whereIn('id', $scrittureIds)->pluck('esercizio_id'),
+                        "l'annullamento dell'emissione");
                     RigaScrittura::whereIn('scrittura_id', $scrittureIds)->delete();
                     ScritturaContabile::whereIn('id', $scrittureIds)->forceDelete();
                 }

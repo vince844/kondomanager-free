@@ -49,7 +49,7 @@ const delega = {
     ],
 };
 const esercizi = [
-    { nome: 'Esercizio 2025', aperto: false, dal: '2025-01-01', al: '2025-12-31' },
+    { nome: 'Esercizio 2025', aperto: false, stato: 'bloccato', dal: '2025-01-01', al: '2025-12-31' },
     { nome: 'Esercizio 2026', aperto: true, dal: '2026-01-01', al: '2026-12-31' },
 ];
 
@@ -76,7 +76,7 @@ describe('le ritenute e l\'esercizio della data', () => {
     test('la data in un esercizio aperto si registra; in uno chiuso o fuori da ogni esercizio no, e si dice perché', () => {
         expect(motivoUscitaNonRegistrabile(esercizi, '2026-04-16')).toBeNull();
         expect(motivoUscitaNonRegistrabile(esercizi, '2025-12-16')).toBe(
-            'Il 16/12/2025 è nell\'esercizio «Esercizio 2025», che è chiuso: l\'uscita dalla banca non si registra più. Scegli «È già nel programma».');
+            'Il 16/12/2025 è nell\'esercizio «Esercizio 2025», bloccato: l\'uscita dalla banca non si registra più. Scegli «È già nel programma».');
         expect(motivoUscitaNonRegistrabile(esercizi, '2024-07-16')).toBe(
             'Il 16/07/2024 non cade in nessun esercizio del condominio: l\'uscita dalla banca non si registra. Scegli «È già nel programma».');
     });
@@ -132,7 +132,7 @@ describe('FinestraVersataFuori', () => {
         await nextTick();
 
         expect(w.find('[data-testid="uscita-da-registrare"]').attributes('disabled')).toBeDefined();
-        expect(w.find('[data-testid="uscita-bloccata"]').text()).toContain('è nell\'esercizio «Esercizio 2025», che è chiuso');
+        expect(w.find('[data-testid="uscita-bloccata"]').text()).toContain('è nell\'esercizio «Esercizio 2025», bloccato');
         expect(w.find('[data-testid="frase-gia-nel-programma"]').exists()).toBe(true);
     });
 });

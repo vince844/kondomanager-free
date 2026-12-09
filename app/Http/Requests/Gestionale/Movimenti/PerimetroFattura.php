@@ -232,7 +232,8 @@ final class PerimetroFattura
     /**
      * La gestione della fattura è legata al suo esercizio. La regola `exists` guarda solo il condominio: una gestione del 2026 su una fattura
      * dell'esercizio 2027 passava, e la spesa finiva nei conti di un altro anno. Una gestione senza esercizi (dati vecchi) resta ammessa, come nel
-     * menu della pagina, che la mostra per ogni esercizio.
+     * menu della pagina, che la mostra per ogni esercizio. La regola e la frase stanno in `VoceDellaGestione::rifiutoPerLaFattura`, la stessa che
+     * guarda il servizio (Coda 981); la frase dice «Aggancia al …» quando la strada c'è (Coda 982).
      */
     public static function rifiutaGestioneDiUnAltroEsercizio(Validator $validator, mixed $gestioneId, mixed $esercizioId): void
     {
@@ -242,14 +243,9 @@ final class PerimetroFattura
             return;
         }
 
-        $esercizi = \Illuminate\Support\Facades\DB::table('esercizio_gestione')->where('gestione_id', $gestione)->pluck('esercizio_id')->map(fn ($id) => (int) $id);
-        if ($esercizi->isEmpty() || $esercizi->contains($esercizio)) {
-            return;
+        if (($rifiuto = \App\Services\Gestionale\VoceDellaGestione::rifiutoPerLaFattura($gestione, $esercizio)) !== null) {
+            $validator->errors()->add('gestione_id', $rifiuto);
         }
-
-        $nomeGestione = \App\Models\Gestione::whereKey($gestione)->value('nome');
-        $nomeEsercizio = \App\Models\Esercizio::whereKey($esercizio)->value('nome');
-        $validator->errors()->add('gestione_id', "La gestione «{$nomeGestione}» non è dell'esercizio «{$nomeEsercizio}»: scegline una di questo esercizio.");
     }
 
     /**

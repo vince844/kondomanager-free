@@ -299,6 +299,7 @@ final class SeiMesiPerAgire
         $salita = (string) ($impostazioni ?? ImpostazioniCondominio::delCondominio($cid))->recupero_salita;
         $righe = [];
         $persone = [];
+        $apri = null;
         $senzaData = ['rate' => 0, 'persone' => [], 'cifra' => 0, 'perche' => [], 'per_persona' => [], 'righe' => []];
         // Il giorno dell'ultimo fascicolo per il legale di ogni persona (la riga della persona nelle risposte): la regola lo confronta con l'ultima lettera (R6).
         $fascicoli = DB::table('risposte_promemoria')->where('condominio_id', $cid)->where('argomento', RispostePromemoria::PERSONA)->whereNotNull('giorno')
@@ -323,7 +324,9 @@ final class SeiMesiPerAgire
                         $senzaData['per_persona'][$pid] = ($senzaData['per_persona'][$pid] ?? 0) + (int) $d['residuo'];
                         $senzaData['perche'][$perche] = true;
                         // La riga della persona: il perché di ogni rata e la prossima azione che chiede, una volta per perché.
-                        $motivo = SeiMesi::senzaData($sm);
+                        // «Apri il 2027» come nell'elenco degli esercizi: l'etichetta del pulsante, chiesta una volta sola e solo se una rata è senza data.
+                        $apri ??= \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::pulsante($condominio)['etichetta'] ?? '';
+                        $motivo = SeiMesi::senzaData($sm, $apri ?: null);
                         $senzaData['righe'][$pid] ??= ['anagrafica_id' => $pid, 'nome' => (string) $riga['nome'], 'unita' => array_values($riga['unita']), 'cifra' => 0, 'motivi' => []];
                         $senzaData['righe'][$pid]['cifra'] += (int) $d['residuo'];
                         if ($motivo !== null) {
@@ -485,7 +488,7 @@ final class SeiMesiPerAgire
         $stati = VersioniDelRendiconto::statiInTesta($finiti->pluck('id')->map(fn ($id) => (int) $id)->all());
         $esito = [];
         foreach ($finiti as $e) {
-            if ($e->stato === 'chiuso') {
+            if ($e->chiusoAllaScrittura()) {
                 continue;
             }
             $st = $stati[(int) $e->id];

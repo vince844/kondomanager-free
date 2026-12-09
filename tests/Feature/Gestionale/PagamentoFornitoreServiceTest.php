@@ -504,7 +504,7 @@ it('storno cross-esercizio (Variante B1): usa esercizio corrente aperto', functi
     $pagamento = $service->registraPagamento(datiPagamento($ctx, $fattura));
 
     // Chiude l'esercizio originale DOPO il pagamento
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     // Crea un nuovo esercizio aperto per ricevere lo storno
     $nuovoEsercizioId = DB::table('esercizi')->insertGetId([
@@ -694,17 +694,18 @@ it('overpayment bloccato: alloco più del residuo → OverpaymentException', fun
     expect($fattura->stato_pagamento)->toEqual(StatoPagamentoFattura::APERTA);
 });
 
-it('esercizio chiuso: blocca registrazione → FiscalYearClosedException', function () {
+it('esercizio chiuso e nessun esercizio in corso: blocca registrazione → NessunEsercizioInCorsoException', function () {
     $ctx = setupPagamentiService();
     $service = new PagamentoFornitoreService;
     [$condominio, $esercizio] = $ctx;
     $fattura = registraFatturaServiceTest($ctx);
 
     // Chiude l'esercizio
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
+    // Dalla 1.13.0-beta.2 l'esercizio lo dà la data (G21): nel 2026 bloccato senza un in corso il servizio dice che manca l'in corso (1121 (e)).
     expect(fn () => $service->registraPagamento(datiPagamento($ctx, $fattura)))
-        ->toThrow(FiscalYearClosedException::class);
+        ->toThrow(\App\Exceptions\Gestionale\NessunEsercizioInCorsoException::class);
 });
 
 it('antiriciclaggio: contanti >= 5000€ → IllegalCashAmountException', function () {

@@ -22,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException; 
+use App\Services\Gestionale\ImportoDellaVoce;
 
 /**
  * Controller per la gestione delle voci di spesa/entrata (Conti) all'interno del piano dei conti.
@@ -37,6 +38,12 @@ class ContoController extends Controller
      */
     public function store(CreateContoRequest $request, Condominio $condominio, Esercizio $esercizio, PianoConto $pianoConto): RedirectResponse
     {
+        // Decisione 1140: dalla pagina dell'esercizio terminato una voce nuova nasce a € 0,00 (l'evento della voce la scrive a € 0,00 nella sua
+        // fotografia); con un importo scriverebbe `conti.importo`, il preventivo dell'esercizio dopo. L'importo si scrive dalla pagina dell'in corso.
+        if ($esercizio->terminato() && ! ($request->validated()['isCapitolo'] ?? false) && MoneyHelper::toCents($request->validated()['importo'] ?? 0) !== 0) {
+            throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+        }
+
         try {
             DB::beginTransaction();
             $data = $request->validated();
@@ -79,6 +86,20 @@ class ContoController extends Controller
             // cambierebbe ciò che il motore addebita. Una voce che diventa un capitolo lo porta a zero.
             $nuovoImporto = $isCapitolo ? ($eraGiaCapitolo ? (int) $conto->importo : 0) : MoneyHelper::toCents($data['importo'] ?? 0);
 
+            // Decisione 1138: dalla pagina dell'esercizio terminato l'importo della voce è quello del suo preventivo (la fotografia), e non si cambia.
+            // Salvato uguale (il modale manda l'importo che mostra), `conti.importo` resta quello dell'esercizio in corso.
+            if (! $isCapitolo && $esercizio->terminato()) {
+                if ($nuovoImporto !== ImportoDellaVoce::nellEsercizio($conto, $esercizio)) {
+                    throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+                }
+                $nuovoImporto = (int) $conto->importo;
+            }
+            // Decisione 1140: una voce che diventa capitolo porta a € 0,00 `conti.importo`, cioè il preventivo dell'esercizio dopo; dalla pagina del
+            // terminato si rifiuta con la stessa frase.
+            if ($isCapitolo && ! $eraGiaCapitolo && $esercizio->terminato()) {
+                throw ValidationException::withMessages(['isCapitolo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+            }
+
             // Guard strutturale: un capitolo con sottoconti non può diventare una voce normale
             if ($isCapitolo === false && $conto->sottoconti()->exists()) {
                 throw ValidationException::withMessages([
@@ -111,6 +132,12 @@ class ContoController extends Controller
 
             if ($importoCambia || $tipoCambia || $padreCambia || $tornaVoce || $campoDellaTabella !== null) {
                 $tengonoLaVoce = Conto::pianiCheBloccanoLaVoce([(int) $conto->id])[(int) $conto->id] ?? [];
+                // Decisione 1122: quando cambia solo l'importo, il blocco conta i piani dell'esercizio in corso. Un piano di un esercizio fotografato legge
+                // il suo preventivo dalla fotografia, e l'importo nuovo (il preventivo dell'esercizio dopo) non lo tocca.
+                if ($importoCambia && ! $tipoCambia && ! $padreCambia && ! $tornaVoce && $campoDellaTabella === null) {
+                    $fuori = ImportoDellaVoce::pianiFuoriDalBlocco(array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce));
+                    $tengonoLaVoce = array_values(array_filter($tengonoLaVoce, fn (array $p) => ! in_array((int) $p['id'], $fuori, true)));
+                }
                 // Un padre nuovo che sta già sopra la voce è nella sua catena: i piani che lo tengono tengono già lei.
                 $tengonoIlPadre = $padreCambia && $nuovoPadre !== null && ! in_array($nuovoPadre, Conto::catene([(int) $conto->id])[(int) $conto->id], true)
                     ? (Conto::pianiCheBloccanoLaVoce([$nuovoPadre])[$nuovoPadre] ?? [])
@@ -144,9 +171,11 @@ class ContoController extends Controller
 
                 // 2. SOFT LOCK (Blocco Elastico): Impedisce di scendere sotto la soglia già impegnata.
                 // Usiamo il pattern di Fallback: se l'importo in pivot è NULL, usiamo l'intero importo del conto.
-                $impegnato = DB::table('piano_rate_capitoli')
-                    ->where('conto_id', $conto->id)
-                    ->get()
+                // Anche questo blocco conta solo i piani dell'esercizio in corso (decisione 1122).
+                $righeImpegnate = DB::table('piano_rate_capitoli')->where('conto_id', $conto->id)->get();
+                $fuori = ImportoDellaVoce::pianiFuoriDalBlocco($righeImpegnate->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->unique()->values()->all());
+                $impegnato = $righeImpegnate
+                    ->reject(fn ($row) => in_array((int) $row->piano_rate_id, $fuori, true))
                     ->sum(function ($row) use ($conto) {
                         return $row->importo !== null ? (int) $row->importo : $conto->importo;
                     });
@@ -380,6 +409,19 @@ class ContoController extends Controller
 
         if ($movimenti > 0) {
             return back()->with($this->flashError(BloccoDellaVoce::rifiutoDeiMovimentiAGiornale($movimenti)));
+        }
+
+        // B6 della 1.13.0-beta.2 (M6, K84): `righe_scritture.voce_spesa_id` si mette a null con la voce. Le righe stornate o annullate qui sopra non
+        // contano; in un esercizio approvato o bloccato non cambiano nemmeno loro.
+        if (($chiuso = \App\Services\Gestionale\Esercizi\RigheNegliAnniChiusi::rifiuto('righe_scritture', 'voce_spesa_id', (int) $conto->id,
+            'La voce «' . $conto->nome . '»', 'righe nel giornale', 'eliminata, quelle righe resterebbero senza la voce. Lasciala nel piano dei conti.')) !== null) {
+            return back()->with($this->flashError($chiuso));
+        }
+
+        // Scettico della tappa 2, B2: la fotografia del preventivo se ne va con la voce (`fotografie_del_preventivo.conto_id`, a cascata). Un importo
+        // nel preventivo fermato di un esercizio approvato o bloccato trattiene la voce, come le sue righe nel giornale.
+        if (($fermato = \App\Services\Gestionale\ImportoDellaVoce::rifiutoDellEliminazione($conto)) !== null) {
+            return back()->with($this->flashError($fermato));
         }
 
         // Prevenzione 3: una voce che un piano approvato, emesso o chiuso tiene, con la sua riga o con quella di un capitolo sopra di lei, non si

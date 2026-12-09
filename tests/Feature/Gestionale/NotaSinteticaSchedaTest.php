@@ -120,7 +120,7 @@ it('il fatto riscritto: quando le cifre cambiano la pagina dice che cosa direbbe
 
 it('«Copia dall\'anno prima» e «Copia da un altro condominio»: i testi, gli elenchi e la dichiarazione, mai i fatti, le cause e le spiegazioni', function () {
     $s = nssdViaVerdi($this);
-    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     NotaSinteticaDelRendiconto::salva($prima, NotaSinteticaDelRendiconto::normalizza([
         'parti' => ['altre' => ['testo' => 'I documenti si vedono in studio.']], 'fatti' => ['G1' => ['stato' => 'tenuto']], 'cause' => ['9' => 'una causa'],
         'spiegazioni' => ['R6' => 'una spiegazione'], 'contratti' => [['cosa' => 'Pulizie', 'con_chi' => 'Lucenti', 'importo' => 300000, 'scadenza' => '2026-12-31']],
@@ -151,7 +151,7 @@ it('«Copia dall\'anno prima» e «Copia da un altro condominio»: i testi, gli 
     expect($daAltro['contenuto']['parti']['criteri']['testo'])->toBe('La nota approvata.')
         ->and($daAltro['da'])->toBe('la nota della versione 1 (approvata) di «Esercizio 2026», condominio «Via Gialli»');
     // Un esercizio senza nota: lo dice.
-    $vuoto = Esercizio::factory()->create(['condominio_id' => $altro->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'chiuso']);
+    $vuoto = Esercizio::factory()->create(['condominio_id' => $altro->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'bloccato']);
     $this->actingAs($this->user)->getJson(route('admin.gestionale.esercizi.rendiconto.nota.copia', [$s['c'], $s['e']]).'?da='.$vuoto->id)->assertNotFound()
         ->assertJson(['message' => 'L\'esercizio «Esercizio 2024» non ha una nota da copiare.']);
 });

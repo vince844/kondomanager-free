@@ -40,7 +40,7 @@ test('storno cross-esercizio (B1): usa esercizio aperto per stornare pagamento d
     );
 
     // Chiudi l'esercizio 1
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
 
     // Crea l'esercizio 2 aperto (nome esplicito: il primo esercizio creato da
     // setupPagamentiHttp() è "Esercizio 2026" e l'indice è unico su condominio_id + nome)

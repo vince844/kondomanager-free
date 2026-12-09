@@ -170,7 +170,7 @@ final class VersamentoDegliEredi
             }
             $oggi = $this->erediDiOggi($de, $s);
             $esito[] = ['successione' => $s, 'eredi' => $oggi['pesi'], 'catena' => $oggi['catena'], 'nomi' => $oggi['nomi'],
-                'defunto' => (string) (Anagrafica::find($pagante)?->nome ?? ($s->registro['nomi']['uscente'] ?? '')), 'decesso' => $s->decorrenza->format('Y-m-d'), 'unita' => $unita];
+                'defunto' => (string) (Anagrafica::find($pagante)?->nome ?? ($s->registro['nomi']['uscente'] ?? '')), 'decesso' => $s->dataDellAtto()->format('Y-m-d'), 'unita' => $unita];
         }
 
         return $esito;
@@ -201,7 +201,7 @@ final class VersamentoDegliEredi
                 continue;
             }
             $esito[] = ['successione' => $s, 'nomi' => $this->erediDiOggi($de, $s)['nomi'],
-                'defunto' => (string) (Anagrafica::find($pagante)?->nome ?? ($s->registro['nomi']['uscente'] ?? '')), 'decesso' => $s->decorrenza->format('Y-m-d')] + $dove;
+                'defunto' => (string) (Anagrafica::find($pagante)?->nome ?? ($s->registro['nomi']['uscente'] ?? '')), 'decesso' => $s->dataDellAtto()->format('Y-m-d')] + $dove;
         }
 
         return $esito;
@@ -335,7 +335,7 @@ final class VersamentoDegliEredi
         $s = Subentro::query()->lockForUpdate()->findOrFail((int) $s->id);
         $defunto = (int) $s->anagrafica_uscente_id;
         ['pesi' => $pesi, 'catena' => $catena] = $this->erediDiOggi(new DebitoEreditato(), $s);
-        $dopoIlDecesso = $data >= $s->decorrenza->format('Y-m-d');
+        $dopoIlDecesso = $data >= $s->dataDellAtto()->format('Y-m-d');
         $nomi = Anagrafica::whereIn('id', array_keys($pesi))->pluck('nome', 'id');
         $righe = $incasso->righe()->where('tipo_riga', 'avere')->where('anagrafica_id', $defunto)->whereNotNull('rata_id')->whereIn('immobile_id', $this->unitaDi($s))
             ->with('rata.pianoRate')->orderBy('id')->get();
@@ -418,7 +418,13 @@ final class VersamentoDegliEredi
                 $rovesce = [];
                 foreach ((array) ($v['coppie'] ?? []) as $c) {
                     $righe = Saldo::whereIn('id', array_map('intval', (array) ($c['saldi'] ?? [])))->lockForUpdate()->get();
-                    if ($righe->count() === count((array) ($c['saldi'] ?? [])) && $righe->every(fn (Saldo $r) => ! $r->is_applicato)) {
+                    // Le righe di un esercizio approvato o bloccato non si tolgono (riga S09 della tabella stato × azione, per le cancellazioni dei saldi
+                    // senza eventi): si scrive la coppia rovescia nell'in corso, come per le righe che un piano ha già preso.
+                    $nelChiuso = \App\Models\Esercizio::query()->whereIn('id', $righe->pluck('esercizio_id')->filter()->unique()->all() ?: [0])
+                        ->whereNotIn('stato', \App\Models\Esercizio::SCRIVIBILI)->exists();
+                    if (! $nelChiuso && $righe->count() === count((array) ($c['saldi'] ?? [])) && $righe->every(fn (Saldo $r) => ! $r->is_applicato)) {
+                        // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+                        \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaISaldi($righe->pluck('id'), 'i saldi del versamento degli eredi stornato');
                         Saldo::whereIn('id', $righe->pluck('id')->all())->delete();
 
                         continue;
@@ -545,7 +551,7 @@ final class VersamentoDegliEredi
                 $ricevuta = [
                     'intestatario' => $catena ? self::RICEVUTA_ALL_EREDE : ($x['intestatario'] ?? self::RICEVUTA_ALL_EREDE),
                     'defunto' => $defuntoDi($s),
-                    'successione_del' => $s->decorrenza?->format('Y-m-d'),
+                    'successione_del' => $s->dataDellAtto()?->format('Y-m-d'),
                     'quota' => DebitoEreditato::percentuale($somma > 0 ? ($pesi[$erede] ?? 0) / $somma * 100 : 0),
                 ];
             }
@@ -612,9 +618,13 @@ final class VersamentoDegliEredi
     private function coppia(Subentro $s, int $erede, int $gestioneId, int $immobileId, int $cifra, string $data, string $nomeErede, bool $rovescia = false,
         ?int $controparte = null): array
     {
-        $esercizioId = (int) (Saldo::whereIn('id', $s->saldiDellArretrato() ?: [0])->where('anagrafica_id', $erede)->where('gestione_id', $gestioneId)
+        // L'esercizio dei saldi dell'arretrato: la coppia lo segue, ma i saldi stanno nell'in corso (tabella stato × azione, riga S06): un arretrato in un
+        // esercizio che non è più in corso dà l'in corso, con quell'esercizio come origine dichiarata, come il passaggio (`Saldo::doveScriveIlPassaggio`).
+        $dellArretrato = Saldo::whereIn('id', $s->saldiDellArretrato() ?: [0])->where('anagrafica_id', $erede)->where('gestione_id', $gestioneId)
             ->where('immobile_id', $immobileId)->value('esercizio_id')
-            ?? Saldo::whereIn('id', $s->saldiDellArretrato() ?: [0])->where('gestione_id', $gestioneId)->value('esercizio_id'));
+            ?? Saldo::whereIn('id', $s->saldiDellArretrato() ?: [0])->where('gestione_id', $gestioneId)->value('esercizio_id');
+        [$esercizioId, $origine] = Saldo::doveScriveIlPassaggio((int) $s->condominio_id, $dellArretrato);
+        $esercizioId = (int) $esercizioId;
         $defunto = (int) $s->anagrafica_uscente_id;
         $nomeDefunto = (string) ($s->registro['nomi']['uscente'] ?? (Anagrafica::find($defunto)?->nome ?? ''));
         $piu = $controparte !== null && $controparte > 0 ? $controparte : $defunto;
@@ -627,7 +637,7 @@ final class VersamentoDegliEredi
         foreach ([[$erede, -$cifra], [$piu, $cifra]] as [$chi, $importo]) {
             $ids[] = (int) Saldo::create(['esercizio_id' => $esercizioId, 'condominio_id' => (int) $s->condominio_id, 'gestione_id' => $gestioneId,
                 'immobile_id' => $immobileId, 'anagrafica_id' => $chi, 'saldo_iniziale' => $rovescia ? -$importo : $importo, 'origine' => 'automatico',
-                'is_applicato' => false, 'passaggio_id' => (int) $s->id, 'descrizione' => $descrizione])->id;
+                'is_applicato' => false, 'passaggio_id' => (int) $s->id, 'descrizione' => $descrizione] + $origine)->id;
         }
 
         return ['erede' => $erede, 'gestione_id' => $gestioneId, 'immobile_id' => $immobileId, 'importo' => $cifra, 'saldi' => $ids]
@@ -655,8 +665,8 @@ final class VersamentoDegliEredi
         for ($giro = 0; $giro < 5; $giro++) {
             $cambiato = false;
             foreach (array_keys($pesi) as $erede) {
-                $dopo = $de->successioni((int) $s->condominio_id)->first(fn (Subentro $x) => (int) $x->anagrafica_uscente_id === $erede && $x->decorrenza !== null
-                    && $x->decorrenza->format('Y-m-d') > $s->decorrenza->format('Y-m-d') && $x->decorrenza->format('Y-m-d') <= $oggi && array_intersect($this->unitaDi($x), $unita) !== []);
+                $dopo = $de->successioni((int) $s->condominio_id)->first(fn (Subentro $x) => (int) $x->anagrafica_uscente_id === $erede && $x->dataDellAtto() !== null
+                    && $x->dataDellAtto()->format('Y-m-d') > $s->dataDellAtto()->format('Y-m-d') && $x->dataDellAtto()->format('Y-m-d') <= $oggi && array_intersect($this->unitaDi($x), $unita) !== []);
                 if ($dopo === null) {
                     continue;
                 }

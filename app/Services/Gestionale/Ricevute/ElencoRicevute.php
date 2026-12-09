@@ -185,7 +185,9 @@ class ElencoRicevute
             return ['annullati' => 0, 'senza_versamento' => 0, 'piu_persone' => 0];
         }
 
-        $annullati = ScritturaContabile::whereIn('id', $fuori)->where('condominio_id', $condominio->id)->where('stato', 'annullata')->pluck('id')->all();
+        // B9 (1.13.0-beta.2): stornati anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+        $annullati = ScritturaContabile::whereIn('id', $fuori)->where('condominio_id', $condominio->id)
+            ->whereRaw(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato'))->pluck('id')->all();
         $resto = array_values(array_diff($fuori, $annullati));
         $piuPersone = 0;
         if ($resto !== []) {
@@ -207,7 +209,7 @@ class ElencoRicevute
         $incassi = ScritturaContabile::query()
             ->where('condominio_id', $condominio->id)
             ->where('tipo_movimento', TipoMovimentoContabile::INCASSO_RATA->value)
-            ->where('stato', '!=', 'annullata')
+            ->whereRaw('NOT ' . \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato'))
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids === [] ? [0] : $ids))
             ->when($dal !== null, fn ($q) => $q->whereDate('data_competenza', '>=', $dal))
             ->when($al !== null, fn ($q) => $q->whereDate('data_competenza', '<=', $al))

@@ -70,7 +70,8 @@ function g3bScenario($test, array $titolari, array $morti, int $entrata = 0): ar
     foreach ($titolari as $chi => $quota) {
         $s->titolare('A', $chi, 'proprietario', $quota);
     }
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05');
     $sub = [];
@@ -92,9 +93,12 @@ function g3bWallet($test, Beta51Scenario $s, string $chi, int $cents): void
 /** Una riga non legata nel 2026, l'esercizio del piano, come la scrive l'importatore (la porta del Wallet scrive solo nell'esercizio aperto). */
 function g3bImportata(Beta51Scenario $s, string $chi, int $cents): void
 {
-    Saldo::create(['esercizio_id' => Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), 'condominio_id' => $s->c->id,
-        'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id, 'gestione_id' => $s->gestioni['Ordinaria']['g']->id,
-        'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi((int) Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), function () use ($s, $chi, $cents): void {
+        Saldo::create(['esercizio_id' => Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), 'condominio_id' => $s->c->id,
+            'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id, 'gestione_id' => $s->gestioni['Ordinaria']['g']->id,
+            'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    });
 }
 
 /** Le frasi delle voci dei defunti, per nome del defunto. @return array<string, string> */

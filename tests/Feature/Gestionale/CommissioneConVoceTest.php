@@ -575,11 +575,12 @@ it('la modifica di un pagamento scritto prima senza voce, in un esercizio chiuso
     $p = cvcPagamento($s);
     cvcRendiVecchio($p);
     $corpo = cvcCorpoModifica($this, $s, $p);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.pagamenti-fornitori.edit', [$s['c'], $p]))->viewData('page')['props'];
     $r = $this->actingAs($this->user)->put(route('admin.gestionale.pagamenti-fornitori.update', [$s['c'], $p]), $corpo);
 
     expect($props['commissione']['esercizio_chiuso'])->toBeTrue();
-    $r->assertSessionHasErrors(['modifica_vietata' => 'Il pagamento appartiene a un esercizio chiuso: usa lo storno.']);
+    // 1.13.0-beta.2 (PG03): la frase dice l'esercizio e il suo stato.
+    $r->assertSessionHasErrors(['modifica_vietata' => "Il pagamento appartiene all'esercizio «{$s['e']->nome}», bloccato: usa lo storno."]);
     $r->assertSessionDoesntHaveErrors('voce_commissione_id');
 });

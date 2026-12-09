@@ -77,7 +77,8 @@ final class AvvisiCompensazione
             ->join('rate_quote as q', 'q.id', '=', 'qs.rate_quota_id')
             ->where('i.condominio_id', $condominio->id)
             ->where('i.tipo_movimento', TipoMovimentoContabile::INCASSO_RATA->value)
-            ->where('i.stato', '!=', 'annullata')
+            // B9 (1.13.0-beta.2): fuori anche l'incasso stornato che resta «registrata» in un anno approvato o bloccato.
+            ->whereRaw('NOT ' . \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('i.id', 'i.stato'))
             ->whereNull('i.deleted_at')
             ->where('f.tipo_movimento', $compensazione)
             ->whereNull('f.deleted_at')

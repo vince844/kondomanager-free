@@ -504,7 +504,7 @@ class VerificaDocumentazioneCommand extends Command
     /**
      * Trova il file citato da un riferimento.
      *
-     * ⚠️ **I documenti citano quasi sempre il solo nome del file** — `GenerateSaldiAction.php:62`,
+     * ⚠️ **I documenti citano quasi sempre il solo nome del file** — `GenerateSaldiAction.php:65`,
      * non il percorso completo — perché in una frase il percorso non si legge. Un controllo che
      * risolvesse solo i percorsi dalla radice segnalerebbe **165 riferimenti rotti su 411**, tutti
      * falsi: e un controllo che grida al lupo centosessantacinque volte viene spento al secondo

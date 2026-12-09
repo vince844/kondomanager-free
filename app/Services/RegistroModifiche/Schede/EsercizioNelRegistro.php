@@ -31,7 +31,8 @@ final class EsercizioNelRegistro extends SchedaNelRegistro
     public const FORMATI = [
         'data_inizio' => 'data',
         'data_fine' => 'data',
-        'stato' => ['scelta', ['aperto' => 'Aperto', 'chiuso' => 'Chiuso']],
+        // I quattro momenti (1.13.0-beta.2, decisione 1081); «Chiuso» resta per le righe del registro scritte prima della migrazione.
+        'stato' => ['scelta', ['aperto' => 'In corso', 'terminato' => 'Terminato', 'approvato' => 'Approvato', 'bloccato' => 'Bloccato', 'chiuso' => 'Chiuso']],
     ];
 
     public const ESCLUSI = ['condominio_id'];

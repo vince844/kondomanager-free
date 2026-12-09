@@ -131,3 +131,36 @@ export function firmaOrdine(d: DatiOrdine): string {
     return JSON.stringify([d.pagante_id, d.versato_da_id, d.gestione_id, Number(d.importo_totale) || 0, d.eccedenza, d.credito_prima, d.credito_fra_gestioni,
         d.dettaglio_pagamenti.map((p) => [p.rata_id, p.importo]), d.versamento_accordo === true]);
 }
+
+/** La scheda dell'ordine delle scadenze (1.13.0-beta.2, decisione 1230 (2), bozza D): il titolo, una riga, la rata in una scheda e, se non è a schermo, il pulsante. */
+export interface SchedaFuoriOrdine {
+    titolo: string;
+    riga: string;
+    rata: { nome: string; importo: string; dettagli: string };
+    nascosta: boolean;
+}
+
+/**
+ * Lo schema al posto della frase di `fraseFuoriOrdine`, per la rata più vecchia lasciata aperta: «Non segue l'ordine delle scadenze», «Resta aperta una rata
+ * più vecchia, fuori dal filtro:», la scheda «Rata 3 · Riscaldamento 2024/2025 (c)», «€ 27,00», «scade il 01/05/2025 · Int. 1 · Non emessa». Con un
+ * accordo di rientro resta la frase (null qui).
+ */
+export function schedaFuoriOrdine(risposta: RispostaOrdine | null, euro: (centesimi: number) => string, aSchermo?: (rataId: number) => boolean,
+    versatoDa?: string | null): SchedaFuoriOrdine | null {
+    if (risposta?.esito !== 'fuori_ordine' || risposta.nell_accordo || risposta.fuori_dall_accordo || !risposta.rata_aperta) return null;
+    const r = risposta.rata_aperta;
+    const nascosta = !!aSchermo && !aSchermo(r.rata_id);
+    const piano = r.descrizione.replace(/^Rata n\.\s*\d+\s*-\s*/i, '');
+    const nome = [`Rata ${r.numero_rata}`, piano !== r.descrizione ? piano : null].filter(Boolean).join(' · ');
+    const titolo = risposta.parte_in_piu
+        ? (versatoDa ? `La parte in più va su una rata di ${versatoDa}` : 'La parte in più resta a credito')
+        : 'Non segue l\'ordine delle scadenze';
+
+    return {
+        titolo,
+        riga: `${risposta.parte_in_piu ? 'Intanto resta aperta' : 'Resta aperta'} una rata più vecchia${nascosta ? ', fuori dal filtro' : ''}:`,
+        // La gestione solo quando la descrizione non dice il piano: «Rata n.1» da sola non dice di quale.
+        rata: { nome, importo: euro(r.resta), dettagli: [`scade il ${gg(r.scadenza)}`, r.unita, piano === r.descrizione ? r.gestione : null, r.emessa ? null : 'Non emessa'].filter(Boolean).join(' · ') },
+        nascosta,
+    };
+}

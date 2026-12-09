@@ -377,7 +377,7 @@ function tacStornoNelDuemilaventisette($test, string $voceCommissione, bool $fat
     $o27 = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2027', 'tipo' => 'ordinaria', 'attiva' => true, 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
     legaAEsercizio($e27, $o27->id);
     legaAEsercizio($e27, $tetto['g']->id);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $test->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
     $test->actingAs($test->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $p->fresh()]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();
     $storno = PagamentoFornitore::where('pagamento_padre_id', $p->id)->firstOrFail();
@@ -474,7 +474,7 @@ it('lo storno della commissione dell\'ordinaria 2026 non si assegna a una voce c
 
 it('lo storno nel 2027 della commissione che era sull\'ordinaria 2026, con il 2027 chiuso: l\'elenco lo mostra senza offrirlo, e il motivo dice che l\'esercizio è chiuso, non che si assegna', function () {
     $x = tacStornoNelDuemilaventisette($this, 'ordinaria');
-    DB::table('esercizi')->where('id', $x['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $x['e27']->id)->update(['stato' => 'bloccato']);
     $elenco = app(CommissioniSenzaVoce::class)->perEsercizio($x['s']['c'], $x['e27']->fresh());
     $voce = collect($elenco['commissioni'])->firstWhere('id', (int) $x['righe']->firstWhere('conto_contabile_id', $x['sistema'])->id);
 
@@ -512,7 +512,7 @@ it('la pagina del riepilogo finanziario del 2027 riceve quante commissioni senza
     $p = $pagina();
     expect($p['commissioni_assegnabili'])->toBe(1)->and($riga($p))->toBe([0, -250]);
 
-    DB::table('esercizi')->where('id', $x['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $x['e27']->id)->update(['stato' => 'bloccato']);
     $p = $pagina();
     expect($p['commissioni_assegnabili'])->toBe(0)->and($riga($p))->toBe([0, -250]);
 });

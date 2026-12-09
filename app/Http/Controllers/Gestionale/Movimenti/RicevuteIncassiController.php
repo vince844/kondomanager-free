@@ -431,7 +431,8 @@ class RicevuteIncassiController extends Controller
      */
     public static function emissioniDi(ScritturaContabile $incasso): array
     {
-        $annullato = $incasso->stato === 'annullata';
+        // B9 (1.13.0-beta.2): stornato anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+        $annullato = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $incasso->id);
         $emissioni = RegistroInvio::with('anagrafica')
             ->where('documentabile_type', ScritturaContabile::class)
             ->where('documentabile_id', $incasso->id)
@@ -499,7 +500,7 @@ class RicevuteIncassiController extends Controller
             ->whereIn('registro_invii.stato', [RegistroInvio::STATO_STAMPATA, RegistroInvio::STATO_INVIATA]);
         $annullati = ScritturaContabile::where('condominio_id', $condominio->id)
             ->where('tipo_movimento', TipoMovimentoContabile::INCASSO_RATA->value)
-            ->where('stato', 'annullata')
+            ->whereRaw(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato'))
             ->whereExists(fn ($q) => $uscite($q, [RegistroInvio::TIPO_RICEVUTA, RegistroInvio::TIPO_AVVISO_COMPENSAZIONE]))
             ->addSelect(['ricevuta_uscita' => fn ($q) => $uscite($q, [RegistroInvio::TIPO_RICEVUTA])->limit(1)])
             ->get(['id', 'numero_protocollo', 'data_competenza', 'updated_at']);
@@ -507,10 +508,14 @@ class RicevuteIncassiController extends Controller
         // Dopo l'annullamento la ricevuta è uscita di nuovo (stampata, o mandata per email: in coda o partita), o l'amministratore ha detto che non
         // serve comunicarlo (in ogni momento: la riga resta): l'avviso si spegne. Un avviso di compensazione non esce di nuovo per un incasso
         // annullato: si spegne solo con «Non serve comunicarla».
+        // Il momento dello storno: quando l'originale resta «registrata» (un anno approvato o bloccato) non cambia, e lo dice la sua rettifica.
+        $stornataIl = fn (ScritturaContabile $i) => ScritturaContabile::where('scrittura_padre_id', $i->id)->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)
+            ->where('causale', 'like', \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::CAUSALE . '%')->min('created_at') ?? $i->updated_at;
+
         return $annullati->filter(fn (ScritturaContabile $i) => ! RegistroInvio::where('documentabile_type', ScritturaContabile::class)
                 ->where('documentabile_id', $i->id)
                 ->where(fn ($q) => $q->where(fn ($uscita) => $uscita->where('tipo', RegistroInvio::TIPO_RICEVUTA)->whereIn('stato', RegistroInvio::STATI_EMESSI)
-                    ->where('emesso_il', '>=', $i->updated_at))
+                    ->where('emesso_il', '>=', $i->stato === 'annullata' ? $i->updated_at : $stornataIl($i)))
                     ->orWhere('stato', RegistroInvio::STATO_NON_DA_COMUNICARE))
                 ->exists())
             ->map(fn (ScritturaContabile $i) => [

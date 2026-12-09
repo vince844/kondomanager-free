@@ -217,13 +217,18 @@ it('Coda 746 — in un esercizio chiuso le letture non si scrivono né si tolgon
     $s = b15lfScenario($this);
     $this->actingAs($this->user)->put(b15lfRotta($s, 'update'), b15lfCorpo($s))->assertSessionHasNoErrors();
     $prima = DB::table('letture_consuntivo')->orderBy('id')->get()->toArray();
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
 
+    // Decisione 1139: la frase dice l'esercizio e il suo stato, come le altre dell'anno chiuso; la pagina la mostra sotto le letture.
+    $frase = 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: le letture di fine anno si leggono, e non si scrivono né si tolgono.';
     $this->actingAs($this->user)->from('/piano')->put(b15lfRotta($s, 'update'), b15lfCorpo($s, ['termico' => ['modo' => 'percentuale', 'percentuale' => 25]]))
-        ->assertRedirect('/piano')->assertSessionHasErrors(['letture' => LettureDiFineAnno::ESERCIZIO_CHIUSO]);
-    $this->actingAs($this->user)->from('/piano')->delete(b15lfRotta($s, 'destroy'))->assertRedirect('/piano')->assertSessionHasErrors('letture');
+        ->assertRedirect('/piano')->assertSessionHasErrors(['letture' => $frase]);
+    $this->actingAs($this->user)->from('/piano')->delete(b15lfRotta($s, 'destroy'))->assertRedirect('/piano')->assertSessionHasErrors(['letture' => $frase]);
 
-    expect(DB::table('letture_consuntivo')->orderBy('id')->get()->toArray())->toEqual($prima);
+    expect(DB::table('letture_consuntivo')->orderBy('id')->get()->toArray())->toEqual($prima)
+        ->and($this->actingAs($this->user)->getJson(b15lfRotta($s, 'show'))->json('frase_chiusa'))->toBe($frase);
+    $s['e']->update(['stato' => 'aperto']);
+    expect($this->actingAs($this->user)->getJson(b15lfRotta($s, 'show'))->json('frase_chiusa'))->toBeNull();
 });
 
 it('Coda 746 — tolte le letture, il conguaglio torna ai coefficienti della voce', function () {
@@ -471,6 +476,6 @@ it('si propone solo dall\'esercizio di prima, finito prima che questo cominci, e
     expect(b15lfProposta($this, $s))->toBeNull();
 
     $annoScorso->update(['data_fine' => '2025-12-31']);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     expect(b15lfProposta($this, $s))->toBeNull();
 });

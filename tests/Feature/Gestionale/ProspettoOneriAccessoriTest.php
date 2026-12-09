@@ -404,7 +404,7 @@ it('beta.44 — successione e poi la vendita di un erede: le voci le ha pagate l
 
 it('R13 — un piano che non ricorda l\'esercizio: nel prospetto dell\'esercizio a cui la data di creazione lo attribuisce lo si dice in testa, in quello della sua gestione si nomina fra gli esclusi', function () {
     $s = poScenario([['nome' => 'Ivo Primo', 'dal' => '2020-01-01', 'al' => null]]);
-    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e25, $s['g']->id);
     DB::table('piani_rate')->where('id', $s['piano']->id)->update(['esercizio_id' => null, 'created_at' => '2025-12-10 10:00:00']);
 

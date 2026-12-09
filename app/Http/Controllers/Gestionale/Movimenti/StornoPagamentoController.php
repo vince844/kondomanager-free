@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
+use App\Enums\NaturaStorno;
 use App\Exceptions\Pagamenti\FiscalYearClosedException;
 use App\Exceptions\Pagamenti\NessunEsercizioApertoException;
 use App\Exceptions\Pagamenti\PagamentoGiaStornatoException;
@@ -19,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 /**
  * Controller invokable per lo storno di un pagamento fornitore.
@@ -51,6 +53,8 @@ class StornoPagamentoController extends Controller
         // ── Validazione input ──────────────────────────────────────────────
         $validated = $request->validate([
             'motivo' => ['required', 'string', 'min:10', 'max:1000'],
+            // La natura dello storno (decisione 1099): decide la data. Senza, è una registrazione sbagliata e lo storno ha la data del pagamento.
+            'natura' => ['nullable', Rule::enum(NaturaStorno::class)],
         ], [
             'motivo.required' => 'È obbligatorio specificare il motivo dello storno.',
             'motivo.min'      => 'Il motivo deve contenere almeno 10 caratteri.',
@@ -58,7 +62,7 @@ class StornoPagamentoController extends Controller
         ]);
 
         try {
-            $service->stornaPagamento($pagamento, $validated['motivo']);
+            $service->stornaPagamento($pagamento, $validated['motivo'], NaturaStorno::tryFrom((string) ($validated['natura'] ?? '')));
 
             // Nel registro la lunghezza del motivo, non il testo: lo scrive l'amministratore e può portare nomi e fatti delle persone.
             Log::info("Storno pagamento #{$pagamento->id} eseguito da utente #" . Auth::id() . ' — motivo di ' . mb_strlen($validated['motivo']) . ' caratteri');
@@ -92,6 +96,11 @@ class StornoPagamentoController extends Controller
         } catch (RitenutaInDelegaConfermataException $e) {
             // Coda 754 (10): la ritenuta è in una delega F24 confermata. La frase dice la delega e che cosa fare prima.
             return back()->with($this->flashError($e->getMessage()));
+
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // nel flash, «Errore di sistema durante lo storno: …», senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
 
         } catch (\Exception $e) {
             Log::error("Errore storno pagamento #{$pagamento->id}: " . $e->getMessage(), [

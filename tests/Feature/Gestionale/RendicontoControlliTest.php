@@ -43,6 +43,32 @@ function rctScrittura(array $s, Esercizio $e, string $data, string $tipo, array 
 }
 
 /** Le proprietà della scheda «Controlli», dalla sua rotta. */
+/**
+ * Come le scriveva la versione di prima: con il 2026 ancora aperto, le registrazioni del 2027 andavano nel 2026. Dalla 1.13.0-beta.2 una data del 2027
+ * senza il 2027 si rifiuta (decisione 1095): il 2026 si allunga per scriverle, poi torna com'era. I controlli leggono quelle di prima così come sono.
+ */
+function rctNel2026Aperto(array $s, callable $scrivi): mixed
+{
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
+    try {
+        return $scrivi();
+    } finally {
+        DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
+    }
+}
+
+/**
+ * Come la scriveva la versione di prima: la scrittura della fattura con la data del documento. Dalla 1.13.0-beta.2 sta nel periodo del suo esercizio
+ * (decisioni 1096, 1111), anche la pregressa; i controlli leggono quelle di prima così come sono.
+ */
+function rctDataDiPrima(array $s, string $numero, string $data): void
+{
+    $fattura = DB::table('fatture_passive')->where('condominio_id', $s['c']->id)->where('numero_documento', $numero)->value('id');
+    $scritture = DB::table('fattura_scrittura')->where('fattura_passiva_id', $fattura)->pluck('scrittura_contabile_id');
+    expect($scritture)->not->toBeEmpty();
+    DB::table('scritture_contabili')->whereIn('id', $scritture)->where('tipo_movimento', 'fattura_acquisto')->update(['data_competenza' => $data]);
+}
+
 function rctPagina($test, array $s, ?Esercizio $e = null, array $query = []): array
 {
     return $test->actingAs($test->user)->get(route('admin.gestionale.esercizi.rendiconto.controlli', [$s['c'], $e ?? $s['e']]).($query ? '?'.http_build_query($query) : ''))
@@ -112,6 +138,7 @@ function rctPregressa($test, array &$s, Esercizio $e, string $data, float $euro,
         'data_competenza_originaria' => $data, 'imponibile_pregresso' => $euro, 'aliquota_iva_pregressa' => 0, 'saldo_patrimoniale_id' => $debito,
         'coperture' => [['tipo_copertura' => 'rata_0', 'importo' => $euro, 'fonte_id' => $debito]],
     ], $numero))->assertSessionHasNoErrors();
+    rctDataDiPrima($s, $numero, $data);
 }
 
 /** Una pregressa di € 500,00 di cui € 200,00 coperti dai saldi iniziali: la parte non coperta (€ 300,00) diventa una sopravvenienza passiva, un costo vero dell'esercizio in cui si registra. */
@@ -130,6 +157,7 @@ function rctPregressaConParteNonCoperta($test, array &$s, Esercizio $e, string $
             'tipo_ripartizione' => 'millesimale', 'is_ordinario' => true, 'richiede_copertura' => true, 'tabella_millesimale_id' => $s['tabella']->id, 'percentuale_proprietario' => 100,
             'percentuale_inquilino' => 0, 'percentuale_usufruttuario' => 0]],
     ], $numero))->assertSessionHasNoErrors();
+    rctDataDiPrima($s, $numero, $data);
 }
 
 /** Da gennaio ad aprile 2027 tutto si scrive nel 2026, che è ancora aperto (il 2027 non c'è ancora): 4 emissioni, 12 fatture, 80 incassi, 12 pagamenti. */
@@ -142,10 +170,12 @@ function rctGennaioAprile($test, array $s): void
     foreach (['2027-01-05', '2027-02-05', '2027-03-05', '2027-04-05'] as $d) {
         rctScrittura($s, $s['e'], $d, 'emissione_rata', [[$crediti, 'dare', 110000, null], [$rate, 'avere', 110000, null]]);
     }
-    foreach (range(1, 12) as $i) {
-        vrmGiorno($test, '2027-01-'.str_pad((string) (10 + $i), 2, '0', STR_PAD_LEFT));
-        vrmFattura($test, $s, $s['fornitore'], 'F27-'.$i, [[$s['pulizie']->id, $i <= 8 ? 250.00 : 300.00]], now()->format('Y-m-d'));
-    }
+    rctNel2026Aperto($s, function () use ($test, $s) {
+        foreach (range(1, 12) as $i) {
+            vrmGiorno($test, '2027-01-'.str_pad((string) (10 + $i), 2, '0', STR_PAD_LEFT));
+            vrmFattura($test, $s, $s['fornitore'], 'F27-'.$i, [[$s['pulizie']->id, $i <= 8 ? 250.00 : 300.00]], now()->format('Y-m-d'));
+        }
+    });
     foreach (range(1, 80) as $i) {
         rctScrittura($s, $s['e'], '2027-0'.(1 + $i % 3).'-'.str_pad((string) (1 + $i % 28), 2, '0', STR_PAD_LEFT), 'incasso_rata',
             [[$banca, 'dare', 5125, $s['cassa']->id], [$crediti, 'avere', 5125, null]]);
@@ -170,10 +200,10 @@ function rctControllo(array $c, string $id): array
     return collect($c['controlli'])->firstWhere('id', $id);
 }
 
-/** Il 2026 di Via Roma chiuso a gennaio, il 2027 aperto con la gestione riusata. */
+/** Il 2026 di Via Roma terminato a gennaio (il rendiconto non è ancora approvato, decisione 1081), il 2027 aperto con la gestione riusata. */
 function rctApriIl2027(array $s): Esercizio
 {
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'terminato']);
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($e2027, $s['g']->id);
 
@@ -208,6 +238,7 @@ function rctPregressaDiDicembre($test, array &$s): void
         'data_competenza_originaria' => '2026-12-15', 'imponibile_pregresso' => 1000.00, 'aliquota_iva_pregressa' => 0, 'saldo_patrimoniale_id' => $debito,
         'coperture' => [['tipo_copertura' => 'rata_0', 'importo' => 1000.00, 'fonte_id' => $debito]],
     ], 'PUL-DIC'))->assertSessionHasNoErrors();
+    rctDataDiPrima($s, 'PUL-DIC', '2026-12-15');
 }
 
 // ─── L'anno a cavallo: il 2026 tenuto aperto fino all'assemblea ─────────────────────────────────────────────────────────
@@ -237,7 +268,8 @@ it('il 2026 tenuto aperto fino all\'assemblea, con il suo anno di registrazioni:
         ->and($per)->toBe(['A|fattura' => [12, 320000, 12], 'A|emissione' => [4, 440000, 4], 'A|incasso' => [80, 410000, 0], 'A|pagamento' => [12, 300000, 0]])
         ->and(count($ac['righe']))->toBe(50)->and($ac['righe_filtrate'])->toBe(108)
         // La norma, detta una volta; il rimedio di chi tiene aperto l'esercizio vecchio; nessun consiglio sulle date dell'esercizio, anche se il 2027 non c'è.
-        ->and($ac['frase_norma'])->toContain('ci saranno quasi ogni anno')
+        // La norma della 1.13.0-beta.2: la data decide, e le registrazioni di prima restano dove sono (decisione 1095, tabella stato × azione, sezione 5).
+        ->and($ac['frase_norma'])->toStartWith('Una registrazione va nell\'esercizio della sua data.')->not->toContain('quasi ogni anno')
         ->and($ac['rimedi'])->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI_APERTO])
         ->and($ac['fuori_da_ogni_esercizio']['prevale'])->toBeFalse()
         // Le fatture del 2027 dicono il loro anno, non «in nessun esercizio»: il 2027 non è ancora stato creato.
@@ -334,10 +366,10 @@ it('il fascicolo del 2026 tenuto aperto fino all\'assemblea parla ai condòmini:
     expect($t['cassa']['testo'])->toContain('Conta le scritture di questo esercizio, anche quelle con una data dopo la fine: il saldo a una data è nella situazione patrimoniale.');
     expect($t['situazione']['testo'])->toContain('Risultato di gestione € 1.179,00 (avanzo)');
     expect($t['controlli']['testo'])
-        ->toContain('Una registrazione va nell\'esercizio aperto quando la si scrive, non in quello della sua data (un versamento F24 va in quello della sua delega, lo storno di un incasso in quello dell\'incasso): '
-            .'per questo alcune stanno oltre il confine quasi ogni anno, e l\'elenco dice dove.')
+        ->toContain('Una registrazione va nell\'esercizio della sua data. Con le versioni precedenti del programma andava nell\'esercizio aperto quando la si scriveva '
+            .'(un versamento F24 in quello della sua delega, lo storno di un incasso in quello dell\'incasso): quelle registrazioni restano dove sono, e l\'elenco dice dove.')
         ->not->toContain('Ogni registrazione va nell\'esercizio aperto')
-        ->toContain('Che cosa si fa: '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' Questo esercizio è ancora aperto: le nuove registrazioni con la data dopo la sua fine restano in questo, e l\'elenco le mostra.')
+        ->toContain('Che cosa si fa: '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
         ->toContain('Le prime 50 di 108; l\'elenco intero si chiede all\'amministratore.')
         ->toContain('La disponibilità finale delle entrate e uscite per cassa è € 6.319,00; comprende € 7.100,00 di registrazioni con la data dopo la fine, fra entrate e uscite: '
             .'vedi il controllo «Registrazioni oltre il confine dell\'esercizio». Il confronto con l\'estratto conto della banca si fa a parte: le cifre qui sono quelle della contabilità.')
@@ -453,7 +485,7 @@ it('la fattura di dicembre registrata come pregressa nel 2027: rossa nella pagin
     expect($stampa27)->toContain('<span class="badge warn">pregressa</span>')->and($stampa27)->not->toContain('<span class="badge ko">pregressa</span>');
 });
 
-it('lo storno di un incasso del 30/11/2026 fatto il 10/03/2027, con il 2026 chiuso: la rettifica sta nel 2026 chiuso con la data del 2027, e le due pagine dicono la regola dello storno, non «l\'esercizio aperto era»', function () {
+it('lo storno di un incasso del 30/11/2026 fatto il 10/03/2027 perché il versamento è tornato indietro, con il 2026 terminato: la rettifica sta nel 2027 in corso con la data dello storno, e nessuna delle due pagine la ha oltre il confine; quella scritta dalla versione di prima nel 2026 dice ancora la regola dello storno', function () {
     $s = vrmScenario($this);
     vrmGiorno($this, '2027-01-05');
     $e2027 = rctApriIl2027($s);
@@ -461,12 +493,19 @@ it('lo storno di un incasso del 30/11/2026 fatto il 10/03/2027, con il 2026 chiu
     $this->actingAs($this->user)->from('/x')->post(route('admin.gestionale.movimenti-rate.storno', [$s['c'], $s['incasso_bice']]), ['natura_storno' => 'versamento_tornato'])->assertSessionHasNoErrors();
     vrmGiorno($this, '2027-03-11');
 
-    // Dove sta la rettifica: nell'esercizio dell'incasso che storna, chiuso, con la data di oggi.
+    // Dove sta la rettifica: nell'esercizio della data dello storno, il 2027 in corso, con la data di oggi (1.13.0-beta.2, decisione 1099; prima stava
+    // nell'esercizio dell'incasso, il 2026, con la data del 2027).
     $storno = DB::table('scritture_contabili as sc')->join('esercizi as e', 'e.id', '=', 'sc.esercizio_id')->where('sc.condominio_id', $s['c']->id)->where('sc.tipo_movimento', 'rettifica')
-        ->get(['sc.esercizio_id', 'sc.data_competenza', 'e.stato'])->all();
-    expect($storno)->toHaveCount(1)->and((int) $storno[0]->esercizio_id)->toBe($s['e']->id)->and($storno[0]->stato)->toBe('chiuso')->and(substr((string) $storno[0]->data_competenza, 0, 10))->toBe('2027-03-10');
+        ->where('sc.causale', 'like', 'Storno: %')->get(['sc.id', 'sc.esercizio_id', 'sc.data_competenza', 'e.stato'])->all();
+    expect($storno)->toHaveCount(1)->and((int) $storno[0]->esercizio_id)->toBe($e2027->id)->and($storno[0]->stato)->toBe('aperto')->and(substr((string) $storno[0]->data_competenza, 0, 10))->toBe('2027-03-10');
 
-    $regola = 'Lo storno di un incasso o di un rimborso sta nell\'esercizio dell\'incasso o del rimborso che storna, anche con la data di un altro.';
+    $del2026 = rctPagina($this, $s)['anno_a_cavallo'];
+    $del2027 = rctPagina($this, $s, $e2027)['anno_a_cavallo'];
+    expect($del2026['versi']['A']['numero'] + $del2026['versi']['B']['numero'])->toBe(0)->and($del2027['versi']['A']['numero'] + $del2027['versi']['B']['numero'])->toBe(0);
+
+    // Come la scriveva la versione di prima: nell'esercizio dell'incasso, con la data del 2027. Le due pagine dicono la regola di allora, non «l'esercizio aperto era».
+    DB::table('scritture_contabili')->where('id', $storno[0]->id)->update(['esercizio_id' => $s['e']->id]);
+    $regola = \App\Services\Gestionale\AnnoACavallo::RIMEDIO_STORNO_INCASSO;
     $del2026 = rctPagina($this, $s)['anno_a_cavallo'];
     $del2027 = rctPagina($this, $s, $e2027)['anno_a_cavallo'];
 
@@ -484,7 +523,7 @@ it('la figlia dell\'emissione di uno storno sta nell\'esercizio dell\'emissione,
     // La figlia che lo storno scrive per il credito restituito: nell'esercizio dell'emissione (il 2026, chiuso), con la data dello storno.
     rctScrittura($s, $s['e'], '2027-03-10', 'emissione_rata', [[$crediti, 'dare', 500, null], [$rate, 'avere', 500, null]], ['scrittura_padre_id' => $emissione]);
 
-    $regola = 'Lo storno di un incasso o di un rimborso sta nell\'esercizio dell\'incasso o del rimborso che storna, anche con la data di un altro.';
+    $regola = \App\Services\Gestionale\AnnoACavallo::RIMEDIO_STORNO_INCASSO;
     $conPadre = rctPagina($this, $s)['anno_a_cavallo']['rimedi'];
     // L'F24 e l'incasso del 28/12 dello scenario stanno nei loro rimedi; la figlia nel suo, e non in quello di chi è «scritta qui».
     expect($conPadre)->toContain($regola)->and($conPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24)
@@ -493,7 +532,9 @@ it('la figlia dell\'emissione di uno storno sta nell\'esercizio dell\'emissione,
     // Senza il legame con l'emissione è un'emissione qualunque scritta nel 2026 con la data del 2027: il rimedio di prima.
     DB::table('scritture_contabili')->where('scrittura_padre_id', $emissione)->update(['scrittura_padre_id' => null]);
     $senzaPadre = rctPagina($this, $s)['anno_a_cavallo']['rimedi'];
-    expect($senzaPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI)->and($senzaPadre)->not->toContain($regola);
+    // Il 2026 è terminato e accetta ancora registrazioni: al rimedio si aggiunge che quelle nuove con la data dopo la sua fine vanno nell'esercizio della loro
+    // data (gruppo D della tabella stato × azione, 1.13.0-beta.2).
+    expect($senzaPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI_APERTO)->and($senzaPadre)->not->toContain($regola);
 });
 
 it('il 2026 chiuso a gennaio, la fattura di dicembre senza la spunta: rossa, «costo del 2027 con la data del 2026»; senza fatture l\'esito non dice «non torna» per l\'F24 e l\'incasso', function () {
@@ -507,6 +548,7 @@ it('il 2026 chiuso a gennaio, la fattura di dicembre senza la spunta: rossa, «c
     vrmGiorno($this, '2027-02-10');
     $s27 = array_merge($s, ['e' => $s['e2027']]);
     vrmFattura($this, $s27, $s['fornitore'], 'PUL-DIC', [[$s['pulizie']->id, 1000.00]], '2026-12-15');
+    rctDataDiPrima($s, 'PUL-DIC', '2026-12-15');
     vrmGiorno($this, '2027-03-01');
     $c = rctControlli($s);
     $riga = collect($c['anno_a_cavallo']['righe'])->firstWhere('categoria', 'fattura');
@@ -632,7 +674,7 @@ it('una pregressa con una parte non coperta dai saldi iniziali scrive un costo v
 it('una pregressa con una parte non coperta: la nota della riga dice che quella parte è un costo dell\'esercizio in cui sta, e la pagina dell\'esercizio della sua data conta la fattura una volta sola', function () {
     vrmGiorno($this, '2026-01-20');
     $s = be52Condominio();
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     // € 500,00 registrati nel 2026 con la data del 30/11/2025: € 200,00 coperti dalle passate gestioni, € 300,00 di sopravvenienza passiva (un costo del 2026).
     rctPregressaConParteNonCoperta($this, $s, $s['e'], '2025-11-30', 'PRE-SOP');
     $nota = 'registrata come pregressa: nessun riepilogo la conta fra i costi, tranne la parte non coperta, € 300,00, che è un costo dell\'esercizio in cui sta';
@@ -660,7 +702,7 @@ it('una pregressa con una parte non coperta: la nota della riga dice che quella 
 it('una fattura (non pregressa) che nel giornale non ha nessuna riga di costo resta rossa nella pagina dell\'esercizio in cui sta: il rosso viene dall\'essere una fattura, e solo la pregressa fa eccezione', function () {
     $s = vrmScenario($this);
     vrmGiorno($this, '2027-01-12');
-    $fattura = vrmFattura($this, $s, $s['fornitore'], 'F27-SENZA-COSTO', [[$s['pulizie']->id, 250.00]], '2027-01-12');
+    $fattura = rctNel2026Aperto($s, fn () => vrmFattura($this, $s, $s['fornitore'], 'F27-SENZA-COSTO', [[$s['pulizie']->id, 250.00]], '2027-01-12'));
     $scritturaId = (int) DB::table('fattura_scrittura')->where('fattura_passiva_id', $fattura->id)->where('tipo', 'competenza')->value('scrittura_contabile_id');
     $costi = DB::table('conti_contabili')->where('condominio_id', $s['c']->id)->where('tipo', 'costo')->pluck('id');
     DB::table('righe_scritture')->where('scrittura_id', $scritturaId)->whereIn('conto_contabile_id', $costi)->update(['conto_contabile_id' => rctConto($s, 'passate_gestioni')]);
@@ -683,16 +725,18 @@ it('un esercizio nuovo e vuoto: nessuna registrazione oltre il confine, nessun c
 it('il colore viene dalle righe: una regolazione, la commissione di un pagamento e un incasso da terzi del 2027 nel 2026 aperto sono rossi; un pagamento senza commissione è da leggere; l\'incasso da terzi è un\'entrata, non un costo negativo', function () {
     $s = vrmScenario($this);
     vrmGiorno($this, '2027-01-20');
-    $this->actingAs($this->user)->post(route('admin.gestionale.regolazioni-immediate.store', [$s['c']]), [
-        'gestione_id' => $s['g']->id, 'esercizio_id' => $s['e']->id, 'conto_id' => $s['bancarie']->id, 'cassa_id' => $s['cassa']->id, 'fornitore_id' => null,
-        'data_operazione' => '2027-01-20', 'causale' => 'Bolli di gennaio', 'importo' => 12.00,
-    ])->assertSessionHasNoErrors();
-    vrmPaga($this, $s, $s['fornitore'], [[$s['ft1'], 'pagamento', 25000]], '2027-01-20', 250, $s['bancarie']->id);
-    vrmPaga($this, $s, $s['fornitore'], [[$s['ft1'], 'pagamento', 25000]], '2027-01-20');
-    $this->actingAs($this->user)->post(route('admin.gestionale.incassi-da-terzi.store', [$s['c']]), [
-        'esercizio_id' => $s['e']->id, 'conto_id' => $s['antenna']->id, 'cassa_id' => $s['cassa']->id, 'data_operazione' => '2027-01-20',
-        'importo' => 240.00, 'anagrafica_id' => null, 'causale' => 'Affitto antenna 2027',
-    ])->assertSessionHasNoErrors();
+    rctNel2026Aperto($s, function () use ($s) {
+        $this->actingAs($this->user)->post(route('admin.gestionale.regolazioni-immediate.store', [$s['c']]), [
+            'gestione_id' => $s['g']->id, 'esercizio_id' => $s['e']->id, 'conto_id' => $s['bancarie']->id, 'cassa_id' => $s['cassa']->id, 'fornitore_id' => null,
+            'data_operazione' => '2027-01-20', 'causale' => 'Bolli di gennaio', 'importo' => 12.00,
+        ])->assertSessionHasNoErrors();
+        vrmPaga($this, $s, $s['fornitore'], [[$s['ft1'], 'pagamento', 25000]], '2027-01-20', 250, $s['bancarie']->id);
+        vrmPaga($this, $s, $s['fornitore'], [[$s['ft1'], 'pagamento', 25000]], '2027-01-20');
+        $this->actingAs($this->user)->post(route('admin.gestionale.incassi-da-terzi.store', [$s['c']]), [
+            'esercizio_id' => $s['e']->id, 'conto_id' => $s['antenna']->id, 'cassa_id' => $s['cassa']->id, 'data_operazione' => '2027-01-20',
+            'importo' => 240.00, 'anagrafica_id' => null, 'causale' => 'Affitto antenna 2027',
+        ])->assertSessionHasNoErrors();
+    });
     vrmGiorno($this, '2027-01-25');
 
     $ac = rctControlli($s)['anno_a_cavallo'];
@@ -711,7 +755,7 @@ it('il colore viene dalle righe: una regolazione, la commissione di un pagamento
 it('il confine è il giorno: il 01/01 e il 31/12 dell\'esercizio stanno dentro, il giorno dopo la fine sta fuori, nei due versi', function () {
     vrmGiorno($this, '2026-01-02');
     $s = be52Condominio();
-    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'chiuso']);
+    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2027, $s['g']->id);
     $banca = (int) $s['cassa']->conto_contabile_id;
     $crediti = rctConto($s, 'crediti_condomini');
@@ -727,7 +771,7 @@ it('il confine è il giorno: il 01/01 e il 31/12 dell\'esercizio stanno dentro, 
     $del2027 = collect(rctControlli($s, $e2027)['anno_a_cavallo']['righe'])->keyBy('scrittura_id');
 
     $aperto = rctControlli($s)['anno_a_cavallo']['rimedi'];
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $chiuso = rctControlli($s, $s['e']->fresh())['anno_a_cavallo']['rimedi'];
 
     // Il rimedio dallo stato: con il 2026 aperto e una registrazione dopo la sua fine, la frase che dice che il programma non apre il successivo; con il 2026 chiuso, no.
@@ -904,7 +948,7 @@ it('l\'accantonamento del già versato scritto alle 00:30 di Roma del 01/01/2027
     $s = be52Condominio();
     be52MastriPregresso($s);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-01 00:30', 'Europe/Rome'));
-    expect(app(\App\Actions\Cassa\RegistraContributoInCassaAction::class)->execute($s['cassa']->fresh(), 5000, 'Già versato, ancora in cassa'))->toBeTrue();
+    expect(rctNel2026Aperto($s, fn () => app(\App\Actions\Cassa\RegistraContributoInCassaAction::class)->execute($s['cassa']->fresh(), 5000, 'Già versato, ancora in cassa')))->toBeTrue();
     $sc = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'accantonamento')->first();
 
     expect(substr((string) $sc->data_competenza, 0, 10))->toBe('2027-01-01')->and(substr((string) $sc->data_registrazione, 0, 10))->toBe('2027-01-01')

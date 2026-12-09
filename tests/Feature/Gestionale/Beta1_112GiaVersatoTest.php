@@ -88,10 +88,13 @@ function g112Scenario($test, string $strada, array $ordine): array
     $s['pulizie'] = be52Voce($test, $s, $s['pc'], 'Pulizie', 'spesa', '200,00');
 
     if ($strada === 'modifica') {
-        // Il 2026 si chiude, il 2027 si apre, e la gestione si porta nel 2027 dalla sua pagina nel 2026, lasciando le date com'erano.
-        $es['2026']->update(['stato' => 'chiuso']);
+        // Il 2026 si chiude, il 2027 si apre, e la gestione si porta nel 2027 lasciando le date com'erano. Era «Modifica gestione» dalla pagina del
+        // 2026; dalla 1.13.0-beta.2 (decisione 1240) lì si rifiuta: «Aggancia al 2027» dalla pagina del 2026, poi la scheda dalla pagina del 2027,
+        // che scrive la riga del 2027 come la scriveva quella strada.
+        $es['2026']->update(['stato' => 'bloccato']);
         $s['es']['2027'] = Esercizio::create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
-        $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$c, $es['2026'], $g]), [
+        $test->actingAs($test->user)->post(route('admin.gestionale.esercizi.gestioni.aggancio', [$c, $es['2026'], $g]))->assertSessionHasNoErrors();
+        $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$c, $s['es']['2027'], $g]), [
             'nome' => $g->nome, 'descrizione' => 'Gestione ordinaria', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'tipo' => 'ordinaria',
         ])->assertSessionHasNoErrors();
         // Il 2026 si riapre per finire il consuntivo: le sue fatture si registrano solo in un esercizio aperto.
@@ -530,16 +533,19 @@ it('Coda 438 — righe di esercizi diversi e una richiesta senza la scelta: si r
     expect(g112Righe($s))->toBe($prima);
 });
 
-it('Coda 438 — le righe di una voce con esercizi diversi (scritte fuori dalla pagina): la pagina non sceglie, e lo dice', function () {
+it('Coda 438 e V01 (1115) — le righe di una voce con esercizi diversi (scritte fuori dalla pagina): la pagina apre quelle di un esercizio, e nomina gli altri', function () {
     $s = g112Scenario($this, 'importati', ['2026', '2027']);
     foreach ([['A', 'ugo', $s['es']['2026']->id], ['C', 'bice', null]] as [$u, $chi, $es]) {
         ContributoVersato::create(['condominio_id' => $s['c']->id, 'target_type' => Conto::class, 'target_id' => $s['spesa']->id, 'immobile_id' => $s['unita'][$u]->id,
             'anagrafica_id' => $s['persone'][$chi]->id, 'importo_cents' => 10000, 'natura' => 'fondo_vincolato', 'origine' => 'migrazione', 'esercizio_id' => $es]);
     }
 
+    // 1.13.0-beta.2 (decisione 1115): il salvataggio sostituisce solo le righe dell'esercizio scelto, e la pagina mostra quelle: dell'esercizio più
+    // recente fra quelli delle righe che cambiano ancora (il 2026); «Tutti gli esercizi» si nomina, e si apre con «Vale per».
     $props = g112Pagina($this, $s);
-    expect($props['vale_per'])->toBeNull()
-        ->and($props['vale_per_diversi'])->toBe(['Esercizio 2026', 'Tutti gli esercizi']);
+    expect($props['vale_per'])->toBe($s['es']['2026']->id)
+        ->and($props['vale_per_diversi'])->toBe(['Tutti gli esercizi'])
+        ->and(collect($props['righe'])->filter(fn ($r) => (int) ($r['gia_versato'] ?? 0) > 0)->pluck('immobile_id')->all())->toBe([$s['unita']['A']->id]);
 });
 
 it('Coda 438 — l\'elenco del già versato dice per ogni voce per quale esercizio vale', function () {

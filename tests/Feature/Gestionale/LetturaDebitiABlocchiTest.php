@@ -65,7 +65,7 @@ function ldbPregressi($test): array
     $test->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 250], 'B' => ['bice', 250], 'C' => ['carla', 250], 'E' => ['elsa', 250]], 4, 'rata_zero',
         [['ugo', 'A', 30000], ['bice', 'B', 20000], ['elsa', 'E', -5000]], 120000);
-    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     DB::table('saldi')->where('condominio_id', $s['c']->id)->where('anagrafica_id', $s['persone']['ugo']->id)->update(['origine_dichiarata' => 'esercizio', 'esercizio_origine_id' => $e2025->id]);
     lcdEmetti($test, $s, [0, 1, 2, 3, 4], '2026-01-02');
     $prima = lcdScenario(['C' => ['carla', 1000]], 3, 'prima_rata', [['carla', 'C', 12000]], 60000);

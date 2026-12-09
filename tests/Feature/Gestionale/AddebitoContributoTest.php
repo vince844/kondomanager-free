@@ -255,14 +255,14 @@ it('un addebito di un esercizio chiuso non si annulla: la sua scrittura resta in
     $this->travelTo('2026-11-02 10:00:00');
     $rataId = adbRegistra($this, $s, [['chi' => 'Neri', 'unita' => 'U1', 'euro' => '50,00', 'causale' => 'Contributo cantina', 'scadenza' => '2026-11-20']])->assertCreated()->json('rate.0');
     $scrittura = (int) adbQuota($rataId)->scrittura_contabile_id;
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
 
     $this->travelTo('2027-03-20 10:00:00');
     $this->actingAs($this->user)->postJson(route('admin.gestionale.addebiti.annulla', [$s['c'], $rataId]))->assertStatus(422)
-        ->assertJsonPath('errors.addebito.0', 'L\'esercizio «Esercizio 2026» è chiuso: l\'addebito resta nei suoi conti.');
+        ->assertJsonPath('errors.addebito.0', 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: l\'addebito resta nei suoi conti.');
     expect(DB::table('scritture_contabili')->where('id', $scrittura)->whereNull('deleted_at')->exists())->toBeTrue()
         ->and(DB::table('righe_scritture')->where('scrittura_id', $scrittura)->count())->toBe(2)
         ->and(Rata::find($rataId))->not->toBeNull();
     $suo = collect(app(\App\Services\Gestionale\Addebiti\AddebitiIndividuali::class)->dellaPersona((int) $s['c']->id, (int) $s['persone']['Neri']->id))->firstWhere('rata_id', $rataId);
-    expect([$suo['annullabile'], $suo['perche_resta']])->toBe([false, 'L\'esercizio «Esercizio 2026» è chiuso: l\'addebito resta nei suoi conti.']);
+    expect([$suo['annullabile'], $suo['perche_resta']])->toBe([false, 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: l\'addebito resta nei suoi conti.']);
 });

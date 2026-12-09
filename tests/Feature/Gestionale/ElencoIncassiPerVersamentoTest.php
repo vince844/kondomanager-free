@@ -74,6 +74,8 @@ it('il versamento di Bianca del 20/12, registrato il 10/01, è di dicembre: nel 
     $this->travelTo(\Carbon\Carbon::parse('2027-01-10 10:00', 'Europe/Rome'));
     $s = t4i_scenario();
     $utente = t4i_utente();
+    // Il versamento del 05/01/2027 chiede il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s->condominio->id, $s->gestione->id, $s->esercizio->id);
 
     // Il versamento di gennaio si registra per primo: per data della registrazione e protocollo quello di dicembre sarebbe in cima.
     t4i_incassa($s, $utente, '2027-01-05', 'Bonifico di gennaio');

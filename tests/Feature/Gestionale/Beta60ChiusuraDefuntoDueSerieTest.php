@@ -76,11 +76,15 @@ function b60sScenario($test): array
     return [$s, $es];
 }
 
-/** Lascia aperto solo l'esercizio dell'anno dato. @param array<int, Esercizio> $es */
+/**
+ * Lascia aperto l'esercizio dell'anno dato; con il 2027 resta aperto anche il 2026, perché il piano del 2026 si genera dalla sua pagina solo se il suo
+ * esercizio è in corso (decisione 1117, riga P02), come nei dati di prima della 1.13.0-beta.2. La porta del Wallet scrive nel più recente, e i saldi
+ * dell'unità mostrano solo quello: le righe del 2026 restano fuori dal Wallet come quando il 2026 era chiuso. @param array<int, Esercizio> $es
+ */
 function b60sApertoSolo(array $es, int $anno): void
 {
     foreach ($es as $a => $e) {
-        $e->update(['stato' => $a === $anno ? 'aperto' : 'chiuso']);
+        $e->update(['stato' => $a === $anno || ($a === 2026 && $anno === 2027) ? 'aperto' : 'bloccato']);
     }
 }
 
@@ -101,8 +105,11 @@ function b60sWallet($test, Beta51Scenario $s, string $chi, ?Subentro $passaggio 
 /** La parte di una persona (o la cifra data), non legata, in un esercizio dato, come la scrive l'importatore dei saldi (nell'esercizio del file). */
 function b60sImportato(Beta51Scenario $s, Esercizio $e, string $chi, ?int $cents = null): void
 {
-    Saldo::create(['esercizio_id' => $e->id, 'condominio_id' => $s->c->id, 'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id,
-        'gestione_id' => $s->gestioni['Ordinaria']['g']->id, 'saldo_iniziale' => $cents ?? B60S_PARTE[$chi], 'origine' => 'importato', 'is_applicato' => false]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($e->id, function () use ($s, $e, $chi, $cents): void {
+        Saldo::create(['esercizio_id' => $e->id, 'condominio_id' => $s->c->id, 'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id,
+            'gestione_id' => $s->gestioni['Ordinaria']['g']->id, 'saldo_iniziale' => $cents ?? B60S_PARTE[$chi], 'origine' => 'importato', 'is_applicato' => false]);
+    });
 }
 
 /** Il piano ordinario del 2026 sulla gestione riusata, che applica i saldi (non ancora generato). */

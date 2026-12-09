@@ -597,6 +597,18 @@ class ImmobileController extends Controller
                 ->with($this->flashError('Questa unità ha passaggi di titolarità registrati (vendita, locazione o usufrutto): non si elimina, perché lo storico «Chi ha avuto questa unità» e il conguaglio in saldi la nominano.'));
         }
 
+        // Decisione 1139: le righe del giornale (`immobile_id` a null) e i saldi (cancellati a cascata) di un esercizio approvato o bloccato non cambiano
+        // più, e la cascata li cambierebbe senza passare dalla guardia. Il primo esercizio così, per data, fra le righe e i saldi dell'unità.
+        $chiuso = collect([
+            \App\Services\Gestionale\Esercizi\RigheNegliAnniChiusi::primoEsercizio('righe_scritture', 'immobile_id', (int) $immobile->id),
+            \App\Services\Gestionale\Esercizi\RigheNegliAnniChiusi::primoEsercizio('saldi', 'immobile_id', (int) $immobile->id),
+        ])->filter()->sortBy(fn ($e) => $e->data_inizio?->toDateString())->first();
+        if ($chiuso !== null) {
+            return to_route('admin.gestionale.immobili.index', $condominio)
+                ->with($this->flashError('L\'unità «' . $immobile->nome . '» ha registrazioni nell\'esercizio ' . $chiuso->nomeEStato() . ', che non cambia più: '
+                    . 'eliminata, quelle righe resterebbero senza l\'unità. Lasciala in elenco.'));
+        }
+
         try {
 
             $immobile->delete();

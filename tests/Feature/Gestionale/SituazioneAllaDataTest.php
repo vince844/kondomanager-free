@@ -107,6 +107,8 @@ it('una fattura da € 1.220,00 del 10/03 pagata € 500,00 il 15/08 e € 720,0
 
 it('un esercizio finito: l\'elenco al 31/12 c\'è, a video e in stampa, anche dopo che la FT-1 è stata pagata il 20/01/2027', function () {
     $s = vrmScenario($this);
+    // Il pagamento del 20/01/2027 chiede il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     vrmGiorno($this, '2027-01-20');
     vrmPaga($this, $s, $s['fornitore'], [[$s['ft1'], 'pagamento', 50000]], '2027-01-20');
     vrmGiorno($this, '2027-02-10');
@@ -138,7 +140,7 @@ it('un esercizio finito: l\'elenco al 31/12 c\'è, a video e in stampa, anche do
 it('con una fattura del 2025 da € 300,00 ancora aperta e una pregressa non pagata da € 200,00: fatture aperte € 1.150,00, e la riga con i debiti torna', function () {
     $s = vrmScenario($this);
     be52MastriPregresso($s);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 300.00]], '2025-12-10');
     $sc = DB::table('fattura_scrittura')->where('fattura_passiva_id', $vecchia->id)->where('tipo', 'competenza')->value('scrittura_contabile_id');
     DB::table('scritture_contabili')->where('id', $sc)->update(['esercizio_id' => $e2025->id, 'data_competenza' => '2025-12-10']);
@@ -206,6 +208,8 @@ it('una fattura stornata entro la data non è aperta, e nemmeno la sua nota; sto
 
     vrmGiorno($this, '2026-12-22');
     $ft2 = vrmFattura($this, $s, $s['fornitore'], 'FT-T', [[$s['pulizie']->id, 80.00]], '2026-12-22');
+    // Lo storno di una fattura ha la sua data (decisione 1098): dopo la data solo se il 2026 è bloccato, e allora va nel 2027 al primo giorno (1096).
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id, 'bloccato');
     vrmGiorno($this, '2027-01-12');
     $this->actingAs($this->user)->post(route('admin.gestionale.fatture.storno', [$s['c'], $ft2]))->assertSessionHasNoErrors();
     vrmGiorno($this, '2027-02-01');
@@ -288,7 +292,7 @@ it('dopo la fattura ad personam di € 1.220,00: crediti € 1.220,00, di cui sp
 
 it('due blocchi, ordinaria e straordinaria, che sommano al totale; la straordinaria su due esercizi con il cumulato dell\'opera; una fattura con la voce di un\'altra gestione', function () {
     $s = vrmScenario($this);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $facciata = \App\Models\Gestione::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Facciata', 'tipo' => 'straordinaria', 'data_inizio' => '2025-01-01', 'data_fine' => '2026-12-31']);
     legaAEsercizio($e2025, $facciata->id);
     legaAEsercizio($s['e'], $facciata->id);
@@ -359,8 +363,10 @@ it('un esercizio finito resta alla sua data: la parte ad personam emessa dopo la
     $s = b59apBase();
     $ft = b59apFattura($this, $s, [b59apRigaAdPersonam($s)]);
     $piano = b59apPiano($this, $s, $ft);
+    // L'emissione del 10/01/2027 sta nel 2027 in corso (decisioni 1095, 1100): il 2026 terminato.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     $this->travelTo('2027-01-20 10:00:00');
-    b59apEmetti($this, $s, $piano, [1, 2], '2027-01-10');
+    b59apEmetti($this, $s, $piano, [1, 2], '2027-01-10')->assertSessionHasNoErrors();
     $this->travelTo('2027-02-01 10:00:00');
     $p = app(StatoPatrimonialePaginaService::class)->costruisci($s['c'], $s['e']);
     $pos = app(\App\Services\Gestionale\PosizioniDeiCondomini::class)->posizioni($s['c'], $s['e']);
@@ -372,6 +378,7 @@ it('un esercizio finito resta alla sua data: la parte ad personam emessa dopo la
         ->and($pos['riga_crediti'])->toBe(['crediti' => 122000, 'posizioni' => 0, 'spese_anticipate' => 122000, 'differenza' => 0]);
 
     $v = vrmScenario($this);
+    apriIl2027($v['c']->id, $v['g']->id, $v['e']->id);
     vrmGiorno($this, '2027-01-20');
     $bice = vrmQuote($v, 'bice');
     vrmIncassa($this, $v, 'bice', [$bice[10] => 6750, $bice[11] => 17125, $bice[12] => 6125], '2027-01-20');

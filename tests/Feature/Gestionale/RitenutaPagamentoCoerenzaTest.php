@@ -24,7 +24,7 @@
  *  2. **In aggiornamento** il campo omesso diventa `0` (`:474`, e la Request normalizza
  *     esplicitamente `null → 0` a `:121-122`): modificare un pagamento senza rimandare la
  *     ritenuta la **azzera**. Anche qui il flusso reale è salvo solo perché
- *     `PagamentoEdit.vue:118` la rimanda; nulla lo garantisce.
+ *     `PagamentoEdit.vue:121` la rimanda; nulla lo garantisce.
  *
  * La regola di dominio: le allocazioni alle fatture sono **immutabili in modifica** — lo
  * dice la schermata stessa — quindi la ritenuta non è un campo libero. È una funzione delle

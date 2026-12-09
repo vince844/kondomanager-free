@@ -37,13 +37,16 @@ function rfCassa(int $condominioId, string $tipo, string $nome, string $codice):
 
 function rfScrittura(array $ctx, Esercizio $es, string $data, string $tipo, int $contoDare, int $contoAvere, int $importo): void
 {
-    $sc = ScritturaContabile::create([
-        'condominio_id' => $ctx['condominio']->id, 'esercizio_id' => $es->id, 'gestione_id' => $ctx['gestione']->id,
-        'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $tipo.' '.$data,
-        'tipo_movimento' => $tipo, 'stato' => 'registrata',
-    ]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoDare, 'tipo_riga' => 'dare', 'importo' => $importo]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoAvere, 'tipo_riga' => 'avere', 'importo' => $importo]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($es->id, function () use ($ctx, $es, $data, $tipo, $contoDare, $contoAvere, $importo): void {
+        $sc = ScritturaContabile::create([
+            'condominio_id' => $ctx['condominio']->id, 'esercizio_id' => $es->id, 'gestione_id' => $ctx['gestione']->id,
+            'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $tipo.' '.$data,
+            'tipo_movimento' => $tipo, 'stato' => 'registrata',
+        ]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoDare, 'tipo_riga' => 'dare', 'importo' => $importo]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoAvere, 'tipo_riga' => 'avere', 'importo' => $importo]);
+    });
 }
 
 /**
@@ -58,7 +61,7 @@ function rfScrittura(array $ctx, Esercizio $es, string $data, string $tipo, int 
 function rfScenario(): array
 {
     $condominio = Condominio::factory()->create();
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $es2026 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $gestione = Gestione::factory()->create(['condominio_id' => $condominio->id]);
     $ctx = ['condominio' => $condominio, 'gestione' => $gestione];
@@ -199,14 +202,17 @@ test('un incasso ripartito su due casse non è un giroconto: il piede quadra e n
     [$condominio, $es2025, , $casse] = rfScenario();
     $crediti = DB::table('conti_contabili')->where('condominio_id', $condominio->id)->where('ruolo', 'crediti_condomini')->value('id');
     $gestione = Gestione::where('condominio_id', $condominio->id)->first();
-    $sc = ScritturaContabile::create([
-        'condominio_id' => $condominio->id, 'esercizio_id' => $es2025->id, 'gestione_id' => $gestione->id,
-        'data_registrazione' => '2025-09-01', 'data_competenza' => '2025-09-01', 'causale' => 'Incasso misto',
-        'tipo_movimento' => 'incasso_rata', 'stato' => 'registrata',
-    ]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $casse['banca']->conto_contabile_id, 'tipo_riga' => 'dare', 'importo' => 40000]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $casse['contanti']->conto_contabile_id, 'tipo_riga' => 'dare', 'importo' => 10000]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $crediti, 'tipo_riga' => 'avere', 'importo' => 50000]);
+    // L'incasso c'era prima della chiusura del 2025 (1.13.0-beta.2: l'esercizio bloccato non riceve più registrazioni).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($es2025->id, function () use ($condominio, $es2025, $gestione, $casse, $crediti) {
+        $sc = ScritturaContabile::create([
+            'condominio_id' => $condominio->id, 'esercizio_id' => $es2025->id, 'gestione_id' => $gestione->id,
+            'data_registrazione' => '2025-09-01', 'data_competenza' => '2025-09-01', 'causale' => 'Incasso misto',
+            'tipo_movimento' => 'incasso_rata', 'stato' => 'registrata',
+        ]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $casse['banca']->conto_contabile_id, 'tipo_riga' => 'dare', 'importo' => 40000]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $casse['contanti']->conto_contabile_id, 'tipo_riga' => 'dare', 'importo' => 10000]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $crediti, 'tipo_riga' => 'avere', 'importo' => 50000]);
+    });
 
     $r = app(RiepilogoFinanziarioService::class)->perEsercizio($es2025, oggi: '2026-09-12');
 

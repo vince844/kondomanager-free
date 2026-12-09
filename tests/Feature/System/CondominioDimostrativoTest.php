@@ -464,7 +464,7 @@ it('⚠️ si rimuove anche con il rendiconto fermato e approvato, con il suo PD
 
 it('un condominio vero con un rendiconto conservato non si elimina, e la frase nomina il rendiconto', function () {
     $vero = Condominio::factory()->create(['is_demo' => false]);
-    $esercizio = \App\Models\Esercizio::factory()->create(['condominio_id' => $vero->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $esercizio = \App\Models\Esercizio::factory()->create(['condominio_id' => $vero->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     \App\Models\Gestionale\RendicontoVersione::create(['condominio_id' => $vero->id, 'esercizio_id' => $esercizio->id, 'numero' => 1, 'stato' => 'presentata', 'forma' => 1,
         'cifre' => [], 'calcolato_il' => '2026-03-01 09:00:00']);
 

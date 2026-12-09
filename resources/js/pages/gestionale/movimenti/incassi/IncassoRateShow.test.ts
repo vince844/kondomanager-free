@@ -105,3 +105,23 @@ describe('un invio della ricevuta in coda da più di un\'ora', () => {
         expect(avviso(true)).not.toContain('pianificatore');
     });
 });
+
+describe('l\'incasso stornato in un anno approvato o bloccato (1.13.0-beta.2, A5, K85)', () => {
+    // L'incasso resta «registrata» (decisione 1081): lo stornato lo dice il server, con la rettifica figlia.
+    const storno = { stornato_il: '2027-01-15', vale_dal: '2027-01-01', protocollo: 'RET-2027-00001', natura: 'errore_registrazione', natura_testo: 'Registrazione sbagliata' };
+    const emissioni = [{ id: 4, canale: 'email', stato: 'non_partita', quando: '2026-10-01 10:00', destinatario: 'ugo@x.it', errore: 'rifiutata', tipo_indirizzo: 'email',
+        in_coda_da_tempo: false, manda_a: 'ugo@x.it', ferma: null }];
+
+    test('con «stornato» la pagina mostra il riquadro dello storno e non offre «Riprova» né «Invia di nuovo», come per l\'annullata', () => {
+        const w = apri([], { stornato: true, storno, emissioni, da_riprovare: 1 });
+        expect(w.find('[data-testid="riquadro-storno"]').exists()).toBe(true);
+        expect(w.text()).toContain('Incasso stornato');
+        expect(w.text()).not.toContain('Riprova');
+        expect(w.text()).not.toContain('Invia di nuovo');
+    });
+
+    test('senza «stornato» lo stesso incasso «registrata» resta un incasso vivo', () => {
+        const w = apri([], { stornato: false, storno: null, emissioni, da_riprovare: 1 });
+        expect(w.find('[data-testid="riquadro-storno"]').exists()).toBe(false);
+    });
+});

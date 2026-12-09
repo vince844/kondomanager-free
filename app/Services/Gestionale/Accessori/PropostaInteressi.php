@@ -950,12 +950,14 @@ final class PropostaInteressi
         $esito = [];
         $successioni = \App\Models\Gestionale\Subentro::query()->where('condominio_id', $condominioId)->where('tipo_passaggio', 'successione')
             ->where('interessi_del_defunto', \App\Models\Gestionale\Subentro::INTERESSI_AL_DECESSO)->whereIn('anagrafica_uscente_id', $persone ?: [0])
-            ->get(['id', 'condominio_id', 'tipo_passaggio', 'subentro_padre_id', 'anagrafica_uscente_id', 'immobile_id', 'decorrenza', 'registro', 'interessi_eredi']);
+            ->get(['id', 'condominio_id', 'tipo_passaggio', 'subentro_padre_id', 'anagrafica_uscente_id', 'immobile_id', 'decorrenza', 'data_atto', 'registro', 'interessi_eredi']);
         $padri = \App\Models\Gestionale\Subentro::query()->whereIn('id', $successioni->pluck('subentro_padre_id')->filter()->unique()->values()->all() ?: [0])->get()->keyBy('id');
         $delCondominio = null;
         foreach ($successioni as $s) {
             $padre = $s->subentro_padre_id === null ? $s : ($padri[(int) $s->subentro_padre_id] ?? $s);
-            $decesso = $s->decorrenza->format('Y-m-d');
+            // Il giorno del decesso: nella successione registrata dopo l'approvazione dell'anno della morte è la data dell'atto, e la decorrenza è il primo
+            // giorno dell'in corso (decisione 1143).
+            $decesso = $s->dataDellAtto()->format('Y-m-d');
             $ultimo = CarbonImmutable::parse($decesso, 'UTC')->subDay()->format('Y-m-d');
             $agliEredi = $padre->arretratoAgliEredi();
             $delCondominio ??= RegoleDegliEredi::delCondominio($condominioId);

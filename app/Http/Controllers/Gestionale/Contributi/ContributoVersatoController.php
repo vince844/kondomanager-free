@@ -223,6 +223,27 @@ class ContributoVersatoController extends Controller
         $oggi = DateHelper::oggiUtenteImmutable();
         // La parte di ciascuno si conta per giorni nell'esercizio, come nel piano: gli esercizi della voce, e quello su cui la pagina calcola.
         $esercizi = $this->eserciziDellaVoce($conto, $condominio);
+
+        // V01 (1.13.0-beta.2, decisione 1115): la pagina mostra le righe di un esercizio solo, quello di «Vale per», perché il salvataggio sostituisce solo
+        // quelle. Quale: quello chiesto (`?vale_per=`), altrimenti quello delle righe se è uno, altrimenti il più recente fra quelli che cambiano ancora.
+        $valoriDiTutte = $giaVersato->flatten()->map(fn (ContributoVersato $cv) => $cv->esercizio_id === null ? null : (int) $cv->esercizio_id)->unique()->values();
+        $chiesto = request()->query('vale_per');
+        $mostrato = match (true) {
+            $chiesto === 'tutti' => 'tutti',
+            is_numeric($chiesto) && $esercizi->contains(fn ($e) => (int) $e->id === (int) $chiesto) => (int) $chiesto,
+            $valoriDiTutte->count() === 1 => $valoriDiTutte->first() ?? 'tutti',
+            $valoriDiTutte->count() > 1 => $this->esercizioDaMostrare($esercizi, $valoriDiTutte),
+            default => null,
+        };
+        $altriEsercizi = [];
+        if ($mostrato !== null && $valoriDiTutte->isNotEmpty()) {
+            $chiave = $mostrato === 'tutti' ? null : $mostrato;
+            $altriEsercizi = $valoriDiTutte->reject(fn ($v) => $v === $chiave)
+                ->map(fn ($v) => $v === null ? self::TUTTI_GLI_ESERCIZI : (string) ($esercizi->first(fn ($e) => (int) $e->id === $v)?->nome ?? \App\Models\Esercizio::find($v)?->nome))
+                ->filter()->values()->all();
+            $giaVersato = $giaVersato->map(fn ($righe) => $righe->filter(fn (ContributoVersato $cv) => ($cv->esercizio_id === null ? null : (int) $cv->esercizio_id) === $chiave)->values())
+                ->filter(fn ($righe) => $righe->isNotEmpty());
+        }
         $senzaTitolare = [];
         $titolariPerImmobile = $this->titolariDiOggiEDiPrima(array_keys($immobili), $oggi, $esercizi, $senzaTitolare);
 
@@ -334,18 +355,9 @@ class ContributoVersatoController extends Controller
         // righe non si propone niente: se il versamento è per la spesa di un anno o di più lo sa solo l'amministratore, anche su una gestione di un
         // esercizio solo (un fondo lavori continua nell'anno dopo). Righe con esercizi diversi (scritte fuori da questa pagina): niente, e la pagina
         // dice quali sono.
-        $valePer = match (true) {
-            $valoriDelleRighe->isEmpty(), $valoriDelleRighe->count() > 1 => null,
-            $valoriDelleRighe->first() === null => 'tutti',
-            default => (int) $valoriDelleRighe->first(),
-        };
-        $valePerDiversi = [];
-        if ($valoriDelleRighe->count() > 1) {
-            $valePerDiversi = \App\Models\Esercizio::whereIn('id', $valoriDelleRighe->filter()->all())->orderBy('data_inizio')->orderBy('id')->pluck('nome')->all();
-            if ($valoriDelleRighe->containsStrict(null)) {
-                $valePerDiversi[] = self::TUTTI_GLI_ESERCIZI;
-            }
-        }
+        // V01 (decisione 1115): le righe mostrate sono di un esercizio solo; gli altri esercizi con righe della voce si nominano, e il salvataggio non li tocca.
+        $valePer = $chiesto !== null || $valoriDiTutte->isNotEmpty() ? $mostrato : null;
+        $valePerDiversi = $altriEsercizi;
 
         // La natura e la nota sono per-VOCE, non per-riga: tutte le righe di uno
         // stesso salvataggio le condividono (vedi update()). Una qualunque basta.
@@ -627,6 +639,20 @@ class ContributoVersatoController extends Controller
         return (int) $ids->last();
     }
 
+    /**
+     * V01 (decisione 1115): con righe in più esercizi la pagina apre quelle del più recente che cambia ancora; se nessuno cambia più, del più recente.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\Esercizio>  $esercizi
+     * @param  \Illuminate\Support\Collection<int, int|null>  $valori
+     */
+    private function esercizioDaMostrare(\Illuminate\Support\Collection $esercizi, \Illuminate\Support\Collection $valori): int|string
+    {
+        $conRighe = $esercizi->filter(fn ($e) => $valori->containsStrict((int) $e->id))->sortBy(fn ($e) => $e->data_inizio->toDateString())->values();
+        $scelto = $conRighe->filter(fn ($e) => \App\Models\Esercizio::statoScrivibile($e->stato))->last() ?? $conRighe->last();
+
+        return $scelto !== null ? (int) $scelto->id : 'tutti';
+    }
+
     /** La riga è cominciata: la persona è, o è stata, titolare con lei. */
     private function cominciata(TitolaritaImmobile $t, \Carbon\CarbonImmutable $oggi): bool
     {
@@ -759,6 +785,50 @@ class ContributoVersatoController extends Controller
             $esercizioId = $esistenti->first() === null ? null : (int) $esistenti->first();
         }
 
+        // V01 (1.13.0-beta.2, decisione 1115): il salvataggio tocca solo le righe dell'esercizio scelto, che deve cambiare ancora; «Tutti gli esercizi»
+        // comprende ogni esercizio della voce, e se uno non cambia più si rifiuta dicendo quale.
+        // Una voce con le righe tutte per «Tutti gli esercizi», salvata per un esercizio solo, le restringe a quello (Coda 438: la pagina mostrava quelle):
+        // si sostituiscono anche loro, e come per «Tutti gli esercizi» ogni esercizio della voce deve cambiare ancora.
+        $valoriDellaVoce = ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)->pluck('esercizio_id')
+            ->map(fn ($v) => $v === null ? null : (int) $v)->unique()->values();
+        $restringe = $esercizioId !== null && $valoriDellaVoce->count() === 1 && $valoriDellaVoce->first() === null;
+        if ($esercizioId !== null) {
+            $scelto = \App\Models\Esercizio::find($esercizioId);
+            if ($scelto !== null && ! $scelto->scrivibile()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['vale_per' => 'L\'esercizio ' . $scelto->nomeEStato() . ', non cambia più: il suo già versato resta com\'è. Scegli l\'esercizio in corso.']);
+            }
+        }
+        if (($esercizioId === null || $restringe) && ($chiuso = $this->eserciziDellaVoce($conto, $condominio)->first(fn ($e) => ! \App\Models\Esercizio::statoScrivibile($e->stato))) !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['vale_per' => $restringe
+                ? 'Il già versato della voce vale per «Tutti gli esercizi», che comprende l\'esercizio «' . $chiuso->nome . '», '
+                    . \App\Models\Esercizio::statoInParole($chiuso->stato) . ', che non cambia più: resta per tutti gli esercizi.'
+                : '«Tutti gli esercizi» comprende l\'esercizio «' . $chiuso->nome . '», '
+                    . \App\Models\Esercizio::statoInParole($chiuso->stato) . ', che non cambia più: scegli l\'esercizio per cui vale il già versato.']);
+        }
+
+        // Decisioni 1144, 1139 e 1115: il già versato è per esercizio. Bianchi ha € 2.000,00 per il 2026 e € 500,00 per il 2027 sulla voce
+        // «Lavori tetto», Interno 4: due righe, una per esercizio (l'indice unico è voce, unità, persona ed esercizio). Una riga di un esercizio non sta
+        // accanto a una per «Tutti gli esercizi» della stessa voce, unità e persona (o della sola unità, senza persona), che vale anche lì: il piano la
+        // toglierebbe due volte. Si rifiuta con la strada, prima di scrivere.
+        // Con «Tutti gli esercizi» si sostituiscono tutte le righe della voce, e qui non c'è niente da guardare.
+        if ($esercizioId !== null && ! $restringe && $valoriDellaVoce->containsStrict(null)) {
+            foreach ($dati['righe'] as $i => $riga) {
+                if ((int) $riga['gia_versato'] <= 0) {
+                    continue;
+                }
+                $tutti = ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)->where('immobile_id', $riga['immobile_id'])
+                    ->when(empty($riga['anagrafica_id']), fn ($q) => $q->whereNull('anagrafica_id'), fn ($q) => $q->where('anagrafica_id', $riga['anagrafica_id']))
+                    ->whereNull('esercizio_id')->exists();
+                if (! $tutti) {
+                    continue;
+                }
+                throw \Illuminate\Validation\ValidationException::withMessages(empty($riga['anagrafica_id'])
+                    ? ["righe.{$i}.gia_versato" => 'Questa unità ha già un versato su questa voce per «' . self::TUTTI_GLI_ESERCIZI . '», che vale anche qui: correggi quello, o toglilo prima.']
+                    : ["righe.{$i}.anagrafica_id" => 'Questa persona ha già un versato su questa voce e su questa unità per «' . self::TUTTI_GLI_ESERCIZI
+                        . '», che vale anche qui: correggi quello, o toglilo prima.']);
+            }
+        }
+
         // La persona di ogni riga è, o è stata, titolare di diritto reale dell'unità, e la coppia (unità, persona) è una sola. L'unità è del
         // condominio della rotta (la regola qui sopra): le righe di titolarità di un'altra unità o di un altro condominio non contano.
         $oggi = DateHelper::oggiUtenteImmutable();
@@ -849,10 +919,16 @@ class ContributoVersatoController extends Controller
             // Coda 754 (9): l'accredito sulla cassa si deve poter scrivere, prima di salvare le righe. Senza il conto «Fondo Passate Gestioni» (o
             // senza un esercizio) l'azione non scriveva niente, la risposta diceva «aggiornati» e le righe restavano «registrata in cassa»: la
             // domanda non tornava più e la cassa restava a zero. Il conto non si ricrea da qui (regola 76.3).
-            if (($dati['liquidita_stato'] ?? null) === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA
-                && collect($dati['righe'])->sum(fn ($r) => max(0, (int) $r['gia_versato'])) > 0
-                && ($motivo = RegistraContributoInCassaAction::motivoDelRifiuto(Cassa::findOrFail($dati['cassa_id']))) !== null) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['cassa_id' => $motivo]);
+            // Con oggi oltre la fine dell'esercizio in corso il rifiuto «apri il 2027» torna con il suo codice e i dati del pulsante (tappa 3 della
+            // 1.13.0-beta.2), non come «crea l'esercizio» sotto la cassa; senza un esercizio in corso la frase resta quella.
+            try {
+                if (($dati['liquidita_stato'] ?? null) === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA
+                    && collect($dati['righe'])->sum(fn ($r) => max(0, (int) $r['gia_versato'])) > 0
+                    && ($motivo = RegistraContributoInCassaAction::motivoDelRifiuto(Cassa::findOrFail($dati['cassa_id']))) !== null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['cassa_id' => $motivo]);
+                }
+            } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
+                throw $e->perLaPagina();
             }
         }
 
@@ -873,17 +949,18 @@ class ContributoVersatoController extends Controller
             ->campi(GestiDelRegistro::campiDelGiaVersato($giaVersatoPrima, $dopo = GestiDelRegistro::giaVersato($conto)))
             ->perche(GestiDelRegistro::percheDelGiaVersato($giaVersatoPrima, $dopo))
             ->riepilogo('Già versato della voce «' . $conto->nome . '» salvato'));
-        RegistroModifiche::durante($gesto, function () use ($dati, $condominio, $conto, $liquiditaGiaDichiarata, $esercizioId, $delibera, $utente) {
+        RegistroModifiche::durante($gesto, function () use ($dati, $condominio, $conto, $liquiditaGiaDichiarata, $esercizioId, $restringe, $delibera, $utente) {
             // I legami delle righe di prima con la delibera: si tolgono con le righe (dentro il gesto, nessuna riga in più).
+            // V01 (decisione 1115): solo le righe dell'esercizio scelto; con «Tutti gli esercizi» tutte quelle della voce, come prima.
+            $righeDaSostituire = fn () => ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)
+                ->when($esercizioId !== null && ! $restringe, fn ($q) => $q->where('esercizio_id', $esercizioId));
             if ($utente !== null) {
-                foreach (ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)->get() as $vecchia) {
+                foreach ($righeDaSostituire()->get() as $vecchia) {
                     CollegamentiDelleDelibere::scollega($vecchia, 'nota', $utente);
                 }
             }
-            // Sostituzione integrale: l'insieme inviato è la nuova verità per questa voce.
-            ContributoVersato::where('target_type', Conto::class)
-                ->where('target_id', $conto->id)
-                ->delete();
+            // Sostituzione: l'insieme inviato è la nuova verità per questa voce in quell'esercizio.
+            $righeDaSostituire()->delete();
 
             $liquiditaStato = $dati['liquidita_stato'] ?? null;
             $cassaId = $liquiditaStato === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA
@@ -925,15 +1002,20 @@ class ContributoVersatoController extends Controller
 
             if ($liquiditaStato === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA && $cassaId) {
                 $cassa = Cassa::find($cassaId);
-                // Coda 754 (9): se l'accredito non si scrive, non si salva niente (la transazione del gesto torna indietro) e l'errore lo dice.
-                if ($cassa && ! app(RegistraContributoInCassaAction::class)->execute(
-                    $cassa,
-                    $totaleGiaVersato,
-                    mb_substr('Già versato — '.$conto->nome, 0, 255)
-                )) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'cassa_id' => RegistraContributoInCassaAction::motivoDelRifiuto($cassa) ?? RegistraContributoInCassaAction::SENZA_PASSATE_GESTIONI,
-                    ]);
+                // Coda 754 (9): se l'accredito non si scrive, non si salva niente (la transazione del gesto torna indietro) e l'errore lo dice. Il
+                // rifiuto «apri il 2027» con il suo codice, come sopra.
+                try {
+                    if ($cassa && ! app(RegistraContributoInCassaAction::class)->execute(
+                        $cassa,
+                        $totaleGiaVersato,
+                        mb_substr('Già versato — '.$conto->nome, 0, 255)
+                    )) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'cassa_id' => RegistraContributoInCassaAction::motivoDelRifiuto($cassa) ?? RegistraContributoInCassaAction::SENZA_PASSATE_GESTIONI,
+                        ]);
+                    }
+                } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
+                    throw $e->perLaPagina();
                 }
             } elseif ($liquiditaStato === ContributoVersato::LIQUIDITA_GIA_SPESO_ACCONTO) {
                 try {

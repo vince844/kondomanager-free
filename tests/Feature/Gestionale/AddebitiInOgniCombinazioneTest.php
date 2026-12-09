@@ -404,11 +404,11 @@ it('l\'esercizio dopo: con il 2026 chiuso il contributo del 10/02/2027 si scrive
     $base = aocLeggi($this, $s);
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $g27 = app(\App\Services\CondominioService::class)->createDefaultGestione($s['c'], $e27);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
 
     vrmGiorno($this, '2027-02-10');
     aocAddebita($this, $s, [['chi' => 'bice', 'unita' => 'C', 'euro' => '30,00', 'scadenza' => '2027-02-28']])->assertStatus(422)
-        ->assertJsonPath('errors.addebiti.0', 'L\'esercizio «Esercizio 2026» è chiuso: l\'addebito si registra nell\'esercizio aperto.');
+        ->assertJsonPath('errors.addebiti.0', 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: l\'addebito si registra nell\'esercizio in corso.');
     // La finestra dell'estratto conto propone l'ordinaria dell'esercizio aperto di oggi.
     $p = $this->actingAs($this->user)->getJson(route('admin.gestionale.addebiti.proposta', [$s['c']]) . '?anagrafica_id=' . $s['persone']['bice']->id)->assertOk()->json();
     expect([$p['dove']['proposta']['gestione_id'], $p['dove']['proposta']['esercizio_id']])->toBe([(int) $g27->id, (int) $e27->id]);

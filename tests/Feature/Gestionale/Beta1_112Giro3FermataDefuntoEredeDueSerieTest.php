@@ -63,7 +63,8 @@ function g3fdsScenario($test, array $unita, array $titolari, array $morti, int $
     foreach ($titolari as [$u, $chi, $quota]) {
         $s->titolare($u, $chi, 'proprietario', $quota);
     }
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05');
     $sub = [];

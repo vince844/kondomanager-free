@@ -63,3 +63,17 @@ export const descriviMargine = (deltaCents: number): { tono: 'positivo' | 'negat
     tono: deltaCents > 0 ? 'positivo' : deltaCents < 0 ? 'negativo' : 'neutro',
     opzioni: { forcePlus: true },
 });
+
+/**
+ * Il residuo della voce nell'esercizio della fattura (decisione 1122): il server lo manda per l'in corso e per il terminato (`residuo_per_esercizio`),
+ * con l'importo della voce in quell'esercizio (la fotografia del preventivo, se c'è) meno lo speso di quell'esercizio. Una fattura tardiva del 2026
+ * misura lo sforo sul preventivo del 2026: Pulizie a € 1.230,00, una fattura da € 1.250,00, sforo di € 20,00. Senza l'esercizio, il residuo di prima.
+ */
+export const residuoNellEsercizio = (
+    voce: { residuo_budget?: number; residuo_per_esercizio?: Record<string, number> },
+    esercizioId: number | null | undefined,
+): number => {
+    const per = voce.residuo_per_esercizio;
+    if (esercizioId != null && per && per[String(esercizioId)] !== undefined) return per[String(esercizioId)];
+    return voce.residuo_budget || 0;
+};

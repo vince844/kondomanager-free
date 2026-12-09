@@ -42,6 +42,8 @@ class CreateSaldoRequest extends FormRequest
             'gestione_id'    => ['required', 'integer', 'exists:gestioni,id'],
             'saldo_iniziale' => ['required', 'integer'],
             'passaggio_id'   => ['nullable', 'integer'],
+            // La nota del saldo scritto a mano (1.13.0-beta.2, decisioni 1231 (2) e 1234): perché c'è, per esempio il pareggio di un errore in un anno chiuso.
+            'descrizione'    => ['nullable', 'string', 'max:255'],
             // L'origine del pregresso (1.12.0-beta.4): facoltativa e senza una risposta già scelta; un esercizio solo con l'esercizio.
             'origine_dichiarata'   => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Services\Gestionale\Debiti\OriginePregresso::VOCI)],
             'esercizio_origine_id' => ['nullable', 'integer', 'required_if:origine_dichiarata,' . \App\Services\Gestionale\Debiti\OriginePregresso::ESERCIZIO],

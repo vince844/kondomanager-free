@@ -10,6 +10,9 @@ use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Http\Controllers\Controller;
 use App\Models\Condominio;
+use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
+use App\Services\Gestionale\Esercizi\AggancioDelloStorno;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\FatturaPassiva;
 use App\Models\Gestionale\ScritturaContabile;
@@ -36,15 +39,6 @@ class StornoFatturaController extends Controller
         // riceve sempre.
         if ($motivo = $fattura->motivoBloccoStorno()) {
             return back()->withErrors(['storno_vietato' => $motivo]);
-        }
-
-        // Coda 687 (decisione 507): la nota dello storno va sulla gestione della fattura, che la fattura ricorda (la colonna, o la sua scrittura).
-        $gestioneId = $fattura->gestioneDellaFattura();
-        if ($gestioneId === null) {
-            $gestioneId = DB::table('gestioni')
-                ->where('condominio_id', $condominio->id)
-                ->where('attiva', true)
-                ->value('id');
         }
 
         // La ritenuta del documento già versata con un pagamento poi stornato: lo storno della fattura passa, e il messaggio dice la cifra e che
@@ -97,13 +91,37 @@ class StornoFatturaController extends Controller
 
             // FIX 1: LO SVUOTA-CESTINO
             // Eliminiamo fisicamente le vecchie scritture "soft-deleted" che bloccano la chiave univoca
+            // X04 (1.13.0-beta.2): solo le scritture degli esercizi che ricevono ancora registrazioni; quelle di un anno approvato o bloccato restano.
             ScritturaContabile::onlyTrashed()
                 ->where('condominio_id', $condominio->id)
+                ->whereIn('esercizio_id', Esercizio::query()->where('condominio_id', $condominio->id)->whereIn('stato', Esercizio::SCRIVIBILI)->select('id'))
                 ->forceDelete();
+
+            // G19 (decisione 1098): lo storno va dove dice la data della scrittura della fattura, come ogni correzione senza natura. Nel terminato
+            // resta nel suo anno alla sua data; in un anno approvato o bloccato va nell'in corso, al suo primo giorno (1096).
+            $dove = AggancioDelloStorno::dove($fattura);
+
+            // Coda 981 (decisione 1190): se l'in corso non ha la gestione della fattura, lo storno la aggancia come «Aggancia al …» (1161), e la finestra
+            // lo ha detto prima della conferma (`AggancioDelloStorno::frase`). Senza, il servizio rifiuterebbe la nota con la frase delle pagine.
+            // Le voci fermate e le tecniche si dicono come dopo «Aggancia al …».
+            $agganciata = AggancioDelloStorno::daAgganciare($fattura, $dove->esercizio);
+            $fraseAggancio = '';
+            if ($agganciata !== null) {
+                ['periodo' => $periodo, 'fermate' => $fermate, 'tecniche' => $tecniche] = AggancioDellaGestione::aggancia($agganciata, $dove->esercizio);
+                $fraseAggancio = ' «' . $agganciata->nome . '» ora è anche nel ' . AggancioDellaGestione::anni($dove->esercizio)
+                    . AggancioDellaGestione::quando($agganciata, $dove->esercizio, $periodo) . '.'
+                    . ($fermate > 0 ? ' Negli esercizi di prima le sue voci restano con gli importi di oggi.' : '')
+                    . AggancioDellaGestione::fraseDelleTecniche($tecniche, $dove->esercizio);
+            }
+
+            // Coda 687 (decisione 507): la nota dello storno va sulla gestione della fattura, che la fattura ricorda (la colonna, o la sua scrittura); per
+            // i dati di prima, una gestione dell'esercizio della nota (Coda 981).
+            $gestioneId = AggancioDelloStorno::gestione($fattura, $dove->esercizio);
 
             $stornoData = [
                 'fornitore_id'               => $fattura->fornitore_id,
-                'esercizio_id'               => $fattura->esercizio_id,
+                'esercizio_id'               => $dove->esercizio->id,
+                'giorno_nel_giornale'        => $dove->dataNelGiornale,
                 'conto_corrente_id'          => $fattura->conto_corrente_id,
                 'tipo_documento'             => 'nota_credito',
                 'numero_documento'           => 'STORNO-' . ($fattura->numero_documento ?? $fattura->id),
@@ -280,7 +298,16 @@ class StornoFatturaController extends Controller
             // se questa era l'unica fattura mai registrata su quella voce).
             foreach (($fattura->dati_extra['rata_integrativa_bump'] ?? []) as $bump) {
                 $contoDaRipristinare = Conto::lockForUpdate()->find($bump['conto_id'] ?? null);
-                if ($contoDaRipristinare) {
+                // Decisione 1122: se l'esercizio della fattura ha la fotografia della voce, il bump si riporta lì e `conti.importo` (il preventivo
+                // dell'esercizio dopo) non si tocca. Decide la fotografia che c'è adesso, non il campo del bump: la rata integrativa scritta con il 2026
+                // in corso è già dentro la fotografia fatta all'apertura del 2027 (scettico della tappa 2, M1).
+                $esercizioDellaFoto = $fattura->esercizio_id ?? ($bump['fotografia_esercizio_id'] ?? null);
+                $nellaFotografia = $contoDaRipristinare && $esercizioDellaFoto !== null
+                    && \App\Services\Gestionale\ImportoDellaVoce::fotografia((int) $esercizioDellaFoto, [(int) $contoDaRipristinare->id]) !== [];
+                if ($nellaFotografia) {
+                    \App\Services\Gestionale\ImportoDellaVoce::scriviNellaFotografia((int) $esercizioDellaFoto, (int) $contoDaRipristinare->id,
+                        (int) $bump['importo_precedente_cents']);
+                } elseif ($contoDaRipristinare) {
                     $contoDaRipristinare->importo = (int) $bump['importo_precedente_cents'];
                     $contoDaRipristinare->save();
                 }
@@ -322,7 +349,12 @@ class StornoFatturaController extends Controller
                 }
 
                 $capitoloInventato = Conto::lockForUpdate()->find($coperturaOriginale->conto_id);
-                if ($capitoloInventato) {
+                // Decisione 1122, come la rata integrativa qui sopra: con la fotografia della voce nell'esercizio della fattura si azzera la fotografia,
+                // dove la fattura del terminato ha scritto il suo importo, e `conti.importo` (l'esercizio dopo) non si tocca (scettico della tappa 2, B8).
+                if ($capitoloInventato && $fattura->esercizio_id !== null
+                    && \App\Services\Gestionale\ImportoDellaVoce::fotografia((int) $fattura->esercizio_id, [(int) $capitoloInventato->id]) !== []) {
+                    \App\Services\Gestionale\ImportoDellaVoce::scriviNellaFotografia((int) $fattura->esercizio_id, (int) $capitoloInventato->id, 0);
+                } elseif ($capitoloInventato) {
                     $capitoloInventato->importo = 0;
                     $capitoloInventato->save();
                 }
@@ -345,7 +377,7 @@ class StornoFatturaController extends Controller
 
             RegistroModifiche::chiudiGesto($protocolloNC);
             DB::commit();
-            $fatto = "Storno eseguito! Nota di Credito n. {$protocolloNC} generata.";
+            $fatto = "Storno eseguito! Nota di Credito n. {$protocolloNC} generata.{$fraseAggancio}";
 
             return back()->with($fraseRitenuta === '' ? $this->flashSuccess($fatto) : $this->flashWarning($fatto.$fraseRitenuta));
 
@@ -366,6 +398,16 @@ class StornoFatturaController extends Controller
                 .'la nota dello storno non si può registrare con lo stesso numero. Controlla quel documento nell\'elenco delle fatture.'
             ));
 
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125).
+            DB::rollBack();
+            throw $e->perLaPagina();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // La regola del servizio (Coda 981): la gestione non è dell'esercizio dove va la nota, e lì «Aggancia al …» non porta. La frase è quella delle
+            // pagine, nella finestra degli storni rifiutati.
+            DB::rollBack();
+
+            return back()->withErrors(['storno_vietato' => collect($e->errors())->flatten()->first() ?? $e->getMessage()]);
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Errore Storno Fattura ID {$fattura->id}: " . $e->getMessage());

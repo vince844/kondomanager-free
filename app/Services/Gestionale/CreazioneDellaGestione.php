@@ -58,8 +58,9 @@ final class CreazioneDellaGestione
      */
     public static function periodoNellEsercizio(Gestione $gestione, Esercizio $esercizio): array
     {
-        $inizio = $gestione->data_inizio->greaterThan($esercizio->data_inizio) ? $gestione->data_inizio : $esercizio->data_inizio;
-        $fine = $gestione->data_fine->lessThan($esercizio->data_fine) ? $gestione->data_fine : $esercizio->data_fine;
+        // Una data che manca è un confine aperto (una straordinaria «con solo una data di inizio»): conta quella dell'esercizio.
+        $inizio = $gestione->data_inizio !== null && $gestione->data_inizio->greaterThan($esercizio->data_inizio) ? $gestione->data_inizio : $esercizio->data_inizio;
+        $fine = $gestione->data_fine !== null && $gestione->data_fine->lessThan($esercizio->data_fine) ? $gestione->data_fine : $esercizio->data_fine;
 
         return $inizio->greaterThan($fine) ? ['data_inizio' => null, 'data_fine' => null] : ['data_inizio' => $inizio, 'data_fine' => $fine];
     }

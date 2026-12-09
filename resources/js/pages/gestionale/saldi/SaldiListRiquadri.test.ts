@@ -69,7 +69,7 @@ describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
 
         const t = normalizza(uno('saldi-incassabili')!.textContent);
         expect(t).toContain('3 saldi non sono ancora in un piano rate: € 1260,00 da incassare. Un saldo si incassa solo dentro una rata.');
-        expect(t).toContain('di cui 1 saldo, € 50,00, dell\'esercizio 2027: questa pagina non lo mostra, ma il piano lo prende.');
+        expect(t).toContain('di cui 1 saldo, € 50,00, dell\'esercizio 2027: nella creazione del piano è a parte, e il piano lo prende se resta spuntato.');
     });
 
     test('al plurale, un esercizio per riga', async () => {
@@ -80,8 +80,8 @@ describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
 
         const righe = [...document.body.querySelectorAll('[data-testid="saldi-di-altri-esercizi"]')].map((r) => normalizza(r.textContent));
         expect(righe).toEqual([
-            'di cui 2 saldi, € 75,50, dell\'esercizio 2025: questa pagina non li mostra, ma il piano li prende.',
-            'di cui 1 saldo, € -12,00, dell\'esercizio Gestione 2027: questa pagina non lo mostra, ma il piano lo prende.',
+            'di cui 2 saldi, € 75,50, dell\'esercizio 2025: nella creazione del piano sono a parte, e il piano li prende se restano spuntati.',
+            'di cui 1 saldo, € -12,00, dell\'esercizio Gestione 2027: nella creazione del piano è a parte, e il piano lo prende se resta spuntato.',
         ]);
     });
 
@@ -149,6 +149,6 @@ describe('la guida dei saldi', () => {
     });
 
     test('dice che il totale conta anche gli altri esercizi della gestione', async () => {
-        expect(await guida()).toContain('Altri esercizi: il totale conta anche i saldi di altri esercizi della gestione, perché il piano li prende: la riga sotto li dice.');
+        expect(await guida()).toContain('Altri esercizi: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.');
     });
 });

@@ -355,11 +355,21 @@ class AnteprimaPassaggio
             $this->speseScelte = SpeseAssegnateNelPassaggio::risolvi($this->speseElenco, (array) ($dati['spese_assegnate'] ?? []));
         }
 
+        // Decisioni 1143 e 1146: la successione con il decesso in un esercizio che non cambia più. Le spese di quell'anno dopo il decesso sono
+        // la cifra del conguaglio della stessa successione registrata in tempo, sugli esercizi finiti prima della decorrenza nei conti: il riquadro la dice
+        // con le due scelte. Si calcola prima del conguaglio vero, che azzera lo stato del calcolo.
+        $speseDopoIlDecesso = $tipo === 'successione' && $uscente !== null && ($dati['data_atto'] ?? null) !== null
+            ? $this->speseDopoIlDecesso($condominio, $immobile, $dati, $uscente, $entrante, $nudoProprietario, $immobileIds, $decorrenza) : null;
+
         // S5: il conguaglio vero (D9), un solo calcolo per il pannello e per la registrazione.
         $conguaglio = $this->conguaglio($tipo, $dati, $uscente, $entrante, $nudoProprietario, $immobileIds, $decorrenza);
 
-        // Decisione 65 (2): l'arretrato del defunto, agli eredi per quota o a suo nome. Solo nella successione.
-        $arretrato = $tipo === 'successione' && $uscente !== null ? $this->arretrato($conguaglio, $uscente, $immobileIds, $dati) : null;
+        // Decisione 65 (2): l'arretrato del defunto, agli eredi per quota o a suo nome. Solo nella successione. Con «Passano agli eredi» le coppie delle
+        // spese dopo il decesso contano come quelle del conguaglio (decisione 1146 (2)): con l'arretrato agli eredi ciascuno ha la stessa cifra delle due strade.
+        $arretrato = $tipo === 'successione' && $uscente !== null ? $this->arretrato($conguaglio, $uscente, $immobileIds, $dati,
+            ($speseDopoIlDecesso['scelta'] ?? null) === SuccessioneTardiva::AGLI_EREDI ? $speseDopoIlDecesso['coppie'] : []) : null;
+        // Gli interessi e gli accordi del defunto leggono il giorno del decesso, che nella successione tardiva è la data dell'atto (decisione 1143).
+        $decesso = $tipo === 'successione' && ($dati['data_atto'] ?? null) !== null ? CarbonImmutable::instance($dati['data_atto']) : CarbonImmutable::instance($decorrenza);
 
         // Decisioni 31.5 e 31.6: alla costituzione e alla riserva d'usufrutto, chi paga l'ordinaria dal giorno dell'atto.
         $ordinaria = $this->bloccoOrdinaria($tipo, $dati, $condominio, $immobileIds, $uscente, $nomeUscente, $nomeEntrante, $decorrenza);
@@ -375,6 +385,12 @@ class AnteprimaPassaggio
                 'uscente_fino_al' => $uscente ? $giornoPrima->toDateString() : null,
                 'entrante_dal' => $decorrenza->toDateString(),
                 'frase' => $this->fraseRiferimento($tipo, $dati, $nomeUscente, $nomeEntrante, $giornoPrima, $decorrenza, $proprietari, $nudoProprietario),
+                // Decisione 1113: l'atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno dell'in corso; la sua data resta.
+                'data_atto' => ($dati['data_atto'] ?? null)?->toDateString(),
+                'frase_atto' => TitolaritaNellAnnoChiuso::fraseDellAtto((int) $condominio->id, $dati['data_atto'] ?? null, $decorrenza, $tipo,
+                    $tipo === 'successione' ? $this->elenco(array_map(fn ($e) => (string) $e['anagrafica']->nome, $this->eredi)) : null),
+                // Lo stato dell'esercizio dell'atto, per il badge accanto alla frase (la bozza approvata: «Approvato»).
+                'stato_atto' => ($dati['data_atto'] ?? null) !== null ? \App\Models\Esercizio::chiusoAllaData((int) $condominio->id, $dati['data_atto'])?->stato : null,
             ],
             'anagrafica' => [
                 'frasi' => $this->blocco1($tipo, $dati, $immobile, $nomeUscente, $nomeEntrante, $ruolo, $quota, $giornoPrima, $decorrenza, $proprietari, $nudoProprietario),
@@ -396,6 +412,8 @@ class AnteprimaPassaggio
                 // il conguaglio, che resta visibile con la sua via d'uscita (la casella della rinuncia, o «Non scriverlo»).
                 'piano_da_ricalcolare' => $pianoDaRicalcolare,
                 'arretrato' => $arretrato,
+                // Decisione 1146: il riquadro «Le spese del 2026 dopo il decesso», con la scelta; null fuori dalla successione tardiva o senza spese.
+                'spese_dopo_il_decesso' => $speseDopoIlDecesso === null ? null : collect($speseDopoIlDecesso)->except('coppie')->all(),
                 'frasi' => $this->blocco2($tipo, $dati, $tutteLeEmesse, $rateEmesse, $altreEmesse, $morosita, $nomeUscente, $nomeEntrante, $decorrenza, $nudoProprietario, $conguaglio),
                 // Rilievo R2 della Fase 1-bis della .48: quando il conguaglio della successione si sceglie, le frasi del calcolo stanno qui e
                 // non fra i fatti: il pannello le mostra prima della scelta e con «Scrivi», e le nasconde con «Non scriverlo».
@@ -449,18 +467,23 @@ class AnteprimaPassaggio
         }
         // Un accordo di rientro in corso di chi esce, con rate coperte sulle unità del passaggio: l'accordo è suo e il passaggio non lo tocca.
         if ($uscente !== null && ($accordo = $this->accordoAperto($condominio, (int) $uscente->anagrafica_id, $immobileIds,
-            $tipo === 'successione' && $this->arretratoAgliEredi($dati), $decorrenza)) !== null) {
+            $tipo === 'successione' && $this->arretratoAgliEredi($dati), $decesso)) !== null) {
             $anteprima['rate']['frasi'][] = $accordo;
         }
         // Decisione 454: con l'arretrato agli eredi, l'accordo del defunto che la successione chiude, per gli interessi: la scelta e la sua frase.
         if ($uscente !== null && $tipo === 'successione' && $this->arretratoAgliEredi($dati) && is_array($anteprima['rate']['arretrato'] ?? null)) {
-            $anteprima['rate']['arretrato'] += $this->accordiDelDefunto($condominio, (int) $uscente->anagrafica_id, $immobileIds, CarbonImmutable::instance($decorrenza), $dati);
+            $anteprima['rate']['arretrato'] += $this->accordiDelDefunto($condominio, (int) $uscente->anagrafica_id, $immobileIds, $decesso, $dati);
         }
         // Decisione 483: gli interessi del defunto dopo il decesso, con tutte e due le strade dell'arretrato: la scelta (di serie quella della strada) e la
         // sua frase. La registrazione la legge da qui.
         if ($uscente !== null && $tipo === 'successione' && is_array($anteprima['rate']['arretrato'] ?? null)) {
             $anteprima['rate']['arretrato'] += $this->interessiDelDefunto($condominio, (int) $uscente->anagrafica_id, $anteprima['rate']['arretrato'], $immobileIds,
-                CarbonImmutable::instance($decorrenza), $dati);
+                $decesso, $dati);
+        }
+        // La registrazione legge le coppie del riquadro da qui; il pannello «Cosa cambierà» ne dice la scelta.
+        if ($speseDopoIlDecesso !== null) {
+            $anteprima['rate']['spese_dopo_il_decesso_coppie'] = $speseDopoIlDecesso['coppie'];
+            $anteprima['rate']['frasi'][] = $speseDopoIlDecesso['frase_cosa_cambia'];
         }
 
         if ($sceltaDelConguaglio) {
@@ -2517,6 +2540,33 @@ class AnteprimaPassaggio
     }
 
     /**
+     * Decisioni 1143 e 1146: il riquadro delle spese dopo il decesso nella successione tardiva. Il conguaglio della stessa successione al giorno del decesso,
+     * con le stesse scelte (l'arretrato, l'erede di riferimento: senza, il primo erede, come la richiesta), e delle sue coppie quelle degli esercizi finiti
+     * prima della decorrenza nei conti; quelle dell'in corso le prende il conguaglio vero. Null se non ce ne sono.
+     *
+     * @param list<int> $immobileIds
+     * @return array<string, mixed>|null
+     */
+    private function speseDopoIlDecesso(Condominio $condominio, Immobile $immobile, array $dati, TitolaritaImmobile $uscente, ?Anagrafica $entrante, ?TitolaritaImmobile $nudo, array $immobileIds, CarbonImmutable $decorrenza): ?array
+    {
+        $decesso = CarbonImmutable::instance($dati['data_atto'])->startOfDay();
+        $riferimento = $dati['erede_di_riferimento'] ?? ($this->eredi[0]['anagrafica'] ?? null);
+        $esito = $this->conguaglio('successione', ['decorrenza' => $decesso, 'erede_di_riferimento' => $riferimento] + $dati, $uscente, $entrante ?? $riferimento, $nudo, $immobileIds, $decesso);
+        if (($esito['stato'] ?? null) !== 'calcolato' || ($esito['coppie'] ?? []) === []) {
+            return null;
+        }
+        $eredi = [];
+        foreach ($this->eredi as $e) {
+            $eredi[(int) $e['anagrafica']->id] = (string) $e['anagrafica']->nome;
+        }
+        $unita = Immobile::whereIn('id', $immobileIds)->get()->sortBy(fn (Immobile $i) => array_search((int) $i->id, $immobileIds, true))
+            ->map(fn (Immobile $i) => self::nomeDellUnita($i))->values()->all();
+
+        return SuccessioneTardiva::riquadro((int) $condominio->id, $esito['coppie'], $eredi, (string) ($uscente->anagrafica?->nome ?? 'il defunto'), $unita, $decesso, $decorrenza,
+            $dati['spese_dopo_il_decesso'] ?? null);
+    }
+
+    /**
      * Decisione 65 (2): l'arretrato del defunto. È la sua **posizione netta** dopo il conguaglio, per gestione, unità ed esercizio: le
      * sue quote dei piani fermi che non passano (importo meno pagato, pregresso e crediti compresi), il pregresso delle bozze che
      * passano (resta suo in una quota gemella, decisione 25), i suoi saldi non ancora assorbiti da un piano, meno il credito della
@@ -2528,7 +2578,7 @@ class AnteprimaPassaggio
      * arrotondamenti separati il centesimo andrebbe sempre allo stesso erede. Con l'arretrato a nome del defunto, la cifra che resta
      * a lui («eredi di …»), senza righe. I piani che si ricalcolano ancora non ci sono: le loro quote nascono dopo (decisione 66, punto 1).
      */
-    private function arretrato(array $conguaglio, TitolaritaImmobile $uscente, array $immobileIds, array $dati): array
+    private function arretrato(array $conguaglio, TitolaritaImmobile $uscente, array $immobileIds, array $dati, array $tardive = []): array
     {
         $defunto = (int) $uscente->anagrafica_id;
         $gruppi = [];
@@ -2601,10 +2651,19 @@ class AnteprimaPassaggio
             // è stato regolato fuori) è un gruppo con posizione zero; senza, il defunto restava a credito della coppia.
             $aggiungi($k, ['gestione_id' => (int) $c['gestione_id'], 'gestione' => $c['gestione'] ?? null, 'immobile_id' => (int) $c['immobile_id'], 'esercizio_id' => $c['esercizio_id'] ?? null], 0, 0);
         }
+        // Decisione 1146 (2): le spese dopo il decesso che passano agli eredi nell'in corso (successione tardiva, «Passano agli eredi») sono coppie come quelle
+        // del conguaglio, fuori dalla scelta «Scrivi» / «Non scriverlo»: a nome del defunto resta la sua posizione meno quelle, con le due strade.
+        $tardivo = 0;
+        foreach ($tardive as $c) {
+            $k = $chiave($c['gestione_id'], $c['immobile_id'], $c['esercizio_id'] ?? null);
+            $coppie[$k][(int) $c['anagrafica_entrante_id']] = ($coppie[$k][(int) $c['anagrafica_entrante_id']] ?? 0) + (int) $c['importo'];
+            $aggiungi($k, ['gestione_id' => (int) $c['gestione_id'], 'gestione' => $c['gestione'] ?? null, 'immobile_id' => (int) $c['immobile_id'], 'esercizio_id' => $c['esercizio_id'] ?? null], 0, 0);
+            $tardivo += (int) $c['importo'];
+        }
         $nome = $uscente->anagrafica?->nome ?? 'questa persona';
         $agliEredi = $this->arretratoAgliEredi($dati);
         $restaAlDefunto = 0;
-        $posizione = 0;
+        $posizione = -$tardivo;
         foreach ($gruppi as $k => $g) {
             $restaAlDefunto += $g['posizione'] - (int) array_sum($coppie[$k] ?? []);
             $posizione += $g['posizione'];
@@ -3154,8 +3213,11 @@ class AnteprimaPassaggio
                 : (($dati['sottotipo'] ?? 'costituzione') === 'estinzione'
                 ? sprintf('%s risulterà usufruttuario fino al %s compreso. Dal %s %s %s.', $uscente, $finoA, $dalA, $this->elencoNudi($nudo), $this->tornaPieno())
                 : sprintf('%s risulterà proprietario pieno fino al %s compreso; dal %s nudo proprietario. %s usufruttuario dal %s.', $uscente, $finoA, $dalA, $entrante ?? 'Chi entra', $dalA)),
-            // Decisione 65 (1): il defunto fino al giorno prima del decesso, gli eredi dal giorno del decesso.
-            'successione' => sprintf('%s risulterà titolare fino al %s compreso, il giorno prima del decesso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA),
+            // Decisione 65 (1): il defunto fino al giorno prima del decesso, gli eredi dal giorno del decesso. Nella successione tardiva (decisione 1143) gli
+            // eredi entrano dal primo giorno dell'in corso, e il giorno prima non è quello del decesso: lo dice la frase dell'atto.
+            'successione' => ($dati['data_atto'] ?? null) !== null
+                ? sprintf('%s risulterà titolare fino al %s compreso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA)
+                : sprintf('%s risulterà titolare fino al %s compreso, il giorno prima del decesso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA),
             default => '',
         };
     }

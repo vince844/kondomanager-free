@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
 require_once __DIR__.'/RendicontoViaRomaScenario.php';
+require_once __DIR__.'/GestionaleTestHelpers.php';
 
 beforeEach(function () {
     $this->user = be52Utente();
@@ -25,10 +26,13 @@ it('alle 00:30 di Roma del 01/01/2027 lo storno di un pagamento è del 01/01/202
     vrmGiorno($this, '2026-12-10');
     $ft = vrmFattura($this, $s, $s['fornitore'], 'FT-DIC', [[$s['pulizie']->id, 300.00]], '2026-12-10');
     $pagamento = vrmPaga($this, $s, $s['fornitore'], [[$ft, 'pagamento', 30000]], '2026-12-10');
+    // Il bonifico respinto è un versamento tornato: vale da oggi (decisione 1099), e il 01/01/2027 chiede il 2027 (decisione 1095).
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     $this->travelTo(Carbon::parse('2027-01-01 00:30', 'Europe/Rome'));
     expect(now('UTC')->format('Y-m-d'))->toBe('2026-12-31');
 
-    $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $pagamento]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();
+    $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $pagamento]), ['motivo' => 'Bonifico respinto dalla banca',
+        'natura' => 'versamento_tornato'])->assertSessionHasNoErrors();
 
     $storno = \App\Models\Gestionale\PagamentoFornitore::where('pagamento_padre_id', $pagamento->id)->firstOrFail();
     $scrittura = DB::table('scritture_contabili')->where('id', $storno->scrittura_contabile_id)->first();

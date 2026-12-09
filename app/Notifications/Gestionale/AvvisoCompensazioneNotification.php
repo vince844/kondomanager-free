@@ -52,7 +52,8 @@ class AvvisoCompensazioneNotification extends LocalizedNotification implements S
             return false;
         }
         $righe = RegistroInvio::with('documentabile')->whereIn('id', $this->invii ?: [0])->where('stato', RegistroInvio::STATO_IN_CODA)->get();
-        $annullate = $righe->filter(fn (RegistroInvio $r) => $r->documentabile === null || $r->documentabile->stato === 'annullata')->pluck('id');
+        // B9 (1.13.0-beta.2): stornato anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+        $annullate = $righe->filter(fn (RegistroInvio $r) => $r->documentabile === null || \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $r->documentabile->id))->pluck('id');
         if ($annullate->isNotEmpty()) {
             RegistroInvio::whereIn('id', $annullate)->update(['stato' => RegistroInvio::STATO_NON_PARTITA, 'errore' => self::ANNULLATO_PRIMA_DELL_INVIO]);
         }

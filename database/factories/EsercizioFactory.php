@@ -29,7 +29,10 @@ class EsercizioFactory extends Factory
 
     public function definition(): array
     {
-        $anno = self::$annoProgressivo++;
+        // Il contatore gira dentro le quattro cifre: con la suite intera arrivava a 10000, che Carbon legge come 2000 («il 2000 è finito il
+        // 31/12/2000»), e una prova che crea un esercizio dopo le altre cadeva per l'ordine (1.13.0-beta.2).
+        $anno = self::$annoProgressivo;
+        self::$annoProgressivo = $anno >= 9999 ? 2100 : $anno + 1;
 
         return [
             'condominio_id' => Condominio::factory(), // Crea automaticamente un condominio se non passato

@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Movimenti;
 
+use App\Models\Esercizio;
 use App\Helpers\DateHelper;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,7 +39,7 @@ class StoreGirocontoRequest extends FormRequest
                 'required',
                 Rule::exists('esercizi', 'id')
                     ->where('condominio_id', $condominioId)
-                    ->where('stato', 'aperto'),
+                    ->whereIn('stato', Esercizio::SCRIVIBILI),
             ],
             'cassa_origine_id' => [
                 'required',
@@ -79,7 +80,7 @@ class StoreGirocontoRequest extends FormRequest
             'cassa_destinazione_id.different' => 'Origine e destinazione devono essere due casse diverse.',
             'importo.gt' => "L'importo deve essere maggiore di zero.",
             'causale.required' => 'La causale è obbligatoria: è ciò che rende leggibile il libro giornale.',
-            'data_operazione.before_or_equal' => 'Non è possibile registrare un movimento con data futura.',
+            'data_operazione.before_or_equal' => 'La data del giroconto non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
             'data_operazione.required' => 'La data operazione è obbligatoria.',
         ];
     }

@@ -345,7 +345,7 @@ if (! function_exists('b59apPianoConSaldi')) {
     }
 
     /**
-     * L'emissione della 1.10.0 (v1.10.0 EmissioneRateController.php:121-268, come `rlcEmettiComeLa110` di `RiallineaCreditiTest`):
+     * L'emissione della 1.10.0 (v1.10.0 EmissioneRateController.php:121-283, come `rlcEmettiComeLa110` di `RiallineaCreditiTest`):
      * salta le quote ≤ 0, DARE l'importo intero, «Gestione rate» la quota pura (con l'ad personam), «Passate gestioni» la differenza.
      */
     function b59apEmettiComeLa110(array $s, PianoRate $piano, int $numero, string $il = '2026-04-01'): int

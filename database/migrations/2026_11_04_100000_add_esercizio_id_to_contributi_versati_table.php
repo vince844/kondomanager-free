@@ -54,6 +54,14 @@ return new class extends Migration
         if (! Schema::hasColumn('contributi_versati', 'esercizio_id')) {
             return;
         }
+        // Dalla 1.13.0-beta.2 l'indice unico comprende l'esercizio (decisione 1144): prima di togliere la colonna torna quello per persona, come fa il
+        // `down()` di `2026_12_07_100000_contributi_versati_indice_con_esercizio` (su SQLite la colonna di un indice non si toglie).
+        if (collect(Schema::getIndexes('contributi_versati'))->contains(fn ($i) => ($i['name'] ?? null) === 'cv_target_immobile_persona_esercizio_unique')) {
+            if (! collect(Schema::getIndexes('contributi_versati'))->contains(fn ($i) => ($i['name'] ?? null) === 'cv_target_immobile_persona_unique')) {
+                Schema::table('contributi_versati', fn (Blueprint $table) => $table->unique(['target_type', 'target_id', 'immobile_id', 'anagrafica_id'], 'cv_target_immobile_persona_unique'));
+            }
+            Schema::table('contributi_versati', fn (Blueprint $table) => $table->dropUnique('cv_target_immobile_persona_esercizio_unique'));
+        }
         $mysql = DB::getDriverName() === 'mysql';
         if ($mysql && $this->foreignKeyEsiste('contributi_versati', 'esercizio_id')) {
             Schema::table('contributi_versati', fn (Blueprint $table) => $table->dropForeign('contributi_versati_esercizio_id_foreign'));

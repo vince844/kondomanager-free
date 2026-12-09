@@ -254,10 +254,8 @@ it('chiede cosa fare quando l\'esercizio con lo stesso periodo esiste già', fun
         ->and(Esercizio::count())->toBe(1);
 });
 
-it('segnala l\'esercizio che si accavalla senza però bloccarlo', function () {
-    // Un avviso non deve fermare niente. È il difetto che ho introdotto scrivendo `EsitoCommit`
-    // e che questo test esiste per non far tornare: bastava tenere avvisi e rilievi nello
-    // stesso elenco perché un'informazione utile diventasse un muro.
+it('rifiuta l\'anno che si accavalla all\'esercizio in corso, con le due coppie di date, e non scrive niente', function () {
+    // Dalla 1.13.0-beta.2 (858, I26): l'in corso viene dopo ogni terminato, e un giorno sta in un esercizio solo. Prima era un avviso, e l'anno nasceva terminato.
     $ctx = contesto()
         ->conCanonico(LivelloCondominio::CHIAVE, canonicoCondominio())
         ->conCanonico(LivelloEsercizi::CHIAVE, canonicoEsercizio('2024-11-01', '2025-10-31'));
@@ -269,11 +267,10 @@ it('segnala l\'esercizio che si accavalla senza però bloccarlo', function () {
 
     $esiti = (new ImportRunner)->esegui($ctx2, ['condominio:00321760282' => 'salta']);
 
-    expect($esiti['esercizi']->riuscito())->toBeTrue()
-        ->and($esiti['esercizi']->creati)->toBe(1)
-        ->and($esiti['esercizi']->avvisi)->toHaveCount(1)
-        ->and($esiti['esercizi']->avvisi[0]->codice)->toBe('esercizi.sovrapposto')
-        ->and(Esercizio::count())->toBe(2);
+    expect($esiti['esercizi']->riuscito())->toBeFalse()
+        ->and($esiti['esercizi']->rilievi[0]->codice)->toBe('esercizi.sovrapposto_in_corso')
+        ->and($esiti['esercizi']->rilievi[0]->messaggio)->toContain('dal 01/06/2025 al 31/05/2026')->toContain('dal 01/11/2024 al 31/10/2025')
+        ->and(Esercizio::count())->toBe(1);
 });
 
 it('non segnala una sovrapposizione con sé stesso', function () {

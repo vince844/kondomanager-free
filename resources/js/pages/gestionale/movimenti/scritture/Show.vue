@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useUrlPrecedente } from '@/composables/useUrlPrecedente';
 import {
     BookOpen, ArrowLeft, Calendar, Building2, Landmark, FileText,
@@ -233,6 +235,8 @@ const stornoInCorso = ref(false);
 // La natura dello storno di un incasso da terzi la dice chi storna: decide da quale giorno vale.
 const naturaStorno = ref<'errore_registrazione' | 'versamento_tornato' | null>(null);
 const erroreStorno = ref<string | null>(null);
+// Il rifiuto «apri il 2027» (decisione 1125): lo storno vale da oggi, oltre la fine dell'esercizio in corso. Il riquadro comune, con il pulsante.
+const rifiutoDaAprire = ref<string | null>(null);
 
 const motivoValido = computed(() => motivoStorno.value.trim().length >= 10);
 const stornoPronto = computed(() => motivoValido.value && (!eIncassoDaTerzi.value || naturaStorno.value !== null));
@@ -241,6 +245,7 @@ const confermaStorno = () => {
     if (!stornoPronto.value || stornoInCorso.value) return;
     stornoInCorso.value = true;
     erroreStorno.value = null;
+    rifiutoDaAprire.value = null;
 
     const url = eIncassoDaTerzi.value
         ? route(generateRoute('gestionale.incassi-da-terzi.storno'), { condominio: props.condominio.id, scrittura: props.scrittura.id })
@@ -248,7 +253,10 @@ const confermaStorno = () => {
     const corpo = eIncassoDaTerzi.value ? { natura_storno: naturaStorno.value, motivo: motivoStorno.value } : { motivo: motivoStorno.value };
 
     router.post(url, corpo, {
-        onError: (errori: Record<string, string>) => { erroreStorno.value = errori.natura_storno ?? errori.motivo ?? Object.values(errori)[0] ?? null; },
+        onError: (errori: Record<string, string>) => {
+            rifiutoDaAprire.value = fraseDaAprire(errori);
+            erroreStorno.value = rifiutoDaAprire.value ? null : (errori.natura_storno ?? errori.motivo ?? Object.values(errori)[0] ?? null);
+        },
         onSuccess: () => { mostraModaleStorno.value = false; },
         onFinish: () => { stornoInCorso.value = false; },
     });
@@ -290,6 +298,9 @@ const confermaStorno = () => {
                     </Button>
                 </template>
             </PageHeaderGuide>
+
+            <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
 
             <div class="w-full">
                 <section class="w-full space-y-6">
@@ -864,6 +875,7 @@ const confermaStorno = () => {
                 </p>
 
                 <p v-if="erroreStorno" class="mt-2 text-sm font-medium text-rose-600">{{ erroreStorno }}</p>
+                <RifiutoEsercizioDaAprire solo-rifiuto class="mt-2" :errore="rifiutoDaAprire" :condominio-id="props.condominio.id" />
 
                 <div class="mt-5 flex items-center justify-end gap-3">
                     <Button variant="ghost" @click="mostraModaleStorno = false">Annulla</Button>

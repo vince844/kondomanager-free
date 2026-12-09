@@ -18,6 +18,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use App\Services\Subentro\TitolaritaNellAnnoChiuso;
 
 /**
  * Il corpo di «Registra passaggio», per l'anteprima (`anteprima`) e per la scrittura (`store`, S5).
@@ -104,6 +105,10 @@ class AnteprimaPassaggioRequest extends FormRequest
                 Rule::in([Subentro::ARRETRATO_AGLI_EREDI, Subentro::ARRETRATO_AL_DEFUNTO])],
             // Decisione 65 (3): l'erede che riceve le bozze di un piano già fermo; lo chiede il pannello solo quando serve.
             'erede_di_riferimento' => ['nullable', 'integer', Rule::prohibitedIf(fn () => $tipo !== 'successione')],
+            // Decisione 1146: nella successione con il decesso in un esercizio che non cambia più, le spese di quell'anno dopo il decesso restano al defunto
+            // (la proposta, anche senza valore) o passano agli eredi con un conguaglio nell'in corso. Fuori dalla successione tardiva l'anteprima non la legge.
+            'spese_dopo_il_decesso' => ['nullable', Rule::prohibitedIf(fn () => $tipo !== 'successione'),
+                Rule::in(\App\Services\Subentro\SuccessioneTardiva::SCELTE)],
             // Decisione 448: gli interessi e le spese del defunto con un pagamento segnalato dal portale e non verificato che l'amministratore passa comunque
             // agli eredi (le quote, per id); di serie restano al defunto. Il server li legge solo con l'arretrato agli eredi, fra quelli segnalati.
             'accessori_segnalati_agli_eredi' => ['nullable', 'array', Rule::prohibitedIf(fn () => $tipo !== 'successione')],
@@ -127,6 +132,8 @@ class AnteprimaPassaggioRequest extends FormRequest
             // «non si tira a indovinare»).
             // La data del decesso non è nel futuro (decisione 65): un atto si registra anche prima del giorno in cui vale, un decesso no.
             'decorrenza' => ['required', 'date', ...($tipo === 'successione' ? ['before_or_equal:' . DateHelper::oggiUtente()] : [])],
+            // La data dell'atto quando la titolarità cambia dopo (decisione 1113): la scrive `prepareForValidation`, mai il browser.
+            'data_atto' => ['nullable', 'date'],
             'quota' => ['required', 'numeric', 'min:0', 'max:100'],
             // Il ruolo di chi entra è legato al tipo: una vendita non fa entrare un inquilino, una
             // locazione non fa entrare un proprietario. L'elenco per tipo sta in `ruoliEntrante()`.
@@ -216,9 +223,22 @@ class AnteprimaPassaggioRequest extends FormRequest
         if ($this->has('decorrenza') && ! is_scalar($this->input('decorrenza'))) {
             $norm['decorrenza'] = null;
         }
-        if ($norm !== []) {
-            $this->merge($norm);
+        // Decisioni 1113 e 1130: un atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno dell'esercizio in corso. Il giorno si
+        // sposta qui, prima di ogni controllo, così l'anteprima, i controlli delle righe e la registrazione leggono lo stesso giorno; la data dell'atto
+        // resta in `data_atto`. Una `data_atto` mandata dal browser non entra: la scrive solo questo passo. Dalla 1.13.0-beta.2 (decisioni 1143 e 1146) vale
+        // anche per la successione: gli eredi entrano nei conti dal primo giorno dell'in corso, e il giorno del decesso resta in `data_atto`, dove lo
+        // leggono gli interessi del defunto, il debito ereditato e l'ordine delle successioni a catena.
+        $norm['data_atto'] = null;
+        $immobile = $this->route('immobile');
+        $giorno = $norm['decorrenza'] ?? $this->input('decorrenza');
+        if ($immobile instanceof \App\Models\Immobile && is_string($giorno) && strtotime($giorno) !== false) {
+            $neiConti = TitolaritaNellAnnoChiuso::decorrenzaNeiConti((int) $immobile->condominio_id, CarbonImmutable::parse($giorno)->startOfDay());
+            if ($neiConti['data_atto'] !== null) {
+                $norm['decorrenza'] = $neiConti['decorrenza']->toDateString();
+                $norm['data_atto'] = $neiConti['data_atto']->toDateString();
+            }
         }
+        $this->merge($norm);
     }
 
     public function withValidator(Validator $validator): void
@@ -869,6 +889,7 @@ class AnteprimaPassaggioRequest extends FormRequest
             'promemoria_giorni' => 'l\'anticipo del promemoria',
             'nota_conguaglio' => 'la ragione della rinuncia al conguaglio',
             'conguaglio' => 'la scelta sul conguaglio',
+            'spese_dopo_il_decesso' => 'la scelta sulle spese dopo il decesso',
         ];
     }
 
@@ -1031,7 +1052,8 @@ class AnteprimaPassaggioRequest extends FormRequest
             return;
         }
         $giorno = CarbonImmutable::parse((string) $this->input('decorrenza'))->startOfDay();
-        $this->controllaIDecessi($v, $immobile, $uscente, $eredi, $giorno, $nome);
+        // L'ordine dei decessi legge il giorno del decesso, che nella successione tardiva sta in `data_atto` (decisione 1143); le righe qui sotto il giorno dei conti.
+        $this->controllaIDecessi($v, $immobile, $uscente, $eredi, $this->filled('data_atto') ? CarbonImmutable::parse((string) $this->input('data_atto'))->startOfDay() : $giorno, $nome);
         // Rilievo L16 della Fase 1-bis della .44: il controllo vale anche per le pertinenze spuntate, con il loro nome; e non dice che
         // usufrutto e nuda «si riuniscono» per quella parte, perché l'usufrutto dell'erede può stare sopra la nuda di un altro.
         foreach ($this->unitaDelPassaggio($immobile) as $unita) {
@@ -1078,28 +1100,31 @@ class AnteprimaPassaggioRequest extends FormRequest
      */
     private function controllaIDecessi(Validator $v, Immobile $immobile, TitolaritaImmobile $uscente, \Illuminate\Support\Collection $eredi, CarbonImmutable $giorno, string $nome): void
     {
+        // Il giorno del decesso di ogni successione è la data dell'atto (`dataDellAtto`): in quella registrata dopo l'approvazione dell'anno della morte la
+        // decorrenza è il primo giorno dell'in corso (decisione 1143), e l'ordine dei decessi la leggerebbe sbagliata.
         $successioni = Subentro::with(['uscente', 'immobile'])->where('condominio_id', $immobile->condominio_id)->where('tipo_passaggio', 'successione')
-            ->whereNull('subentro_padre_id')->orderBy('decorrenza')->orderBy('id')->get();
+            ->whereNull('subentro_padre_id')->orderBy('id')->get()->sortBy(fn (Subentro $s) => $s->dataDellAtto()?->toDateString())->values();
         if ($successioni->isEmpty()) {
             return;
         }
         $il = $giorno->toDateString();
-        $data = fn (Subentro $s): string => $s->decorrenza->format('d/m/Y');
+        $decessoDi = fn (Subentro $s): string => (string) $s->dataDellAtto()?->toDateString();
+        $data = fn (Subentro $s): string => (string) $s->dataDellAtto()?->format('d/m/Y');
         $defuntoDi = fn (Subentro $s): string => (string) ($s->uscente?->nome ?? ($s->registro['nomi']['uscente'] ?? 'il defunto'));
         foreach ($eredi as $i => $e) {
-            $sua = $successioni->first(fn (Subentro $s) => (int) $s->anagrafica_uscente_id === (int) $e['anagrafica_id'] && $s->decorrenza->toDateString() <= $il);
+            $sua = $successioni->first(fn (Subentro $s) => (int) $s->anagrafica_uscente_id === (int) $e['anagrafica_id'] && $decessoDi($s) <= $il);
             if ($sua !== null && (int) $e['anagrafica_id'] !== (int) $uscente->anagrafica_id) {
                 $v->errors()->add("eredi.{$i}.anagrafica_id", sprintf('Il decesso di %s è del %s (successione registrata su %s), %s di quello di %s: non può essere fra i suoi eredi. '
                     . 'Indica gli eredi come li dice la dichiarazione di successione.', $defuntoDi($sua), $data($sua), $sua->immobile?->nome ?? 'un\'altra unità',
-                    $sua->decorrenza->toDateString() === $il ? 'lo stesso giorno' : 'prima', $nome));
+                    $decessoDi($sua) === $il ? 'lo stesso giorno' : 'prima', $nome));
             }
         }
-        $diChi = $successioni->first(fn (Subentro $s) => $s->decorrenza->toDateString() >= $il && (int) $s->anagrafica_uscente_id !== (int) $uscente->anagrafica_id
+        $diChi = $successioni->first(fn (Subentro $s) => $decessoDi($s) >= $il && (int) $s->anagrafica_uscente_id !== (int) $uscente->anagrafica_id
             && collect($s->eredi())->contains(fn (array $e) => (int) $e['anagrafica_id'] === (int) $uscente->anagrafica_id));
         if ($diChi !== null) {
             $v->errors()->add('decorrenza', sprintf('%s è fra gli eredi di %s, con il decesso del %s: il suo decesso non può essere %s. Se la data è giusta, annulla prima la '
                 . 'successione di %s e registrala con gli eredi giusti.', $nome, $defuntoDi($diChi), $data($diChi),
-                $diChi->decorrenza->toDateString() === $il ? 'dello stesso giorno' : 'di prima, del ' . $giorno->format('d/m/Y'), $defuntoDi($diChi)));
+                $decessoDi($diChi) === $il ? 'dello stesso giorno' : 'di prima, del ' . $giorno->format('d/m/Y'), $defuntoDi($diChi)));
         }
     }
 
@@ -1117,7 +1142,8 @@ class AnteprimaPassaggioRequest extends FormRequest
         /** @var Immobile $immobile */
         $immobile = $this->route('immobile');
         $uscente = $this->rigaUscente();
-        $decorrenza = $this->input('decorrenza');
+        // Il giorno del decesso: nella successione tardiva è la data dell'atto, la decorrenza è il primo giorno dell'in corso (decisione 1143).
+        $decorrenza = $this->filled('data_atto') ? $this->input('data_atto') : $this->input('decorrenza');
         $eredi = array_values(array_filter(array_map(fn ($e) => is_array($e) && is_numeric($e['anagrafica_id'] ?? null) ? (int) $e['anagrafica_id'] : null, (array) $this->input('eredi', []))));
         if ($this->testo('tipo') !== 'successione' || $immobile === null || $uscente === null || $eredi === [] || ! is_string($decorrenza) || strtotime($decorrenza) === false) {
             return [];
@@ -1125,12 +1151,15 @@ class AnteprimaPassaggioRequest extends FormRequest
         $il = CarbonImmutable::parse($decorrenza)->toDateString();
         $defunto = (string) ($uscente->anagrafica?->nome ?? 'il defunto');
         $avvisi = [];
+        // Anche l'estinzione si legge alla data dell'atto: in un anno che non cambia più la sua decorrenza è il primo giorno dell'in corso.
         $estinzioni = Subentro::with(['uscente', 'immobile'])->where('condominio_id', $immobile->condominio_id)->where('tipo_passaggio', 'usufrutto')
-            ->whereNull('subentro_padre_id')->whereIn('anagrafica_uscente_id', $eredi)->whereDate('decorrenza', '<=', $il)->orderBy('decorrenza')->orderBy('id')->get()
-            ->filter(fn (Subentro $s) => $s->estinzioneUsufrutto() && (int) $s->anagrafica_uscente_id !== (int) $uscente->anagrafica_id);
+            ->whereNull('subentro_padre_id')->whereIn('anagrafica_uscente_id', $eredi)->orderBy('id')->get()
+            ->filter(fn (Subentro $s) => $s->estinzioneUsufrutto() && (int) $s->anagrafica_uscente_id !== (int) $uscente->anagrafica_id
+                && (string) $s->dataDellAtto()?->toDateString() <= $il)
+            ->sortBy(fn (Subentro $s) => $s->dataDellAtto()?->toDateString());
         foreach ($estinzioni->unique('anagrafica_uscente_id') as $s) {
             $avvisi[] = sprintf('%s ha un\'estinzione dell\'usufrutto registrata il %s su %s. Se l\'usufrutto si è estinto per la sua morte, non può essere fra gli eredi di %s: indica gli eredi come li dice la dichiarazione di successione.',
-                (string) ($s->uscente?->nome ?? ($s->registro['nomi']['uscente'] ?? 'Un erede')), $s->decorrenza->locale('it')->translatedFormat('j F Y'), (string) ($s->immobile?->nome ?? 'un\'altra unità'), $defunto);
+                (string) ($s->uscente?->nome ?? ($s->registro['nomi']['uscente'] ?? 'Un erede')), $s->dataDellAtto()?->locale('it')->translatedFormat('j F Y'), (string) ($s->immobile?->nome ?? 'un\'altra unità'), $defunto);
         }
 
         return $avvisi;
@@ -1322,6 +1351,7 @@ class AnteprimaPassaggioRequest extends FormRequest
             'riga_uscente' => $this->rigaUscente(),
             'entrante' => $this->entrante($d),
             'decorrenza' => CarbonImmutable::parse($d['decorrenza'])->startOfDay(),
+            'data_atto' => ! empty($d['data_atto']) ? CarbonImmutable::parse($d['data_atto'])->startOfDay() : null,
             'quota' => (float) $d['quota'],
             'tipologia' => $d['tipologia'],
             'copia_autentica' => (bool) $d['copia_autentica'],
@@ -1356,6 +1386,7 @@ class AnteprimaPassaggioRequest extends FormRequest
             'legato' => $d['tipo'] === 'successione' && ($d['sottotipo'] ?? null) === Subentro::LEGATO,
             'arretrato' => $d['arretrato'] ?? null,
             'erede_di_riferimento' => ! empty($d['erede_di_riferimento']) ? Anagrafica::find((int) $d['erede_di_riferimento']) : null,
+            'spese_dopo_il_decesso' => $d['tipo'] === 'successione' ? ($d['spese_dopo_il_decesso'] ?? null) : null,
             'accessori_segnalati_agli_eredi' => $d['tipo'] === 'successione' ? array_values(array_unique(array_map('intval', $d['accessori_segnalati_agli_eredi'] ?? []))) : [],
             'accordo_del_defunto' => $d['tipo'] === 'successione' ? ($d['accordo_del_defunto'] ?? \App\Models\Gestionale\AccordoRientro::SUCCESSIONE_IN_REGOLA) : null,
             // Decisione 483: senza la scelta, null; il di serie lo mette l'anteprima, che conosce la strada dell'arretrato (anche con il legato).

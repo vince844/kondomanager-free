@@ -194,8 +194,9 @@ class SegnaVersataFuoriF24Action
         if ($esercizio === null) {
             return "Il {$giorno} non cade in nessun esercizio del condominio: l'uscita dalla banca non si registra. Scegli «È già nel programma».";
         }
-        if ($esercizio->stato !== 'aperto') {
-            return "Il {$giorno} è nell'esercizio «{$esercizio->nome}», che è chiuso: l'uscita dalla banca non si registra più. Scegli «È già nel programma».";
+        // F02 (1.13.0-beta.2): nel terminato l'uscita si registra ancora; in un anno approvato o bloccato no.
+        if (! $esercizio->scrivibile()) {
+            return "Il {$giorno} è nell'esercizio «{$esercizio->nome}», {$esercizio->stato}: l'uscita dalla banca non si registra più. Scegli «È già nel programma».";
         }
 
         return null;

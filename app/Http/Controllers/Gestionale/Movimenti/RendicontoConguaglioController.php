@@ -121,8 +121,8 @@ class RendicontoConguaglioController extends Controller
             'importo_inquilino' => ['nullable', 'required_if:scelta,' . SceltaInquilinoSenzaRate::DUE_IMPORTI, 'regex:/^-?\d{1,3}(\.?\d{3})*([,.]\d{1,2})?$/'],
             'nota' => ['nullable', 'string', 'max:1000'],
         ]);
-        if (($esercizio->stato ?? null) === 'chiuso') {
-            return back()->withErrors(['scelta' => 'L\'esercizio è chiuso: la scelta non si cambia.']);
+        if (Esercizio::statoChiusoAllaScrittura($esercizio->stato ?? null)) {
+            return back()->withErrors(['scelta' => \App\Services\Gestionale\ConguaglioDelRendiconto::sceltaNellEsercizioChiuso($esercizio)]);
         }
         $x = $this->conguaglio->leggi($esercizio)['gestioni'][(int) $dati['gestione_id']]['conduttori_senza_rate'][(int) $dati['immobile_id']][(int) $dati['anagrafica_id']] ?? null;
         abort_if($x === null, 404);

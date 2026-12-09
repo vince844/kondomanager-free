@@ -88,6 +88,12 @@ class CalcoloQuoteService
     private ?int $esercizioDelGiaVersato = null;
 
     /**
+     * Coda 1001: l'esercizio con i cui importi si divide un capitolo senza tabelle fra le sue sottovoci (`ripartoFraIFigli`), la fotografia della decisione
+     * 1122 se c'è, altrimenti `conti.importo` (`ImportoDellaVoce::delleVoci`). È l'esercizio del piano, o quello del consuntivo; nullo senza un piano.
+     */
+    private ?int $esercizioDegliImporti = null;
+
+    /**
      * Il piano che si calcola, per il già versato che gli altri piani della voce hanno già tolto (`nettingGiaVersato`, con
      * `QuotaDellaChiamata::dagliAltriPiani`); nullo senza un piano, per il piano dalle fatture straordinarie e per il consuntivo.
      */
@@ -381,6 +387,7 @@ class CalcoloQuoteService
         $this->pivotOverrides   = [];
         $this->pianoRateCreatedAt = $pianoRate?->created_at;
         $this->esercizioDelGiaVersato = $pianoRate !== null ? $this->esercizioDi($pianoRate)?->id : null;
+        $this->esercizioDegliImporti = $this->esercizioDelGiaVersato;
         $this->pianoDelGiaVersato = $pianoRate !== null && $pianoRate->tipo !== 'straordinario' ? $pianoRate : null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -1084,7 +1091,9 @@ class CalcoloQuoteService
         $voci = $this->vociDellaGestione($piano->gestione);
         $esito = [];
         $prima = $this->pianoRateCreatedAt;
+        $esercizioDiPrima = $this->esercizioDegliImporti;
         $this->pianoRateCreatedAt = $piano->created_at;
+        $this->esercizioDegliImporti = $this->esercizioDi($piano)?->id;
         try {
             $scendi = function (int $id, int $cifra) use (&$scendi, $voci, &$esito): void {
                 $voce = $voci[$id] ?? null;
@@ -1106,6 +1115,7 @@ class CalcoloQuoteService
             $scendi($contoId, $importo);
         } finally {
             $this->pianoRateCreatedAt = $prima;
+            $this->esercizioDegliImporti = $esercizioDiPrima;
         }
 
         return $esito;
@@ -1137,11 +1147,14 @@ class CalcoloQuoteService
         $chiesto = [];
         $fatte = [];
         $prima = $this->pianoRateCreatedAt;
+        $esercizioDiPrima = $this->esercizioDegliImporti;
         $this->pianoRateCreatedAt = $piano->created_at;
+        $this->esercizioDegliImporti = $this->esercizioDi($piano)?->id;
         try {
             $this->scendiComeIlMotore($partenza, $importi, $righe->isEmpty() ? $impegnate : [], $fatte, $chiesto, null);
         } finally {
             $this->pianoRateCreatedAt = $prima;
+            $this->esercizioDegliImporti = $esercizioDiPrima;
         }
 
         return $chiesto;
@@ -1259,6 +1272,7 @@ class CalcoloQuoteService
         $this->pivotCapitoloIds = [];
         $this->destinatariCambiati = [];
         $this->esercizioDelGiaVersato = $this->esercizioDi($pianoRate)?->id;
+        $this->esercizioDegliImporti = $this->esercizioDelGiaVersato;
         $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -1822,6 +1836,7 @@ class CalcoloQuoteService
         $this->competenzaPerConto = true;
         $this->pivotCapitoloIds = [];
         $this->esercizioDelGiaVersato = null;
+        $this->esercizioDegliImporti = null;
         $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -1862,6 +1877,7 @@ class CalcoloQuoteService
         $this->pivotOverrides = [];
         $this->pianoRateCreatedAt = null;
         $this->esercizioDelGiaVersato = (int) $esercizio->id;
+        $this->esercizioDegliImporti = (int) $esercizio->id;
         $this->competenzaNonRisolta = false;
         $this->competenzaRisoltaPerFattura = false;
         $this->nominaleMinimoPerConto = [];
@@ -3717,6 +3733,8 @@ class CalcoloQuoteService
      * L'importo forzato di un capitolo senza tabelle diviso fra le sue sottovoci: le sottovoci che c'erano quando il piano è nato
      * (`pianoRateCreatedAt`; se nessuna, e l'importo è positivo, tutte), in proporzione ai loro importi, o in parti uguali se gli importi
      * fanno zero; l'ultima prende il resto. La regola del preventivo (`processaConti`), che il consuntivo segue sulla spesa scritta sul capitolo.
+     * Gli importi sono quelli dell'esercizio del piano o del consuntivo (`esercizioDegliImporti`, Coda 1001): dopo l'apertura del 2027 con «Parti
+     * vuoto» le sottovoci valgono € 0,00 nel 2027, e il piano del 2026 divide ancora con quelli del 2026.
      *
      * @return array{0: Collection, 1: array<int,int>} le sottovoci e la quota di ognuna
      */
@@ -3740,7 +3758,8 @@ class CalcoloQuoteService
             return [$sottocontiFiltrati, $quote];
         }
 
-        $totaleOriginaleFigli = (int) $sottocontiFiltrati->sum('importo');
+        $importiDeiFigli = \App\Services\Gestionale\ImportoDellaVoce::delleVoci($sottocontiFiltrati, $this->esercizioDegliImporti);
+        $totaleOriginaleFigli = (int) array_sum($importiDeiFigli);
         $totaleFigli  = $sottocontiFiltrati->count();
         $sommaAssegnata = 0;
         $counter = 0;
@@ -3750,7 +3769,7 @@ class CalcoloQuoteService
             if ($counter === $totaleFigli) {
                 $quotaFiglio = $importoOverride - $sommaAssegnata;
             } elseif ($totaleOriginaleFigli > 0) {
-                $quotaFiglio = (int) round($importoOverride * ($figlio->importo / $totaleOriginaleFigli));
+                $quotaFiglio = (int) round($importoOverride * ($importiDeiFigli[(int) $figlio->id] / $totaleOriginaleFigli));
             } else {
                 $quotaFiglio = (int) round($importoOverride / $totaleFigli);
             }

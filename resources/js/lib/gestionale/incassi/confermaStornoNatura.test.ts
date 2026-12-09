@@ -8,7 +8,8 @@ import { AVVISO_DATA_NON_VERIFICATA, avvisoErroreFuoriEsercizio, SCELTE_NATURA, 
 /**
  * La natura dello storno di un incasso (1.12.0-beta.3, decisione 217, D1): la sceglie chi storna, senza una risposta già scelta, fra
  * due frasi; accanto a ognuna da quale data vale lo storno, come la dice il server (il giorno dell'amministratore). Se l'esercizio che
- * contiene la data del versamento è chiuso, o non c'è, un errore di registrazione vale da oggi, e la conferma lo dice prima.
+ * contiene la data del versamento è approvato o bloccato, o non c'è, un errore di registrazione va nell'esercizio in corso dal suo primo giorno
+ * (1.13.0-beta.2), e la conferma lo dice prima.
  */
 
 const anteprima = (natura: AnteprimaStorno['natura']): AnteprimaStorno => ({ voci: [], frase: null, ricevuta: null, natura });
@@ -45,11 +46,11 @@ describe('le due nature', () => {
         const chiuso = anteprima({ errore_registrazione: { vale_dal: '2027-01-15', esercizio_chiuso: true }, versamento_tornato: { vale_dal: '2027-01-15' } });
 
         expect(scelteDellaNatura({ importo_totale_cents: 30000 }, chiuso).map((s) => s.titolo)).toEqual([
-            'Registrazione sbagliata: il versamento non c\'è mai stato, o va registrato di nuovo in un altro modo. Lo storno vale da oggi, perché l\'esercizio del versamento è chiuso, o non c\'è.',
+            'Registrazione sbagliata: il versamento non c\'è mai stato, o va registrato di nuovo in un altro modo. Lo storno va nell\'esercizio in corso, dal suo primo giorno, perché l\'esercizio del versamento è approvato o bloccato, o non c\'è.',
             SCELTE_NATURA[1].titolo,
         ]);
         expect(scelteDellaNatura({ importo_totale_cents: 0 }, chiuso).map((s) => s.titolo)).toEqual([
-            'La compensazione è sbagliata: si toglie da oggi, perché l\'esercizio in cui è stata fatta è chiuso, o non c\'è.',
+            'La compensazione è sbagliata: si toglie nell\'esercizio in corso, dal suo primo giorno, perché l\'esercizio in cui è stata fatta è approvato o bloccato, o non c\'è.',
             SCELTE_NATURA_COMPENSAZIONE[1].titolo,
         ]);
     });
@@ -71,13 +72,13 @@ describe('da quando vale', () => {
     test('l\'esercizio della data chiuso, o assente: la conferma lo dice, con la data da cui vale', () => {
         const chiuso = { errore_registrazione: { vale_dal: '2027-01-15', esercizio_chiuso: true }, versamento_tornato: { vale_dal: '2027-01-15' } };
 
-        expect(avvisoErroreFuoriEsercizio(anteprima(chiuso))).toBe('L\'esercizio che contiene la data del versamento è chiuso, o non c\'è: se è una registrazione sbagliata, lo storno vale da oggi, 15/01/2027.');
+        expect(avvisoErroreFuoriEsercizio(anteprima(chiuso))).toBe('L\'esercizio che contiene la data del versamento è approvato o bloccato, o non c\'è: se è una registrazione sbagliata, lo storno vale dal 15/01/2027.');
         expect(avvisoErroreFuoriEsercizio(anteprima(date))).toBeNull();
         expect(avvisoErroreFuoriEsercizio(null)).toBeNull();
-        expect(avvisoErroreFuoriEsercizio(anteprima(chiuso), true)).toBe('L\'esercizio che contiene la data della compensazione è chiuso, o non c\'è: se è sbagliata, si toglie da oggi, 15/01/2027.');
+        expect(avvisoErroreFuoriEsercizio(anteprima(chiuso), true)).toBe('L\'esercizio che contiene la data della compensazione è approvato o bloccato, o non c\'è: se è sbagliata, si toglie dal 15/01/2027.');
     });
 
     test('senza l\'anteprima la conferma dice che la data non si è potuta sapere, e dove la si legge dopo', () => {
-        expect(AVVISO_DATA_NON_VERIFICATA).toBe('Non si è potuto sapere da quale data vale lo storno: se l\'esercizio che contiene la data del versamento è chiuso, o non c\'è, vale da oggi anche come registrazione sbagliata. Dopo lo storno la data è scritta nella pagina dell\'incasso.');
+        expect(AVVISO_DATA_NON_VERIFICATA).toBe('Non si è potuto sapere da quale data vale lo storno: se l\'esercizio che contiene la data del versamento è approvato o bloccato, o non c\'è, vale dal primo giorno dell\'esercizio in corso anche come registrazione sbagliata. Dopo lo storno la data è scritta nella pagina dell\'incasso.');
     });
 });

@@ -37,6 +37,8 @@ interface TabellaLetta {
 
 interface Letture {
   esercizio_chiuso: boolean
+  /** Decisione 1139: «L'esercizio «Esercizio 2026», bloccato, non cambia più: …», dal server; null se l'esercizio riceve ancora. */
+  frase_chiusa?: string | null
   data_fine: string | null
   salvate: boolean
   da_riscrivere: boolean
@@ -228,7 +230,7 @@ const annulla = () => { if (dati.value) riempi(dati.value) }
         <p v-if="dati.da_riscrivere" class="text-xs text-amber-700 dark:text-amber-300">
           Le tabelle della voce sono cambiate dopo le letture: {{ sola ? 'il' : 'finché non le riscrivi il' }} conguaglio usa le percentuali del preventivo.
         </p>
-        <p v-if="sola" class="text-xs text-muted-foreground">L'esercizio è chiuso: le letture si leggono e non si cambiano.</p>
+        <p v-if="sola && dati.frase_chiusa" class="text-xs text-muted-foreground">{{ dati.frase_chiusa }}</p>
 
         <p v-if="dati.senza_lettura_iniziale && !dati.da_riscrivere" class="text-xs text-muted-foreground" data-testid="senza-lettura-iniziale">
           Salvate senza lettura iniziale: il numero scritto vale come consumo.

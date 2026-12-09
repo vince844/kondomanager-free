@@ -13,6 +13,8 @@ export interface SenzaRate {
     parte: number; giorni: number; scelta: SceltaSenzaRate; salvata: boolean; importo_inquilino: number; nota: string | null; chiuso: boolean;
     /** L'importo di «Due importi» com'è salvato; null senza. */
     importo_salvato: number | null;
+    /** Decisione 1139: in un esercizio approvato o bloccato, la frase con l'esercizio e il suo stato, dal server; null altrimenti. */
+    frase_chiusa?: string | null;
     /** Le altre righe dell'esercizio non ancora salvate, con la loro proposta: salvare questa può cambiarla. */
     altre_non_salvate: { nome: string; scelta: SceltaSenzaRate }[];
     /** Ci sono esercizi dopo, aperti: la loro proposta segue questa scelta. */

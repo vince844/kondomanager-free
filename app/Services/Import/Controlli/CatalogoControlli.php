@@ -259,6 +259,25 @@ final class CatalogoControlli
                 perche: 'Due esercizi che si accavallano possono avere una ragione contabile che il '
                     .'file non racconta.',
             ),
+            'esercizi.nasce_terminato' => new VoceCatalogo(
+                rotta: 'admin.gestionale.index',
+                etichettaAzione: 'Vai al condominio',
+                perche: 'Non c\'è niente da rimettere a posto: un anno passato nasce terminato e i suoi saldi entrano nell\'esercizio in corso, '
+                    .'con l\'anno importato come origine. La voce resta per dire dove sono finiti, perché chi cerca i saldi nell\'anno importato '
+                    .'non li troverebbe.',
+            ),
+            'saldi.posto_occupato_nell_in_corso' => new VoceCatalogo(
+                rotta: $saldi,
+                etichettaAzione: 'Vai ai saldi',
+                perche: 'Quale delle due cifre sia quella giusta, il saldo che c\'era già nell\'esercizio in corso o quello del file di un anno passato, '
+                    .'lo decide chi conosce la posizione: il programma non sceglie fra due importi di una persona.',
+            ),
+            'capitoli.nell_anno_in_corso' => new VoceCatalogo(
+                rotta: $struttura,
+                etichettaAzione: 'Vai al piano dei conti',
+                perche: 'Il piano dei conti è della gestione, la stessa dell\'esercizio in corso: le voci nuove ci compaiono a zero, e il preventivo '
+                    .'di quell\'esercizio non è cambiato. Se ti servono, la cifra la scrive chi lo delibera.',
+            ),
             'soggetti.non_ricavabili_da_questo_report' => new VoceCatalogo(
                 perche: 'Il file caricato non conteneva le persone: la strada è un altro export, non '
                     .'una correzione in archivio.',

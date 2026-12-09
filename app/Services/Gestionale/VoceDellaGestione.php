@@ -7,6 +7,7 @@ namespace App\Services\Gestionale;
 
 use App\Models\Esercizio;
 use App\Models\Gestione;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -49,11 +50,60 @@ final class VoceDellaGestione
             return null;
         }
 
-        $gestione = (string) Gestione::query()->whereKey($gestioneId)->value('nome');
-        $esercizio = (string) Esercizio::query()->whereKey($esercizioId)->value('nome');
+        return self::fraseFuoriDallEsercizio($gestioneId, $esercizioId);
+    }
 
-        return "La gestione «{$gestione}» non è agganciata all'esercizio «{$esercizio}»: scegli una gestione dell'esercizio, "
-            .'oppure agganciala dalla pagina «Gestioni».';
+    /**
+     * La regola delle fatture (`PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio` e `FatturaPassivaService`, Coda 981): la gestione è dell'esercizio, o
+     * non ha nessun esercizio (dati di prima, che il menu della pagina mostra in ogni esercizio). La frase che lo dice, o null.
+     */
+    public static function rifiutoPerLaFattura(int $gestioneId, int $esercizioId): ?string
+    {
+        $esercizi = DB::table('esercizio_gestione')->where('gestione_id', $gestioneId)->pluck('esercizio_id')->map(fn ($id) => (int) $id);
+        if ($esercizi->isEmpty() || $esercizi->contains($esercizioId)) {
+            return null;
+        }
+
+        return self::fraseFuoriDallEsercizio($gestioneId, $esercizioId);
+    }
+
+    /**
+     * La frase del rifiuto, una sola per la fattura e per la regolazione immediata (Coda 982). Quando la strada c'è, dice «Aggancia al 2026» e l'esercizio
+     * dalle cui gestioni si fa (`GestioneController::aggancio`, decisione 1161): «La gestione «Sostituzione ascensore» non è dell'esercizio «Esercizio 2026»:
+     * agganciala con «Aggancia al 2026» dalle gestioni dell'esercizio «Esercizio 2025», oppure scegline una di questo esercizio». Senza, dice solo di
+     * sceglierne una.
+     */
+    public static function fraseFuoriDallEsercizio(int $gestioneId, int $esercizioId): string
+    {
+        $gestione = (string) Gestione::query()->whereKey($gestioneId)->value('nome');
+        $esercizio = Esercizio::query()->find($esercizioId);
+        $nome = (string) ($esercizio?->nome ?? '');
+        $da = $esercizio === null ? null : self::esercizioDellAggancio($gestioneId, $esercizio);
+        if ($da === null) {
+            return "La gestione «{$gestione}» non è dell'esercizio «{$nome}»: scegline una di questo esercizio.";
+        }
+        $al = AperturaDellEsercizio::etichettaDelPeriodo($esercizio->data_inizio->toDateString(), $esercizio->data_fine->toDateString());
+
+        return "La gestione «{$gestione}» non è dell'esercizio «{$nome}»: agganciala con «Aggancia al {$al}» dalle gestioni dell'esercizio «{$da->nome}», "
+            .'oppure scegline una di questo esercizio.';
+    }
+
+    /**
+     * L'esercizio dalla cui pagina delle gestioni «Aggancia al …» porta la gestione in quello dato, come lo offre `GestioneController::aggancioDallaPagina`:
+     * l'esercizio dato è l'in corso del condominio, e la gestione sta in un esercizio che non è in corso e comincia prima (il più recente). Null se la
+     * strada non c'è: l'esercizio non è l'in corso, o la gestione è solo in esercizi che vengono dopo.
+     */
+    public static function esercizioDellAggancio(int $gestioneId, Esercizio $esercizio): ?Esercizio
+    {
+        $inCorso = Esercizio::apertoPiuRecente((int) $esercizio->condominio_id);
+        if ($inCorso === null || (int) $inCorso->id !== (int) $esercizio->id || $esercizio->stato !== Esercizio::IN_CORSO) {
+            return null;
+        }
+
+        return Esercizio::query()->join('esercizio_gestione', 'esercizio_gestione.esercizio_id', '=', 'esercizi.id')
+            ->where('esercizio_gestione.gestione_id', $gestioneId)->where('esercizi.condominio_id', $esercizio->condominio_id)
+            ->where('esercizi.stato', '!=', Esercizio::IN_CORSO)->whereDate('esercizi.data_inizio', '<', $esercizio->data_inizio->toDateString())
+            ->orderByDesc('esercizi.data_inizio')->orderByDesc('esercizi.id')->select('esercizi.*')->first();
     }
 
     /**

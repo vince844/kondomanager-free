@@ -9,17 +9,20 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Gestionale\Saldi\CreateSaldoRequest;
 use App\Http\Requests\Gestionale\Saldi\UpdateSaldoRequest;
 use App\Models\Condominio;
+use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\Subentro;
 use App\Models\Gestione;
 use App\Models\Immobile;
 use App\Models\Saldo;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use App\Services\Gestionale\SaldoEsercizioService;
 use App\Services\Subentro\FermataDopoScrivi;
 use App\Traits\HasCondomini;
 use App\Traits\HasEsercizio;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -35,13 +38,19 @@ class SaldoInizialeController extends Controller
         private readonly SaldoEsercizioService $saldoService,
     ) {}
 
-    public function index(Condominio $condominio)
+    public function index(Request $request, Condominio $condominio)
     {
-        $esercizioAttivo = $this->getEsercizioCorrente($condominio);
+        $inCorso = $this->getEsercizioCorrente($condominio);
 
-        if (!$esercizioAttivo) {
+        if (!$inCorso) {
             return back()->with($this->flashError('Nessun esercizio aperto trovato.'));
         }
+
+        // Decisione 1105 (S02; 1.13.0-beta.2): la pagina mostra anche un esercizio terminato, scelto nell'indirizzo, in lettura e
+        // correzione. Un saldo nuovo si scrive solo nell'in corso (`store`); approvato e bloccato non si scelgono (1096). Senza scelta, l'in corso.
+        $terminati = $condominio->esercizi()->where('stato', Esercizio::TERMINATO)->orderByDesc('data_inizio')->get(['id', 'nome', 'stato', 'data_inizio']);
+        $terminato = $terminati->firstWhere('id', (int) $request->query('esercizio'));
+        $esercizioAttivo = $terminato ?? $inCorso;
 
         $immobili = $condominio->immobili()
             ->with([
@@ -62,7 +71,9 @@ class SaldoInizialeController extends Controller
         $this->esponiILegami($immobili, $condominio);
 
         $gestioni = Gestione::where('condominio_id', $condominio->id)
-            ->where('attiva', true)
+            // Nel terminato anche le gestioni dei suoi saldi, se nel frattempo non sono più attive: il saldo si legge e si corregge lo stesso.
+            ->where(fn ($q) => $q->where('attiva', true)
+                ->when($terminato, fn ($q) => $q->orWhereIn('id', Saldo::where('esercizio_id', $terminato->id)->select('gestione_id'))))
             // --- MODIFICA 1: Aggiunto 'saldo_applicato' al get() per farlo arrivare al frontend (serve per il lucchetto) ---
             ->get(['id', 'nome', 'tipo', 'saldo_applicato']);
 
@@ -79,10 +90,27 @@ class SaldoInizialeController extends Controller
             'esercizi'   => $condominio->esercizi()->orderByDesc('data_inizio')->get(['id', 'nome', 'data_inizio', 'data_fine', 'stato']),
             'frase_origine' => \App\Services\Gestionale\Debiti\OriginePregresso::FRASE_PIU_ESERCIZI,
             // «Rendi incassabili questi saldi»: per gestione, i saldi non a zero che nessun piano tiene. Un saldo si incassa solo dentro una rata.
-            'saldi_incassabili' => self::saldiIncassabili($condominio, $esercizioAttivo),
+            // Nel terminato no: lì un piano nuovo non si crea, e i suoi saldi liberi li prende il piano dell'in corso se li spunta (1106).
+            'saldi_incassabili' => $terminato ? [] : self::saldiIncassabili($condominio, $esercizioAttivo),
             // I saldi col lucchetto che nessun piano rate tiene: nessuna rata li chiede, e la pagina li nomina con le unità da cui riaprirli.
             'saldi_col_lucchetto_senza_piano' => self::saldiColLucchettoSenzaPiano($condominio, $esercizioAttivo),
+            // La scelta dell'esercizio, solo se c'è un terminato: l'in corso e i terminati, dal più recente.
+            'esercizi_della_pagina' => $terminati->isEmpty() ? [] : collect([$inCorso])->concat($terminati)->map(fn (Esercizio $e) => [
+                'id' => (int) $e->id, 'nome' => (string) $e->nome, 'stato' => Esercizio::statoInParole($e->stato), 'scelto' => (int) $e->id === (int) $esercizioAttivo->id,
+            ])->values()->all(),
+            'terminato' => $terminato !== null,
+            'frase_del_terminato' => $terminato === null ? null : self::fraseDelTerminato($terminato, $inCorso),
         ]);
+    }
+
+    /**
+     * La frase in cima alla pagina di un esercizio terminato (decisione 1105): che cosa si fa qui e che cosa nell'in corso.
+     */
+    public static function fraseDelTerminato(Esercizio $terminato, Esercizio $inCorso): string
+    {
+        return 'Saldi ' . AperturaDellEsercizio::nominato((string) $terminato->nome, 'del') . ', terminato: si correggono finché nessun piano li ha presi, e '
+            . 'quelli presi da un piano si correggono dal piano. Un saldo nuovo si scrive ' . AperturaDellEsercizio::nominato((string) $inCorso->nome, 'nel')
+            . ', in corso. Nella creazione di un suo piano rate i saldi liberi di qui sono a parte, e il piano li prende se restano spuntati.';
     }
 
     /**
@@ -275,6 +303,7 @@ class SaldoInizialeController extends Controller
             'gestione_id'    => $validated['gestione_id'],
             'saldo_iniziale' => $validated['saldo_iniziale'],
             'origine'        => 'manuale',
+            'descrizione'    => trim((string) ($validated['descrizione'] ?? '')) ?: null,
         ];
         // L'origine del pregresso, se l'amministratore l'ha dichiarata nel modulo: con chi e quando.
         if (! empty($validated['origine_dichiarata'])) {
@@ -382,6 +411,10 @@ class SaldoInizialeController extends Controller
     public function sblocca(Condominio $condominio, Saldo $saldo)
     {
         abort_unless($saldo->condominio_id === $condominio->id, 403);
+        // Decisione 1105: un saldo di un esercizio approvato o bloccato non cambia più, nemmeno il lucchetto.
+        if (($frase = $saldo->fraseDellEsercizio('sblocca')) !== null) {
+            throw ValidationException::withMessages(['saldo' => $frase]);
+        }
 
         // I debiti verso fornitori vivono nella stessa tabella con is_applicato=true
         // proprio per restare fuori dai piani rate: non sono lucchetti da aprire.
@@ -424,6 +457,10 @@ class SaldoInizialeController extends Controller
     public function destroy(Condominio $condominio, Saldo $saldo)
     {
         abort_unless($saldo->condominio_id === $condominio->id, 403);
+        // Decisione 1105: l'esercizio del saldo prima delle altre regole (approvato o bloccato non cambia; nel terminato, preso da un piano, dal piano).
+        if (($frase = $saldo->fraseDellEsercizio('elimina')) !== null) {
+            throw ValidationException::withMessages(['saldo' => $frase]);
+        }
 
         // Decisione 529 (1.12.0-beta.12): la coppia del versamento di un erede sul debito ereditato si toglie solo stornando l'incasso.
         if (\App\Services\Gestionale\Accessori\VersamentoDegliEredi::rigaDellaCoppia($saldo)) {

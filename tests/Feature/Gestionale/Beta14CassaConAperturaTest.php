@@ -118,14 +118,16 @@ test('con l\'apertura in un esercizio chiuso l\'eliminazione si rifiuta, lo dice
     [$condominio, $esercizio] = setupContabile();
     $this->actingAs(b14caUtente());
     $cassa = b14caCrea($this, $condominio, '2.150,00');
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
     $prima = [DB::table('scritture_contabili')->count(), DB::table('righe_scritture')->count()];
 
     $this->delete(route('admin.gestionale.casse.destroy', [$condominio->id, $cassa->id]))->assertRedirect();
 
     expect(Cassa::find($cassa->id))->not->toBeNull()
         ->and(session('message')['type'] ?? null)->toBe('error')
-        ->and(session('message')['message'] ?? '')->toContain('che è chiuso')
+        // Lo stato in parole e che cosa vuol dire, come le altre frasi della 1.13: prima «che è chiuso».
+        ->and(session('message')['message'] ?? '')->toContain('del 01/01/2026 nell\'«Esercizio 2026», bloccato, che non cambia più: eliminandola, l\'apertura andrebbe stornata lì.')
+        ->and(session('message')['message'] ?? '')->not->toContain('chiuso')
         // Coda 901: nessun comando disattiva una cassa, quindi la frase dice che cosa si può fare davvero.
         ->and($cassa->fresh()->motivoBloccoEliminazione())->toContain('lasciala in elenco con il suo storico: il saldo lo sposti con un giroconto.')
         ->and($cassa->fresh()->motivoBloccoEliminazione())->not->toContain('disattiva');
@@ -191,4 +193,17 @@ test('la cassa eliminata prima, senza lo storno: «Liquidità e cassa» resta ro
         ->and($r2['rimedio'])->toContain('una cassa eliminata con la sua apertura ancora a giornale')
         ->and($r2['rimedio'])->toContain('php artisan kondomanager:verifica-aperture-casse')
         ->and($r2['rimedio'])->not->toContain('riassocia');
+});
+
+test('la rete dello storno dentro l\'eliminazione dice l\'esercizio con il suo stato in parole', function () {
+    [$condominio, $esercizio] = setupContabile();
+    $this->actingAs(b14caUtente());
+    $cassa = b14caCrea($this, $condominio, '2.150,00');
+    $esercizio->update(['stato' => 'bloccato']);
+    $controller = app(\App\Http\Controllers\Gestionale\Casse\CassaController::class);
+
+    // La guardia della pagina (`motivoBloccoEliminazione`) rifiuta prima; la rete, dentro la transazione, è per due eliminazioni che arrivano insieme.
+    // Lo stato in parole, come le altre frasi della 1.13 (scettico della tappa 2, B5): prima «che è chiuso».
+    expect(fn () => (function () use ($cassa) { $this->stornaLeAperture($cassa->fresh()); })->call($controller))
+        ->toThrow(\RuntimeException::class, 'la sua apertura è nell\'esercizio «Esercizio 2026», bloccato.');
 });

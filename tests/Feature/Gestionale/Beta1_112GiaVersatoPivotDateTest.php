@@ -32,7 +32,7 @@ function g112pdScenario(): array
     $c = Condominio::factory()->create();
     $e26 = Esercizio::create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2026', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $g = app(CondominioService::class)->createDefaultGestione($c, $e26);
-    $e26->update(['stato' => 'chiuso']);
+    $e26->update(['stato' => 'bloccato']);
     $e27 = Esercizio::create(['condominio_id' => $c->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
 
     return ['c' => $c, 'e26' => $e26, 'e27' => $e27, 'g' => $g];
@@ -46,15 +46,23 @@ function g112pRiga(Gestione $g, Esercizio $e): ?array
     return $r === null ? null : [$r->data_inizio === null ? null : substr((string) $r->data_inizio, 0, 10), $r->data_fine === null ? null : substr((string) $r->data_fine, 0, 10)];
 }
 
-/** «Modifica gestione» dalla pagina del 2026, con le date date. */
+/**
+ * «Modifica gestione» con le date date, dalla pagina del 2027. Era dalla pagina del 2026 chiuso, e il server portava la gestione nel 2027 aperto;
+ * dalla 1.13.0-beta.2 (decisione 1240) lì si rifiuta. La gestione entra nel 2027 con «Aggancia al 2027» dalla pagina del 2026, se non c'è già,
+ * e la scheda salvata dalla pagina del 2027 riscrive la riga del 2027 con lo stesso calcolo del periodo.
+ */
 function g112pModifica($test, array $s, string $dal, string $al, string $tipo = 'ordinaria')
 {
-    return $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $s['e26'], $s['g']]), [
+    if (! $s['e27']->gestioni()->whereKey($s['g']->id)->exists()) {
+        $test->actingAs($test->user)->post(route('admin.gestionale.esercizi.gestioni.aggancio', [$s['c'], $s['e26'], $s['g']]))->assertSessionHasNoErrors();
+    }
+
+    return $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $s['e27'], $s['g']]), [
         'nome' => 'Gestione ordinaria', 'descrizione' => 'Gestione ordinaria', 'data_inizio' => $dal, 'data_fine' => $al, 'tipo' => $tipo,
     ]);
 }
 
-it('Coda 439 — «Modifica gestione» dalla pagina del 2026 con il 2027 aperto e la gestione dentro il 2026: la riga del 2027 resta senza date, non «dal 01/01/2027 al 31/12/2026»', function () {
+it('Coda 439 — «Modifica gestione» con il 2027 aperto e la gestione dentro il 2026: la riga del 2027 resta senza date, non «dal 01/01/2027 al 31/12/2026»', function () {
     $s = g112pdScenario();
 
     g112pModifica($this, $s, '2026-01-01', '2026-12-31')->assertSessionHasNoErrors();

@@ -19,6 +19,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use App\Services\Gestionale\MillesimiConIlTerminato;
 
 class TabellaQuotaController extends Controller
 {
@@ -166,61 +167,76 @@ class TabellaQuotaController extends Controller
             $g->campi($campi)->riepilogo('Millesimi della tabella «' . $tabella->nome . '» salvati: ' . count($campi)
                 . (count($campi) === 1 ? ' unità cambiata' : ' unità cambiate'));
         });
-        RegistroModifiche::durante($gesto, function () use ($quotes, $tabella, $createdBy, $updatedBy) {
+        // Decisione 1116: con un esercizio terminato il cambio si scrive in una transazione e, se cambia il suo conguaglio, si annulla e si chiede
+        // la conferma con le cifre; con la conferma si salva come prima.
+        $terminato = $request->boolean(MillesimiConIlTerminato::CAMPO) ? null : MillesimiConIlTerminato::prima((int) $condominio->id);
+        DB::beginTransaction();
+        try {
+            RegistroModifiche::durante($gesto, function () use ($quotes, $tabella, $createdBy, $updatedBy) {
 
-            // Cancella le righe che non sono più presenti nel form
-            $idsPresenti = collect($quotes)
-                ->pluck('id')
-                ->filter()
-                ->toArray();
+                // Cancella le righe che non sono più presenti nel form
+                $idsPresenti = collect($quotes)
+                    ->pluck('id')
+                    ->filter()
+                    ->toArray();
 
-            $tabella->quote()
-                ->whereNotIn('id', $idsPresenti)
-                ->delete();
+                $tabella->quote()
+                    ->whereNotIn('id', $idsPresenti)
+                    ->delete();
 
-            foreach ($quotes as $q) {
-                $data = [
-                    'immobile_id' => $q['immobile']['id'] ?? null,
-                    // ⚠️ **NULL si conserva, non diventa 0.** Era `$q['valore'] ?? 0`, e con la
-                    // regola `required` non si notava perché il valore vuoto non arrivava mai fin
-                    // qui. Dalla beta.61 arriva, e collassarlo a zero distruggerebbe l'unica cosa
-                    // che la beta introduce: la differenza fra «non ancora compilato» e «non
-                    // partecipa». Il motore le tratta già come la stessa cosa (`$valore <= 0.0` →
-                    // salta la riga); è la colonna a doverle tenere distinte, perché è da lì che
-                    // l'avviso alla generazione legge.
-                    'valore'      => self::valoreOppureNulla($q['valore'] ?? null),
-                    'updated_by'  => $updatedBy,
-                ];
+                foreach ($quotes as $q) {
+                    $data = [
+                        'immobile_id' => $q['immobile']['id'] ?? null,
+                        // ⚠️ **NULL si conserva, non diventa 0.** Era `$q['valore'] ?? 0`, e con la
+                        // regola `required` non si notava perché il valore vuoto non arrivava mai fin
+                        // qui. Dalla beta.61 arriva, e collassarlo a zero distruggerebbe l'unica cosa
+                        // che la beta introduce: la differenza fra «non ancora compilato» e «non
+                        // partecipa». Il motore le tratta già come la stessa cosa (`$valore <= 0.0` →
+                        // salta la riga); è la colonna a doverle tenere distinte, perché è da lì che
+                        // l'avviso alla generazione legge.
+                        'valore'      => self::valoreOppureNulla($q['valore'] ?? null),
+                        'updated_by'  => $updatedBy,
+                    ];
 
-                // ⚠️ **Qui si scrivevano cinque coefficienti che nessuno leggeva** (tolti nella
-                // beta.50). Sulle tabelle di tipo `acqua` il modulo chiedeva `has_contatore` e
-                // `ultima_lettura`; su quelle di tipo `riscaldamento` `coeff_dispersione`,
-                // `quota_fissa` e `quota_variabile`. Venivano validati, salvati nella colonna
-                // `coefficienti` — e **il motore di riparto non li apriva mai**: zero occorrenze
-                // in `CalcoloQuoteService` — e nella stampa, che allora ricalcolava per conto suo — che ripartisce su
-                // `valore` come per qualunque altra tabella.
-                //
-                // Non era un'etichetta che mente: era un modulo che raccoglieva letture dei
-                // contatori e ripartiva ignorandole. Un amministratore che le compilava credeva
-                // di ripartire a consumo e ripartiva a millesimi.
-                //
-                // ⚠️ **I due tipi di tabella restano, e non sono il difetto.** Una tabella
-                // `tipo = acqua` con unità di misura `mtcubi`, dove si scrivono i metri cubi di
-                // ciascuna unità, **è già una ripartizione a consumo che funziona** — il motore
-                // normalizza su `valore / somma dei valori`. Ciò che mancava era la gestione dei
-                // contatori e la quota fissa/variabile della UNI 10200, cioè il modulo previsto
-                // per la v1.15 (`water_metering_module.md`).
+                    // ⚠️ **Qui si scrivevano cinque coefficienti che nessuno leggeva** (tolti nella
+                    // beta.50). Sulle tabelle di tipo `acqua` il modulo chiedeva `has_contatore` e
+                    // `ultima_lettura`; su quelle di tipo `riscaldamento` `coeff_dispersione`,
+                    // `quota_fissa` e `quota_variabile`. Venivano validati, salvati nella colonna
+                    // `coefficienti` — e **il motore di riparto non li apriva mai**: zero occorrenze
+                    // in `CalcoloQuoteService` — e nella stampa, che allora ricalcolava per conto suo — che ripartisce su
+                    // `valore` come per qualunque altra tabella.
+                    //
+                    // Non era un'etichetta che mente: era un modulo che raccoglieva letture dei
+                    // contatori e ripartiva ignorandole. Un amministratore che le compilava credeva
+                    // di ripartire a consumo e ripartiva a millesimi.
+                    //
+                    // ⚠️ **I due tipi di tabella restano, e non sono il difetto.** Una tabella
+                    // `tipo = acqua` con unità di misura `mtcubi`, dove si scrivono i metri cubi di
+                    // ciascuna unità, **è già una ripartizione a consumo che funziona** — il motore
+                    // normalizza su `valore / somma dei valori`. Ciò che mancava era la gestione dei
+                    // contatori e la quota fissa/variabile della UNI 10200, cioè il modulo previsto
+                    // per la v1.15 (`water_metering_module.md`).
 
-                // Aggiornamento o creazione
-                if (!empty($q['id'])) {
-                    if ($record = $tabella->quote()->find($q['id'])) {
-                        $record->update($data);
+                    // Aggiornamento o creazione
+                    if (!empty($q['id'])) {
+                        if ($record = $tabella->quote()->find($q['id'])) {
+                            $record->update($data);
+                        }
+                    } elseif (!empty($q['immobile']['id'])) {
+                        $tabella->quote()->create($data + ['created_by' => $createdBy]);
                     }
-                } elseif (!empty($q['immobile']['id'])) {
-                    $tabella->quote()->create($data + ['created_by' => $createdBy]);
                 }
+            });
+            if ($terminato !== null && ($frase = $terminato->frase()) !== null) {
+                DB::rollBack();
+
+                return back()->withErrors([MillesimiConIlTerminato::CAMPO => $frase]);
             }
-        });
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
 
         return to_route('admin.gestionale.tabelle.index', [
             'condominio' => $condominio->id,

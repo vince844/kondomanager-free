@@ -114,6 +114,8 @@ final class RiepilogoPerCompetenza
             ->whereIn('pc.gestione_id', $gestioni->keys()->all())
             ->orderBy('conti.id')
             ->get(['conti.id', 'conti.nome', 'conti.tipo', 'conti.importo', 'conti.parent_id', 'pc.gestione_id']);
+        // Decisione 1122: il preventivo dell'esercizio è la sua fotografia, se l'ha (la gestione continua nell'esercizio dopo, che cambia `conti.importo`).
+        $fotografia = ImportoDellaVoce::fotografia($esercizio);
 
         $speso = $this->spese->perEsercizio($esercizio);
         $perTipo = $this->spese->perTipo($speso, $esercizio);
@@ -146,7 +148,7 @@ final class RiepilogoPerCompetenza
             $gestioneId = (int) $g->id;
             $straordinaria = $g->tipo === 'straordinaria';
             $vociG = $voci->where('gestione_id', $gestioneId);
-            $leggi = function ($v) use ($perTipo, $perTipoPrima, $prima, $dettaglio, $deliberato, $gestioneId, $straordinaria, $successivi) {
+            $leggi = function ($v) use ($perTipo, $perTipoPrima, $prima, $dettaglio, $deliberato, $gestioneId, $straordinaria, $successivi, $fotografia) {
                 $entrata = $v->tipo === 'entrata';
                 // Le spese della voce (per una voce di entrata, quelle scritte su di lei prima che la registrazione la rifiutasse): il loro pagato e il
                 // loro da pagare, che il «da pagare» del riepilogo conta.
@@ -161,12 +163,14 @@ final class RiepilogoPerCompetenza
                     'ritenute_da_versare' => $d['ritenute_da_versare'],
                     'dettaglio' => $d['righe'],
                 ];
-                $preventivoStato = $straordinaria ? 'solo_deliberato' : (isset($successivi[$gestioneId]) ? 'non_conservato' : 'conservato');
+                // Con la fotografia della voce il preventivo dell'esercizio è conservato anche se la gestione continua dopo (decisione 1122).
+                $preventivoStato = $straordinaria ? 'solo_deliberato' : (isset($successivi[$gestioneId]) && ! isset($fotografia[(int) $v->id]) ? 'non_conservato' : 'conservato');
+                $importoNellEsercizio = $fotografia[(int) $v->id] ?? (int) $v->importo;
                 $delib = $deliberato[$gestioneId] ?? ['stato' => 'nessun_piano', 'per_voce' => [], 'divise_oggi' => []];
                 $delibValore = in_array($delib['stato'], self::CON_CIFRA, true) ? (int) ($delib['per_voce'][(int) $v->id] ?? 0) * ($entrata ? -1 : 1) : null;
                 $riga = [
                     'voce_id' => (int) $v->id, 'nome' => $v->nome, 'tipo' => $entrata ? 'entrata' : 'spesa',
-                    'preventivo' => $preventivoStato === 'conservato' ? (int) $v->importo : null, 'preventivo_stato' => $preventivoStato,
+                    'preventivo' => $preventivoStato === 'conservato' ? $importoNellEsercizio : null, 'preventivo_stato' => $preventivoStato,
                     'deliberato' => $delibValore, 'deliberato_stato' => $delib['stato'],
                     'deliberato_diviso_oggi' => isset($delib['divise_oggi'][(int) $v->id]),
                 ];
@@ -181,7 +185,7 @@ final class RiepilogoPerCompetenza
                 return $riga + [
                     'anno_prima' => $prima ? (int) ($perTipoPrima['spese'][$v->id] ?? 0) : null,
                     'scostamento' => ! $straordinaria && $delibValore !== null ? $consuntivo - $delibValore : null,
-                    'scostamento_preventivo' => $preventivoStato === 'conservato' ? $consuntivo - (int) $v->importo : null,
+                    'scostamento_preventivo' => $preventivoStato === 'conservato' ? $consuntivo - $importoNellEsercizio : null,
                 ] + $spese;
             };
 

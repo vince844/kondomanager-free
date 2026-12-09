@@ -85,7 +85,7 @@ function sadScenario($test, bool $legameSpento = false, array $altre = []): arra
     if ($legameSpento) {
         DB::table('esercizio_gestione')->insert(['esercizio_id' => $s['e27']->id, 'gestione_id' => $s['g']->id, 'attiva' => false, 'created_at' => now(), 'updated_at' => now()]);
     }
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $test->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
 
     return $s;
@@ -150,7 +150,7 @@ it('lo storno nel 2026 ancora aperto tiene la voce (anche con il legame della su
     // Lo stesso esercizio: lo storno è il rovescio dell'originale, sulla stessa voce, anche se nel frattempo il legame della gestione è stato spento.
     $s = sadScenario($this);
     DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'aperto']);
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     DB::table('esercizio_gestione')->where('esercizio_id', $s['e']->id)->where('gestione_id', $s['g']->id)->update(['attiva' => false]);
     $x = sadStorna($this, $s, 'regolazione');
     expect((int) $x['storno']->esercizio_id)->toBe((int) $s['e']->id)
@@ -173,7 +173,7 @@ it('lo storno nel 2026 ancora aperto tiene la voce (anche con il legame della su
 it('una regolazione scritta senza voce e stornata nello stesso esercizio resta fra i costi non classificati dei due: non è uno storno di un esercizio chiuso, e il controllo dei costi la conta come prima', function () {
     $s = sadScenario($this);
     DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'aperto']);
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     // Una regolazione di prima che le regolazioni avessero la voce: la riga di costo senza voce.
     DB::table('righe_scritture')->where('scrittura_id', $s['regolazione']->id)->whereNotNull('voce_spesa_id')->update(['voce_spesa_id' => null]);
     $prima = app(RiepilogoPerCompetenza::class)->perEsercizio($s['c'], $s['e']->fresh(), '2027-02-10')['riconciliazione'];
@@ -479,7 +479,7 @@ it('la pagina del riepilogo finanziario del 2027 riceve quanti storni senza voce
     expect($p['storni_assegnabili'])->toBe(1)
         ->and($p['riepilogo']['fuori_capitoli']['non_classificati']['consuntivo'])->toBe(-9600);
 
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     expect($pagina()['storni_assegnabili'])->toBe(0);
     DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'aperto']);
 
@@ -492,7 +492,7 @@ it('la pagina del riepilogo finanziario del 2027 riceve quanti storni senza voce
 it('con il 2027 chiuso lo storno senza voce di una regolazione si vede e non si assegna: il motivo dice che l\'esercizio è chiuso, non che si assegna', function () {
     $s = sadScenario($this);
     $x = sadStorna($this, $s, 'regolazione');
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     $e = sadElenco($s, $x);
 
     expect($e['voce']['assegnabile'])->toBeFalse()
@@ -505,7 +505,7 @@ it('con il 2027 chiuso dopo che la pagina è aperta, «Assegna la voce» sullo s
     $s = sadScenario($this);
     $riga = sadElenco($s, sadStorna($this, $s, 'regolazione'))['riga'];
     $sg27 = sadVoceDel2027($this, $s, $s['o27'], 'Spese generali 2027');
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     $frase = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.commissioni-senza-voce.index', [$s['c'], $s['e27']]))->assertOk()
         ->viewData('page')['props']['frase_chiuso'];
 
@@ -527,7 +527,7 @@ it('la pagina dell\'elenco del 2027 riceve lo storno con la sua natura, le voci 
         ->and(collect($p['voci'])->pluck('id')->all())->not->toContain($aa27->id)
         ->and($p['frase_chiuso'])->toBeNull();
 
-    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => 'bloccato']);
     expect($pagina()['frase_chiuso'])->toBe('L\'esercizio «Esercizio 2027» è chiuso: le commissioni senza voce restano come sono, e il suo rendiconto le mostra in una riga '
         .'loro. Gli storni senza voce restano fra i costi non classificati. La voce si assegna solo negli esercizi aperti.');
 });
@@ -551,7 +551,7 @@ function sadSulContoDiSistema($test): array
     $s['e27'] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $s['o27'] = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2027', 'tipo' => 'ordinaria', 'attiva' => true, 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
     legaAEsercizio($s['e27'], $s['o27']->id);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $test->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
 
     return $s;

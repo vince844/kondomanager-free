@@ -5,7 +5,7 @@
 
 /**
  * Il menu in alto del gestionale senza un esercizio aperto: «Gestioni», «Piani conti» e «Piani rate» puntavano a `esercizi/undefined/…`, cioè a
- * una pagina 404. Ora le tre voci non ci sono e il menu, quello largo e quello del telefono, dice «Nessun esercizio aperto» con il collegamento
+ * una pagina 404. Ora le tre voci non ci sono e il menu, quello largo e quello del telefono, dice «Nessun esercizio in corso» con il collegamento
  * agli esercizi. Con un esercizio i collegamenti sono quelli di sempre; una pagina che non manda `esercizio` non ha le tre voci e non dice che
  * l'esercizio manca.
  *
@@ -58,17 +58,17 @@ describe('il menu del gestionale e l\'esercizio aperto', () => {
             expect(voci(titolo).length, titolo).toBeGreaterThan(0);
             expect(voci(titolo).every((a) => a.attributes('href') === `/admin/gestionale/7/esercizi/3/${fine}`), titolo).toBe(true);
         }
-        expect(w!.text()).not.toContain('Nessun esercizio aperto');
+        expect(w!.text()).not.toContain('Nessun esercizio in corso');
     });
 
-    test('senza un esercizio aperto le tre voci non ci sono, e «Nessun esercizio aperto» porta agli esercizi, nel menu largo e nel cassetto', () => {
+    test('senza un esercizio aperto le tre voci non ci sono, e «Nessun esercizio in corso» porta agli esercizi, nel menu largo e nel cassetto', () => {
         monta(null);
 
         expect(indirizzi().filter((i) => i.includes('undefined') || i.includes('null'))).toEqual([]);
         for (const titolo of ['Gestioni', 'Piani conti', 'Piani rate']) {
             expect(voci(titolo), titolo).toHaveLength(0);
         }
-        const avvisi = voci('Nessun esercizio aperto');
+        const avvisi = voci('Nessun esercizio in corso');
         expect(avvisi).toHaveLength(2);
         for (const a of avvisi) {
             expect(a.attributes('href')).toBe('/admin/gestionale/7/esercizi');
@@ -85,6 +85,6 @@ describe('il menu del gestionale e l\'esercizio aperto', () => {
 
         expect(indirizzi().filter((i) => i.includes('undefined'))).toEqual([]);
         expect(voci('Piani rate')).toHaveLength(0);
-        expect(w!.text()).not.toContain('Nessun esercizio aperto');
+        expect(w!.text()).not.toContain('Nessun esercizio in corso');
     });
 });

@@ -46,9 +46,11 @@ class StoreFatturaRequest extends FormRequest
             // contabile che destroy() e motivoBloccoModifica() presidiano a valle.
             'esercizio_id'    => [
                 'required',
+                // In corso o terminato (1.13.0-beta.2, G18, decisioni 1081 e 1097): la fattura tardiva del terminato si registra lì; approvato e
+                // bloccato non ricevono più niente (1096).
                 Rule::exists('esercizi', 'id')
                     ->where('condominio_id', $this->route('condominio')->id)
-                    ->where('stato', 'aperto'),
+                    ->whereIn('stato', \App\Models\Esercizio::SCRIVIBILI),
             ],
             'is_pregresso'    => 'nullable',
             

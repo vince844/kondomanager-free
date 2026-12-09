@@ -39,7 +39,7 @@ use Tests\TestCase;
  *   sarebbe un consiglio su un debito che per lui non esiste ancora.
  * - **Solo dentro la stessa gestione.** Attraversare ordinaria e straordinaria è permesso dal
  *   motore, ma richiede per disegno una spunta esplicita dell'amministratore
- *   (IncassoRateNew.vue:751-765): un suggerimento automatico non può darla per acquisita. Il
+ *   (IncassoRateNew.vue:765-779): un suggerimento automatico non può darla per acquisita. Il
  *   credito sull'altra gestione resta contato nel totale — semplicemente non entra nel consiglio.
  */
 class CompensabileCreditoTest extends TestCase

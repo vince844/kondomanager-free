@@ -236,6 +236,21 @@ describe('693, seconda passata — la finestra agli standard delle pagine', () =
         expect(testo()).toContain('Data assemblea (raccomandata)');
     });
 
+    test('i quattro campi in una griglia a due righe: tabella e delibera partono alla stessa altezza, e la delibera ha un\'etichetta sola (prova insieme del 09/12)', async () => {
+        await apri();
+        await compila('delibera_assembleare', 'rata_integrativa');
+
+        const griglia = document.body.querySelector('[data-testid="griglia-dati-contabili"]')!;
+        const posto = (c: Element) => [...c.classList].filter((k) => k.startsWith('md:col-start') || k.startsWith('md:row-start')).join(' ');
+        // Nel browser `Transition` non fa un elemento: la cella della delibera è la quarta della griglia (qui la avvolge lo stub di `Transition`).
+        const cella = griglia.querySelector('[data-testid="cella-della-delibera"]')!;
+        expect([...[...griglia.children].slice(0, 3).map(posto), posto(cella)]).toEqual([
+            'md:col-start-1 md:row-start-1', 'md:col-start-1 md:row-start-2', 'md:col-start-2 md:row-start-1', 'md:col-start-2 md:row-start-2',
+        ]);
+        expect(cella.textContent).toContain('Data assemblea');
+        expect(cella.textContent).not.toContain('La delibera');
+    });
+
     test('niente scritte sotto i 12 px né in maiuscolo, e il tema scuro su ogni colore: con l\'urgenza e il fondo, con il menu del fondo aperto', async () => {
         await apri({ fondiRiserva: [FONDO, { ...FONDO, id: 91, nome: 'Fondo lavori', is_override_assemblea: true, saldo_attuale: 1_000 }] });
         await compila('gestione_corrente', 'fondo_riserva', 91);

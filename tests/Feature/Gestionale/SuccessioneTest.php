@@ -734,7 +734,9 @@ it('rilievo X9: l\'arretrato che non trova un esercizio su cui scriversi resta a
     ruEmettiBozze($s, $facciata, '2026-12-31');
     $facciata->update(['esercizio_id' => null]);
     DB::table('esercizio_gestione')->where('gestione_id', $facciata->gestione_id)->delete();
-    $s['e']->update(['stato' => 'chiuso']);
+    // Nessun esercizio in corso: la riga della Facciata non ha dove scriversi. 1.13.0-beta.2, M4 della tappa 2 (1113 (3)): con il 2026 bloccato la
+    // successione del 01/07/2026 si rifiuterebbe; terminato, non è in corso e la successione si registra al giorno del decesso.
+    $s['e']->update(['stato' => 'terminato']);
     $anna = sucErede($s, 'Anna Erede');
     $bruno = sucErede($s, 'Bruno Erede');
     $corpo = sucCorpo($s, [[$anna, 50], [$bruno, 50]], decesso: '2026-07-01');

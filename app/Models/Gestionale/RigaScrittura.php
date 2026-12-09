@@ -13,9 +13,13 @@ use App\Models\Anagrafica;
 use App\Models\Immobile;
 use App\Models\Gestionale\Rata;
 use App\Models\Gestionale\Cassa; // Importante per la relazione cassa
+use App\Traits\SottoLaGuardiaDegliEsercizi;
 
 class RigaScrittura extends Model
 {
+    // 1.13.0-beta.2: in un esercizio approvato o bloccato non si crea, non si modifica e non si cancella (la guardia comune degli esercizi).
+    use SottoLaGuardiaDegliEsercizi;
+
     protected $table = 'righe_scritture';
 
     protected $fillable = [

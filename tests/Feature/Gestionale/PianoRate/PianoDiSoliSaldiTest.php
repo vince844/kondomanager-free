@@ -344,11 +344,12 @@ it('la catena: il totale annunciato è la rata che nasce, anche con un saldo di 
 
 it('un saldo di un altro esercizio su una gestione che l\'esercizio della pagina non ha non si offre: il piano lì non si crea', function () {
     $s = b15ssScenario();
-    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $vecchia = $s['c']->gestioni()->create(['nome' => 'STRAORDINARIA 2025', 'tipo' => 'straordinaria', 'attiva' => true, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
     $vecchia->esercizi()->attach($e25->id);
-    Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
-        'gestione_id' => $vecchia->id, 'saldo_iniziale' => 1200, 'origine' => 'manuale', 'is_applicato' => false]);
+    // Il saldo c'era prima della chiusura del 2025 (1.13.0-beta.2: l'esercizio bloccato non riceve più saldi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($e25->id, fn () => Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $vecchia->id, 'saldo_iniziale' => 1200, 'origine' => 'manuale', 'is_applicato' => false]));
 
     expect(collect(t4v_propsSaldi($this, $s)['saldi_incassabili'] ?? [])->pluck('gestione')->all())->toBe(['CONSUNTIVO 2025']);
 
@@ -368,9 +369,10 @@ it('la pagina dei saldi nomina i saldi col lucchetto che nessun piano rate tiene
         'tipo_passaggio' => 'vendita', 'decorrenza' => '2026-03-01', 'created_at' => now(), 'updated_at' => now()]);
     Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['C']->id,
         'gestione_id' => $s['g']->id, 'saldo_iniziale' => 777, 'origine' => 'automatico', 'is_applicato' => true, 'subentro_id' => $passaggio]);
-    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
-    Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
-        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 999, 'origine' => 'manuale', 'is_applicato' => true]);
+    $e25 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
+    // Il lucchetto c'era prima della chiusura del 2025 (1.13.0-beta.2: l'esercizio bloccato non riceve più saldi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($e25->id, fn () => Saldo::create(['esercizio_id' => $e25->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['ugo']->id, 'immobile_id' => $s['unita']['A']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => 999, 'origine' => 'manuale', 'is_applicato' => true]));
 
     $props = t4v_propsSaldi($this, $s);
 

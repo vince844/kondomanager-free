@@ -139,7 +139,7 @@ final class SpeseAssegnateNelPassaggio
             }
             $piano = $r->piano_rate_id === null ? null : PianoRate::with('gestione')->find((int) $r->piano_rate_id);
             $esercizio = $piano === null ? null : $competenza->esercizioDelPiano($piano);
-            if ($esercizio === null || $esercizio->stato === 'chiuso') {
+            if ($esercizio === null || Esercizio::statoChiusoAllaScrittura($esercizio->stato)) {
                 continue;
             }
             $base = $competenza->perPiano($piano, $esercizio)?->periodi;

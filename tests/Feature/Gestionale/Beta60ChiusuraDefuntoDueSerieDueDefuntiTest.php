@@ -65,11 +65,16 @@ function b60ddScenario($test, array $erediAda = ['anna' => 30, 'bruno' => 20]): 
     $g = \App\Models\Gestione::findOrFail($gestioni[0]);
     $s->gestioni['Ordinaria'] = ['g' => $g, 'tipo' => 'ordinaria', 'pc' => PianoConto::create(['condominio_id' => $s->c->id, 'gestione_id' => $g->id, 'nome' => 'Piano dei conti'])];
     $s->voce('Ordinaria', 'Spese generali', 120000, ['Proprietà' => 100])->titolare('A', 'ugo', 'proprietario', 50)->titolare('A', 'ada', 'proprietario', 50);
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2, M4 della tappa 2 (1113 (3)): la successione con il decesso in un esercizio bloccato si rifiuta finché non si sceglie la sua data;
+    // qui il soggetto è il cancello del defunto, e il 2026 è terminato durante i passaggi (registrati al giorno del decesso).
+    $es[2026]->update(['stato' => 'terminato']);
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05');
     $subU = $s->passaggio('successione', 'A', 'ugo', null, '2026-05-01', ['eredi' => ['anna' => 30, 'bruno' => 20], 'arretrato' => 'eredi', 'riferimento' => 'anna']);
     $subA = $s->passaggio('successione', 'A', 'ada', null, '2026-05-01', ['eredi' => $erediAda, 'arretrato' => 'eredi', 'riferimento' => 'anna']);
+    // 1.13.0-beta.2: il piano di un esercizio bloccato non si genera né si ricalcola più (1117, riga P02): dopo i passaggi il 2026 torna aperto accanto
+    // al 2027, come nei dati di prima della beta.2, e la rotta del ricalcolo si prova lì.
+    $es[2026]->update(['stato' => 'aperto']);
 
     return [$s, $subU, $subA];
 }
@@ -193,9 +198,11 @@ it('controprova — due defunti sulla stessa unità, una riga non legata di Anna
     [$s, $subU, $subA] = b60ddScenario($this);
     // La porta del Wallet tiene una riga non legata per persona nell'esercizio: la seconda come la scrive l'importatore, nel 2026.
     b60ddWallet($this, $s, 'anna', B60DD_PARTE['anna']);
-    Saldo::create(['esercizio_id' => Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), 'condominio_id' => $s->c->id,
+    // La riga c'era prima della chiusura del 2026 (1.13.0-beta.2: l'esercizio bloccato non riceve più saldi).
+    $e2026 = (int) Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id');
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($e2026, fn () => Saldo::create(['esercizio_id' => $e2026, 'condominio_id' => $s->c->id,
         'anagrafica_id' => $s->persona('anna')->id, 'immobile_id' => $s->unita['A']->id, 'gestione_id' => $s->gestioni['Ordinaria']['g']->id,
-        'saldo_iniziale' => B60DD_PARTE['anna'], 'origine' => 'importato', 'is_applicato' => false]);
+        'saldo_iniziale' => B60DD_PARTE['anna'], 'origine' => 'importato', 'is_applicato' => false]));
     b60ddLegate($this, $s, $subU, 'ugo', ['bruno']);
     b60ddLegate($this, $s, $subA, 'ada', ['bruno']);
 

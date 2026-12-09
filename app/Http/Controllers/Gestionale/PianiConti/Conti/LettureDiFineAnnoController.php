@@ -34,8 +34,8 @@ class LettureDiFineAnnoController extends Controller
     {
         // Il binding della rotta tiene la voce nel piano dei conti e il piano nell'esercizio; il condominio dell'indirizzo si guarda qui.
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $pianoConto->condominio_id === (int) $condominio->id, 404);
-        if (($esercizio->stato ?? null) === 'chiuso') {
-            return back()->withErrors(['letture' => LettureDiFineAnno::ESERCIZIO_CHIUSO]);
+        if (Esercizio::statoChiusoAllaScrittura($esercizio->stato ?? null)) {
+            return back()->withErrors(['letture' => LettureDiFineAnno::esercizioChiuso($esercizio)]);
         }
         try {
             LettureDiFineAnno::salva($conto, $esercizio, $request->validated());
@@ -51,8 +51,8 @@ class LettureDiFineAnnoController extends Controller
     {
         // Il binding della rotta tiene la voce nel piano dei conti e il piano nell'esercizio; il condominio dell'indirizzo si guarda qui.
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $pianoConto->condominio_id === (int) $condominio->id, 404);
-        if (($esercizio->stato ?? null) === 'chiuso') {
-            return back()->withErrors(['letture' => LettureDiFineAnno::ESERCIZIO_CHIUSO]);
+        if (Esercizio::statoChiusoAllaScrittura($esercizio->stato ?? null)) {
+            return back()->withErrors(['letture' => LettureDiFineAnno::esercizioChiuso($esercizio)]);
         }
         LettureDiFineAnno::togli($conto, $esercizio);
 

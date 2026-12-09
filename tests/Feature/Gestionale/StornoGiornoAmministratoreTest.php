@@ -36,6 +36,7 @@ it('alle 00:30 del 01/01/2027 a Roma la rettifica dello storno ha la data del 01
     lcdEmetti($this, $s, [1], '2026-11-01');
     $this->travelTo('2026-12-10 10:00:00');
     $incasso = lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 30000], '2026-12-10');
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
 
     $this->travelTo(Carbon::parse('2027-01-01 00:30:00', 'Europe/Rome'));
     expect(now()->toDateString())->toBe('2026-12-31');

@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Movimenti;
 
+use App\Models\Esercizio;
 use App\Actions\Gestionale\Movimenti\RegistraIncassoDaTerziAction;
 use App\Helpers\DateHelper;
 use App\Models\Gestionale\Cassa;
@@ -34,7 +35,7 @@ class StoreIncassoDaTerziRequest extends FormRequest
             // `integer` prima di `exists`: un elenco al posto dell'id è un errore sul campo, non del server.
             'esercizio_id' => [
                 'bail', 'required', 'integer',
-                Rule::exists('esercizi', 'id')->where('condominio_id', $condominioId)->where('stato', 'aperto'),
+                Rule::exists('esercizi', 'id')->where('condominio_id', $condominioId)->whereIn('stato', Esercizio::SCRIVIBILI),
             ],
             'conto_id' => [
                 'bail', 'required', 'integer',
@@ -100,7 +101,7 @@ class StoreIncassoDaTerziRequest extends FormRequest
             'importo.gt' => "L'importo deve essere maggiore di zero.",
             'causale.required' => 'La causale è obbligatoria: è ciò che il registro di contabilità mostra.',
             'data_operazione.required' => 'La data dell\'incasso è obbligatoria.',
-            'data_operazione.before_or_equal' => 'Non si registra un incasso con una data futura.',
+            'data_operazione.before_or_equal' => 'La data dell\'incasso non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
         ];
     }
 }

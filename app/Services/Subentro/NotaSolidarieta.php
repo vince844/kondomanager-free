@@ -89,7 +89,10 @@ final class NotaSolidarieta
             ->whereNotNull('anagrafica_uscente_id')
             ->whereNotNull('anagrafica_entrante_id');
         if ($finestraDal !== null) {
-            $query->whereDate('decorrenza', '>=', $finestraDal->toDateString());
+            // La finestra si legge sulla data dell'atto (decisione 1130 (1); scettico della tappa 2, B6): un atto del 2025 registrato nel 2027, che nei conti
+            // vale dal 01/01/2027 (1113), resta un atto del 2025. Senza `data_atto` la data dell'atto è la decorrenza (`Subentro::dataDellAtto`).
+            $dal = $finestraDal->toDateString();
+            $query->where(fn ($q) => $q->whereDate('data_atto', '>=', $dal)->orWhere(fn ($q) => $q->whereNull('data_atto')->whereDate('decorrenza', '>=', $dal)));
         }
         if ($entrante !== null) {
             $query->where('anagrafica_entrante_id', $entrante->id);
@@ -100,7 +103,11 @@ final class NotaSolidarieta
 
         return $query->orderByDesc('decorrenza')->get()->map(function (Subentro $s) use ($condominio) {
             $decorrenza = CarbonImmutable::parse($s->decorrenza->toDateString());
-            [$corrente, $precedente] = $this->frasi->esercizi($condominio, $decorrenza);
+            // Decisione 1113: gli esercizi della solidarietà sono quelli dell'anno dell'atto, anche quando nei conti il passaggio vale dall'in corso. Dalla
+            // data dell'atto anche il taglio della riserva («sorti prima del …») e il giorno da cui chi compra e chi vende rispondono in solido (art. 67):
+            // 1130 (1), scettico della tappa 2, B6. La decorrenza resta per il conguaglio, che nei conti è di quel giorno.
+            $atto = CarbonImmutable::parse($s->dataDellAtto()->toDateString());
+            [$corrente, $precedente] = $this->frasi->esercizi($condominio, $atto);
             // Testi T4 della Fase 1-bis (beta.38): nella riserva il residuo di chi vende ha due parti. I contributi sorti prima
             // dell'atto sono l'arretrato su cui decide l'amministratore (art. 63 co. 4, decisione 28.2); quelli sorti dal giorno
             // dell'atto chi vende li deve da usufruttuario, e per quelli la solidarietà è certa (art. 67 ult. co.). Tutti
@@ -109,7 +116,7 @@ final class NotaSolidarieta
             // spesa deliberata quando chi vende era proprietario pieno è arretrato anche se la rata scade dopo l'atto.
             $riserva = $s->riservaUsufrutto();
             $coppia = $this->coppiaDellEntrante($s);
-            $allAtto = $riserva ? $this->residuoAllAtto((int) $s->anagrafica_uscente_id, (int) $s->immobile_id, $decorrenza->toDateString(), $coppia) : null;
+            $allAtto = $riserva ? $this->residuoAllAtto((int) $s->anagrafica_uscente_id, (int) $s->immobile_id, $atto->toDateString(), $coppia) : null;
             // Fuori dalla riserva la coppia toglie dal non pagato di ogni gestione; nella riserva il punto aperto resta com'è.
             $aperto = $allAtto === null ? $this->residuoAperto((int) $s->anagrafica_uscente_id, (int) $s->immobile_id, $coppia) : ['lordo' => $allAtto['prima'], 'netto' => $allAtto['prima'], 'coperto' => 0];
             $residuo = $aperto['netto'];
@@ -119,10 +126,10 @@ final class NotaSolidarieta
             // Con sole quote ordinarie il criterio è la scadenza, e la frase dice quella; con una straordinaria fra le non
             // pagate dice «sorti», e in fondo il criterio.
             $criterio = $allAtto !== null && $allAtto['straordinarie'];
-            $alGiorno = $decorrenza->locale('it')->translatedFormat('j F Y');
+            $alGiorno = $atto->locale('it')->translatedFormat('j F Y');
             $primaDellAtto = $riserva ? ($criterio ? ' per contributi sorti prima del ' : ' con scadenza prima del ') . $alGiorno : '';
 
-            $conLaCoppia = fn (int $lordo, int $coperto) => $this->parentesiDellaCoppia($lordo, $coperto, $chiCompraNome, $alGiorno);
+            $conLaCoppia = fn (int $lordo, int $coperto) => $this->parentesiDellaCoppia($lordo, $coperto, $chiCompraNome, $decorrenza->locale('it')->translatedFormat('j F Y'));
             $legate = $this->fraseDelleLegate($s, $chiCompraNome);
             $residuoFrase = $residuo > 0
                 ? sprintf('a nome di %s risultano oggi %s non pagati su questa unità%s%s', $s->uscente?->nome ?? 'chi è uscito', MoneyHelper::format($residuo), $conLaCoppia($aperto['lordo'], $aperto['coperto']), $primaDellAtto)
@@ -132,7 +139,9 @@ final class NotaSolidarieta
             // ult. co.). La nota nomina gli usufruttuari solo quando l'usufrutto grava con certezza sulla quota venduta; se no
             // dice «l'usufruttuario della quota acquistata», senza nomi: le righe non dicono su quale quota stia ciascun
             // usufrutto. Nella vendita piena l'usufruttuario non c'è, e il testo resta quello di sempre.
-            $usufruttuari = ! $riserva && $s->tipologia === 'nuda_proprietario' ? $this->usufruttuariAlla($s, $decorrenza) : ['nomi' => [], 'certi' => false];
+            // Gli usufruttuari al giorno dell'atto, da cui la frase dice che rispondono in solido, non alla decorrenza nei conti (il 01/01/2027
+            // di un atto del 2026 bloccato, quando l'usufrutto può essere già finito).
+            $usufruttuari = ! $riserva && $s->tipologia === 'nuda_proprietario' ? $this->usufruttuariAlla($s, $atto) : ['nomi' => [], 'certi' => false];
             $chiCompra = $s->entrante?->nome ?? 'chi è entrato';
             $conUsufruttuario = match (true) {
                 $usufruttuari['nomi'] === [] => '',
@@ -178,6 +187,16 @@ final class NotaSolidarieta
                 'residuo_lordo_cents' => $aperto['lordo'],
                 'coppia_cents' => array_sum($coppia),
                 'testo'         => $testo,
+                // La 1232 (2), a schema, per l'estratto conto: con la riserva di usufrutto resta il testo, che ha due periodi e due articoli.
+                'schema'        => $riserva ? null : [
+                    'titolo'   => ($s->immobile?->nome ?? 'L\'unità') . ': chi risponde anche per ' . ($s->tipo_passaggio === 'vendita' ? 'chi ha venduto' : 'chi è uscito'),
+                    'riga'     => sprintf('Per il %s e il %s il condominio può chiedere a %s ciò che %s non ha pagato su questa unità (art. 63, co. 4, disp. att. c.c.)',
+                        $precedente, $corrente, $chiCompra, $s->uscente?->nome ?? 'chi è uscito'),
+                    'oggi'     => $residuo > 0 ? 'Oggi: ' . MoneyHelper::format($residuo) . ' non pagati' : 'Oggi: nulla di non pagato',
+                    'dettaglio' => trim(trim($conLaCoppia($aperto['lordo'], $aperto['coperto'])), '()') ?: null,
+                    'note'     => trim($legate . $conUsufruttuario) ?: null,
+                    'regresso' => 'Chi paga per l\'altro se lo fa rendere, salvo accordi diversi nell\'atto.',
+                ],
             ];
         })->values()->all();
     }
@@ -213,14 +232,14 @@ final class NotaSolidarieta
      *
      * @return array{nomi: list<string>, certi: bool}
      */
-    private function usufruttuariAlla(Subentro $s, CarbonImmutable $decorrenza): array
+    private function usufruttuariAlla(Subentro $s, CarbonImmutable $atto): array
     {
         if ($s->immobile === null) {
             return ['nomi' => [], 'certi' => false];
         }
         [$usufrutti, $nude] = $s->immobile->titolarita()->with('anagrafica')->whereIn('tipologia', ['usufruttuario', 'nuda_proprietario'])
             ->orderBy('anagrafica_immobile.id')->get()
-            ->filter(fn (TitolaritaImmobile $t) => $t->inCorsoIl($decorrenza))
+            ->filter(fn (TitolaritaImmobile $t) => $t->inCorsoIl($atto))
             ->partition(fn (TitolaritaImmobile $t) => $t->tipologia === 'usufruttuario');
         $quoteTornano = abs((float) $usufrutti->sum(fn ($t) => (float) $t->quota) - (float) $nude->sum(fn ($t) => (float) $t->quota)) < 0.005;
         $unoSolo = $usufrutti->pluck('anagrafica_id')->unique()->count() === 1 || $nude->pluck('anagrafica_id')->unique()->count() === 1;

@@ -48,6 +48,8 @@ import { oggiLocale } from '@/lib/giorno';
 import vSelect from 'vue-select';
 import { saldoNettoMovimenti } from '@/lib/gestionale/pianiRate/budgetMovements';
 import TestaDelPianoStraordinario from '@/components/gestionale/pianiRate/TestaDelPianoStraordinario.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import type { FondoSpecialeDelPiano, UrgenzaDelPiano } from '@/lib/gestionale/pianiRate/testaDelPiano';
 import { blocchiMessaggio, messaggioArticolato } from '@/lib/gestionale/pianiRate/blocchiMessaggio';
 import { RIGHE_VISIBILI, etichettaBadge, fraseUnitaSenzaMillesimo, gruppiPerCausa, quoteConCifra as conCifra, rigaDellaVoce, totaleConSegno, type GruppoPerCausa, type QuotaNonAssegnata, type VoceConQuote } from '@/lib/gestionale/pianiRate/quoteNonAssegnate';
@@ -77,6 +79,8 @@ const props = defineProps<{
    * `passaggi` sono quelli del conguaglio, che va sotto l'ultima ragione. Null se il piano si riscrive.
    */
   fermo_del_piano?: { ragioni: string[]; passaggi: string[]; rimedi: string[] } | null;
+  /** Il piano di un anno che non è in corso (decisione 1117): la frase del rifiuto, «Il piano è dell'esercizio «…», terminato: …». Null nell'in corso. */
+  piano_dell_anno_fermo?: string | null;
   /**
    * Il piano contiene una voce di spesa con un importo negativo, che il motore addebita in positivo: nomina la voce con la cifra e dice le
    * strade, tutte (nessuna è già scelta). C'è in ogni stato del piano e non spegne niente: il cestino dipende da `fermo_del_piano`.
@@ -612,6 +616,7 @@ const formEmissione = useForm({
 const openEmissionModal = () => {
     if (selectedRateIds.value.length === 0) return;
     formEmissione.rate_ids = selectedRateIds.value;
+    formEmissione.clearErrors();
     isEmissionModalOpen.value = true;
 };
 
@@ -646,6 +651,12 @@ const submitEmissione = () => {
             showFeedback(esito?.titolo ?? 'Emissione completata', suggerimento ? `${base}\n\n${suggerimento}` : base, false, flash?.message?.type === 'warning');
         },
         onError: (errors) => {
+            // Il rifiuto «apri il 2027» (decisione 1125): la data di registrazione è oltre la fine dell'esercizio in corso. La finestra dell'emissione
+            // si riapre con il riquadro comune sotto la data: si cambia la data o si apre il nuovo esercizio.
+            if (fraseDaAprire(errors)) {
+                isEmissionModalOpen.value = true;
+                return;
+            }
             console.error("Errore emissione:", errors);
             const flashError = page.props.flash.message?.type === 'error' ? page.props.flash.message.message : null;
             const msg = flashError || Object.values(errors)[0] || "Si è verificato un errore imprevisto.";
@@ -966,7 +977,30 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
   { title: 'Dettaglio', href: '#' },
 ]);
 
-const pageGuides = [
+/**
+ * Le schede in testa. Sul piano di un anno che non è in corso (decisione 1117) le prime due non suggeriscono «Ricalcola» e l'approvazione, che il server
+ * rifiuta: dicono perché il piano non si cambia e che cosa resta (la (n) della prova insieme della 1.13.0-beta.2).
+ */
+const schedaDegliIncassi = {
+    title: 'Stato Incassi',
+    description: 'Monitora costantemente il saldo netto. Le rate emesse si incassano da «Incassi», nei movimenti.',
+    icon: PieChart,
+    colorVariant: 'amber' as const,
+    // La voce del menu dei movimenti dove si registrano gli incassi delle rate (Coda 464): il registro di contabilità ha solo l'elenco e la stampa.
+    link: { label: 'Vai agli incassi rate', href: generatePath('gestionale/:condominio/movimenti-rate', { condominio: props.condominio.id }) }
+};
+const pageGuides = props.piano_dell_anno_fermo ? [
+  { title: 'Il suo anno', description: props.piano_dell_anno_fermo, icon: Lock, colorVariant: 'slate' as const },
+  {
+    title: 'Che cosa resta',
+    description: props.piano_dell_anno_fermo.includes('terminato')
+      ? 'Gli incassi, le emissioni delle rate, i solleciti e gli accordi di rientro, che recuperano le rate non pagate. «Ricalcola», lo stato e l\'eliminazione no.'
+      : 'Niente si cambia più: lo stato, i capitoli e le rate restano come sono.',
+    icon: ShieldCheck,
+    colorVariant: 'emerald' as const,
+  },
+  schedaDegliIncassi,
+] : [
   {
     title: 'Verifica Dati',
     description: 'Controlla che i capitoli di spesa siano allineati ai preventivi prima di procedere. Se noti discrepanze, usa la funzione "Ricalcola".',
@@ -979,14 +1013,7 @@ const pageGuides = [
     icon: ShieldCheck,
     colorVariant: 'emerald' as const
   },
-  {
-    title: 'Stato Incassi',
-    description: 'Monitora costantemente il saldo netto. Le rate emesse si incassano da «Incassi», nei movimenti.',
-    icon: PieChart,
-    colorVariant: 'amber' as const,
-    // La voce del menu dei movimenti dove si registrano gli incassi delle rate (Coda 464): il registro di contabilità ha solo l'elenco e la stampa.
-    link: { label: 'Vai agli incassi rate', href: generatePath('gestionale/:condominio/movimenti-rate', { condominio: props.condominio.id }) }
-  }
+  schedaDegliIncassi,
 ];
 
 const showGuideDettaglio = ref(false);
@@ -1092,6 +1119,9 @@ const printRipartoCapitoli = () => {
         @open-text-guide="openGuide"
       >
       </PageHeaderGuide>
+
+      <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+      <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
 
       <p v-if="distribuzionePreventivo" class="mt-2 text-sm text-muted-foreground" data-testid="distribuzione-preventivo">
         Distribuzione del preventivo: <strong class="tabular-nums">{{ distribuzionePreventivo }}</strong>
@@ -1511,9 +1541,9 @@ const printRipartoCapitoli = () => {
                                     class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
                                     :class="[
                                         switchState ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-neutral-700',
-                                        (isProcessingStatus || (switchState && props.ratePure.some(r => r.is_emessa))) ? 'opacity-50 cursor-not-allowed' : ''
+                                        (isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) ? 'opacity-50 cursor-not-allowed' : ''
                                     ]"
-                                    :disabled="isProcessingStatus || (switchState && props.ratePure.some(r => r.is_emessa))"
+                                    :disabled="isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))"
                                     @click="toggleStatoPiano(!switchState)"
                                     role="switch"
                                     :aria-checked="switchState"
@@ -1538,15 +1568,22 @@ const printRipartoCapitoli = () => {
                                 </button>
                                 <Label 
                                     class="hidden 2xl:inline-block text-sm font-medium whitespace-nowrap cursor-pointer select-none"
-                                    :class="{'opacity-50 cursor-not-allowed': isProcessingStatus || (switchState && props.ratePure.some(r => r.is_emessa))}"
-                                    @click="!(isProcessingStatus || (switchState && props.ratePure.some(r => r.is_emessa))) && toggleStatoPiano(!switchState)"
+                                    :class="{'opacity-50 cursor-not-allowed': isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))}"
+                                    @click="!(isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) && toggleStatoPiano(!switchState)"
                                 >
                                     {{ switchState ? 'Approvato' : 'Bozza' }}
                                 </Label>
                             </div>
                         </HoverCardTrigger>
                         <HoverCardContent class="w-80 z-50">
-                            <div v-if="switchState && props.ratePure.some(r => r.is_emessa)" class="space-y-3">
+                            <!-- La (l) della prova insieme della 1.13.0-beta.2: sul piano di un anno che non è in corso il motivo è l'anno, non le emissioni. -->
+                            <div v-if="piano_dell_anno_fermo" class="space-y-3" data-testid="interruttore-anno-fermo">
+                                <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-neutral-300">
+                                    <Lock class="w-4 h-4 text-slate-500" /> Lo stato non cambia
+                                </h4>
+                                <p class="text-sm text-slate-600 dark:text-neutral-300">{{ piano_dell_anno_fermo }}</p>
+                            </div>
+                            <div v-else-if="switchState && props.ratePure.some(r => r.is_emessa)" class="space-y-3">
                                 <h4 class="text-sm font-semibold flex items-center gap-2 text-amber-700 dark:text-amber-300">
                                     <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400" /> Azione bloccata
                                 </h4>
@@ -2377,6 +2414,7 @@ const printRipartoCapitoli = () => {
             <div class="grid gap-2 mb-2">
                 <Label>Data registrazione</Label>
                 <Input type="date" v-model="formEmissione.data_emissione" />
+                <RifiutoEsercizioDaAprire solo-rifiuto :errore="fraseDaAprire(formEmissione.errors)" :condominio-id="props.condominio.id" />
             </div>
             <div class="grid gap-2 mb-3">
                 <Label>Causale contabile (Opzionale)</Label>

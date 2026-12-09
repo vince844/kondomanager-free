@@ -143,6 +143,8 @@ class PianoRateQuoteService
         }
 
         $pianoRate->loadMissing(['capitoli.tabelleMillesimali', 'capitoli.sottoconti.tabelleMillesimali']);
+        // Il piano di un esercizio fotografato chiede il preventivo di quell'esercizio, non quello dell'esercizio dopo (decisione 1122).
+        \App\Services\Gestionale\ImportoDellaVoce::sulPiano($pianoRate);
 
         $spese = 0;
         $entrate = 0;

@@ -56,7 +56,7 @@ function smDate(array $s, string $alla): array
     return $esito;
 }
 
-function smEsercizio(array $s, string $nome, string $dal, string $al, string $stato = 'chiuso'): Esercizio
+function smEsercizio(array $s, string $nome, string $dal, string $al, string $stato = 'bloccato'): Esercizio
 {
     return Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => $nome, 'data_inizio' => $dal, 'data_fine' => $al, 'stato' => $stato]);
 }

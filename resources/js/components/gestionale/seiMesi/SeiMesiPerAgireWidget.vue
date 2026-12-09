@@ -154,13 +154,14 @@ const spiegazione = (p: PersonaDellaRiga) => [p.torna, ...(p.passo.note ?? []), 
 // Le rate senza la data dei sei mesi: la riga si apre con la freccia, come quella di un esercizio.
 const senzaDataAperta = ref(false);
 const personeSenzaData = computed<PersonaSenzaData[]>(() => props.seiMesi.senza_data?.righe ?? []);
-/** Dove porta la prossima azione di un perché: i saldi con la finestra sulla persona, l'esercizio nuovo, il piano rate, l'estratto conto. */
+/** Dove porta la prossima azione di un perché: i saldi con la finestra sulla persona, l'apertura del nuovo esercizio, il piano rate, l'estratto conto. */
 function indirizzoAzione(p: PersonaSenzaData, m: MotivoSenzaData): string {
     switch (m.azione.tipo) {
         case 'origine':
             return rotta('saldi.index', { origine_di: p.anagrafica_id });
-        case 'esercizio':
-            return rotta('esercizi.create');
+        // L'esercizio che manca dopo quello in corso si apre dalla porta dell'apertura, «Apri il 2027» come nell'elenco degli esercizi.
+        case 'apertura':
+            return rotta('esercizi.apertura');
         case 'piano':
             return m.azione.piano?.esercizio_id
                 ? rotta('esercizi.piani-rate.show', { esercizio: m.azione.piano.esercizio_id, pianoRate: m.azione.piano.id })

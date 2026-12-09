@@ -46,6 +46,7 @@ import type { BreadcrumbItem } from '@/types';
 import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
 import LaDeliberaOLUrgenza from '@/components/gestionale/pianiRate/LaDeliberaOLUrgenza.vue';
 import { campiDellUrgenza } from '@/lib/gestionale/pianiRate/urgenza';
+import { eserciziDeiSaldi, saldiCheEntrano, type AltroEsercizioDeiSaldi } from '@/lib/gestionale/pianiRate/saldiDiAltriEsercizi';
 import { oggiLocale } from '@/lib/giorno';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import { nomeDelPianoPreparato } from '@/lib/assemblee/pianoStraordinario';
@@ -94,6 +95,8 @@ interface SaldoDettaglio {
   importo: number;
   is_debito: boolean;
   immobile_id?: number;
+  /** L'esercizio del saldo: la riga «includili» toglie dalla card quelli degli esercizi senza spunta (decisione 1106). */
+  esercizio_id?: number | null;
   ripartizione_mode: ModoDelPregresso;
   ripartizioni_custom: { anagrafica_id: number; importo: string | number }[];
   /**
@@ -120,6 +123,8 @@ const props = defineProps<{
     gestione_utilizzatrice?: any
     is_primo_anno?: boolean
     has_movimenti?: boolean
+    /** Decisione 1106: i saldi liberi di altri esercizi, a parte, per la riga «includili» (già spuntata). */
+    altri_esercizi?: AltroEsercizioDeiSaldi[]
   }
   hasPianoEsistente?: boolean
   anagraficheDisponibili: { id: number, nome: string }[]
@@ -192,6 +197,17 @@ const capitoliDisponibili = ref<Capitolo[]>([]);
 const isLoadingCapitoli = ref(false);
 const capitoliDettaglio = ref<CapitoloDettaglio[]>([]);
 const saldiDettaglio = ref<SaldoDettaglio[]>([]);
+// Decisione 1106: tutti i saldi liberi della gestione, e gli esercizi a cui l'amministratore ha tolto la spunta di «includili». La card
+// (`saldiDettaglio`) tiene gli stessi oggetti senza quelli degli esercizi tolti, così un riparto a mano resta se la spunta torna.
+const saldiDellaGestione = ref<SaldoDettaglio[]>([]);
+const eserciziDeiSaldiTolti = ref<number[]>([]);
+const altriEserciziDeiSaldi = computed(() => (form.gestione_id ? props.saldoInfo.altri_esercizi ?? [] : []));
+function includiEsercizioDeiSaldi(esercizioId: number, incluso: boolean) {
+  eserciziDeiSaldiTolti.value = incluso
+    ? eserciziDeiSaldiTolti.value.filter((id) => id !== esercizioId)
+    : [...eserciziDeiSaldiTolti.value.filter((id) => id !== esercizioId), esercizioId];
+  saldiDettaglio.value = saldiCheEntrano(saldiDellaGestione.value, eserciziDeiSaldiTolti.value);
+}
 const isLoadingSaldi = ref(false);
 const isModaleSaldiAperta = ref(false);
 const { euro } = useCurrencyFormatter({ fromCents: false });
@@ -734,6 +750,8 @@ const saldoGestioneCorrente = computed(() => {
 // --- WATCHERS ---
 watch(() => form.gestione_id, async (newId) => {
   saldiDettaglio.value = [];
+  saldiDellaGestione.value = [];
+  eserciziDeiSaldiTolti.value = [];
   fuoriDalCarrello.value = null;
   if (!newId) return;
 
@@ -846,13 +864,15 @@ const caricaDettagliGestione = async (idGestione: string | number, caricaAncheSa
           gestione: idGestione
         }));
 
-        saldiDettaglio.value = resSaldi.data.map((s: any) => ({
+        saldiDellaGestione.value = resSaldi.data.map((s: any) => ({
           ...s,
           ripartizione_mode: 'automatica',
           ripartizioni_custom: [],
           alla_data: null,
         }));
+        saldiDettaglio.value = saldiCheEntrano(saldiDellaGestione.value, eserciziDeiSaldiTolti.value);
     } else {
+        saldiDellaGestione.value = [];
         saldiDettaglio.value = [];
     }
 
@@ -1180,6 +1200,8 @@ const submit = () => {
     ...dati,
     distribuzione_rate: !props.precompilato ? form.distribuzione_rate : null,
     pesi_rate: !props.precompilato && form.distribuzione_rate ? pesiRate.value : [],
+    // Decisione 1106: gli esercizi dei saldi spuntati in «includili»; senza righe non si manda (il piano fa come prima).
+    esercizi_dei_saldi: eserciziDeiSaldi(altriEserciziDeiSaldi.value, eserciziDeiSaldiTolti.value),
     ...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? '') })).post(route(...generateRoute(
     'gestionale.esercizi.piani-rate.store',
     { condominio: props.condominio.id, esercizio: props.esercizio.id }
@@ -1493,6 +1515,19 @@ const submit = () => {
               </template>
             </div>
             <!-- ── FINE BANNER ────────────────────────────────────────────── -->
+
+            <!-- Decisione 1106: i saldi liberi di altri esercizi, a parte e già spuntati. Spuntati entrano nel piano con il loro esercizio; senza spunta
+                 restano liberi, e la card qui sopra non li conta. -->
+            <div v-if="altriEserciziDeiSaldi.length > 0 && !isLoadingSaldi" class="space-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-950"
+                 data-testid="saldi-altri-esercizi">
+              <label v-for="altro in altriEserciziDeiSaldi" :key="altro.esercizio_id" class="flex cursor-pointer items-start gap-2 text-sm text-slate-700 dark:text-slate-300"
+                     :data-testid="`includili-${altro.esercizio_id}`">
+                <Checkbox :model-value="!eserciziDeiSaldiTolti.includes(altro.esercizio_id)" class="mt-0.5"
+                          @update:model-value="(v: boolean | 'indeterminate') => includiEsercizioDeiSaldi(altro.esercizio_id, v === true)" />
+                <span>{{ altro.frase }}</span>
+              </label>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Spuntati, entrano nel piano con il loro esercizio; senza spunta restano liberi per un altro piano.</p>
+            </div>
 
             <div v-if="mostraDistribuzioneSaldo" class="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">

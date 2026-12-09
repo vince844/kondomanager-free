@@ -148,7 +148,7 @@ function crgsEmetti($test, array $s, array $numeri, string $data)
 }
 
 /**
- * L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-268, come `lda49EmettiComeLa110`): salta le
+ * L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-283, come `lda49EmettiComeLa110`): salta le
  * quote ≤ 0, scrive in DARE l'importo intero delle altre, chiude su «Gestione rate» e «Passate gestioni», cancella la testata
  * rimasta senza righe e segna «emessa» ogni rata richiesta.
  */

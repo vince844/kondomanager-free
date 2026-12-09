@@ -39,15 +39,18 @@ function mConto(int $condominioId, string $codice, string $nome, string $tipo, s
 
 function mScrittura(array $ctx, Esercizio $esercizio, string $data, int $contoDare, int $contoAvere, int $importo, string $causale, string $tipo = 'regolazione_immediata', ?int $cassaDare = null, ?int $cassaAvere = null): ScritturaContabile
 {
-    $sc = ScritturaContabile::create([
-        'condominio_id' => $ctx['condominio']->id, 'esercizio_id' => $esercizio->id, 'gestione_id' => $ctx['gestione']->id,
-        'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $causale,
-        'tipo_movimento' => $tipo, 'stato' => 'registrata',
-    ]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoDare, 'cassa_id' => $cassaDare, 'tipo_riga' => 'dare', 'importo' => $importo]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoAvere, 'cassa_id' => $cassaAvere, 'tipo_riga' => 'avere', 'importo' => $importo]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($esercizio->id, function () use ($ctx, $esercizio, $data, $contoDare, $contoAvere, $importo, $causale, $tipo, $cassaDare, $cassaAvere) {
+        $sc = ScritturaContabile::create([
+            'condominio_id' => $ctx['condominio']->id, 'esercizio_id' => $esercizio->id, 'gestione_id' => $ctx['gestione']->id,
+            'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $causale,
+            'tipo_movimento' => $tipo, 'stato' => 'registrata',
+        ]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoDare, 'cassa_id' => $cassaDare, 'tipo_riga' => 'dare', 'importo' => $importo]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $contoAvere, 'cassa_id' => $cassaAvere, 'tipo_riga' => 'avere', 'importo' => $importo]);
 
-    return $sc;
+        return $sc;
+    });
 }
 
 /**
@@ -71,7 +74,7 @@ function mScenario(): array
 {
     $condominio = Condominio::factory()->create();
     $inizio = now()->subMonthNoOverflow()->startOfMonth();
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso', 'nome' => 'Esercizio 2025']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato', 'nome' => 'Esercizio 2025']);
     $corrente = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => $inizio->format('Y-m-d'), 'data_fine' => $inizio->copy()->addYear()->subDay()->format('Y-m-d'), 'stato' => 'aperto', 'nome' => 'Corrente']);
     $gestione = Gestione::factory()->create(['condominio_id' => $condominio->id]);
     $ctx = ['condominio' => $condominio, 'gestione' => $gestione];

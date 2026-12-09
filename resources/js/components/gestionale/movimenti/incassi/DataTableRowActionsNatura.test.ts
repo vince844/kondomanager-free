@@ -30,6 +30,7 @@ const stubs = {
     DropdownMenuLabel: { template: '<div><slot /></div>' },
     DropdownMenuSeparator: { template: '<hr />' },
     RicevutaDialog: true,
+    RifiutoEsercizioDaAprire: { name: 'RifiutoEsercizioDaAprire', props: ['errore', 'condominioId'], template: '<div v-if="errore" data-rifiuto-da-aprire>{{ errore }}</div>' },
     ConfirmDialog: {
         props: ['modelValue', 'disabled', 'loading'],
         emits: ['confirm'],
@@ -133,11 +134,12 @@ describe('la natura dello storno', () => {
     });
 
     test('l\'esercizio della data chiuso: la conferma lo dice prima', async () => {
-        axiosGet.mockResolvedValue(risposta({ errore_registrazione: { vale_dal: '2027-01-15', esercizio_chiuso: true }, versamento_tornato: { vale_dal: '2027-01-15' } }));
+        // 1.13.0-beta.2: l'errore in un anno approvato o bloccato va nell'in corso dal suo primo giorno (1096).
+        axiosGet.mockResolvedValue(risposta({ errore_registrazione: { vale_dal: '2027-01-01', esercizio_chiuso: true }, versamento_tornato: { vale_dal: '2027-01-15' } }));
         const w = monta();
         await apri(w);
 
-        expect(w.find('[data-conferma]').text()).toContain('L\'esercizio che contiene la data del versamento è chiuso, o non c\'è: se è una registrazione sbagliata, lo storno vale da oggi, 15/01/2027.');
+        expect(w.find('[data-conferma]').text()).toContain('L\'esercizio che contiene la data del versamento è approvato o bloccato, o non c\'è: se è una registrazione sbagliata, lo storno vale dal 01/01/2027.');
     });
 
     test('una risposta arrivata dopo la riapertura non riscrive le date della finestra nuova', async () => {
@@ -166,5 +168,21 @@ describe('la natura dello storno', () => {
         await flushPromises();
 
         expect(w.find('[data-conferma]').text()).toContain('Scegli perché storni questo incasso.');
+    });
+
+    test('il rifiuto «apri il 2027» (decisione 1125): nella finestra il riquadro comune con il pulsante, non la riga rossa', async () => {
+        const frase = 'Il 04/01/2027 non cade in nessun esercizio: il 2026 è finito il 31/12/2026. Apri il 2027 e registra di nuovo.';
+        axiosGet.mockResolvedValue(risposta());
+        routerPost.mockImplementation((_u: string, _d: unknown, opzioni: any) => { opzioni.onError({ esercizio_da_aprire: frase }); opzioni.onFinish?.(); });
+        const w = monta();
+        await apri(w);
+        await scelta(w, 'versamento_tornato').setValue(true);
+        await conferma(w).trigger('click');
+        await flushPromises();
+
+        const riquadro = w.findComponent({ name: 'RifiutoEsercizioDaAprire' });
+        expect(riquadro.props('errore')).toBe(frase);
+        expect(riquadro.props('condominioId')).toBe(3);
+        expect(w.find('[data-conferma]').text().split(frase).length - 1).toBe(1);
     });
 });

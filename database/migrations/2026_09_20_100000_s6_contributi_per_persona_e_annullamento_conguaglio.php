@@ -37,7 +37,9 @@ return new class extends Migration
     public function up(): void
     {
         if (Schema::hasTable('contributi_versati')) {
-            if (! $this->indiceEsiste('contributi_versati', self::NUOVO)) {
+            // Dalla 1.13.0-beta.2 il vincolo è per persona ed esercizio (decisione 1144, `2026_12_07_100000_contributi_versati_indice_con_esercizio`):
+            // rieseguita dopo, questa non rimette il vincolo per persona, che rifiuterebbe le righe di Bianchi del 2026 e del 2027.
+            if (! $this->indiceEsiste('contributi_versati', self::NUOVO) && ! $this->indiceEsiste('contributi_versati', 'cv_target_immobile_persona_esercizio_unique')) {
                 Schema::table('contributi_versati', function (Blueprint $table) {
                     $table->unique(['target_type', 'target_id', 'immobile_id', 'anagrafica_id'], self::NUOVO);
                 });

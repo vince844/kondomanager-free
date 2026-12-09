@@ -315,18 +315,19 @@ it('«Annulla la segnatura» senza scrittura: con la data in un esercizio chiuso
     expect(vfAvvisoDellAnnullamento($this, $ctx, $senza))->toBe('Il 16/07/2026 è nell\'esercizio «Esercizio 2026», con il rendiconto approvato il 15/03/2027:'
         .' le stampe di quell\'esercizio rifatte da ora mostreranno la ritenuta da versare.');
 
-    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'chiuso']);
-    expect(vfAvvisoDellAnnullamento($this, $ctx, $senza))->toBe('Il 16/07/2026 è nell\'esercizio «Esercizio 2026», che è chiuso, con il rendiconto approvato il'
+    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'bloccato']);
+    // Dalla 1.13.0-beta.2 l'avviso dice lo stato vero (gruppo D della tabella stato × azione), non «chiuso».
+    expect(vfAvvisoDellAnnullamento($this, $ctx, $senza))->toBe('Il 16/07/2026 è nell\'esercizio «Esercizio 2026», che è bloccato, con il rendiconto approvato il'
         .' 15/03/2027: le stampe di quell\'esercizio rifatte da ora mostreranno la ritenuta da versare.');
     DB::table('rendiconto_versioni')->delete();
-    expect(vfAvvisoDellAnnullamento($this, $ctx, $senza))->toBe('Il 16/07/2026 è nell\'esercizio «Esercizio 2026», che è chiuso:'
+    expect(vfAvvisoDellAnnullamento($this, $ctx, $senza))->toBe('Il 16/07/2026 è nell\'esercizio «Esercizio 2026», che è bloccato:'
         .' le stampe di quell\'esercizio rifatte da ora mostreranno la ritenuta da versare.');
 
     // Con la scrittura lo storno ha la sua data, e il passato non cambia: nessun avviso.
     DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'aperto']);
     vfSegna($this, $ctx, $bozza->fresh(), [$pLuglio], ['data_versamento' => '2026-07-20'])->assertSessionHasNoErrors();
     $con = DelegaF24::where('origine', DelegaF24::ORIGINE_FUORI)->whereNotNull('scrittura_contabile_id')->sole();
-    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'bloccato']);
     expect(vfAvvisoDellAnnullamento($this, $ctx, $con))->toBeNull();
 });
 
@@ -392,9 +393,10 @@ it('il doppio invio scrive una volta; una delega confermata o versata, una riten
     vfSegna($this, $ctx, $bozza, [$pGiugno, $pLuglio])->assertSessionHasErrors(['pagamenti']);
 
     // Una data in un esercizio chiuso (dopo il pagamento: prima non si accetta): con l'uscita no, «È già nel programma» sì.
-    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $ctx[1]->id)->update(['stato' => 'bloccato']);
     vfSegna($this, $ctx, $bozza, [$pLuglio], ['data_versamento' => '2026-07-16'])
-        ->assertSessionHasErrors(['uscita' => 'Il 16/07/2026 è nell\'esercizio «Esercizio 2026», che è chiuso: l\'uscita dalla banca non si registra più. Scegli «È già nel programma».']);
+        // F02 (1.13.0-beta.2): la frase dice lo stato vero.
+        ->assertSessionHasErrors(['uscita' => 'Il 16/07/2026 è nell\'esercizio «Esercizio 2026», bloccato: l\'uscita dalla banca non si registra più. Scegli «È già nel programma».']);
     vfSegna($this, $ctx, $bozza, [$pLuglio], ['data_versamento' => '2026-07-16', 'uscita' => 'gia_nel_programma', 'conto_corrente_id' => null])
         ->assertRedirect()->assertSessionHasNoErrors();
     expect(DelegaF24::where('origine', DelegaF24::ORIGINE_FUORI)->count())->toBe(2);

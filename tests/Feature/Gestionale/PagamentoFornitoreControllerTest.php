@@ -307,6 +307,9 @@ test('pagina di modifica pagamento espone la lista fornitori richiesta dalla sen
         ->component('gestionale/movimenti/pagamenti/PagamentoEdit')
         ->has('fornitori')
         ->where('fornitori.0.id', $fornitore->id)
+        // La (f) della prova insieme della 1.13.0-beta.2: l'esercizio della scrittura, con le date, per l'avviso mentre si scrive.
+        ->where('esercizio_del_pagamento.nome', $pagamento->scrittura->esercizio->nome)
+        ->where('esercizio_del_pagamento.data_inizio', $pagamento->scrittura->esercizio->data_inizio->toDateString())
     );
 });
 

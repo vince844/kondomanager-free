@@ -45,6 +45,9 @@ it('le tre persone con incassi registrati dopo, un credito e uno storno: la lett
     lcdIncassa($this, $s, 'carla', [lcdQuota($s, 'carla', 1) => 30000], '2026-12-22', 5000);
     $this->travelTo('2027-01-10 11:00:00');
     lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 20000], '2026-12-20');
+    // Dalla 1.13.0-beta.2 un incasso del 03/01/2027 chiede il suo esercizio (decisione 1095): il 2027 in corso, e il 2026 terminato, che riceve ancora
+    // ciò che è datato nel suo periodo. Le righe del giornale sono le stesse di prima: la prova confronta ancora le due letture a ogni data.
+    apriIl2027((int) $s['c']->id, (int) $s['g']->id, (int) $s['e']->id);
     lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 5000], '2027-01-03');
     $this->travelTo('2027-01-15 11:00:00');
     lcdStorna($this, $s, $bianca);

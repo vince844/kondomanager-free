@@ -70,8 +70,8 @@ export function scelteDellaNatura(incasso: { importo_totale_cents: number }, ant
     }
 
     const daOggi = soloCredito
-        ? 'La compensazione è sbagliata: si toglie da oggi, perché l\'esercizio in cui è stata fatta è chiuso, o non c\'è.'
-        : 'Registrazione sbagliata: il versamento non c\'è mai stato, o va registrato di nuovo in un altro modo. Lo storno vale da oggi, perché l\'esercizio del versamento è chiuso, o non c\'è.';
+        ? 'La compensazione è sbagliata: si toglie nell\'esercizio in corso, dal suo primo giorno, perché l\'esercizio in cui è stata fatta è approvato o bloccato, o non c\'è.'
+        : 'Registrazione sbagliata: il versamento non c\'è mai stato, o va registrato di nuovo in un altro modo. Lo storno va nell\'esercizio in corso, dal suo primo giorno, perché l\'esercizio del versamento è approvato o bloccato, o non c\'è.';
 
     return scelte.map((s) => (s.valore === 'errore_registrazione' ? { ...s, titolo: daOggi } : s));
 }
@@ -86,16 +86,17 @@ export function valeDalDellaNatura(anteprima: AnteprimaStorno | null | undefined
 }
 
 /**
- * La frase che la conferma dice prima, quando l'esercizio che contiene la data del versamento è chiuso o non c'è: un errore di
- * registrazione non si retrodata lì dentro, e vale da oggi. Null altrimenti, o senza l'anteprima.
+ * La frase che la conferma dice prima, quando l'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è: un errore di
+ * registrazione non si retrodata lì dentro, e va nell'esercizio in corso dal suo primo giorno (1.13.0-beta.2, decisione 1096). Null altrimenti, o
+ * senza l'anteprima.
  */
 export function avvisoErroreFuoriEsercizio(anteprima: AnteprimaStorno | null | undefined, soloCredito = false): string | null {
     const errore = anteprima?.natura?.errore_registrazione;
     if (!errore?.esercizio_chiuso) return null;
 
     return soloCredito
-        ? `L'esercizio che contiene la data della compensazione è chiuso, o non c'è: se è sbagliata, si toglie da oggi, ${gg(errore.vale_dal)}.`
-        : `L'esercizio che contiene la data del versamento è chiuso, o non c'è: se è una registrazione sbagliata, lo storno vale da oggi, ${gg(errore.vale_dal)}.`;
+        ? `L'esercizio che contiene la data della compensazione è approvato o bloccato, o non c'è: se è sbagliata, si toglie dal ${gg(errore.vale_dal)}.`
+        : `L'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è: se è una registrazione sbagliata, lo storno vale dal ${gg(errore.vale_dal)}.`;
 }
 
 /**
@@ -103,7 +104,7 @@ export function avvisoErroreFuoriEsercizio(anteprima: AnteprimaStorno | null | u
  * legge la data dopo. Il server applica la regola lo stesso.
  */
 export const AVVISO_DATA_NON_VERIFICATA =
-    'Non si è potuto sapere da quale data vale lo storno: se l\'esercizio che contiene la data del versamento è chiuso, o non c\'è, vale da oggi anche come registrazione sbagliata. Dopo lo storno la data è scritta nella pagina dell\'incasso.';
+    'Non si è potuto sapere da quale data vale lo storno: se l\'esercizio che contiene la data del versamento è approvato o bloccato, o non c\'è, vale dal primo giorno dell\'esercizio in corso anche come registrazione sbagliata. Dopo lo storno la data è scritta nella pagina dell\'incasso.';
 
 /**
  * L'importo dell'incasso, in centesimi interi, come lo manda il server (`importo_totale_cents`). Fino alla beta.48 la pagina

@@ -151,10 +151,13 @@ class RegistraAperturaCassaAction
             $contiene = (clone $esercizi)->whereDate('data_inizio', '<=', $giorno)->whereDate('data_fine', '>=', $giorno)->first();
 
             if (! $contiene) {
-                throw ValidationException::withMessages(['saldo_al' => 'Nessun esercizio di questo condominio contiene questa data: scegli un giorno dell\'esercizio aperto.']);
+                // La data in gg/mm/aaaa e l'esercizio «in corso», come le altre frasi della 1.13.
+                throw ValidationException::withMessages(['saldo_al' => 'Il ' . \Illuminate\Support\Carbon::parse($giorno)->format('d/m/Y')
+                    . ' non cade in nessun esercizio di questo condominio: scegli un giorno dell\'esercizio in corso.']);
             }
-            if ($contiene->stato === 'chiuso') {
-                throw ValidationException::withMessages(['saldo_al' => 'Questa data cade nell\'esercizio «'.$contiene->nome.'», che è chiuso: scegli un giorno dell\'esercizio aperto.']);
+            if ($contiene->chiusoAllaScrittura()) {
+                // Lo stato in parole, come le altre frasi della 1.13 (decisione 1082; scettico della tappa 2, B5).
+                throw ValidationException::withMessages(['saldo_al' => 'Questa data cade nell\'esercizio '.$contiene->nomeEStato().': scegli un giorno dell\'anno in corso.']);
             }
 
             return [$contiene, $giorno];

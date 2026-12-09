@@ -275,8 +275,10 @@ final class RipianamentoDelDeficit
     {
         $dove = 'Il debito ereditato verso ' . $limiti['fornitore'] . ' è registrato nell\'esercizio «' . $limiti['esercizio'] . '»';
         if (! $limiti['esercizio_aperto']) {
-            return $dove . ', che è chiuso: il ripianamento si prepara solo in quell\'esercizio, perché il rendiconto legga il pagato del fornitore anche sulla '
-                . 'parte messa a rate, e in un esercizio chiuso non si prepara un piano. Qui il programma non lo prepara: decidi con l\'assemblea come chiedere la cifra.';
+            // G27 (1.13.0-beta.2): con l'esercizio del debito terminato, approvato o bloccato la frase dice lo stato vero, non «chiuso».
+            return $dove . ', ' . ($limiti['esercizio_stato'] ?? 'non in corso') . '. Il ripianamento si prepara nell\'anno in corso, e solo nell\'esercizio del debito, '
+                . 'perché il rendiconto legga il pagato del fornitore anche sulla parte messa a rate. Qui il programma non lo prepara: decidi con l\'assemblea come '
+                . 'chiedere la cifra.';
         }
         if ($esercizioId !== $limiti['esercizio_id']) {
             return $dove . ': il ripianamento si prepara in quell\'esercizio, perché il rendiconto legga il pagato del fornitore anche sulla parte messa a rate. '
@@ -570,6 +572,7 @@ final class RipianamentoDelDeficit
             'esercizio_id' => (int) $esercizio->id,
             'esercizio' => (string) $esercizio->nome,
             'esercizio_aperto' => (string) $esercizio->stato === 'aperto',
+            'esercizio_stato' => (string) $esercizio->stato,
             'fatture' => $righe,
             // Le tabelle attive del condominio: una tabella spenta non divide più niente (la regola della richiesta è la stessa).
             'tabelle' => Tabella::query()->where('condominio_id', $condominioId)->where('attiva', true)->orderBy('nome')->get(['id', 'nome'])

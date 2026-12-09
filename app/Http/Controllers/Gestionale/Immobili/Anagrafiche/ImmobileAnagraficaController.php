@@ -24,6 +24,7 @@ use App\Services\Gestionale\PianiCheCambiano;
 use App\Services\Riparto\RisolutoreTitolari;
 use App\Services\Subentro\GuardieTitolarita;
 use App\Services\Subentro\StoricoTitolarita;
+use App\Services\Subentro\TitolaritaNellAnnoChiuso;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
 use Illuminate\Http\RedirectResponse;
@@ -205,6 +206,9 @@ class ImmobileAnagraficaController extends Controller
             $nextRoute = null;
         }
 
+        // Decisione 1113 (2): in un esercizio approvato o bloccato la titolarità non cambia: una riga nuova con giorni lì si rifiuta, con la strada.
+        TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, 'data_inizio', $data['data_inizio'] ?? DateHelper::oggiUtente(), $data['data_fine'] ?? null);
+
         try {
             DB::beginTransaction();
             $this->ripassaLeGuardie($immobile, $data, null);
@@ -346,6 +350,24 @@ class ImmobileAnagraficaController extends Controller
             ]);
         }
 
+        // Decisione 1113 (2): la correzione non cambia chi era titolare in un esercizio approvato o bloccato. Con la persona cambiata (una riga senza
+        // storia) cambiano tutti i giorni della riga, prima e dopo; con le date, solo quelli fra la data di prima e la nuova.
+        if ($anagraficaCambiata) {
+            TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, 'anagrafica_id', $titolarita->data_inizio?->toDateString() ?? DateHelper::oggiUtente(), $titolarita->data_fine?->toDateString());
+            TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, 'anagrafica_id', $data['data_inizio'] ?? DateHelper::oggiUtente(), $data['data_fine'] ?? null);
+        } else {
+            TitolaritaNellAnnoChiuso::controllaLaCorrezione((int) $condominio->id, $titolarita->data_inizio?->toDateString(), $titolarita->data_fine?->toDateString(),
+                $data['data_inizio'] ?? null, $data['data_fine'] ?? null);
+            // Decisione 1137: la quota e la tipologia cambiano i conti quanto le date (Rossi dal 100 % al 50 % cambia il consuntivo per persona del 2026).
+            // Cambiano tutti i giorni della riga, prima e dopo la correzione: se uno sta in un esercizio approvato o bloccato, si rifiuta sotto il campo.
+            $quotaCambiata = round((float) $data['quota'], 4) !== round((float) $titolarita->quota, 4);
+            if ($quotaCambiata || $ruoloCambiato) {
+                $campo = $quotaCambiata ? 'quota' : 'tipologia';
+                TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, $campo, $titolarita->data_inizio?->toDateString() ?? DateHelper::oggiUtente(), $titolarita->data_fine?->toDateString());
+                TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, $campo, $data['data_inizio'] ?? DateHelper::oggiUtente(), $data['data_fine'] ?? null);
+            }
+        }
+
         try {
             DB::beginTransaction();
             $this->ripassaLeGuardie($immobile, $data, (int) $titolarita->id);
@@ -425,6 +447,9 @@ class ImmobileAnagraficaController extends Controller
                 'titolarita' => 'Questa riga ha una storia — un periodo chiuso o un passaggio registrato — e non si cancella: il riparto e l\'estratto conto l\'hanno già raccontata. Per un cambio di titolare usa «Registra passaggio»; «Dissocia» resta per le associazioni scritte per sbaglio.',
             ]);
         }
+
+        // Decisione 1113 (2): togliere la riga toglie il titolare dai suoi giorni; se uno sta in un esercizio approvato o bloccato, no.
+        TitolaritaNellAnnoChiuso::controlla((int) $condominio->id, 'titolarita', $titolarita->data_inizio?->toDateString() ?? DateHelper::oggiUtente(), $titolarita->data_fine?->toDateString());
 
         try {
             // Per riga, non per persona: `detach($anagraficaId)` da solo cancellerebbe tutti i periodi

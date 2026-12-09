@@ -48,10 +48,12 @@ const props = defineProps<{
     spaccato?: { sul_debito_ereditato: number; sulle_sue_rate: number } | null;
     /** Decisione 539 (4): a chi è intestata la ricevuta del versamento di un erede, se non è lui («Eredi di Massimo Bagnara»); null di serie. */
     ricevuta_intestata_a?: string | null;
+    /** Stornato anche quando l'incasso resta «registrata» in un anno approvato o bloccato (1.13.0-beta.2, decisione 1081): lo dice il server. */
+    stornato?: boolean;
 }>();
 
 const { euro: euroDaCentesimi } = useCurrencyFormatter();
-const annullato = computed(() => props.incasso.stato === 'annullata');
+const annullato = computed(() => props.incasso.stato === 'annullata' || props.stornato === true);
 /** Senza la lettura del server (una pagina di prima), la posizione come prima. */
 const haPagato = computed(() => props.ha_pagato ?? {
     nome: props.incassoFormatted?.pagante?.lista_completa || 'Sconosciuto',
@@ -116,7 +118,7 @@ const statoVariant = computed(() => annullato.value
 // l'importo è correttamente € 0,00 ma non è affatto ovvio perché).
 // La via per correggere l'imputazione: solo per una dichiarazione («indicata», «scelta») o per «fuori ordine, non dichiarata», e mai su un
 // incasso già annullato. «Secondo l'ordine» e «compensazione» sono un calcolo, non una dichiarazione.
-const mostraViaPerCorreggere = computed(() => props.incasso.stato !== 'annullata'
+const mostraViaPerCorreggere = computed(() => !annullato.value
     && ['indicata_dal_versante', 'scelta_amministratore', 'fuori_ordine'].includes(props.imputazione?.codice ?? ''));
 
 const modalitaVersamento = computed(() => {
@@ -199,7 +201,7 @@ const modalitaVersamento = computed(() => {
                         <FileText class="w-5 h-5 text-slate-400" /> Ricevuta
                     </CardTitle>
                     <div class="flex flex-wrap gap-2">
-                        <Button v-if="nonPartite && props.incasso.stato !== 'annullata'" variant="outline" size="sm" @click="confermaRiprova">
+                        <Button v-if="nonPartite && !annullato" variant="outline" size="sm" @click="confermaRiprova">
                             <Mail class="w-4 h-4 mr-2" /> Riprova le non partite
                         </Button>
                         <Button variant="outline" size="sm" @click="isRicevutaOpen = true">
@@ -221,7 +223,7 @@ const modalitaVersamento = computed(() => {
                             </span>
                         </span>
                         <!-- Di un incasso annullato si rimanda solo una ricevuta che era partita; senza un indirizzo a cui mandarla (la persona non ce l'ha più) il pulsante non c'è. -->
-                        <Button v-if="e.canale === 'email' && e.manda_a && (props.incasso.stato !== 'annullata' || e.stato === 'inviata')" variant="ghost" size="sm" class="h-7 text-xs" @click="confermaInviaDiNuovo(e)">
+                        <Button v-if="e.canale === 'email' && e.manda_a && (!annullato || e.stato === 'inviata')" variant="ghost" size="sm" class="h-7 text-xs" @click="confermaInviaDiNuovo(e)">
                             Invia di nuovo
                         </Button>
                     </div>

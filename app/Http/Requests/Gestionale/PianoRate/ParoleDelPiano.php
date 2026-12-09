@@ -69,6 +69,9 @@ final class ParoleDelPiano
         'saldi_config.*.ripartizioni.*.importo' => 'importo del riparto',
         // Issue 58: il giorno dei titolari scelto nella finestra «Riparto saldi iniziali».
         'saldi_config.*.alla_data' => 'a chi va il pregresso',
+        // Decisione 1106: i saldi liberi di altri esercizi spuntati nella creazione.
+        'esercizi_dei_saldi' => 'saldi di altri esercizi',
+        'esercizi_dei_saldi.*' => 'esercizio dei saldi',
         // La presa d'atto (quote non assegnate, destinatari cambiati), alla creazione, al ricalcolo e quando si toglie una voce.
         'accetta_scoperti' => 'presa d\'atto delle quote non assegnate',
         'nota_scoperti' => 'nota delle quote non assegnate',

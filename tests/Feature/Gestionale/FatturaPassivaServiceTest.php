@@ -512,7 +512,7 @@ it('blocca eliminazione se esercizio è chiuso', function () {
     );
 
     // Chiudiamo l'esercizio dopo la registrazione
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     $this->delete(route('admin.gestionale.fatture.destroy', [$condominio->id, $fattura->id]));
     

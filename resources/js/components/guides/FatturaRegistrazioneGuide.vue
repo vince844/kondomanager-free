@@ -340,6 +340,13 @@ defineEmits(['update:open']);
                     pregressa da sola, e la pagina lo dice sotto la spunta. Con l'anno a cavallo (gestione dal 01/11)
                     la fattura di novembre è una spesa della gestione, non un debito di prima.</li>
                 <li><strong>La gestione proposta</strong>: con due gestioni ordinarie nello stesso esercizio il programma propone quella che contiene la data del documento; se la contengono tutte e due, la scegli tu.</li>
+                <li><strong>L'esercizio della fattura</strong>: con l'esercizio in corso e quello terminato aperti, la riga sotto la data dice dove va la fattura.
+                    <ul class="mt-1 space-y-1 list-[circle] pl-5">
+                      <li>il programma propone l'esercizio della data; «Mettila nell'…» la porta nell'altro;</li>
+                      <li>anche nella <strong>modifica</strong>: la fattura del 20/10/2026 messa per errore nel 2026/2027 si riporta nel 2025/2026, e le sue scritture passano lì, alla sua data;</li>
+                      <li>con un pagamento registrato o dentro un piano rate non si sposta: la riga dice che cosa fare prima (stornare il pagamento, toglierla dal piano).</li>
+                    </ul>
+                </li>
                 <li><strong>Fornitore prima di tutto</strong>: scegliendolo, scadenza, IBAN e modalità di
                     pagamento si compilano dalla sua anagrafica — correggili lì se sbagliati, non a ogni fattura.</li>
               </ul>

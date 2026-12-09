@@ -29,6 +29,34 @@ class GestioneResource extends JsonResource
             'data_inizio'       => $this->data_inizio,
             'data_fine'         => $this->data_fine,
             'esercizio'         => EsercizioResource::collection($this->whenLoaded('esercizi')),
+            'periodo'           => $this->periodoNellEsercizio(),
         ];
+    }
+
+    /**
+     * Il periodo della gestione nell'esercizio da cui si guarda (Coda 967), solo per una riga che viene da `$esercizio->gestioni()` e porta quindi la sua
+     * riga di `esercizio_gestione`: l'elenco delle gestioni di un esercizio. Una riga senza date nell'esercizio la scrivono la creazione del condominio,
+     * «Nuovo esercizio» (fino alla decisione 1216) e l'importatore; per un'ordinaria il periodo è allora l'esercizio (come al clic, all'aggancio e in `CompetenzaDelPiano`), in nero. Per
+     * una straordinaria si dicono le date della gestione, con `della_gestione` vero: l'elenco le mostra in grigio, con il suggerimento.
+     *
+     * @return array{data_inizio: ?string, data_fine: ?string, della_gestione: bool}|\Illuminate\Http\Resources\MissingValue
+     */
+    private function periodoNellEsercizio(): array|\Illuminate\Http\Resources\MissingValue
+    {
+        if (! $this->resource->relationLoaded('pivot')) {
+            return new \Illuminate\Http\Resources\MissingValue();
+        }
+        $giorno = fn ($data) => $data === null ? null : substr(is_string($data) ? $data : $data->toDateString(), 0, 10);
+        $inizio = $this->resource->pivot->data_inizio;
+        $fine = $this->resource->pivot->data_fine;
+        if ($inizio !== null && $fine !== null) {
+            return ['data_inizio' => $giorno($inizio), 'data_fine' => $giorno($fine), 'della_gestione' => false];
+        }
+        $esercizio = $this->resource->relationLoaded('esercizi') ? $this->resource->esercizi->firstWhere('id', $this->resource->pivot->esercizio_id) : null;
+        if ($this->tipo === 'ordinaria' && $esercizio !== null) {
+            return ['data_inizio' => $giorno($esercizio->data_inizio), 'data_fine' => $giorno($esercizio->data_fine), 'della_gestione' => false];
+        }
+
+        return ['data_inizio' => $giorno($this->data_inizio), 'data_fine' => $giorno($this->data_fine), 'della_gestione' => true];
     }
 }

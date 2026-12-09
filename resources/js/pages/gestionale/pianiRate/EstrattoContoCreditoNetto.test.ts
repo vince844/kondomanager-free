@@ -96,15 +96,18 @@ describe('il riquadro del credito dice il netto della persona', () => {
 });
 
 describe('con credito e debito su gestioni diverse il riquadro li dice separati', () => {
-    test('Bice: € 120,00 di credito sull\'ordinaria e € 200,00 da versare sui lavori, una riga per gestione e non «€ 80,00 da versare»', () => {
+    test('Bice: € 120,00 di credito sull\'ordinaria e € 200,00 da versare sui lavori, una riga per gestione e non «€ 80,00 da versare»', async () => {
         const w = monta({ credito_disponibile: '€ 120,00', credito_disponibile_raw: 12000, credito_da_versare: '€ 200,00', credito_da_versare_raw: 20000,
             credito_lordo: '€ 120,00', credito_lordo_raw: 12000, credito_per_gestione: [
                 { gestione_id: 2, gestione_nome: 'Lavori straordinari', importo_cents: 0, importo_formatted: '€ 0,00', credito_cents: 0, da_versare_cents: 20000, frase: '€ 200,00 da versare' },
                 { gestione_id: 1, gestione_nome: 'Gestione ordinaria', importo_cents: 12000, importo_formatted: '€ 120,00', credito_cents: 12000, da_versare_cents: 0, frase: '€ 120,00 di credito' },
             ] });
 
+        // Le gestioni stanno nella fascia sotto le schede (1232 (1)), chiusa di partenza: si apre con «Per gestione».
+        expect(w.find('[data-testid="credito-per-gestione"]').exists()).toBe(false);
+        await w.get('[data-testid="per-gestione"]').trigger('click');
         const righe = w.get('[data-testid="credito-per-gestione"]');
-        expect(righe.findAll('div').map((r) => r.findAll('span').map((x) => x.text()))).toEqual([
+        expect(righe.findAll('[data-testid="riga-per-gestione"]').map((r) => r.findAll('span').map((x) => x.text()))).toEqual([
             ['Lavori straordinari', '€ 200,00 da versare'], ['Gestione ordinaria', '€ 120,00 di credito']]);
         expect(w.get('[data-testid="note-del-credito"] p').text()).toBe('Il credito di una gestione copre le rate della stessa gestione.');
         expect(righe.findAll('.text-xs')).not.toHaveLength(0);
@@ -112,7 +115,7 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
         expect(testo(w)).not.toContain('€ 80,00');
     });
 
-    test('la scheda resta bassa: una riga breve con la «i», le note lunghe in un blocco solo nella «i», poi «Compensa» e «Rimborsa» come pulsanti', () => {
+    test('la scheda resta bassa: una riga breve con la «i», le note lunghe in un blocco solo nella «i», poi «Compensa» e «Rimborsa» come pulsanti', async () => {
         const w = monta({ credito_disponibile: '€ 120,00', credito_disponibile_raw: 12000, credito_da_versare: '€ 200,00', credito_da_versare_raw: 20000,
             credito_lordo: '€ 150,00', credito_lordo_raw: 15000, compensabile_frase: 'Puoi compensare € 120,00 sulle rate da pagare.', compensabile_rata_id: 9, compensabile_rate: 3, credito_per_gestione: [
                 { gestione_id: 2, gestione_nome: 'Lavori straordinari', importo_cents: 0, importo_formatted: '€ 0,00', credito_cents: 0, da_versare_cents: 20000, frase: '€ 200,00 da versare' },
@@ -120,7 +123,8 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
             ] });
 
         // La cifra di una gestione resta su una riga: a capo, se serve, va il nome della gestione.
-        for (const riga of w.get('[data-testid="credito-per-gestione"]').findAll('div')) {
+        await w.get('[data-testid="per-gestione"]').trigger('click');
+        for (const riga of w.get('[data-testid="credito-per-gestione"]').findAll('[data-testid="riga-per-gestione"]')) {
             expect(riga.findAll('span')[1].classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
             expect(riga.findAll('span')[0].classes()).toContain('min-w-0');
         }
@@ -141,7 +145,36 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
         expect(azioni.get('[data-testid="compensa"]').text()).toBe('Compensa');
         expect(azioni.get('[data-testid="compensa"]').attributes('href')).toContain('prefill_rata_id=9');
         expect(azioni.get('[data-testid="rimborsa"]').text()).toBe('Rimborsa');
-        expect(azioni.element.previousElementSibling!.getAttribute('data-testid')).toBe('credito-per-gestione');
+        expect(azioni.element.previousElementSibling!.getAttribute('data-testid')).toBe('per-gestione');
+        // «Compensa» e «Rimborsa» fanno il loro lavoro: il clic non chiude la fascia.
+        await azioni.get('[data-testid="rimborsa"]').trigger('click');
+        expect(w.find('[data-testid="credito-per-gestione"]').exists()).toBe(true);
+    });
+
+    test('la F della 1232: il conguaglio di una vendita in sei gestioni, la scheda alta come le altre, la fascia che si apre e si richiude', async () => {
+        const gestioni = ['Contabilità generale', 'Rifacimento facciata', 'Riscaldamento (a)', 'Riscaldamento (b)', 'Riscaldamento (c)', 'Riscaldamento 2025/2026'];
+        const importi = [52603, 360000, 8877, 17753, 1836, 70000];
+        const w = monta({ credito_disponibile: '€ 0,00', credito_disponibile_raw: 0, credito_da_versare: '€ 5.110,69', credito_da_versare_raw: 511069,
+            credito_lordo_raw: 0, credito_conguaglio: '+ € 5.110,69', credito_conguaglio_raw: 511069,
+            credito_conguaglio_origine: { frase: 'Conguaglio della vendita del 15/06/2025', nei_saldi: 'del 2025' },
+            credito_per_gestione: gestioni.map((g, i) => ({ gestione_id: i + 1, gestione_nome: g, importo_cents: 0, importo_formatted: '€ 0,00', credito_cents: 0, da_versare_cents: importi[i], frase: 'da versare' })) });
+
+        expect(w.get('[data-testid="titolo-del-credito"]').text()).toBe('Conguaglio da versare');
+        expect(w.get('[data-testid="riga-del-credito"] span').text()).toBe('Conguaglio della vendita del 15/06/2025, in 6 gestioni. Nessun credito sulle quote.');
+        expect(w.find('[data-testid="credito-conguaglio"]').exists()).toBe(false);
+        expect(w.find('[data-testid="credito-per-gestione"]').exists()).toBe(false);
+
+        const scheda = w.get('[data-testid="card-credito"]');
+        await scheda.trigger('click');
+        const fascia = w.get('[data-testid="credito-per-gestione"]');
+        expect(fascia.get('p').text().replace(/\s+/g, ' ')).toBe('Conguaglio della vendita del 15/06/2025, per gestione · € 5.110,69 da versare, nei saldi del 2025');
+        expect(fascia.findAll('[data-testid="riga-per-gestione"]')).toHaveLength(6);
+        expect(fascia.findAll('[data-testid="riga-per-gestione"]')[1].text().replace(/\u00a0/g, ' ')).toContain('Rifacimento facciata');
+        expect(fascia.findAll('[data-testid="riga-per-gestione"]')[1].text()).not.toContain('da versare');
+        expect(scheda.classes()).toContain('border-slate-900');
+
+        await scheda.trigger('click');
+        expect(w.find('[data-testid="credito-per-gestione"]').exists()).toBe(false);
     });
 
     test('con un conguaglio di un passaggio la scheda ha una riga in più, e non dice «Nessun credito attivo» accanto al credito del conguaglio', () => {

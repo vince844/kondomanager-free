@@ -303,7 +303,7 @@ function crit49FiglieEmissione(int $emissione): \Illuminate\Support\Collection
     return DB::table('scritture_contabili')->where('scrittura_padre_id', $emissione)->where('tipo_movimento', 'emissione_rata')->orderBy('id')->pluck('id');
 }
 
-/** L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-268): salta le quote ≤ 0, segna «emessa» ogni rata richiesta. */
+/** L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-283): salta le quote ≤ 0, segna «emessa» ogni rata richiesta. */
 function crit49EmettiComeLa110(array $s, array $numeri, string $data): void
 {
     $crediti = crit49ContoId($s, 'crediti_condomini');

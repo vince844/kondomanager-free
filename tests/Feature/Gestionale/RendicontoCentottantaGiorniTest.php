@@ -40,7 +40,7 @@ it('la data: la fine dell\'esercizio più 180 giorni', function () {
 it('tutti gli esercizi finiti e non approvati, tranne i chiusi, in ordine di data; le frasi di statiInTesta; il compito solo per l\'ultimo', function () {
     $s = smaViaVerdi($this);
     Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'aperto']);
-    Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2023', 'data_inizio' => '2023-01-01', 'data_fine' => '2023-12-31', 'stato' => 'chiuso']);
+    Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2023', 'data_inizio' => '2023-01-01', 'data_fine' => '2023-12-31', 'stato' => 'bloccato']);
     $r = smaRiquadro($s)['rendiconti'];
 
     expect(collect($r)->map(fn ($x) => [$x['esercizio']['nome'], $x['data'], $x['giorni'], $x['stato'], $x['colore'], $x['compito'], $x['ultimo']])->all())->toBe([

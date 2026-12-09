@@ -94,14 +94,14 @@ export function testoDispensa(d: Dispensa | null | undefined): string | null {
 const nomeEsercizio = (nome: string) => nome.replace(/^esercizio\s+/i, '');
 
 /**
- * La cella di una delle due date: la data, o perché non c'è. Mai un'azione che il programma non fa: per l'esercizio che manca (ogni gennaio, con il
- * vecchio ancora aperto) la cella dice che la data non si calcola, e non manda a chiudere né ad aprire un esercizio.
+ * La cella di una delle due date: la data, o perché non c'è. Per l'esercizio che manca dopo quello in corso (ogni gennaio) la cella dice che la data si
+ * calcola dopo l'apertura del nuovo, che il programma fa dall'elenco degli esercizi (1.13.0-beta.2); la stessa frase di `SeiMesi::percheSenzaData()`.
  */
 export function testoData(v: DataSeiMesi, scadenzaRata?: string, dallaScadenza?: DataSeiMesi): string {
     switch (v.stato) {
         case 'manca_esercizio':
             return v.esercizio_da_chiudere
-                ? `L'esercizio che contiene il ${giorno(v.data_cercata)} non c'è, e il programma non apre l'esercizio successivo: questa data non si calcola.`
+                ? `L'esercizio che contiene il ${giorno(v.data_cercata)} non c'è: la data si calcola dopo l'apertura del nuovo esercizio, dall'elenco degli esercizi.`
                 : `L'esercizio che contiene il ${giorno(v.data_cercata)} non c'è: questa data non si calcola.`;
         case 'prima_degli_esercizi':
             return `Il ${giorno(v.data_cercata)} viene prima del primo esercizio del programma: la data non si calcola.`;

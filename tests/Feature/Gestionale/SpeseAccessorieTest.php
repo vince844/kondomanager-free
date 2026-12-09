@@ -138,7 +138,7 @@ function saVersaNel2027($test, array $s, RataQuote $quota)
 }
 
 it('versato nel 2027 con il 2026 chiuso e senza la gemella: nasce la voce con lo stesso nome nel piano dei conti del 2027, con le sue tabelle; CR torna e il versato va nel conguaglio del 2027', function () {
-    [$s, $quota, $e27, $pc27] = saInteressiEAnnoDopo($this, 'chiuso');
+    [$s, $quota, $e27, $pc27] = saInteressiEAnnoDopo($this, 'bloccato');
     $cifre = function () use ($s, $e27) {
         $r = app(\App\Services\Gestionale\RiepilogoPerCompetenza::class)->perEsercizio($s['c'], $e27->fresh());
         $c = app(\App\Services\Gestionale\ControlliDelRendiconto::class)->perEsercizio($s['c'], $e27->fresh());
@@ -168,7 +168,7 @@ it('versato nel 2027 con il 2026 chiuso e senza la gemella: nasce la voce con lo
 });
 
 it('versato nel 2027 con il 2026 chiuso e senza il piano dei conti della gestione ordinaria del 2027: l\'incasso non si registra, e la frase dice che cosa fare', function () {
-    [$s, $quota] = saInteressiEAnnoDopo($this, 'chiuso', false);
+    [$s, $quota] = saInteressiEAnnoDopo($this, 'bloccato', false);
     $incassi = DB::table('scritture_contabili')->where('tipo_movimento', 'incasso_rata')->count();
     saVersaNel2027($this, $s, $quota)->assertSessionHasErrors(['dettaglio_pagamenti' => 'I € 1,18 di «Interessi di mora al 29/06/2026» vanno alla voce «Interessi di mora» '
         . 'di una gestione di tipo «ordinaria» dell\'esercizio «Esercizio 2027», che non ha ancora il piano dei conti: crealo, poi registra l\'incasso.']);
@@ -178,9 +178,13 @@ it('versato nel 2027 con il 2026 chiuso e senza il piano dei conti della gestion
 
 it('versato nel 2027 con il 2026 aperto: l\'incasso sta nel 2026 e cambia le sue spese; la riga dell\'elenco oltre il confine lo dice', function () {
     [$s, $quota, $e27] = saInteressiEAnnoDopo($this, 'aperto');
-    // Il 2027 non è ancora aperto: con due esercizi aperti l'incasso andrebbe nel più recente (Coda 646, decisione 707 (4)), e non starebbe nel 2026.
-    $e27->update(['stato' => 'chiuso']);
+    // Come lo scriveva la versione di prima: dalla 1.13.0-beta.2 il 20/01/2027 va nel 2027, o senza il 2027 si rifiuta (decisione 1095). Il 2026
+    // allungato per l'incasso e il 2027 fuori dall'in corso, poi rimessi come la prova li vuole: il 2026 aperto, il 2027 non ancora in corso.
+    $e27->update(['stato' => 'terminato']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     saVersaNel2027($this, $s, $quota)->assertSessionHasNoErrors();
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
+    $e27->update(['stato' => 'bloccato']);
     $id = (int) DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'incasso_rata')->max('id');
     $riga = collect(app(\App\Services\Gestionale\AnnoACavallo::class)->perEsercizio($s['c'], $s['e']->fresh())['righe'])->firstWhere('scrittura_id', $id);
     expect($riga['nota'])->toBe('un incasso di interessi o spese cambia le spese dell\'esercizio in cui sta');

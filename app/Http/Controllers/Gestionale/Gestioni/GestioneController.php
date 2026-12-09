@@ -18,13 +18,14 @@ use App\Models\Esercizio;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Models\Gestione;
 use App\Models\Saldo;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
+use App\Services\Gestionale\Esercizi\FotografiaDellAggancio;
 use App\Traits\HandleFlashMessages;
 use App\Traits\OrdinaElenco;
 use App\Traits\PaginaElenco;
 use App\Traits\HasCondomini;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +92,9 @@ class GestioneController extends Controller
                 'per_page'     => $gestioni->perPage(),
                 'total'        => $gestioni->total(),
             ],
-            'filters' => $request->only(['nome']), 
+            'filters' => $request->only(['nome']),
+            // «Aggancia al 2027» (decisione 1161), o null dalla pagina dell'esercizio in corso.
+            'aggancio' => $this->aggancioDallaPagina($condominio, $esercizio),
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
         ]);
@@ -121,8 +124,11 @@ class GestioneController extends Controller
      * @middleware auth Required for accessing the creation form
      * @middleware can:create,App\Models\Gestione Authorization check for creation permission
      */
-    public function create(Condominio $condominio, Esercizio $esercizio): Response
+    public function create(Condominio $condominio, Esercizio $esercizio): Response|RedirectResponse
     {
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto));
+        }
         $condomini = $this->getCondomini();
 
         return Inertia::render('gestionale/gestioni/GestioniNew', [
@@ -162,6 +168,9 @@ class GestioneController extends Controller
      */
     public function store(CreateGestioneRequest $request, Condominio $condominio, Esercizio $esercizio): RedirectResponse
     {
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto));
+        }
         try {
             DB::beginTransaction();
             
@@ -223,8 +232,11 @@ class GestioneController extends Controller
      * @middleware auth Required for accessing the edit form
      * @middleware can:update,gestione Authorization check for update permission on the management entity
      */
-    public function edit(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): Response
+    public function edit(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): Response|RedirectResponse
     {
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto));
+        }
         return Inertia::render('gestionale/gestioni/GestioniEdit', [
             'condominio' => $condominio,
             'esercizio'  => $esercizio,
@@ -237,19 +249,22 @@ class GestioneController extends Controller
      */
     public function update(UpdateGestioneRequest $request, Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
     {
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto));
+        }
         try {
 
             DB::beginTransaction();
             
             $data = $request->validated();
 
-            // ⚠️ **L'esercizio è quello della pagina, quando è aperto** (1.12.0-beta.14). Qui si cercava «l'esercizio aperto» per conto
-            // proprio, il primo che il database restituisce: con due esercizi aperti (decisione 707 (4)) la gestione modificata dalla pagina
-            // del 2026 finiva legata anche al 2025, e con la regola del più recente quella del 2025 anche al 2026. Dalla pagina di un
-            // esercizio chiuso resta la strada di prima (Coda 438 e 439): la gestione si porta nell'esercizio aperto, il più recente.
-            if ($esercizio->stato !== 'aperto') {
-                $esercizio = Esercizio::apertoPiuRecente($condominio->id) ?? throw (new ModelNotFoundException)->setModel(Esercizio::class);
-            }
+            // ⚠️ **L'esercizio è quello della pagina** (1.12.0-beta.14). Qui si cercava «l'esercizio aperto» per conto proprio, il primo che il
+            // database restituisce: con due esercizi aperti (decisione 707 (4)) la gestione modificata dalla pagina del 2026 finiva legata anche
+            // al 2025, e con la regola del più recente quella del 2025 anche al 2026. E03 e gruppo D (1.13.0-beta.2): dalla pagina del terminato
+            // la gestione si aggancia al terminato. Da un anno approvato o bloccato la modifica si ferma in testa (1240), e per portare la
+            // gestione nell'in corso c'è «Aggancia al …»: prima la portava qui, la strada delle Code 438 e 439, e qui le voci tecniche di
+            // un'ordinaria ripartivano da zero (1148 con la 1161). Le rotte cercano la gestione dentro l'esercizio della pagina, quindi qui
+            // un aggancio nuovo non arriva più: lo fa `aggancio()`.
 
             $gestione->update($data);
 
@@ -257,6 +272,10 @@ class GestioneController extends Controller
             RegistroModifiche::legame($gestione, 'esercizi', 'Esercizi', fn () => $esercizio->gestioni()->syncWithoutDetaching([
                 $gestione->id => ['attiva' => true] + $this->periodoNellEsercizio($gestione, $esercizio),
             ]));
+
+            // 1.13.0-beta.2 (decisione 1161): la gestione agganciata all'in corso dopo il clic dell'apertura ferma le sue voci nella fotografia
+            // dell'anno prima, adesso, prima che un importo dell'in corso possa cambiare; dentro la stessa transazione dell'aggancio.
+            FotografiaDellAggancio::dopoLAggancio($gestione);
 
             DB::commit();
 
@@ -315,6 +334,9 @@ class GestioneController extends Controller
      */
     public function destroy(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
     {
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto));
+        }
         try {
             // Livello 1: Verifica Piani Rate e Rate Emesse
             $haRateGenerate = $gestione->pianiRate()->whereHas('rate')->exists();
@@ -402,6 +424,86 @@ class GestioneController extends Controller
     }
 
     /**
+     * «Aggancia al 2027» (1.13.0-beta.2; decisione 1161). La straordinaria non spuntata al clic dell'apertura resta nel 2026; per farne il piano
+     * rate del 2027 deve stare anche nel 2027, e la scheda salvata dalla pagina del terminato la lascia nel terminato (E03 e gruppo D). Qui, dall'elenco
+     * delle gestioni di un esercizio che non è in corso, la gestione entra anche nell'esercizio in corso che viene dopo: con il suo periodo dentro
+     * l'esercizio (la regola del clic, Coda 978) e con la fotografia delle sue voci negli anni che ce l'hanno, prima che un importo
+     * del 2027 possa cambiare (B5, `FotografiaDellAggancio`). Un'ordinaria porta poi le sue voci tecniche a € 0,00 nel 2027, come al clic (1148), se ogni
+     * suo anno non in corso ha la fotografia. Nient'altro della gestione cambia: nome, date, la sua riga nel 2026.
+     */
+    public function aggancio(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
+    {
+        // Le rotte annidate cercano già il figlio dentro il padre; la guardia nel controller resta, come chiede `RotteAnnidateSenzaGuardiaTest`.
+        abort_unless($esercizio->condominio_id === $condominio->id && $gestione->condominio_id === $condominio->id, 404);
+
+        $qui = to_route('admin.gestionale.esercizi.gestioni.index', ['condominio' => $condominio->id, 'esercizio' => $esercizio->id]);
+        $inCorso = $this->inCorsoDopo($condominio, $esercizio);
+        if ($inCorso === null) {
+            return $qui->with($this->flashError('Non c\'è un esercizio in corso dopo il ' . self::anni($esercizio) . ' a cui agganciare la gestione.'));
+        }
+        if ($inCorso->gestioni()->whereKey($gestione->id)->exists()) {
+            return $qui->with($this->flashError('«' . $gestione->nome . '» è già nel ' . self::anni($inCorso) . '.'));
+        }
+
+        // L'aggancio sta in `AggancioDellaGestione`, lo stesso che fa lo storno di una fattura di un anno bloccato (Coda 981).
+        try {
+            ['periodo' => $periodo, 'fermate' => $fermate, 'tecniche' => $tecniche] = AggancioDellaGestione::aggancia($gestione, $inCorso);
+        } catch (\Throwable $e) {
+            Log::error('Error attaching gestione to the current esercizio', ['condominio_id' => $condominio->id, 'gestione_id' => $gestione->id, 'exception' => $e]);
+
+            return $qui->with($this->flashError(__('gestionale.error_update_gestione')));
+        }
+
+        // Il periodo vuoto (Coda 968): nessuna data si inventa, come al clic e nell'importatore; il messaggio dice perché la gestione non ne ha uno. Per
+        // un'ordinaria vuol dire tutto l'anno (1174), e il messaggio dice le date dell'esercizio.
+        $senzaPeriodo = $gestione->tipo !== 'ordinaria' && ($periodo['data_inizio'] === null || $periodo['data_fine'] === null);
+        $quando = AggancioDellaGestione::quando($gestione, $inCorso, $periodo);
+
+        return to_route('admin.gestionale.esercizi.gestioni.index', ['condominio' => $condominio->id, 'esercizio' => $inCorso->id])
+            ->with($this->flashSuccess('«' . $gestione->nome . '» è anche nel ' . self::anni($inCorso) . $quando
+                . ($senzaPeriodo ? '. Il' : ': il') . ' suo piano rate del ' . self::anni($inCorso) . ' si crea da «Piani rate».'
+                . ($fermate > 0 ? ' Nel ' . self::anni($esercizio) . ' le sue voci restano con gli importi di oggi.' : '')
+                . AggancioDellaGestione::fraseDelleTecniche($tecniche, $inCorso)));
+    }
+
+    /**
+     * Che cosa sa l'elenco delle gestioni per «Aggancia al 2027»: l'esercizio in corso dopo quello della pagina, come le frasi lo dicono, e le gestioni
+     * della pagina che ci sono già; null se la pagina è dell'esercizio in corso, o se dopo non ce n'è uno.
+     *
+     * @return array{esercizio_id: int, nome: string, al: string, nel: string, inizio: string, fine: string, gia: list<int>}|null
+     */
+    private function aggancioDallaPagina(Condominio $condominio, Esercizio $esercizio): ?array
+    {
+        $inCorso = $this->inCorsoDopo($condominio, $esercizio);
+        if ($inCorso === null) {
+            return null;
+        }
+        $gia = DB::table('esercizio_gestione as qui')->join('esercizio_gestione as la', 'la.gestione_id', '=', 'qui.gestione_id')
+            ->where('qui.esercizio_id', $esercizio->id)->where('la.esercizio_id', $inCorso->id)
+            ->distinct()->orderBy('qui.gestione_id')->pluck('qui.gestione_id')->map(fn ($id) => (int) $id)->values()->all();
+
+        return ['esercizio_id' => (int) $inCorso->id, 'nome' => (string) $inCorso->nome, 'al' => 'al ' . self::anni($inCorso),
+            'nel' => 'nel ' . self::anni($inCorso), 'inizio' => $inCorso->data_inizio->toDateString(), 'fine' => $inCorso->data_fine->toDateString(), 'gia' => $gia];
+    }
+
+    /** «2027», o «2026/2027» per un esercizio a cavallo: come la frase del passo «Le gestioni» del wizard, che dice dove si aggancia. */
+    private static function anni(Esercizio $esercizio): string
+    {
+        return AggancioDellaGestione::anni($esercizio);
+    }
+
+    /** L'esercizio in corso che comincia dopo quello della pagina; null se la pagina è dell'in corso o se non ce n'è uno dopo. */
+    private function inCorsoDopo(Condominio $condominio, Esercizio $esercizio): ?Esercizio
+    {
+        if ($esercizio->stato === Esercizio::IN_CORSO) {
+            return null;
+        }
+        $inCorso = Esercizio::apertoPiuRecente($condominio->id);
+
+        return $inCorso !== null && $inCorso->data_inizio->gt($esercizio->data_inizio) ? $inCorso : null;
+    }
+
+    /**
      * Coda 439 (decisione 183.4): il periodo della gestione dentro l'esercizio, per la riga di `esercizio_gestione`: l'intersezione fra le date della
      * gestione e quelle dell'esercizio, il più tardo degli inizi e il più presto delle fini. Se non hanno un giorno in comune (la gestione del 2026
      * agganciata al 2027 da «Modifica gestione», un cantiere del 2028 creato dal 2027) il periodo è vuoto, le due date nulle come le lascia
@@ -412,5 +514,19 @@ class GestioneController extends Controller
     private function periodoNellEsercizio(Gestione $gestione, Esercizio $esercizio): array
     {
         return \App\Services\Gestionale\CreazioneDellaGestione::periodoNellEsercizio($gestione, $esercizio);
+    }
+
+    /**
+     * Le gestioni di un esercizio approvato o bloccato non cambiano (1.13.0-beta.2, decisioni 1235 (1) e 1240: né «Nuova gestione», né «Modifica»,
+     * né «Elimina»): «Il 2025 è bloccato: le sue gestioni non cambiano». «Aggancia al 2026» resta: porta la gestione nell'in corso senza toccare l'esercizio fermo. `null` se l'esercizio è scrivibile.
+     */
+    private static function esercizioFermo(Esercizio $esercizio): ?string
+    {
+        if (! Esercizio::statoChiusoAllaScrittura($esercizio->stato)) {
+            return null;
+        }
+
+        return ucfirst(\App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($esercizio, 'il')) . ' è ' . Esercizio::statoInParole($esercizio->stato)
+            . ': le sue gestioni non cambiano';
     }
 }

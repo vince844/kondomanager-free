@@ -85,7 +85,8 @@ class RicevutaIncassoNotification extends LocalizedNotification implements Shoul
 
         $righe = RegistroInvio::with('documentabile')->whereIn('id', $this->invii)->get();
         $annullate = $righe
-            ->filter(fn (RegistroInvio $r) => $r->documentabile === null || ($r->documentabile->stato === 'annullata' && empty($r->dati['contenuto']['annullato'])))
+            // B9 (1.13.0-beta.2): stornato anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+            ->filter(fn (RegistroInvio $r) => $r->documentabile === null || (\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $r->documentabile->id) && empty($r->dati['contenuto']['annullato'])))
             ->pluck('id');
         if ($annullate->isNotEmpty()) {
             RegistroInvio::whereIn('id', $annullate)->update([

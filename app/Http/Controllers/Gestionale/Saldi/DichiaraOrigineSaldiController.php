@@ -10,11 +10,13 @@ use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Gestionale\Saldi\DichiaraOrigineSaldiRequest;
 use App\Models\Condominio;
+use App\Models\Esercizio;
 use App\Models\Saldo;
 use App\Services\Gestionale\Debiti\OriginePregresso;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * «Dichiara l'origine» del pregresso, su uno o più saldi (in blocco, dalla pagina dei saldi): scrive la voce, l'esercizio, chi e quando. Non
@@ -33,6 +35,14 @@ class DichiaraOrigineSaldiController extends Controller
         $ids = array_values(array_unique(array_map('intval', (array) $request->validated('saldi'))));
         $saldi = Saldo::query()->whereIn('id', $ids)->where('condominio_id', $condominio->id)->whereNull('fornitore_id')->pluck('id')->all();
         abort_unless(count($saldi) === count($ids), 404);
+        // Solo i saldi di un esercizio che riceve registrazioni (progetto dell'apertura, sezione 2; decisione 1096): l'origine cambia le date dei sei mesi
+        // delle rate già emesse, e un anno approvato o bloccato non cambia più. La frase dice quale, invece del rifiuto della guardia.
+        $chiuso = Esercizio::query()->whereIn('id', Saldo::query()->whereIn('id', $ids)->distinct()->pluck('esercizio_id')->filter()->all() ?: [0])
+            ->whereNotIn('stato', Esercizio::SCRIVIBILI)->orderBy('data_inizio')->first();
+        if ($chiuso !== null) {
+            throw ValidationException::withMessages(['saldi' => 'L\'origine non si dichiara sui saldi dell\'esercizio ' . $chiuso->nomeEStato()
+                . ', che non cambia più: togli quei saldi dalla scelta.']);
+        }
 
         $origine = (string) $request->validated('origine');
         $dichiarata = $origine === OriginePregresso::NON_DICHIARATA ? null : $origine;
@@ -42,6 +52,8 @@ class DichiaraOrigineSaldiController extends Controller
             ->riepilogo('Origine del pregresso dichiarata su ' . count($ids) . (count($ids) === 1 ? ' saldo' : ' saldi'))
             ->lotto(['saldi' => array_values(array_map('intval', array_slice($ids, 0, 500)))]);
         RegistroModifiche::durante($gesto, function () use ($ids, $dichiarata, $request) {
+            // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4); la frase per la pagina è della parte B.
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaISaldi($ids, "l'origine dichiarata dei saldi");
             Saldo::query()->whereIn('id', $ids)->update([
                 'origine_dichiarata'    => $dichiarata,
                 'esercizio_origine_id'  => $dichiarata === OriginePregresso::ESERCIZIO ? (int) $request->validated('esercizio_origine_id') : null,

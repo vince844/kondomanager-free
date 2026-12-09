@@ -114,11 +114,12 @@ test('un esercizio chiuso blocca, e lo dice', function () {
     [, $esercizio] = $ctx;
     $fattura = fatturaAperta($ctx);
 
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
 
+    // Dalla 1.13.0-beta.2 (X02) la frase dice lo stato vero dell'esercizio e la strada dello storno.
     expect($fattura->fresh()->motivoBloccoEliminazione())
         ->toBeString()
-        ->toContain('esercizio chiuso');
+        ->toContain("appartiene all'esercizio «{$esercizio->nome}», bloccato");
 });
 
 test('una fattura gia stornata lo dichiara invece di sparire dal menu', function () {

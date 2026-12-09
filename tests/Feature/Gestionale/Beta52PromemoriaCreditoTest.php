@@ -36,7 +36,7 @@
  * Le frasi (al presente, € prima della cifra) sono nello scenario, alla lettera: sono il prodotto. Quelle che dicono «la compensazione la registra
  * l'amministratore» si firmano con la clausola che la applica: l'unico punto che consuma un credito a fronte di una quota è `StoreIncassoRateAction`
  * (`attach` con `importo_pagato` negativo, `:620`, dentro `execute`, dietro la rotta dell'amministratore); il rimborso lo consuma restituendolo
- * (`RimborsaCreditoAction.php:158`). Le frasi dicono «può» e «la registra l'amministratore» e non promettono una scadenza né un «solo»: il credito di
+ * (`RimborsaCreditoAction.php:165`). Le frasi dicono «può» e «la registra l'amministratore» e non promettono una scadenza né un «solo»: il credito di
  * un'altra rata o di un comproprietario l'amministratore lo può usare comunque, e il portale non lo conta.
  *
  * I test che cominciano con «controprova» sono verdi prima e dopo la correzione.

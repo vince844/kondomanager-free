@@ -116,6 +116,13 @@ defineEmits(['update:open']);
                   <li>un piano straordinario approvato finanzia la copertura di una spesa pregressa sulla voce.</li>
                 </ul>
                 <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.</p>
+                <!-- Decisioni 1138 e 1140 (1.13.0-beta.2). -->
+                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-importo-fermo">Nella pagina di un esercizio terminato il preventivo è fermato all'apertura dell'esercizio dopo:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue:614 «data-testid="importo-fermo"» -->in «Modifica» l'importo è spento, con la ragione sotto; per esempio Pulizie a € 1.200,00 nel 2026 terminato non passa a € 1.300,00 da lì: si cambia dalla pagina dell'esercizio in corso;</li>
+                  <li>una voce non diventa capitolo, perché porterebbe a € 0,00 il preventivo dell'esercizio in corso; un capitolo può tornare voce;</li>
+                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalNuovoConto.vue:326 «La voce nasce a € 0,00.» -->una voce nuova nasce a € 0,00.</li>
+                </ul>
               </div>
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
@@ -263,7 +270,7 @@ defineEmits(['update:open']);
               <li><strong>Esempio:</strong> generale da 40.000 a 50.000 kWh (consumo 10.000), ascensore da 12.000 a 17.000 (5.000), impianto termico da 3.000 a 5.000 (2.000), luci per differenza (3.000): 50 %, 20 %, 30 %.</li>
               <li><strong>Letture senza iniziale:</strong> quelle salvate prima si calcolano come prima, il numero scritto vale come consumo. Il riquadro lo dice.</li>
               <li><strong>Che cosa cambia:</strong> il conguaglio divide la spesa con queste percentuali; le rate del preventivo restano.</li>
-              <li><strong>Con il piano approvato:</strong> si scrivono lo stesso. In un esercizio chiuso no.</li>
+              <li><!-- prova: app/Http/Controllers/Gestionale/PianiConti/Conti/LettureDiFineAnnoController.php:37 «statoChiusoAllaScrittura» --><strong>Con il piano approvato:</strong> si scrivono lo stesso, anche nell'esercizio terminato. In un esercizio approvato o bloccato no: si leggono soltanto.</li>
               <li><strong>Dove si vede:</strong> nella scheda «Controlli» del conguaglio, con quanto si sposta fra le tabelle.</li>
             </ul>
           </section>
@@ -280,6 +287,7 @@ defineEmits(['update:open']);
               <li><strong>Coperto da fondo</strong> — l'eccedenza attinge al fondo di riserva.</li>
               <li><strong>A consuntivo</strong> — la differenza entra nel conguaglio per persona, calcolato nel rendiconto come proposta per l'assemblea.</li>
               <li><strong>Da coprire con rata integrativa</strong> — serve una nuova emissione. Solo in questo caso compare il collegamento <em>"Crea il piano rate"</em>, che apre la creazione con gestione e tipo già impostati: negli altri due una rata non sarebbe la risposta.</li>
+              <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue:575 «sforo-piano-spento» --><strong>Nella pagina di un esercizio terminato, approvato o bloccato</strong> il collegamento non c'è: i piani rate si creano nell'anno in corso, e la riga lo dice.</li>
             </ul>
           </section>
 

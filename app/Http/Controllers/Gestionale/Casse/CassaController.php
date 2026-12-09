@@ -362,8 +362,9 @@ class CassaController extends Controller
             if (! $apertura || $apertura->stato === 'annullata') {
                 continue;
             }
-            if ($apertura->esercizio?->stato === 'chiuso') {
-                throw new \RuntimeException('la sua apertura è nell\'esercizio «' . $apertura->esercizio->nome . '», che è chiuso.');
+            if ($apertura->esercizio?->chiusoAllaScrittura() === true) {
+                // Lo stato in parole, come le altre frasi della 1.13 (decisione 1082; scettico della tappa 2, B5).
+                throw new \RuntimeException('la sua apertura è nell\'esercizio ' . $apertura->esercizio->nomeEStato() . '.');
             }
 
             $storno = \App\Models\Gestionale\ScritturaContabile::create([

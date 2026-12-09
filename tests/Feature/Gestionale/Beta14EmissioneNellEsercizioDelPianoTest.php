@@ -110,8 +110,8 @@ it('l\'emissione va nell\'esercizio del piano, anche con un esercizio più vecch
 it('controprova — con l\'esercizio del piano chiuso la rata emessa dopo va nell\'esercizio aperto, come prima: le «emesse altrove» del rendiconto', function () {
     // Il caso voluto di `RiepilogoPerCompetenzaTest`: il 2026 chiuso, il 2027 aperto, la rata del piano 2026 emessa a gennaio sta nel 2027.
     $s = b14eeScenario();
-    $s['e2025']->update(['stato' => 'chiuso']);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e2025']->update(['stato' => 'bloccato']);
+    $s['e']->update(['stato' => 'bloccato']);
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($e2027, $s['g']->id);
     $this->travelTo('2027-01-05 10:00:00');

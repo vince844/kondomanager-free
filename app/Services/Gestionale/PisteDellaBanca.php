@@ -188,7 +188,7 @@ final class PisteDellaBanca
                     .($ultima === null ? 'su questo conto non c\'è una spesa registrata con una regolazione immediata.'
                         : 'l\'ultima registrata su questo conto con una regolazione immediata è del '.CarbonImmutable::parse($ultima['data'])->format('d/m/Y').'.'),
                     [], ['etichetta' => 'Registra la spesa', 'rotta' => 'gestionale.regolazioni-immediate.create', 'parametri' => ['condominio' => $condominio->id],
-                        'query' => array_filter(['cassa_id' => (int) $b['cassa_id'], 'esercizio_id' => $esercizio->stato === 'aperto' ? (int) $esercizio->id : null,
+                        'query' => array_filter(['cassa_id' => (int) $b['cassa_id'], 'esercizio_id' => $esercizio->scrivibile() ? (int) $esercizio->id : null,
                             'importo' => number_format(abs($d) / 100, 2, '.', ''), 'data' => $alla, 'conto_id' => $ultima['voce_id'] ?? null,
                             'causale' => 'Spese della banca dal suo estratto conto al '.$giorno->format('d/m/Y')], fn ($v) => $v !== null)]);
             }

@@ -46,7 +46,7 @@ function b15repScenario($test, bool $lega = true, bool $conferma = true): array
     $piano = b59apPiano($test, $s, b59apFattura($test, $s, [b59apRigaAdPersonam($s)]));
     b59apEmettiComePrima($s, $piano, 1, '2026-04-01');
     b59apEmettiComePrima($s, $piano, 2, '2026-05-01');
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $id = (int) DB::table('esercizi')->insertGetId(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'stato' => 'aperto',
         'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'created_at' => now(), 'updated_at' => now()]);
     $s['nuovo'] = \App\Models\Esercizio::findOrFail($id);

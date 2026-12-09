@@ -206,7 +206,7 @@ it('la fine «Scrivi» con un saldo legato a lei e la vendita fermata sulla sua 
 /** L'esercizio 2026 si chiude e si apre il 2027, con la stessa gestione: i saldi dell'unità mostrano solo l'esercizio aperto. */
 function sl53kChiudiIl2026($test, array $s): \App\Models\Esercizio
 {
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'terminato']);
     $nuovo = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($nuovo, $s['g']->id);
 
@@ -242,7 +242,7 @@ it('le correzioni legate libere in un esercizio che non è quello aperto: l\'avv
     sl53kChiudiIl2026($this, $s);
     expect(array_intersect($ids, sl53kNelWallet($this, $s)))->toBe([]);
 
-    $atteso = SL53K_CORREZIONE . ' Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo). L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Quelli nell\'esercizio «Esercizio 2026», terminato (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita)))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $vendita, ['Elsa' => 0, 'Ugo' => 0], $atteso))->toBe([]);
@@ -257,7 +257,7 @@ it('una riga legata nell\'esercizio aperto e una in quello chiuso: l\'avviso dic
     // Nel 2027 la porta accetta un'altra riga legata alla vendita per Elsa: il doppione si guarda nell'esercizio aperto.
     expect(sl53Errori(sl53Posta($this, $s, 'Elsa', -400, (int) $s['vendita']->id)))->toBe([]);
 
-    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Non si modifica più quello nell\'esercizio «Esercizio 2026», che è chiuso (€ 10,00 a debito di Elsa). L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
+    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Elsa), la pagina dei saldi non lo mostra: mostra solo l\'esercizio in corso. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     // Conto a mano: la riga di Elsa del 2027 −400 + 6016 − 600 = 5016; Ugo −6016 dalla porta.
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Elsa' => 6016, 'Ugo' => -6016], $atteso))->toBe([]);
@@ -361,4 +361,18 @@ it('le righe legate solo sul box di una vendita con una pertinenza: la frase dic
         expect(sl53Errori($this->actingAs($this->user)->from('/saldi')->put(route('admin.gestionale.saldi.update', [$s['c'], $riga]), ['saldo_iniziale' => 0, 'gestione_id' => $s['g']->id])))->toBe([]);
     }
     expect(Saldo::where('passaggio_id', $s['vendita']->id)->where('immobile_id', $s['box']->id)->sum('saldo_iniziale'))->toBe(0);
+});
+
+it('con il 2026 bloccato il conguaglio della vendita non si annulla più: lo storico e la rotta lo dicono con la frase dell\'esercizio, e la coppia resta', function () {
+    [$s, $vendita] = sl53kCorrezioneLegata($this);
+    sl53kChiudiIl2026($this, $s);
+    $s['e']->update(['stato' => 'bloccato']);
+    $frase = 'Il conguaglio non si annulla: le sue righe sono nell\'esercizio «Esercizio 2026», bloccato, che non cambia più. Una differenza si registra '
+        . 'dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.';
+
+    $voce = fds50Storico($s, $vendita->fresh());
+    expect($voce['conguaglio']['annullabile'] ?? null)->toBeFalse()
+        ->and($voce['conguaglio']['motivo'] ?? null)->toBe($frase);
+    expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita))['conguaglio'] ?? [])->toBe([$frase])
+        ->and(fds50Coppia($s, $vendita))->toBe(['Elsa' => 77, 'Ugo' => -77]);
 });

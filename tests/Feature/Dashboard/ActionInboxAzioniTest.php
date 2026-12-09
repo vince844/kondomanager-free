@@ -276,7 +276,7 @@ it('il deficit ereditato prepara il piano di ripianamento: la creazione di un pi
     expect(aiaRighe($this)['Deficit Cassa Ereditato: Idraulica Rossi']['azione'])->toBe(['testo' => 'Segna come fatto', 'url' => null]);
 
     // Un esercizio chiuso e quello aperto di oggi: il piano si prepara in quello aperto.
-    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'stato' => 'chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
+    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'stato' => 'bloccato', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
     $aperto = \App\Models\Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'stato' => 'aperto', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31']);
     $riga = aiaRighe($this)['Deficit Cassa Ereditato: Idraulica Rossi'];
 

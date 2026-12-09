@@ -152,7 +152,7 @@ function rlcConto(array $s, string $ruolo): ContoContabile
     return ContoContabile::where('condominio_id', $s['c']->id)->where('ruolo', $ruolo)->firstOrFail();
 }
 
-/** L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-268; vedi il docblock in testa). */
+/** L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-283; vedi il docblock in testa). */
 function rlcEmettiComeLa110(array $s, array $numeri, string $data): void
 {
     $crediti = rlcConto($s, 'crediti_condomini');
@@ -196,7 +196,7 @@ function rlcEmettiComeLa110(array $s, array $numeri, string $data): void
 }
 
 /**
- * La 1.9.0 su una rata di soli crediti (refs/tags/v1.9.0 EmissioneRateController.php:86-178): testata vuota lasciata a giornale,
+ * La 1.9.0 su una rata di soli crediti (refs/tags/v1.9.0 EmissioneRateController.php:86-193): testata vuota lasciata a giornale,
  * promemoria dei condòmini «emessi» e pubblicati (avviso acceso), compito «Emettere rata» tolto, rata «emessa».
  */
 function rlcEmettiComeLa19(array $s, int $n, string $data): void
@@ -782,7 +782,7 @@ it('R12 — esercizio chiuso: il comando non scrive né la rettifica né la quot
     $s = rlcScenario(12, 'prima_rata', ['ugo' => -20000], 500, 500);
     rlcEmettiComeLa110($s, [1, 2], '2026-02-28');
     rlcCompensaComeLa110($s, 'ugo', 1, [2 => 5000], '2026-03-10');
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo('2027-02-01 10:00:00');
 
@@ -795,7 +795,8 @@ it('R12 — esercizio chiuso: il comando non scrive né la rettifica né la quot
     // La conferma (da una pagina aperta prima, o da una richiesta diretta) non scrive e lo dice: il messaggio nomina l'esercizio
     // chiuso, e non dice «i crediti sono già a posto», che qui è falso (lo scarto di DC1 e la quota di Ugo restano).
     $this->actingAs($this->user)->post(route('admin.gestionale.riallinea-crediti', [$s['c']]))->assertRedirect()
-        ->assertSessionHas('message', fn ($m) => str_contains($m['message'], 'chiuso') && ! str_contains($m['message'], 'già a posto'));
+        // Dalla 1.13.0-beta.2 (G23–G25) il messaggio dice lo stato vero dell'esercizio, non «chiuso».
+        ->assertSessionHas('message', fn ($m) => str_contains($m['message'], 'bloccato') && ! str_contains($m['message'], 'già a posto'));
     expect(rlcImpronta($s))->toBe($impronta);
 });
 
@@ -803,26 +804,27 @@ it('R12-bis — sonda S4: esercizio chiuso e nessun esercizio aperto che conteng
     $s = rlcScenario(12, 'rata_zero', ['ugo' => -20000]);
     rlcEmettiComeLa110($s, [0, 1, 2], '2026-02-28');
     rlcCompensaComeLa110($s, 'ugo', 0, [1 => 10000, 2 => 10000], '2026-03-10');
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo('2026-12-20 10:00:00');
 
     $impronta = rlcImpronta($s);
     $this->actingAs($this->user)->post(route('admin.gestionale.riallinea-crediti', [$s['c']]))->assertRedirect()
-        ->assertSessionHas('message', fn ($m) => str_contains($m['message'], 'chiuso') && ! str_contains($m['message'], 'già a posto'));
+        // Dalla 1.13.0-beta.2 (G23–G25) il messaggio dice lo stato vero dell'esercizio, non «chiuso».
+        ->assertSessionHas('message', fn ($m) => str_contains($m['message'], 'bloccato') && ! str_contains($m['message'], 'già a posto'));
     expect(rlcImpronta($s))->toBe($impronta)->and(rlcSp($s))->toBe([20000, 20000, 0]);
 });
 
 it('R19 — il terminale dice che cosa resta com\'è e perché: l\'esercizio chiuso e la quota senza il dettaglio del calcolo', function () {
     $chiuso = rlcScenario(12, 'prima_rata', ['ugo' => -20000], 500, 500);
     rlcEmettiComeLa110($chiuso, [1, 2], '2026-02-28');
-    $chiuso['e']->update(['stato' => 'chiuso']);
+    $chiuso['e']->update(['stato' => 'bloccato']);
     $senza = rlcScenario(12, 'rata_zero', ['ugo' => -15000, 'bice' => 6000], 500, 500);
     DB::table('rate_quote')->where('id', rlcQuota($senza, 'ugo', 0)->id)->update(['regole_calcolo' => null]);
     rlcEmettiComeLa110($senza, [0], '2026-01-31');
 
     $this->artisan('kondomanager:riallinea-crediti', ['--condominio' => $chiuso['c']->id])
-        ->expectsOutputToContain('Restano come sono')->expectsOutputToContain('chiuso')->assertExitCode(0);
+        ->expectsOutputToContain('Restano come sono')->expectsOutputToContain('bloccato')->assertExitCode(0);
     $this->artisan('kondomanager:riallinea-crediti', ['--condominio' => $senza['c']->id])
         ->expectsOutputToContain('Restano come sono')->assertExitCode(0);
 });

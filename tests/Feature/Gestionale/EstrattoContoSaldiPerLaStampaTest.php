@@ -114,12 +114,12 @@ function t4d_incassa(array $s, int $anno, string $il, float $euro, int $nell): v
 function t4d_treAnni($test): array
 {
     $s = t4d_condominio();
-    $s[2024] = ['e' => Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'chiuso'])];
+    $s[2024] = ['e' => Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'bloccato'])];
     t4d_anno($s, 2025);
     t4d_emetti($test, $s, 2025);
     t4d_incassa($s, 2025, '2025-03-20', 40.00, 2025);
     t4d_anno($s, 2026);
-    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s[2025]['e']->id)->update(['stato' => 'bloccato']);
     t4d_emetti($test, $s, 2026);
     t4d_incassa($s, 2025, '2026-02-12', 60.00, 2026);
     t4d_incassa($s, 2026, '2026-02-12', 100.00, 2026);

@@ -504,7 +504,7 @@ it('R6 — estinzione dell\'usufrutto: un nudo proprietario chiuso il giorno pri
 });
 
 it('R8/R9/R10 — gestione riusata su due esercizi, due piani con quote emesse a chi esce: una sola coppia sull\'esercizio 2026 con i giorni del piano 2026; il piano creato fuori dal suo esercizio usa l\'esercizio della generazione, non la data di creazione', function () {
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2025, $this->gestione->id);
     $riga = rsRiga($this->immobile, $this->rossi, 'proprietario', '2019-03-03');
     $piano2025 = rsQuotaEmessa($this->gestione, $this->condominio, $this->immobile, $this->rossi, 36500, '2025-06-30');
@@ -772,7 +772,7 @@ it('S7 — la nota vale solo per le vendite e solo nella finestra dell\'esercizi
     expect(app(\App\Services\Subentro\NotaSolidarieta::class)->per($this->condominio, $this->bianchi))->toBe([]);
 
     // Una vendita di tre esercizi fa: fuori dalla finestra.
-    Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    Esercizio::factory()->create(['condominio_id' => $this->condominio->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $neri = rsPersona($this->condominio, 'Neri Paolo');
     Subentro::create(['condominio_id' => $this->condominio->id, 'immobile_id' => $this->immobile->id, 'anagrafica_uscente_id' => $this->rossi->id, 'anagrafica_entrante_id' => $neri->id,
         'riga_uscente_id' => $riga, 'tipologia' => 'proprietario', 'tipo_passaggio' => 'vendita', 'decorrenza' => '2024-06-01', 'utente_id' => $this->user->id]);

@@ -910,6 +910,8 @@ test('la controparte di una regolazione immediata è il fornitore, non il suo re
  */
 test('lo storno di un incasso ha la data dello storno, e il saldo fra le due date è quello vero', function () {
     [$condominio, $esercizio, $gestione, $contoDebiti] = setupRegistro();
+    // Dalla 1.13.0-beta.2 lo storno va nell'esercizio della sua data: l'esercizio della fabbrica (un anno dopo il 2100) diventa il 2026.
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31']);
     $banca = creaCassaRegistro($condominio->id, 'banca', 'Banca');
 
     $incasso = creaScrittura([

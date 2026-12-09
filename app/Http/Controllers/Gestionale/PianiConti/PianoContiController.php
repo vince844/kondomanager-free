@@ -22,6 +22,7 @@ use App\Models\Gestionale\PianoConto;
 use App\Models\Gestione;
 use App\Services\Gestionale\BloccoDellaVoce;
 use App\Services\Gestionale\BudgetCoverageService;
+use App\Services\Gestionale\ImportoDellaVoce;
 use App\Services\Gestionale\CodiceDellaVoce;
 use App\Services\Gestionale\SpesaPerVoceService;
 use App\Traits\HandleFlashMessages;
@@ -191,6 +192,8 @@ class PianoContiController extends Controller
         ->whereNull('parent_id')
         ->orderBy('nome')
         ->get();
+        // Decisione 1122: il piano dei conti visto da un esercizio fotografato mostra il suo preventivo, non quello dell'esercizio dopo.
+        ImportoDellaVoce::sovrapponi($conti, $esercizio);
 
         // Mappa dei Budget Originali (PRIMA della sovrascrittura)
         $budgetOriginaliMap = [];
@@ -335,7 +338,7 @@ class PianoContiController extends Controller
 
         if ($gestione) {
             $service = new BudgetCoverageService();
-            $report  = $service->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap); 
+            $report  = $service->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, null, (int) $esercizio->id);
 
             foreach ($report['items'] ?? [] as $item) {
                 $coverageMap[(int) $item['id']] = (int) ($item['pianificato'] ?? 0);
@@ -566,7 +569,7 @@ class PianoContiController extends Controller
 
         return Inertia::render('gestionale/pianiDeiConti/conti/ContiNew', [
             'condominio'            => ['id' => $condominio->id, 'nome' => $condominio->nome],
-            'esercizio'             => ['id' => $esercizio->id, 'nome' => $esercizio->nome],
+            'esercizio'             => ['id' => $esercizio->id, 'nome' => $esercizio->nome, 'stato' => $esercizio->stato],
             'pianoConti'            => new PianoDeiContiResource($pianoConto),
             'conti'                 => ContoResource::collection($conti),
             'fornitori'             => $fornitori,
@@ -582,6 +585,9 @@ class PianoContiController extends Controller
             'vociDiEntrataNeiCosti' => app(\App\Services\Gestionale\VociDiEntrataNelMastro::class)->perCondominio((int) $condominio->id, (int) $pianoConto->id),
             // I codici che nel piano stanno su più voci, scritti prima che il codice fosse unico: la pagina li nomina e apre la voce da cambiare.
             'codiciRipetuti'        => CodiceDellaVoce::ripetuti((int) $pianoConto->id),
+            // Decisioni 1138 e 1140 (1.13.0-beta.2): dalla pagina del terminato l'importo delle voci è fermo; i modali spengono il campo
+            // con questa frase, la stessa del rifiuto al salvataggio. Null nell'in corso.
+            'importoFermo'          => $esercizio->terminato() ? ImportoDellaVoce::fraseDelTerminato($esercizio) : null,
         ]);
     }
 

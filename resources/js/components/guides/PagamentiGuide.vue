@@ -107,6 +107,11 @@ defineEmits(['update:open']);
               Se il pagamento è solo scritto male (la data, il conto, una cifra) e non è stornato, usa <strong>Modifica</strong>. Se invece non doveva esserci, o
               il bonifico è tornato indietro, usa <strong>Storna pagamento</strong>.
             </p>
+            <p class="mb-3" data-testid="guida-natura-storno-pagamento"><!-- prova: resources/js/lib/gestionale/pagamenti/stornoDelPagamento.ts:19 «è tornato indietro» -->Lo
+              storno si fa dal menu ⋯ dell'elenco o dal dettaglio del pagamento, e chiede <strong>perché lo storni</strong>: una registrazione sbagliata vale
+              dal giorno del pagamento; un pagamento che c'era ed è tornato indietro (bonifico respinto, assegno non incassato) vale da oggi. Nessuna delle due è
+              già scelta.</p>
+            <p class="mb-3">Se l'esercizio del pagamento è approvato o bloccato, la registrazione sbagliata va nell'esercizio in corso, dal suo primo giorno.</p>
             <div class="p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200 flex gap-3">
               <TriangleAlert class="w-5 h-5 shrink-0" />
               <div>

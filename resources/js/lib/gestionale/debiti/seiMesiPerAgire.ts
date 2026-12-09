@@ -87,7 +87,7 @@ export interface MotivoSenzaData {
     caso: string;
     perche: string;
     spiegazione: string;
-    azione: { tipo: 'origine' | 'esercizio' | 'piano' | 'estratto'; etichetta: string; piano?: { id: number; esercizio_id: number | null } };
+    azione: { tipo: 'origine' | 'apertura' | 'piano' | 'estratto'; etichetta: string; piano?: { id: number; esercizio_id: number | null } };
 }
 export interface PersonaSenzaData { anagrafica_id: number; nome: string; unita: string[]; cifra: number; motivi: MotivoSenzaData[] }
 

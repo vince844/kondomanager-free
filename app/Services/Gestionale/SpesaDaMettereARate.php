@@ -84,6 +84,8 @@ final class SpesaDaMettereARate
 
         $voci = $righe->pluck('conto_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
         $conti = Conto::query()->whereIn('id', $voci)->get()->keyBy('id');
+        // Decisione 1138: l'importo delle voci è quello dell'esercizio della fattura (la fotografia del suo preventivo, se c'è), per la voce a € 0 e per il residuo.
+        ImportoDellaVoce::sovrapponi($conti, (int) $fattura->esercizio_id);
         $fuori = 0;
         $voceDaProporre = null;
         foreach ($voci as $id) {
@@ -91,13 +93,15 @@ final class SpesaDaMettereARate
             if ($conto === null) {
                 continue;
             }
-            $residuo = self::fuoriDaiPianiDellaVoce($conto, (int) $gestione->id);
+            $residuo = self::fuoriDaiPianiDellaVoce($conto, (int) $gestione->id, (int) $fattura->esercizio_id);
             if ($residuo > 0 && $voceDaProporre === null) {
                 $voceDaProporre = $conto;
             }
             $fuori += $residuo;
         }
-        $piano = $fuori > 0 ? null : self::ultimoPiano(PianoRate::query()->where('gestione_id', $gestione->id)
+        // Il piano dell'esercizio della fattura (1.13.0-beta.2, tappa 3): con il 2027 aperto la stessa voce sta anche nel piano del 2027, e «Apri il piano»
+        // per una fattura del 2026 porterebbe lì. Il residuo conta già solo i piani del suo esercizio (1140).
+        $piano = $fuori > 0 ? null : self::ultimoPiano(PianoRate::query()->where('gestione_id', $gestione->id)->where('esercizio_id', $fattura->esercizio_id)
             ->whereHas('capitoli', fn ($q) => $q->whereIn('conti.id', $voci)));
         // Una voce che nel preventivo vale € 0 e che nessun piano chiede: la spesa non è «nei piani della voce», non è in nessun piano. Il riquadro lo dice, senza
         // pulsante: oggi il carrello dello straordinario non prende le righe su una voce a € 0 (rilievo C24, Coda 742).
@@ -151,13 +155,17 @@ final class SpesaDaMettereARate
     /**
      * Quanto la voce prevede e i piani della gestione non chiedono ancora: l'importo della voce (il valore assoluto, come lo conta il preventivo) meno ciò che
      * le righe dei piani in bozza o approvati tengono (la riga vuota vale l'importo della voce). Mai sotto zero.
+     *
+     * Con `$esercizioId` (l'esercizio della fattura) contano solo i piani di quell'esercizio, e quelli senza esercizio come prima: il piano 2027 sulla stessa
+     * voce chiede il preventivo del 2027, non la spesa del 2026 (decisione 1140).
      */
-    public static function fuoriDaiPianiDellaVoce(Conto $voce, int $gestioneId): int
+    public static function fuoriDaiPianiDellaVoce(Conto $voce, int $gestioneId, ?int $esercizioId = null): int
     {
         $previsto = abs((int) $voce->importo);
         $chiesto = 0;
         $righe = DB::table('piano_rate_capitoli')->join('piani_rate', 'piani_rate.id', '=', 'piano_rate_capitoli.piano_rate_id')
             ->where('piani_rate.gestione_id', $gestioneId)->whereIn('piani_rate.stato', ['bozza', 'approvato'])
+            ->when($esercizioId !== null, fn ($q) => $q->where(fn ($w) => $w->where('piani_rate.esercizio_id', $esercizioId)->orWhereNull('piani_rate.esercizio_id')))
             ->where('piano_rate_capitoli.conto_id', $voce->id)->pluck('piano_rate_capitoli.importo');
         foreach ($righe as $importo) {
             $chiesto += $importo === null ? $previsto : abs((int) $importo);

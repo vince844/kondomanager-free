@@ -326,6 +326,8 @@ final class AccessoriAgliEredi
     {
         foreach ($registro as $r) {
             RataQuote::whereIn('id', $r['nuove'] ?? [])->delete();
+            // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4); la frase per la pagina è della parte B (X06).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture([(int) $r['scrittura_id']], 'gli accessori passati agli eredi, annullati');
             DB::table('righe_scritture')->where('scrittura_id', (int) $r['scrittura_id'])->delete();
             ScritturaContabile::whereKey((int) $r['scrittura_id'])->forceDelete();
             $pagato = (int) RataQuote::whereKey((int) $r['quota_id'])->value('importo_pagato');

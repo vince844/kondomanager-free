@@ -11,6 +11,8 @@ import { router, usePage } from "@inertiajs/vue3"
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue'
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire'
 import { usePermission } from "@/composables/permissions";
 import { MoreHorizontal, Eye, CreditCard, Trash2, RotateCcw, CheckCircle2, AlertTriangle, Download, ShieldCheck, Edit, Ban, Link2, Unlink, Zap, CalendarPlus } from 'lucide-vue-next'
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue'
@@ -138,6 +140,9 @@ const erroreStorno = ref<string | null>(null);
 // Il titolo della stessa finestra: la usano anche le voci «non consentito» dell'eliminazione e dello storno, che la aprono
 // al clic (Coda 162, 1.11.0-beta.35).
 const erroreTitolo = ref('Storno non consentito');
+// Il rifiuto «apri il 2027» (decisione 1125): lo storno porta la data di oggi, oltre la fine dell'esercizio in corso. La stessa finestra lo mostra con il
+// riquadro comune e il pulsante, al posto della riga.
+const rifiutoDaAprire = ref<string | null>(null);
 const mostraDivieto = (titolo: string, motivo: string | null) => {
   erroreTitolo.value = titolo;
   erroreStorno.value = motivo;
@@ -247,7 +252,9 @@ const executeStorno = () => {
         // veniva rifiutata in silenzio.
         onError: (errors: Record<string, string>) => {
             isStornoModalOpen.value = false;
+            rifiutoDaAprire.value = fraseDaAprire(errors);
             erroreStorno.value = errors.storno_vietato
+                ?? rifiutoDaAprire.value
                 ?? Object.values(errors)[0]
                 ?? 'Operazione non consentita.';
         },
@@ -525,6 +532,9 @@ const vaiAgliAllegati = () => {
                       <p class="text-xs mt-1">{{ fattura.avviso_storno }}</p>
                   </div>
               </div>
+              <!-- Coda 981 (decisione 1190): la nota va nell'esercizio in corso, che la gestione della fattura non ha. Lo storno la aggancia, come
+                   «Aggancia al …»; il testo lo compone il server (`AggancioDelloStorno::frase`). -->
+              <p v-if="fattura.aggancio_storno" data-testid="aggancio-storno">{{ fattura.aggancio_storno }}</p>
           </div>
       </ConfirmDialog>
 
@@ -637,7 +647,8 @@ const vaiAgliAllegati = () => {
                   <Ban class="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
                   <div>
                       <h3 class="text-lg font-semibold">{{ erroreTitolo }}</h3>
-                      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ erroreStorno }}</p>
+                      <RifiutoEsercizioDaAprire v-if="erroreStorno === rifiutoDaAprire" solo-rifiuto class="mt-2" :errore="rifiutoDaAprire" :condominio-id="condominioId" />
+                      <p v-else class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ erroreStorno }}</p>
                   </div>
               </div>
               <div class="mt-5 flex justify-end">

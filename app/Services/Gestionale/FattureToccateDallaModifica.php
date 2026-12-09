@@ -212,7 +212,7 @@ final class FattureToccateDallaModifica
                     . 'scegli la gestione e porta le righe su voci di quella.',
                 $stato !== 'aperta' => 'La fattura ha già un pagamento, che sta anch\'esso sulla gestione «' . $gestioneOggi . '»: si corregge '
                     . 'con lo storno del pagamento e della fattura, e una registrazione nuova sulla gestione giusta.',
-                $f->stato_esercizio === 'chiuso' => 'L\'esercizio della fattura è chiuso: la sua contabilità non si riscrive.',
+                \App\Models\Esercizio::statoChiusoAllaScrittura($f->stato_esercizio) => 'L\'esercizio della fattura è chiuso: la sua contabilità non si riscrive.',
                 $doc['piani'] !== [] => 'La fattura è nel piano rate «' . implode('», «', $doc['piani']) . '»: toglila dal piano, poi correggi.',
                 default => null,
             };
@@ -223,7 +223,7 @@ final class FattureToccateDallaModifica
                 . 'Apri la nota con «Modifica», scegli la gestione e porta le righe su voci di quella.',
             $stato !== 'aperta' => 'La nota di credito n. ' . $nota . ' è già compensata, e la compensazione sta anch\'essa sulla gestione «' . $gestioneOggi . '»: si '
                 . 'corregge con lo storno del pagamento che la compensa e della nota, e una registrazione nuova sulla gestione giusta.',
-            $f->stato_esercizio === 'chiuso' => 'L\'esercizio della nota di credito n. ' . $nota . ' è chiuso: la sua contabilità non si riscrive.',
+            \App\Models\Esercizio::statoChiusoAllaScrittura($f->stato_esercizio) => 'L\'esercizio della nota di credito n. ' . $nota . ' è chiuso: la sua contabilità non si riscrive.',
             $doc['piani'] !== [] => 'La nota di credito n. ' . $nota . ' è nel piano rate «' . implode('», «', $doc['piani']) . '»: toglila dal piano, poi correggi.',
             default => null,
         };
@@ -255,7 +255,7 @@ final class FattureToccateDallaModifica
             $f = $diFattura->first();
             // S2 (Fase 1-bis della beta.12): pagata sì, è il caso di tutti i giorni; in un esercizio chiuso no. Lì le righe non si cambiano più, e il carrello,
             // che è per esercizio, non la offrirebbe a un piano di un esercizio aperto: il segno rimesso non servirebbe a niente.
-            $motivo = $f->stato_esercizio === 'chiuso'
+            $motivo = \App\Models\Esercizio::statoChiusoAllaScrittura($f->stato_esercizio)
                 ? 'L\'esercizio della fattura è chiuso: le sue righe non si cambiano più, nemmeno il segno «Fuori preventivo», e il carrello di un piano di un altro '
                     . 'esercizio non la offre.'
                 : null;
@@ -301,6 +301,8 @@ final class FattureToccateDallaModifica
                 // D4: la fattura con le sue note di credito spostate, nella stessa transazione: o tutte, o nessuna (le non correggibili non sono qui).
                 $documenti = array_merge([$f['id']], array_column($f['note'], 'id'));
                 $competenze = DB::table('fattura_scrittura')->whereIn('fattura_passiva_id', $documenti)->where('tipo', 'competenza')->pluck('scrittura_contabile_id');
+                // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+                \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture($competenze, 'la gestione delle scritture di competenza delle fatture toccate');
                 DB::table('scritture_contabili')->whereIn('id', $competenze)->update(['gestione_id' => $f['gestione_delle_voci_id'], 'updated_at' => now()]);
                 DB::table('fatture_passive')->whereIn('id', $documenti)->update(['gestione_id' => $f['gestione_delle_voci_id'], 'updated_at' => now()]);
                 \Illuminate\Support\Facades\Log::info("Coda 687: fattura #{$f['id']} riportata dalla gestione #{$f['gestione_attuale_id']} alla #{$f['gestione_delle_voci_id']}", [

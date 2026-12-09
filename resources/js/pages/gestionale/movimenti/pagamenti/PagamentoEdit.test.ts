@@ -107,6 +107,7 @@ function render(overrides: Record<string, unknown> = {}) {
                 { id: 11, cassa_id: 2, nome: 'Banca Intesa', tipo: 'banca', saldo_attuale: 500_000 },
             ],
             pagamento: { ...pagamento, ...overrides },
+            esercizio_del_pagamento: { nome: 'Esercizio 2026', data_inizio: '2026-01-01', data_fine: '2026-12-31' },
         },
         global: { stubs, mocks },
     });
@@ -219,6 +220,14 @@ describe('il rifiuto senza finestra dedicata', () => {
             .toEqual(['Motivo che nessuno ha previsto.']);
     });
 
+    test('il rifiuto «apri il 2027» (decisione 1125) non entra fra i motivi: ha il suo riquadro, con il pulsante', () => {
+        // I dati del pulsante non stanno negli errori (scettico della tappa 2, B7): sotto il codice arriva la sola frase, e la mostra il riquadro comune.
+        const wrapper = render();
+
+        expect(motivi(wrapper, { esercizio_da_aprire: 'Il 04/01/2027 non cade in nessun esercizio: il 2026 è finito il 31/12/2026. Apri il 2027 e registra di nuovo.' }))
+            .toEqual([]);
+    });
+
     test('i motivi arrivano davvero a schermo', async () => {
         const wrapper = render();
 
@@ -230,5 +239,52 @@ describe('il rifiuto senza finestra dedicata', () => {
         // un `<Teleport to="body">`, quindi il markup esce dall'albero del componente.
         expect(document.body.textContent).toContain('Modifica non registrata');
         expect(document.body.textContent).toContain('La ritenuta non corrisponde alle fatture.');
+    });
+});
+
+describe('la finestra «Modifica non consentita» (la (d) della prova insieme della 1.13.0-beta.2)', () => {
+    test('con la data cambiata offre «Correggi la data», che chiude la finestra e resta sul modulo; il testo è leggibile e i pulsanti non sono in maiuscolo', async () => {
+        const wrapper = render();
+        (wrapper.vm as any).form.data_pagamento = '2027-01-10';
+        (wrapper.vm as any).modificaVietataMsg = 'Il 10/01/2027 è nell\'esercizio «2027»: storna il pagamento e registralo di nuovo con la data giusta.';
+        (wrapper.vm as any).showModificaVietataModal = true;
+        await wrapper.vm.$nextTick();
+
+        const motivo = document.body.querySelector('[data-testid="motivo-modifica-vietata"]')!;
+        expect(motivo.className).toContain('text-sm');
+        expect(document.body.querySelector('[data-testid="torna-all-elenco"]')!.className).not.toContain('uppercase');
+        (document.body.querySelector('[data-testid="correggi-la-data"]') as HTMLElement).click();
+        await wrapper.vm.$nextTick();
+        expect((wrapper.vm as any).showModificaVietataModal).toBe(false);
+        expect((wrapper.vm as any).form.data_pagamento).toBe('2027-01-10');
+    });
+
+    test('con la data di prima (l\'anno del pagamento è chiuso) «Correggi la data» non c\'è', async () => {
+        const wrapper = render();
+        (wrapper.vm as any).modificaVietataMsg = 'Il pagamento appartiene all\'esercizio «2025», approvato: usa lo storno.';
+        (wrapper.vm as any).showModificaVietataModal = true;
+        await wrapper.vm.$nextTick();
+
+        expect(document.body.querySelector('[data-testid="correggi-la-data"]')).toBeNull();
+        expect(document.body.querySelector('[data-testid="torna-all-elenco"]')).not.toBeNull();
+    });
+});
+
+describe('la data nuova fuori dall\'esercizio del pagamento si dice mentre si scrive (la (f) della prova insieme della 1.13.0-beta.2)', () => {
+    test('il 10/01/2027 su un pagamento del 2026: la riga dice che la modifica non si salva e che cosa fare', async () => {
+        const wrapper = render();
+        (wrapper.vm as any).form.data_pagamento = '2027-01-10';
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.get('[data-testid="avviso-della-data"]').text())
+            .toBe('Il 10/01/2027 non è nell\'«Esercizio 2026» del pagamento: la modifica non si salva. Per cambiare anno storna il pagamento e registralo di nuovo.');
+    });
+
+    test('una data dentro l\'esercizio, o la data di prima, non dice niente', async () => {
+        const wrapper = render();
+        expect(wrapper.find('[data-testid="avviso-della-data"]').exists()).toBe(false);
+        (wrapper.vm as any).form.data_pagamento = '2026-12-31';
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-testid="avviso-della-data"]').exists()).toBe(false);
     });
 });

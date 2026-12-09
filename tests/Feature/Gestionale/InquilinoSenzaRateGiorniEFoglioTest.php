@@ -199,6 +199,18 @@ it('l\'anteprima elenca la riga dell\'inquilino senza rate non ancora scelta, co
         ->and($a['si_salvano'])->toBeTrue();
 });
 
+it('decisione 1139 — con il 2026 bloccato l\'anteprima dice che le scelte non si salvano, con l\'esercizio e il suo stato; aperto, niente frase', function () {
+    $s = t5c_perInvio($this);
+    $a = $this->actingAs($this->user)->postJson(t5c_invio($s, 'anteprima'), t5c_scelte())->assertOk()->json();
+    expect($a['si_salvano'])->toBeTrue()->and($a['frase_chiusa'])->toBeNull();
+
+    $s['e']->update(['stato' => 'bloccato']);
+    $a = $this->actingAs($this->user)->postJson(t5c_invio($s, 'anteprima'), t5c_scelte())->assertOk()->json();
+
+    expect($a['si_salvano'])->toBeFalse()
+        ->and($a['frase_chiusa'])->toBe('L\'esercizio «Esercizio 2026», bloccato, non cambia più: la scelta per l\'inquilino senza rate non si salva, e i fogli partono con la proposta.');
+});
+
 it('senza la conferma i fogli non partono, e niente si salva', function () {
     $s = t5c_perInvio($this);
 

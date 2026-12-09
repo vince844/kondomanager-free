@@ -300,7 +300,7 @@ final class LetturaDebiti
         $rataIds = $righe->pluck('rata_id')->filter()->unique()->values()->all();
         $rate = $rataIds === [] ? collect() : DB::table('rate')->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
             ->whereIn('rate.id', $rataIds)
-            ->get(['rate.id', 'rate.numero_rata', 'rate.data_scadenza', 'rate.piano_rate_id', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione'])
+            ->get(['rate.id', 'rate.numero_rata', 'rate.data_scadenza', 'rate.piano_rate_id', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione', 'piani_rate.esercizio_id as esercizio_del_piano'])
             ->keyBy('id');
 
         [$emesse, $tipi] = $this->emesseAllaData($rataIds, $dopo, $anagraficheIds);
@@ -620,12 +620,14 @@ final class LetturaDebiti
     {
         $diSaldi = [];
         $miste = [];
+        $esercizioDelPiano = [];
         foreach ($gruppi as $chiavi) {
             foreach ($chiavi as $g) {
                 $k = $g['chiave'];
                 if ($g['rata'] === null || ! isset($emesse[$k]) || $g['dovuto'] - $g['versato'] <= 0 || ($tipi[$k] ?? []) === []) {
                     continue;
                 }
+                $esercizioDelPiano[$k] = isset($g['rata']->esercizio_del_piano) ? (int) $g['rata']->esercizio_del_piano : null;
                 if (count(array_filter($tipi[$k], fn ($t) => $t !== 'saldo_iniziale')) === 0) {
                     $diSaldi[$k] = array_keys($tipi[$k]);
                 } elseif (in_array($g['rata']->metodo_distribuzione, ['prima_rata', 'tutte_rate'], true)) {
@@ -701,20 +703,33 @@ final class LetturaDebiti
         }
         $tuttiSaldi = array_values(array_unique(array_merge([], ...array_values($saldiDi))));
         $saldi = $tuttiSaldi === [] ? collect() : DB::table('saldi as s')->leftJoin('esercizi as e', 'e.id', '=', 's.esercizio_origine_id')
+            ->leftJoin('esercizi as proprio', 'proprio.id', '=', 's.esercizio_id')
             ->whereIn('s.id', $tuttiSaldi)
-            ->get(['s.id', 's.origine_dichiarata', 'e.id as esercizio_id', 'e.nome as esercizio_nome', 'e.data_inizio', 'e.data_fine'])
+            ->get(['s.id', 's.origine_dichiarata', 'e.id as esercizio_id', 'e.nome as esercizio_nome', 'e.data_inizio', 'e.data_fine', 's.subentro_id', 's.passaggio_id',
+                'proprio.id as proprio_id', 'proprio.nome as proprio_nome', 'proprio.data_inizio as proprio_inizio', 'proprio.data_fine as proprio_fine'])
             ->keyBy('id');
+        $esercizioInParole = fn ($id, $nome, $inizio, $fine) => ['id' => (int) $id, 'nome' => (string) $nome,
+            'data_inizio' => $inizio === null ? null : Scadenza::giorno($inizio), 'data_fine' => $fine === null ? null : Scadenza::giorno($fine)];
 
         $origini = [];
         $originiNellaRata = [];
         foreach ($saldiDi as $k => $ids) {
             $voci = [];
+            $delPiano = $esercizioDelPiano[str_starts_with($k, 'misto:') ? substr($k, 6) : $k] ?? null;
             foreach (array_unique($ids) as $id) {
                 $s = $saldi->get($id);
-                $voci[] = $s === null ? ['origine' => null, 'esercizio' => null] : ['origine' => $s->origine_dichiarata, 'esercizio' => $s->esercizio_id === null ? null : [
-                    'id' => (int) $s->esercizio_id, 'nome' => (string) $s->esercizio_nome,
-                    'data_inizio' => $s->data_inizio === null ? null : Scadenza::giorno($s->data_inizio), 'data_fine' => $s->data_fine === null ? null : Scadenza::giorno($s->data_fine),
-                ]];
+                if ($s === null) {
+                    $voci[] = ['origine' => null, 'esercizio' => null];
+                } elseif ($s->origine_dichiarata === null && ($s->subentro_id !== null || $s->passaggio_id !== null) && $s->proprio_id !== null && $delPiano !== null
+                    && (int) $s->proprio_id !== $delPiano) {
+                    // Decisione 1222 (2): il conguaglio di un passaggio scritto nell'esercizio della vendita, e preso dal piano di un altro esercizio, porta
+                    // quell'esercizio come origine, come la coppia che `Saldo::doveScriveIlPassaggio` scrive nell'in corso con l'origine dichiarata: lo stesso
+                    // fatto non ha due etichette secondo il giorno in cui è registrato. Gli altri saldi senza la voce restano «origine non dichiarata».
+                    $voci[] = ['origine' => OriginePregresso::ESERCIZIO, 'esercizio' => $esercizioInParole($s->proprio_id, $s->proprio_nome, $s->proprio_inizio, $s->proprio_fine)];
+                } else {
+                    $voci[] = ['origine' => $s->origine_dichiarata, 'esercizio' => $s->esercizio_id === null ? null
+                        : $esercizioInParole($s->esercizio_id, $s->esercizio_nome, $s->data_inizio, $s->data_fine)];
+                }
             }
             if (str_starts_with($k, 'misto:')) {
                 $originiNellaRata[substr($k, 6)] = OriginePregresso::piuVecchia($voci);

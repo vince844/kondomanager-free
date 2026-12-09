@@ -183,8 +183,9 @@ final class SeiMesi
         if ($contengono === []) {
             $voce = $this->voce($statoSeManca, null, $anagraficaId);
             $voce['data_cercata'] = $giorno;
-            // L'esercizio che oggi va chiuso prima di aprire quello che contiene la data: l'ultimo aperto che finisce prima.
-            $prima = array_values(array_filter($this->esercizi, fn ($e) => $e['data_fine'] < $giorno && $e['stato'] === 'aperto'));
+            // L'esercizio dopo il quale si apre quello che contiene la data: l'ultimo in corso o terminato che finisce prima (gruppo D della tabella,
+            // 1.13.0-beta.2). C'è, e la frase dice che il nuovo si apre dall'elenco degli esercizi; non c'è, e la data non si calcola.
+            $prima = array_values(array_filter($this->esercizi, fn ($e) => $e['data_fine'] < $giorno && \App\Models\Esercizio::statoScrivibile($e['stato'])));
             $voce['esercizio_da_chiudere'] = $prima === [] ? null : end($prima)['nome'];
 
             return $voce;
@@ -304,12 +305,13 @@ final class SeiMesi
     /**
      * Le rate senza la data dei sei mesi, nel riquadro: perché la data manca (la prima delle due date che dice perché, come {@see percheSenzaData()}), una
      * spiegazione, e la prossima azione che quel perché chiede: «Dichiara l'origine» per il saldo riportato senza l'origine o con l'origine «prima del primo
-     * esercizio», «Crea l'esercizio» quando manca l'esercizio che contiene la data, il piano rate quando mancano la delibera o l'esercizio di competenza o la
-     * data viene prima degli esercizi. Null se la data c'è.
+     * esercizio», «Apri il 2027» (la porta dell'apertura) quando manca l'esercizio che contiene la data e c'è un esercizio prima da cui aprirlo, il piano
+     * rate quando non c'è (quell'anno lo crea solo l'importazione), quando mancano la delibera o l'esercizio di competenza o la data viene prima degli
+     * esercizi. Null se la data c'è. `$apri` è l'etichetta del pulsante dell'elenco degli esercizi (`AperturaDellEsercizio::pulsante`).
      *
      * @return array{caso: string, perche: string, spiegazione: string, azione: array{tipo: string, etichetta: string}}|null
      */
-    public static function senzaData(array $esito): ?array
+    public static function senzaData(array $esito, ?string $apri = null): ?array
     {
         if (($esito['piu_vicina'] ?? null) !== null) {
             return null;
@@ -321,8 +323,15 @@ final class SeiMesi
             $motivo = match ($v['stato'] ?? null) {
                 'origine_non_dichiarata' => ['Saldo riportato senza l\'origine.', 'Il programma non sa di quale esercizio è il debito, quindi non sa da quando contare.', $origine],
                 'prima_del_primo' => ['Saldo riportato con l\'origine «prima del primo esercizio».', 'Il programma non ha quell\'esercizio, quindi non sa quando chiude.', $origine],
-                'manca_esercizio' => ['L\'esercizio che contiene il ' . $giorno($v['data_cercata'] ?? null) . ' non c\'è.',
-                    'I sei mesi si contano dalla chiusura di quell\'esercizio: quando c\'è, la data si calcola.', ['tipo' => 'esercizio', 'etichetta' => 'Crea l\'esercizio']],
+                // Con un esercizio prima della data, il nuovo si apre dal suo pulsante: la porta dell'apertura, «Apri il 2027» come
+                // nell'elenco degli esercizi. Senza, gli esercizi prima della data sono approvati o bloccati e la data non sta in nessuno: quell'anno
+                // lo crea solo l'importazione («Nuovo esercizio» non c'è più dalla 1216), e l'azione è il piano rate, come prima degli esercizi.
+                'manca_esercizio' => ($v['esercizio_da_chiudere'] ?? null) !== null
+                    ? ['L\'esercizio che contiene il ' . $giorno($v['data_cercata'] ?? null) . ' non c\'è.',
+                        'I sei mesi si contano dalla chiusura di quell\'esercizio: la data si calcola dopo l\'apertura del nuovo esercizio.',
+                        ['tipo' => 'apertura', 'etichetta' => $apri ?? 'Apri il nuovo esercizio']]
+                    : ['L\'esercizio che contiene il ' . $giorno($v['data_cercata'] ?? null) . ' non c\'è.',
+                        'I sei mesi si contano dalla chiusura di quell\'esercizio, e un anno passato entra solo con l\'importazione.', $piano],
                 'prima_degli_esercizi' => ['Il ' . $giorno($v['data_cercata'] ?? null) . ' viene prima del primo esercizio del programma.',
                     'Il programma non sa quando chiudeva l\'esercizio di quel giorno.', $piano],
                 'senza_delibera' => ['Il piano straordinario non ha la data della delibera.', 'Per la straordinaria i sei mesi si contano dall\'esercizio della delibera.',
@@ -348,7 +357,7 @@ final class SeiMesi
         foreach ([$esito['dalla_scadenza'], $esito['dalla_competenza']] as $v) {
             $frase = match ($v['stato'] ?? null) {
                 'manca_esercizio' => ($v['esercizio_da_chiudere'] ?? null) !== null
-                    ? 'L\'esercizio che contiene il ' . $giorno($v['data_cercata']) . ' non c\'è, e il programma non apre l\'esercizio successivo: questa data non si calcola.'
+                    ? 'L\'esercizio che contiene il ' . $giorno($v['data_cercata']) . ' non c\'è: la data si calcola dopo l\'apertura del nuovo esercizio, dall\'elenco degli esercizi.'
                     : 'L\'esercizio che contiene il ' . $giorno($v['data_cercata']) . ' non c\'è: questa data non si calcola.',
                 'prima_degli_esercizi' => 'Il ' . $giorno($v['data_cercata']) . ' viene prima del primo esercizio del programma: la data non si calcola.',
                 'senza_delibera' => 'Il piano straordinario non ha la data della delibera: la data dalla competenza non si calcola. Scrivila nel piano rate.',

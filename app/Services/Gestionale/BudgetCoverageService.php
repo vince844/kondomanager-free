@@ -16,10 +16,15 @@ class BudgetCoverageService
      * @param  int|null  $esercizioId  Coda 438: con l'esercizio, il pianificato conta i soli piani di quell'esercizio (`CompetenzaDelPiano::esercizioDelPiano`):
      *                                 sulla gestione usata in più esercizi una voce del piano dell'anno prima resta da finanziare nell'anno dopo. Senza,
      *                                 tutti i piani della gestione, com'era.
+     * @param  int|null  $esercizioDegliImporti  decisione 1122: l'esercizio di cui si leggono gli importi delle voci (la fotografia se c'è, altrimenti
+     *                                 `conti.importo`); senza, quello di `$esercizioId`.
      */
-    public function analyze(Gestione $gestione, array $fatturatoMap = [], array $coperturaVirtualeMap = [], ?int $esercizioId = null): array
+    public function analyze(Gestione $gestione, array $fatturatoMap = [], array $coperturaVirtualeMap = [], ?int $esercizioId = null, ?int $esercizioDegliImporti = null): array
     {
         $gestione->load(['pianoConto.conti.sottoconti', 'pianiRate.capitoli', 'pianiRate.fattureStraordinarie']);
+        if ($gestione->pianoConto) {
+            ImportoDellaVoce::sovrapponi($gestione->pianoConto->conti, $esercizioDegliImporti ?? $esercizioId);
+        }
         
         if (!$gestione->pianoConto) {
             return [
@@ -174,7 +179,8 @@ class BudgetCoverageService
 
                     $residuoPiano = is_null($capitolo->pivot->importo)
                         ? (function () use ($capitolo, $contoModel): int {
-                            $padreBudget = self::importoDellaVoce($contoModel, (int) $capitolo->importo);
+                            // L'importo della voce del piano dei conti, che ha quello dell'esercizio (decisione 1122): è la stessa riga del capitolo.
+                            $padreBudget = self::importoDellaVoce($contoModel, (int) $contoModel->importo);
                             // Mastro padre (importo=0): NULL significa "copri tutto il fabbisogno dei figli"
                             if ($padreBudget === 0) {
                                 $padreBudget = (int) $contoModel->sottoconti->sum(fn ($figlio) => self::importoDellaVoce($figlio, (int) $figlio->importo));
@@ -236,7 +242,7 @@ class BudgetCoverageService
                 if ($contoModel && $contoModel->sottoconti->isEmpty()) {
                     $impegnato = self::importoDellaVoce(
                         $contoModel,
-                        !is_null($capitolo->pivot->importo) ? (int) $capitolo->pivot->importo : (int) $capitolo->importo
+                        !is_null($capitolo->pivot->importo) ? (int) $capitolo->pivot->importo : (int) $contoModel->importo
                     );
 
                     $map[$contoModel->id] = ($map[$contoModel->id] ?? 0) + $impegnato;

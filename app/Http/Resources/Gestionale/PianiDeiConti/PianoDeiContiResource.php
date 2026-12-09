@@ -24,8 +24,13 @@ class PianoDeiContiResource extends JsonResource
         // calcolo delle quote, per il valore assoluto dal lato del suo tipo (`Conto::partiDelTipo`): anche una spesa scritta con il meno
         // da una versione vecchia, che il motore addebita in positivo. La somma si fa qui e non in SQL, perché la regola stia in un punto.
         $totali = ['spese' => 0, 'entrate' => 0, 'voci_di_entrata' => 0];
-        foreach ($this->conti()->toBase()->get(['tipo', 'importo']) as $voce) {
-            $parti = Conto::partiDelTipo((string) $voce->tipo, (int) $voce->importo);
+        // Decisione 1122: gli importi dell'esercizio della pagina (la fotografia se c'è, altrimenti `conti.importo`).
+        $esercizio = $request->route('esercizio');
+        $esercizio = $esercizio instanceof \App\Models\Esercizio ? $esercizio : (is_numeric($esercizio) ? (int) $esercizio : null);
+        $voci = $this->conti()->toBase()->get(['id', 'tipo', 'importo']);
+        $importi = \App\Services\Gestionale\ImportoDellaVoce::delleVoci($voci, $esercizio);
+        foreach ($voci as $voce) {
+            $parti = Conto::partiDelTipo((string) $voce->tipo, $importi[(int) $voce->id]);
             $totali['spese'] += $parti['spese'];
             $totali['entrate'] += $parti['entrate'];
             $totali['voci_di_entrata'] += Conto::segnoDelTipo((string) $voce->tipo) < 0 ? 1 : 0;

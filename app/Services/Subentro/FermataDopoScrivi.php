@@ -2615,8 +2615,9 @@ final class FermataDopoScrivi
      *   debito). Chi non ha righe si nomina se la sua parte non è zero. Una parte di più persone insieme (la divisione la decide l'amministratore)
      *   si dice con la cifra del gruppo. Una parte che il programma non sa di chi sia (decisione 81.2) si dice con l'alternativa, e non è mai «già la
      *   parte». Se le righe sommano già la parte, la frase lo dice e finisce lì.
-     * - Quali righe non si modificano più, e perché: in un piano che non si riscrive più, o in un esercizio che non è quello aperto, l'unico che la
-     *   pagina dei saldi mostra (`libera`). Le righe a zero non contano, tranne quando si tolgono: ogni riga blocca l'eliminazione della persona.
+     * - Quali righe non si modificano più, e perché: in un piano che non si riscrive più, o in un esercizio approvato o bloccato. Quelle di un
+     *   terminato la pagina dei saldi non le mostra (mostra solo l'in corso, `libera`), e la frase dice questo, con lo stato in parole. Le righe a
+     *   zero non contano, tranne quando si tolgono: ogni riga blocca l'eliminazione della persona.
      * - Dove si fa il passo dopo, con le regole della pagina: il Wallet corregge le righe che si modificano, e la porta (`SaldoInizialeController::
      *   scriviLegata`) accetta un saldo legato con la differenza da chi non ne ha una che si modifica (il doppione conta solo quelle), non per un
      *   passaggio annullato né su una gestione che non è attiva; senza un esercizio aperto la pagina dei saldi non si apre, e la frase dice di
@@ -2695,8 +2696,10 @@ final class FermataDopoScrivi
             1 => sprintf('nel piano «%s», che non si riscrive più', $piani[0]),
             default => sprintf('nei piani «%s», che non si riscrivono più', implode('», «', $piani)),
         };
-        $nellEsercizio = fn (Collection $g): string => sprintf('nell\'esercizio «%s», %s', $g->first()->esercizio?->nome ?? '?',
-            $g->first()->esercizio?->stato === 'chiuso' ? 'che è chiuso' : 'che non è quello aperto');
+        // Lo stato in parole (1.13.0-beta.2): «nell'esercizio «Esercizio 2026», terminato». Prima diceva «che non è quello aperto» o «che è
+        // chiuso», e con «Non si modificano più» un terminato sembrava chiuso; una riga del terminato la pagina dei saldi non la mostra, ma l'esercizio
+        // riceve ancora.
+        $nellEsercizio = fn (Collection $g): string => 'nell\'esercizio ' . ($g->first()->esercizio?->nomeEStato() ?? '«?»');
         $esercizi = $altrove->groupBy('esercizio_id')->values();
 
         if ($togli) {
@@ -2720,9 +2723,17 @@ final class FermataDopoScrivi
             return implode(' ', $frasi);
         }
 
-        $ferme = array_values(array_filter([$neiPiani->isEmpty() ? null : $quelli($neiPiani, $nelPiano), ...$esercizi->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all()]));
+        // Non si modificano più le righe nei piani che non si riscrivono e quelle di un esercizio approvato o bloccato; quelle di un terminato la pagina
+        // dei saldi non le mostra, e la frase dice solo questo.
+        [$chiusi, $nonMostrati] = $esercizi->partition(fn (Collection $g) => $g->first()->esercizio?->chiusoAllaScrittura() === true);
+        $ferme = array_values(array_filter([$neiPiani->isEmpty() ? null : $quelli($neiPiani, $nelPiano), ...$chiusi->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all()]));
         if ($ferme !== []) {
-            $frasi[] = sprintf('Non si %s più %s.', $neiPiani->count() + $altrove->count() > 1 ? 'modificano' : 'modifica', self::elenco($ferme));
+            $frasi[] = sprintf('Non si %s più %s.', $neiPiani->count() + $chiusi->sum(fn (Collection $g) => $g->count()) > 1 ? 'modificano' : 'modifica', self::elenco($ferme));
+        }
+        if ($nonMostrati->isNotEmpty()) {
+            $quanti = $nonMostrati->sum(fn (Collection $g) => $g->count());
+            $frasi[] = sprintf('%s la pagina dei saldi non %s mostra: mostra solo l\'esercizio in corso.',
+                ucfirst(self::elenco($nonMostrati->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'li' : 'lo');
         }
 
         // Il passo dopo, con le regole della pagina dei saldi e della porta.
@@ -3753,7 +3764,7 @@ final class FermataDopoScrivi
     }
 
     /** «della vendita», «dell'estinzione», «del legato»: la preposizione articolata davanti alle parole del passaggio. */
-    private static function di(string $parole): string
+    public static function di(string $parole): string
     {
         return match (true) {
             str_starts_with($parole, 'la ') => 'della ' . substr($parole, 3),

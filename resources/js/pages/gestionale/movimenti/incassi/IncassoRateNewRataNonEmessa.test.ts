@@ -34,6 +34,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     usePage: () => ({ props: { auth: { user: { roles: ['amministratore'], permissions: [] } } } }),
 }));
 
+import PercheNonEmessa from '@/components/gestionale/incassi/PercheNonEmessa.vue';
 import IncassoRateNew from './IncassoRateNew.vue';
 
 (globalThis as any).route = (name: string) => `/${name}`;
@@ -70,8 +71,10 @@ async function apri(rate: any[]) {
 
 const vm = (w: any) => w.vm as any;
 const conferma = (w: any) => w.findAll('button').find((b: any) => b.text().includes('Conferma incasso'));
-const avviso = (w: any) => w.find('[data-testid="avviso-rata-non-emessa"]');
-const punti = (w: any) => avviso(w).findAll('li').map((li: any) => li.text().replace(/\s+/g, ' ').trim());
+/** La 1230 (1): sotto ogni rata non emessa che l'incasso tocca, la riga «Non ancora emessa … · Perché?»; i punti stanno nel suggerimento di «Perché?». */
+const righe = (w: any) => w.findAll('[data-testid="riga-non-emessa"]');
+const punti = (w: any) => w.findComponent(PercheNonEmessa).props('punti') as string[];
+const titolo = (w: any) => vm(w).avvisoNonEmessa?.titolo;
 
 /** Spunta a mano le righe date (per posizione) con € 100,00 ciascuna. */
 async function spunta(w: any, posizioni: number[]) {
@@ -92,7 +95,10 @@ describe('l\'avviso sulla rata non ancora emessa', () => {
         const w = await apri(UNA);
         await spunta(w, [0]);
 
-        expect(avviso(w).find('[data-testid="titolo-rata-non-emessa"]').text()).toBe('La rata 1 non è ancora emessa');
+        expect(titolo(w)).toBe('La rata 1 non è ancora emessa');
+        expect(righe(w)).toHaveLength(1);
+        expect(righe(w)[0].text().replace(/\s+/g, ' ')).toBe('Non ancora emessa: dopo l\'incasso il piano non si ricalcola più · Perché?');
+        expect(w.find('[data-testid="avviso-rata-non-emessa"]').exists()).toBe(false);
         expect(punti(w)).toEqual([
             'Dopo questo incasso il piano non si ricalcola più: si emette com\'è.',
             'Se poi registri una vendita o una successione, la rata resta di chi l\'ha pagata e i giorni si pareggiano nel conguaglio.',
@@ -107,22 +113,23 @@ describe('l\'avviso sulla rata non ancora emessa', () => {
         await flushPromises();
         await flushPromises();
 
-        expect(avviso(w).exists()).toBe(true);
+        expect(righe(w)).toHaveLength(1);
     });
 
     test('solo la rata emessa, o niente spuntato: nessun avviso', async () => {
         const w = await apri(UNA);
-        expect(avviso(w).exists()).toBe(false);
+        expect(righe(w)).toHaveLength(0);
 
         await spunta(w, [1]);
-        expect(avviso(w).exists()).toBe(false);
+        expect(righe(w)).toHaveLength(0);
     });
 
     test('due rate in bozza: il plurale', async () => {
         const w = await apri([riga(1, `Rata n.1 - ${PIANO}`, false), riga(2, `Rata n.2 - ${PIANO}`, false)]);
         await spunta(w, [0, 1]);
 
-        expect(avviso(w).find('[data-testid="titolo-rata-non-emessa"]').text()).toBe('Le rate 1 e 2 non sono ancora emesse');
+        expect(titolo(w)).toBe('Le rate 1 e 2 non sono ancora emesse');
+        expect(righe(w)).toHaveLength(2);
         expect(punti(w)).toEqual([
             'Dopo questo incasso il piano non si ricalcola più: si emette com\'è.',
             'Se poi registri una vendita o una successione, le rate restano di chi le ha pagate e i giorni si pareggiano nel conguaglio.',
@@ -134,7 +141,7 @@ describe('l\'avviso sulla rata non ancora emessa', () => {
         const w = await apri([riga(1, `Rata n.1 - ${PIANO}`, false), riga(2, 'Rata n.1 - Lavori del tetto', false)]);
         await spunta(w, [0, 1]);
 
-        expect(avviso(w).find('[data-testid="titolo-rata-non-emessa"]').text()).toBe('2 delle rate scelte non sono ancora emesse');
+        expect(titolo(w)).toBe('2 delle rate scelte non sono ancora emesse');
         expect(punti(w)[0]).toBe('Dopo questo incasso i piani non si ricalcolano più: si emettono come sono.');
     });
 
@@ -142,7 +149,7 @@ describe('l\'avviso sulla rata non ancora emessa', () => {
         const w = await apri([riga(1, `Saldo Pregresso - ${PIANO}`, false, { pregresso: true })]);
         await spunta(w, [0]);
 
-        expect(avviso(w).find('[data-testid="titolo-rata-non-emessa"]').text()).toBe('La rata del saldo pregresso non è ancora emessa');
+        expect(titolo(w)).toBe('La rata del saldo pregresso non è ancora emessa');
     });
 
     test('il credito prelevato da una rata in bozza e usato sulla rata emessa: l\'avviso dice da dove viene', async () => {
@@ -150,7 +157,7 @@ describe('l\'avviso sulla rata non ancora emessa', () => {
         vm(w).form.dettaglio_pagamenti = [{ rata_id: 3, importo: -50 }, { rata_id: 2, importo: 100 }];
         await flushPromises();
 
-        expect(avviso(w).find('[data-testid="titolo-rata-non-emessa"]').text()).toBe('Il credito viene dalla rata 3, non ancora emessa');
+        expect(titolo(w)).toBe('Il credito viene dalla rata 3, non ancora emessa');
         expect(punti(w)).toEqual([
             'Dopo questo incasso il piano non si ricalcola più: si emette com\'è.',
             'Quando emetti la rata, il credito preso qui resta usato: non torna disponibile.',

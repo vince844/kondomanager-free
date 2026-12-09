@@ -66,6 +66,14 @@ class UpdateFatturaRequest extends FormRequest
             // Coda 165: la conferma dell'avviso quando la nota modificata rettifica una fattura in un piano che ha già
             // incassato. Il servizio la chiede con un secondo invio (R5 della Fase 1-bis).
             'conferma_avviso_nota' => 'nullable|boolean',
+            // L'esercizio della fattura si cambia nella modifica (decisione 1097): l'in corso o il terminato del condominio, come nella
+            // registrazione. Senza la chiave resta il suo; se cambia, la fattura si sposta solo senza pagamenti e fuori dai piani (`withValidator`).
+            'esercizio_id' => [
+                'sometimes', 'nullable', 'integer',
+                Rule::exists('esercizi', 'id')
+                    ->where('condominio_id', $this->route('condominio')->id)
+                    ->whereIn('stato', \App\Models\Esercizio::SCRIVIBILI),
+            ],
             'gestione_id' => [
                 'required',
                 Rule::exists('gestioni', 'id')->where('condominio_id', $this->route('condominio')->id),
@@ -118,6 +126,14 @@ class UpdateFatturaRequest extends FormRequest
         ] + $this->regoleDelleDelibere();
     }
 
+    /** L'esercizio in cui la fattura va dopo la modifica: quello scelto, o il suo se la pagina non lo manda (decisione 1097). */
+    private function esercizioScelto(): int
+    {
+        $scelto = $this->input('esercizio_id');
+
+        return $scelto === null || $scelto === '' ? (int) $this->route('fattura')?->esercizio_id : (int) $scelto;
+    }
+
     /** I nomi dei campi delle delibere come li dice la pagina (gli altri messaggi hanno già le loro frasi). @return array<string, string> */
     public function attributes(): array
     {
@@ -128,6 +144,8 @@ class UpdateFatturaRequest extends FormRequest
     {
         return array_merge(PerimetroFattura::messaggi(), [
             'file.prohibited' => 'Non è più possibile allegare un documento da qui: usa il pulsante «Allega» nella pagina di dettaglio della fattura.',
+            'esercizio_id.exists' => 'La fattura si sposta solo nell\'esercizio in corso o in quello terminato: un esercizio approvato o bloccato non riceve più fatture.',
+            'esercizio_id.integer' => 'La fattura si sposta solo nell\'esercizio in corso o in quello terminato: un esercizio approvato o bloccato non riceve più fatture.',
             'righe.required'                          => 'Devi inserire almeno una voce di spesa.',
             'righe.*.descrizione.required'            => 'La causale della riga è obbligatoria.',
             'righe.*.importo_imponibile.required'     => "L'importo è obbligatorio.",
@@ -147,8 +165,16 @@ class UpdateFatturaRequest extends FormRequest
             $righe = $this->input('righe', []);
             $isNotaCreditoGuardia = $this->route('fattura')?->tipo_documento === 'nota_credito';
 
-            // La modifica tiene l'esercizio della fattura: la gestione scelta deve essere di quello.
-            PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio($validator, $this->input('gestione_id'), $this->route('fattura')?->esercizio_id);
+            // La gestione scelta deve essere dell'esercizio della fattura: quello scelto nella modifica, o il suo (decisione 1097).
+            PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio($validator, $this->input('gestione_id'), $this->esercizioScelto());
+
+            // Una fattura con pagamenti o in un piano rate non cambia esercizio: la frase dice che cosa fare prima.
+            $fatturaDaSpostare = $this->route('fattura');
+            if ($fatturaDaSpostare !== null && ! $validator->errors()->has('esercizio_id')
+                && $this->esercizioScelto() !== (int) $fatturaDaSpostare->esercizio_id
+                && ($motivo = \App\Services\Gestionale\FatturaPassivaService::motivoBloccoSpostamento($fatturaDaSpostare)) !== null) {
+                $validator->errors()->add('esercizio_id', $motivo);
+            }
 
             // ⚠️ **Una nota di credito deve restare un credito — il vincolo è sul documento.**
             // Ha sostituito il `min:0` per riga (vedi il docblock di `rules()`): le singole righe
@@ -292,7 +318,7 @@ class UpdateFatturaRequest extends FormRequest
         $collide = app(RicercaFattureSimili::class)
             ->cerca(
                 condominioId: $fattura->condominio_id,
-                esercizioId: $fattura->esercizio_id,
+                esercizioId: $this->esercizioScelto(),
                 fornitoreId: $fattura->fornitore_id,
                 numeroDocumento: $numero,
                 totaleDocumentoCents: null,

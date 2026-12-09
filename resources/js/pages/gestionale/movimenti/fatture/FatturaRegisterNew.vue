@@ -17,6 +17,8 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
 import { FileText, Plus, Trash2, AlertTriangle, User, ShieldAlert, Save, AlertOctagon, TriangleAlert, TrendingDown, Zap, ArrowRightLeft, Briefcase, History, ChevronDown, ChevronRight, CheckCircle, LoaderCircle, HelpCircle, UploadCloud, ShieldCheck, CalendarRange } from 'lucide-vue-next';
@@ -32,13 +34,16 @@ import { watchDebounced } from '@vueuse/core';
 import WidgetDoubleLock from '@/components/gestionale/movimenti/fatture/WidgetDoubleLock.vue';
 import ModalSpesaImprevista from '@/components/gestionale/movimenti/fatture/ModalSpesaImprevista.vue';
 import CompetenzaFattura from '@/components/gestionale/movimenti/fatture/CompetenzaFattura.vue';
+import EsercizioDellaFattura from '@/components/gestionale/movimenti/fatture/EsercizioDellaFattura.vue';
 import ModalOverrideBudget from '@/components/gestionale/movimenti/fatture/ModalOverrideBudget.vue';
 import ModalCreaFornitoreDaXml from '@/components/gestionale/movimenti/fatture/ModalCreaFornitoreDaXml.vue';
 import ModalImportaXml from '@/components/gestionale/movimenti/fatture/ModalImportaXml.vue';
 import MoneyInput from '@/components/MoneyInput.vue';
-import { descriviMargine, lordoRigaCents, sforaBudget } from '@/lib/gestionale/fatture/budget';
+import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from '@/lib/gestionale/fatture/budget';
 import { erroreDelPeriodoPregressa } from '@/lib/gestionale/fatture/periodoPregressa';
 import { fraseSceltaGestione, gestioneProposta, inizioPerLaPregressa } from '@/lib/gestionale/fatture/gestioneProposta';
+import { dataCheDecide, esercizioDellaData } from '@/lib/gestionale/fatture/esercizioDellaFattura';
+import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { giustificazioneDelloSforo, imprevistoUrgente, type StrategiaDelloSforo } from '@/lib/gestionale/fatture/sforoDellaFattura';
 import { confrontaRitenuta } from '@/lib/gestionale/fatture/confrontoRitenuta';
@@ -121,6 +126,7 @@ interface Esercizio {
     nome: string;
     stato: string;
     data_inizio?: string;
+    data_fine?: string;
 }
 
 interface Gestione {
@@ -139,6 +145,8 @@ interface Conto {
     tipo?: 'spesa' | 'entrata'
     parent_nome?: string | null
     residuo_budget?: number
+    /** Decisione 1122: il residuo nell'in corso e nel terminato, per esercizio. */
+    residuo_per_esercizio?: Record<string, number>
     is_capiente?: boolean
     gia_versato_cents?: number
     /** Coda 438: il già versato della voce per esercizio (`tutti` = vale in tutti i piani della voce, decisione 183.1). */
@@ -664,7 +672,8 @@ async function gestisciFileSelezionato(e: Event) {
  *
  * Restano fuori di proposito le cose che NON appartengono al documento letto:
  * `esercizio_id` e `gestione_id` (il contesto in cui si sta lavorando) e le scelte già
- * fatte sulle righe che il file non conosce — vedi sotto.
+ * fatte sulle righe che il file non conosce — vedi sotto. L'esercizio poi lo propone la
+ * data del documento letta dal file, come per una fattura scritta a mano (decisione 1097).
  */
 function precompilaDaXml(esito: EsitoImportazioneXml) {
     form.tipo_documento = esito.documento.tipo_documento;
@@ -1456,7 +1465,7 @@ const budgetImpacts = computed(() => {
         const c = props.conti.find(c => c.id === r.conto_id);
         if (!c) return;
 
-        const residuoCents = c.residuo_budget || 0;
+        const residuoCents = residuoNellEsercizio(c, form.esercizio_id);
         const spesaCents   = lordoRigaRegistratoCents(idx, r);
         const cur = grouped.get(r.conto_id) || {
             id:                c.id,
@@ -1553,7 +1562,7 @@ const rigaInSforo = (idx: number, riga: { conto_id: number | null; immobile_id?:
     const c = props.conti.find(c => c.id === riga.conto_id);
     if (!c || c.residuo_budget === undefined) return false;
 
-    return sforaBudget(lordoRigaRegistratoCents(idx, riga), c.residuo_budget, isNotaCredito.value);
+    return sforaBudget(lordoRigaRegistratoCents(idx, riga), residuoNellEsercizio(c, form.esercizio_id), isNotaCredito.value);
 };
 
 const bancheNormalizzate = computed(() =>
@@ -1744,6 +1753,26 @@ const scegliGestione = (id: number | null) => {
     form.gestione_id = id;
 };
 
+/**
+ * L'esercizio dalla data (decisione 1097): con l'in corso e il terminato aperti alla scrittura, la data di competenza (la data del documento, o la fine
+ * del «Costo maturato») propone quello dei due che la contiene, finché l'amministratore non sceglie lui con la riga vicino alla data
+ * (`EsercizioDellaFattura`). Una data che non cade in nessuno dei due lascia l'esercizio com'è: il server la rifiuta o la porta al primo giorno dell'in
+ * corso. Prima il modulo partiva dall'esercizio della pagina e nessuno lo cambiava: la fattura del 20/10/2026, con il 2026/2027 aperto, finiva nel
+ * 2026/2027 al 01/11/2026. Il controllo è sincrono: rimesso il modulo e letto il documento dopo nello stesso giro (il lotto degli XML), la stessa data
+ * di prima propone di nuovo. La gestione, la spunta «Debito esercizio precedente» e il residuo delle voci seguono `form.esercizio_id`.
+ */
+const esercizioSceltoAMano = ref(false);
+const scegliEsercizio = (id: number) => {
+    esercizioSceltoAMano.value = true;
+    form.esercizio_id = id;
+};
+watch(() => dataCheDecide(form.data_documento, form.competenza_dal, form.competenza_al)?.data ?? null, (data) => {
+    if (esercizioSceltoAMano.value) return;
+    const proposto = esercizioDellaData(props.esercizi, data);
+    if (proposto && proposto.id !== form.esercizio_id) form.esercizio_id = proposto.id;
+}, { flush: 'sync' });
+const esercizioDelModulo = computed(() => (props.esercizi ?? []).find(e => e.id === form.esercizio_id) ?? null);
+
 watch(() => form.esercizio_id, () => {
     gestioneSceltaAMano.value = false;
     form.gestione_id = propostaGestione.value.id;
@@ -1761,8 +1790,20 @@ watch(() => form.data_documento, () => {
  */
 const pregressaDalProgramma = ref(false);
 const gestioneDellaSpunta = computed(() => props.gestioni.find(g => g.id === form.gestione_id) ?? null);
-const inizioDellaGestione = computed(() => inizioPerLaPregressa(gestioneDellaSpunta.value, props.esercizio?.data_inizio));
+const inizioDellaGestione = computed(() => inizioPerLaPregressa(gestioneDellaSpunta.value, esercizioDelModulo.value?.data_inizio ?? props.esercizio?.data_inizio));
 const dataIt = (iso: string) => iso.substring(0, 10).split('-').reverse().join('/');
+
+/**
+ * Dove va la scrittura di un documento datato prima dell'esercizio scelto (decisione 1111; la (a) della prova insieme della 1.13.0-beta.2): nell'esercizio
+ * del modulo, al suo primo giorno, come fa il server (`FatturaPassivaService::giornoNelGiornale`); il documento tiene la sua data.
+ */
+const fraseDelGiornale = computed(() => {
+    const data = form.data_documento ? String(form.data_documento).substring(0, 10) : null;
+    const inizio = esercizioDelModulo.value?.data_inizio ? String(esercizioDelModulo.value.data_inizio).substring(0, 10) : null;
+    if (!data || !inizio || data >= inizio) return null;
+
+    return `Si registra ${nominato(esercizioDelModulo.value!.nome, 'nel')} al ${dataIt(inizio)}; il documento tiene il ${dataIt(data)}.`;
+});
 
 watch([() => form.data_documento, () => form.gestione_id], ([data, gestione], vecchi) => {
     const [dataPrima, gestionePrima] = vecchi ?? [];
@@ -2149,6 +2190,8 @@ function resettaFormPerNuovoDocumento() {
     form.clearErrors();
     form.fornitore_id = null;
     form.esercizio_id = props.esercizio?.id || null;
+    // L'esercizio torna quello della pagina e la scelta a mano si spegne prima della data: la data del documento dopo lo ripropone (decisione 1097).
+    esercizioSceltoAMano.value = false;
     // ⚠️ **La gestione si ricalcola qui, non si azzera e basta.** `gestione_id` non
     // nasce dall'inizializzazione di `useForm()` ma da un watcher su `form.esercizio_id`
     // (più sotto): e quel watcher NON riparte, perché qui l'esercizio viene riassegnato
@@ -2392,6 +2435,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                 </template>
             </PageHeaderGuide>
 
+            <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
+
             <!-- ═══════════════════════════════════════════════════════════════════
                  La fascia d'ingresso del lettore XML.
                  Sostituisce la vecchia FASE «scelta» (una pagina intera con la
@@ -2470,6 +2516,8 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                  Decisione D2 della beta.13 (il duplicato), risolta lì per un caso solo
                  invece che per la regola. -->
             <div ref="riepilogoErrori" tabindex="-1" class="outline-none">
+                <!-- Il rifiuto «apri il 2027» (decisione 1125): il riquadro comune con il pulsante; il riepilogo non lo ripete. -->
+                <RifiutoEsercizioDaAprire solo-rifiuto class="mb-3" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                 <FormErrorSummary :errors="form.errors" :labels="etichetteErrori" />
             </div>
 
@@ -2740,6 +2788,16 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                             </div>
                         </div>
 
+                        <!-- Decisione 1097: in quale esercizio va il documento, con l'in corso e il terminato aperti, e il modo di cambiarlo. -->
+                        <EsercizioDellaFattura
+                            :esercizi="props.esercizi"
+                            :esercizio-id="form.esercizio_id"
+                            :data-documento="form.data_documento"
+                            :competenza-dal="form.competenza_dal"
+                            :competenza-al="form.competenza_al"
+                            :nota-di-credito="isNotaCredito"
+                            @sposta="scegliEsercizio" />
+
                         <!-- Competenza (B2, S6): due estremi sulla testata, letti dal riparto straordinario -->
                         <CompetenzaFattura
                             v-model:dal="form.competenza_dal"
@@ -2789,6 +2847,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                 </p>
                                 <p v-if="form.is_pregresso && pregressaDalProgramma && gestioneDellaSpunta && inizioDellaGestione" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
                                     La data è prima dell'inizio della gestione «{{ gestioneDellaSpunta.nome }}» ({{ dataIt(inizioDellaGestione) }}): la spesa va fra i debiti del periodo precedente, non sul preventivo. Se è una spesa di questa gestione, togli la spunta.
+                                </p>
+                                <p v-if="form.is_pregresso && fraseDelGiornale" data-testid="pregressa-nel-giornale" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
+                                    {{ fraseDelGiornale }}
                                 </p>
                             </div>
                         </div>
@@ -3250,19 +3311,19 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                                 placeholder="Cerca capitolo..."
                                                 class="style-chooser w-full"
                                                 append-to-body>
-                                                <template #option="{ nome, parent_nome, residuo_budget, is_capiente }">
+                                                <template #option="{ nome, parent_nome, residuo_budget, residuo_per_esercizio }">
                                                     <div class="flex items-center justify-between py-1.5 border-b border-transparent hover:border-slate-100 dark:hover:border-slate-800">
                                                         <div class="flex flex-col">
                                                             <span v-if="parent_nome" class="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-semibold mb-0.5">
                                                                 {{ parent_nome }}
                                                             </span>
-                                                            <span class="font-medium text-sm text-slate-800 dark:text-slate-200" :class="{ 'text-rose-600 dark:text-rose-400': !is_capiente }">
+                                                            <span class="font-medium text-sm text-slate-800 dark:text-slate-200" :class="{ 'text-rose-600 dark:text-rose-400': !(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id) >= 0) }">
                                                                 {{ nome }}
                                                             </span>
                                                         </div>
                                                         <span class="text-[10px] px-2 py-1 rounded-md font-semibold whitespace-nowrap ml-4 border"
-                                                            :class="is_capiente ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900/50'">
-                                                            {{ euro(residuo_budget) }}
+                                                            :class="(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id) >= 0) ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900/50'">
+                                                            {{ euro(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id)) }}
                                                         </span>
                                                     </div>
                                                 </template>

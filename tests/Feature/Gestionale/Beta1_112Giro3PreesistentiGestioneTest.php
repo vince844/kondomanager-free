@@ -49,7 +49,7 @@ function giro3GestioneInDueEsercizi(): array
 
     $chiuso = Esercizio::factory()->create([
         'condominio_id' => $condominio->id, 'nome' => 'Esercizio 2025',
-        'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso',
+        'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato',
     ]);
     legaAEsercizio($chiuso, $gestione->id);
 
@@ -58,20 +58,26 @@ function giro3GestioneInDueEsercizi(): array
 
 function giro3SaldoDelCondomino(array $ctx, Esercizio $esercizio, int $centesimi): Saldo
 {
-    return Saldo::create([
-        'esercizio_id' => $esercizio->id, 'condominio_id' => $ctx['condominio']->id,
-        'anagrafica_id' => Anagrafica::factory()->create()->id, 'immobile_id' => $ctx['immobile'],
-        'gestione_id' => $ctx['gestione']->id, 'saldo_iniziale' => $centesimi, 'origine' => 'manuale',
-    ]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($esercizio->id, function () use ($ctx, $esercizio, $centesimi) {
+        return Saldo::create([
+            'esercizio_id' => $esercizio->id, 'condominio_id' => $ctx['condominio']->id,
+            'anagrafica_id' => Anagrafica::factory()->create()->id, 'immobile_id' => $ctx['immobile'],
+            'gestione_id' => $ctx['gestione']->id, 'saldo_iniziale' => $centesimi, 'origine' => 'manuale',
+        ]);
+    });
 }
 
 function giro3DebitoVersoIlFornitore(array $ctx, Esercizio $esercizio, int $centesimi): Saldo
 {
-    return Saldo::create([
-        'esercizio_id' => $esercizio->id, 'condominio_id' => $ctx['condominio']->id,
-        'fornitore_id' => $ctx['fornitore']->id, 'gestione_id' => $ctx['gestione']->id,
-        'saldo_iniziale' => $centesimi, 'origine' => 'manuale',
-    ]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($esercizio->id, function () use ($ctx, $esercizio, $centesimi) {
+        return Saldo::create([
+            'esercizio_id' => $esercizio->id, 'condominio_id' => $ctx['condominio']->id,
+            'fornitore_id' => $ctx['fornitore']->id, 'gestione_id' => $ctx['gestione']->id,
+            'saldo_iniziale' => $centesimi, 'origine' => 'manuale',
+        ]);
+    });
 }
 
 /** La richiesta che la pagina delle gestioni manda, dall'esercizio aperto: la risposta e il messaggio che l'amministratore legge. */

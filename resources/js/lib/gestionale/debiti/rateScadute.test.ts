@@ -57,10 +57,10 @@ describe('le celle delle due date', () => {
             .toBe('30/06/2027 — dispensa dell\'assemblea del 20/03/2027 (verbale n. 12)');
     });
 
-    test('l\'esercizio della scadenza che manca, a gennaio: la data non si calcola, e la cella non manda a chiudere né ad aprire un esercizio', () => {
+    test('l\'esercizio della scadenza che manca, a gennaio: il programma lo apre, e la cella dice dove (1.13.0-beta.2)', () => {
         const t = testoData(voce({ data: null, esercizio: null, stato: 'manca_esercizio', data_cercata: '2027-01-05', esercizio_da_chiudere: 'Esercizio 2026' }));
-        expect(t).toBe('L\'esercizio che contiene il 05/01/2027 non c\'è, e il programma non apre l\'esercizio successivo: questa data non si calcola.');
-        for (const parola of ['chiudi', 'apri il', 'crea', 'ancora', 'quando', 'oggi']) {
+        expect(t).toBe('L\'esercizio che contiene il 05/01/2027 non c\'è: la data si calcola dopo l\'apertura del nuovo esercizio, dall\'elenco degli esercizi.');
+        for (const parola of ['non apre', 'chiudi', 'crea', 'ancora', 'quando', 'oggi']) {
             expect(t.toLowerCase()).not.toContain(parola);
         }
     });

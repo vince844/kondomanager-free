@@ -175,6 +175,10 @@ class PassaggioController extends Controller
             });
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice, con i dati del pulsante «Apri il 2027» (1125), non sotto
+            // «passaggio»; niente è stato scritto.
+            throw $e->perLaPagina();
         } catch (\Throwable $e) {
             \App\Support\ErroriDiagnosticabili::registra($e, 'Registra passaggio', ['condominio_id' => $condominio->id, 'immobile_id' => $immobile->id]);
 
@@ -331,6 +335,9 @@ class PassaggioController extends Controller
             });
         } catch (ValidationException $e) {
             throw $e;
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Come per un passaggio solo: il rifiuto della data sotto il suo codice (1125).
+            throw $e->perLaPagina();
         } catch (\Throwable $e) {
             \App\Support\ErroriDiagnosticabili::registra($e, 'Registra passaggi insieme', ['condominio_id' => $condominio->id, 'immobile_id' => $immobile->id]);
 

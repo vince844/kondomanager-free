@@ -74,11 +74,15 @@ const importato = {
             { anagrafica_id: 41, nome: 'Tobia Cecchino', unita: ['Int. 1C'], cifra: 5000, motivi: [{ caso: 'prima_del_primo',
                 perche: 'Saldo riportato con l\'origine «prima del primo esercizio».', spiegazione: 'Il programma non ha quell\'esercizio, quindi non sa quando chiude.',
                 azione: { tipo: 'origine', etichetta: 'Dichiara l\'origine' } }] },
-            { anagrafica_id: 42, nome: 'Ada Neri', unita: ['Int. 2A'], cifra: 13000, motivi: [{ caso: 'manca_esercizio', perche: 'L\'esercizio che contiene il 15/01/2027 non c\'è.',
-                spiegazione: 'I sei mesi si contano dalla chiusura di quell\'esercizio: quando c\'è, la data si calcola.', azione: { tipo: 'esercizio', etichetta: 'Crea l\'esercizio' } }] },
+            { anagrafica_id: 42, nome: 'Ada Neri', unita: ['Int. 2A'], cifra: 13000, motivi: [{ caso: 'manca_esercizio', perche: 'L\'esercizio che contiene il 15/01/2025 non c\'è.',
+                spiegazione: 'I sei mesi si contano dalla chiusura di quell\'esercizio, e un anno passato entra solo con l\'importazione.',
+                azione: { tipo: 'piano', etichetta: 'Apri il piano rate', piano: { id: 9, esercizio_id: 25 } } }] },
             { anagrafica_id: 43, nome: 'Ugo Bassi', unita: ['Int. 3B'], cifra: 10000, motivi: [{ caso: 'senza_delibera', perche: 'Il piano straordinario non ha la data della delibera.',
                 spiegazione: 'Per la straordinaria i sei mesi si contano dall\'esercizio della delibera.',
                 azione: { tipo: 'piano', etichetta: 'Scrivi la data della delibera', piano: { id: 7, esercizio_id: 26 } } }] },
+            { anagrafica_id: 44, nome: 'Lia Ricci', unita: ['Int. 4D'], cifra: 5000, motivi: [{ caso: 'manca_esercizio', perche: 'L\'esercizio che contiene il 05/01/2027 non c\'è.',
+                spiegazione: 'I sei mesi si contano dalla chiusura di quell\'esercizio: la data si calcola dopo l\'apertura del nuovo esercizio.',
+                azione: { tipo: 'apertura', etichetta: 'Apri il 2027' } }] },
         ] },
     rendiconti: [], compiti: [],
 };
@@ -232,9 +236,18 @@ describe('le rate senza la data dei sei mesi', () => {
         expect(origine.getAttribute('href')).toContain('gestionale.saldi.index');
         expect(origine.getAttribute('href')).toContain('origine_di=41');
 
-        const esercizio = tabella.querySelector('[data-testid="senza-data-42"] [data-testid="azione-senza-data"]')!;
-        expect(esercizio.textContent).toContain('Crea l\'esercizio');
-        expect(esercizio.getAttribute('href')).toContain('gestionale.esercizi.create');
+        // L'esercizio che manca con prima solo esercizi approvati o bloccati: quell'anno lo crea solo l'importazione, e l'azione è il piano rate
+        // (1216: «Crea l'esercizio» portava a «Nuovo esercizio», che non c'è più).
+        const senzaEsercizio = tabella.querySelector('[data-testid="senza-data-42"] [data-testid="azione-senza-data"]')!;
+        expect(senzaEsercizio.textContent).toContain('Apri il piano rate');
+        expect(senzaEsercizio.textContent).not.toContain('Crea l\'esercizio');
+        expect(senzaEsercizio.getAttribute('href')).toContain('gestionale.esercizi.piani-rate.show');
+        expect(senzaEsercizio.getAttribute('href')).toContain('pianoRate=9');
+        expect(senzaEsercizio.getAttribute('href')).not.toContain('esercizi.create');
+        // L'esercizio che manca dopo quello in corso: la porta dell'apertura, come nell'elenco degli esercizi, non la creazione.
+        const apertura = tabella.querySelector('[data-testid="senza-data-44"] [data-testid="azione-senza-data"]')!;
+        expect(apertura.textContent).toContain('Apri il 2027');
+        expect(apertura.getAttribute('href')).toContain('gestionale.esercizi.apertura');
         const piano = tabella.querySelector('[data-testid="senza-data-43"] [data-testid="azione-senza-data"]')!;
         expect(piano.textContent).toContain('Scrivi la data della delibera');
         expect(piano.getAttribute('href')).toContain('gestionale.esercizi.piani-rate.show');

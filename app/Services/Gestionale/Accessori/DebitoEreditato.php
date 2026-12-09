@@ -57,6 +57,8 @@ final class DebitoEreditato
      */
     public function successioni(int $condominioId): Collection
     {
+        // Il giorno del decesso di ogni successione è `dataDellAtto()`: nella successione registrata dopo l'approvazione dell'anno della morte la decorrenza è
+        // il primo giorno dell'in corso e il decesso sta in `data_atto` (decisione 1143). Ogni lettura di questa classe che dice «decesso» legge quella.
         return $this->successioni[$condominioId] ??= Subentro::query()->where('condominio_id', $condominioId)->where('tipo_passaggio', 'successione')
             ->whereNull('subentro_padre_id')->orderBy('id')->get()->filter(fn (Subentro $s) => $s->arretratoAgliEredi())->values();
     }
@@ -143,7 +145,7 @@ final class DebitoEreditato
             $prossimi = [];
             foreach ($giro as $x) {
                 foreach ($this->successioni((int) $x->condominio_id) as $y) {
-                    if ((int) $y->id === (int) $x->id || $y->decorrenza === null || $y->decorrenza->format('Y-m-d') >= $x->decorrenza->format('Y-m-d')
+                    if ((int) $y->id === (int) $x->id || $y->dataDellAtto() === null || $y->dataDellAtto()->format('Y-m-d') >= $x->dataDellAtto()->format('Y-m-d')
                         || in_array((int) $y->anagrafica_uscente_id, $esito, true)
                         || ! collect($y->registro['eredi'] ?? [])->contains(fn ($e) => (int) ($e['anagrafica_id'] ?? 0) === (int) $x->anagrafica_uscente_id)
                         || array_intersect($this->unitaDelPassaggio($y), $this->unitaDelPassaggio($x)) === []) {
@@ -212,7 +214,7 @@ final class DebitoEreditato
             $suoi = array_flip(array_map(fn ($e) => (int) ($e['anagrafica_id'] ?? 0), (array) ($s->registro['eredi'] ?? [])));
             $di = array_flip($defuntiDi[(int) $s->id]);
             $unita = $this->unitaDelPassaggio($s);
-            $decesso = $s->decorrenza->format('Y-m-d');
+            $decesso = $s->dataDellAtto()->format('Y-m-d');
             $registrati = $conLaCoppia[(int) $s->id];
             $this->versati[(int) $s->id] = $righe->filter(fn ($v) => isset($registrati[(int) $v->scrittura_id]) && isset($di[(int) $v->anagrafica_id]) && isset($suoi[(int) $v->riferimento_id])
                     && in_array((int) $v->immobile_id, $unita, true) && substr((string) $v->data_competenza, 0, 10) >= $decesso && (int) $v->y !== 0)
@@ -244,7 +246,7 @@ final class DebitoEreditato
      */
     public function perEredi(int $condominioId, string $alla, array $persone, Collection $regole, array $coperteDegliEredi, \Closure $giornale): array
     {
-        $successioni = $this->successioni($condominioId)->filter(fn (Subentro $s) => $s->decorrenza !== null && $s->decorrenza->format('Y-m-d') <= $alla)->values();
+        $successioni = $this->successioni($condominioId)->filter(fn (Subentro $s) => $s->dataDellAtto() !== null && $s->dataDellAtto()->format('Y-m-d') <= $alla)->values();
         if ($successioni->isEmpty() || $persone === []) {
             return [];
         }
@@ -285,7 +287,7 @@ final class DebitoEreditato
                 continue;
             }
             $defunto = (int) $s->anagrafica_uscente_id;
-            $decesso = $s->decorrenza->format('Y-m-d');
+            $decesso = $s->dataDellAtto()->format('Y-m-d');
             $base = $this->baseDelDefunto($s, $scelte, $alla, $giornale);
             // Decisione 530: il defunto era a sua volta erede di una successione di prima, sulle stesse unità: anche il debito che aveva ereditato passa.
             $catena = [];
@@ -342,7 +344,7 @@ final class DebitoEreditato
     private function baseDelDefunto(Subentro $s, array $scelte, string $alla, \Closure $giornale, bool $perLePagine = false): array
     {
         $defunto = (int) $s->anagrafica_uscente_id;
-        $decesso = $s->decorrenza->format('Y-m-d');
+        $decesso = $s->dataDellAtto()->format('Y-m-d');
         $unita = $this->unitaDelPassaggio($s);
         $g = $giornale([$defunto])[$defunto] ?? null;
         if ($g === null || $g['chiavi'] === []) {
@@ -408,9 +410,9 @@ final class DebitoEreditato
     private function baseEreditataDelDefunto(Subentro $s, int $condominioId, Collection $regole, \Closure $giornale, string $alla): array
     {
         $defunto = (int) $s->anagrafica_uscente_id;
-        $decesso = $s->decorrenza->format('Y-m-d');
+        $decesso = $s->dataDellAtto()->format('Y-m-d');
         $unita = $this->unitaDelPassaggio($s);
-        $prima = $this->successioni($condominioId)->contains(fn (Subentro $x) => (int) $x->id !== (int) $s->id && $x->decorrenza !== null && $x->decorrenza->format('Y-m-d') < $decesso
+        $prima = $this->successioni($condominioId)->contains(fn (Subentro $x) => (int) $x->id !== (int) $s->id && $x->dataDellAtto() !== null && $x->dataDellAtto()->format('Y-m-d') < $decesso
             && collect($x->registro['eredi'] ?? [])->contains(fn ($e) => (int) ($e['anagrafica_id'] ?? 0) === $defunto)
             && array_intersect($this->unitaDelPassaggio($x), $unita) !== []);
         if (! $prima) {
@@ -810,7 +812,7 @@ final class DebitoEreditato
             return $this->letture[$chiave];
         }
         $esito = ['nascosti' => [], 'eredi' => [], 'saldi_mostrati' => 0, 'saldi_mostrati_per' => [], 'restituiti' => []];
-        $successioni = $this->successioni($condominioId)->filter(fn (Subentro $s) => $s->decorrenza !== null && $s->decorrenza->format('Y-m-d') <= $alla)->values();
+        $successioni = $this->successioni($condominioId)->filter(fn (Subentro $s) => $s->dataDellAtto() !== null && $s->dataDellAtto()->format('Y-m-d') <= $alla)->values();
         if ($successioni->isEmpty()) {
             return $this->letture[$chiave] = $esito;
         }
@@ -959,7 +961,7 @@ final class DebitoEreditato
                         }
                         $r = $sueLinee[$j]['riga'];
                         $k = $sueLinee[$j]['chiave'];
-                        $ereditato = ['da' => $nome, 'da_anagrafica_id' => (int) $s->anagrafica_uscente_id, 'successione_del' => $s->decorrenza->format('Y-m-d'),
+                        $ereditato = ['da' => $nome, 'da_anagrafica_id' => (int) $s->anagrafica_uscente_id, 'successione_del' => $s->dataDellAtto()->format('Y-m-d'),
                             'subentro_id' => (int) $s->id, 'defunto_della_rata' => (int) ($base[$k]['di'] ?? $s->anagrafica_uscente_id), 'nelle_rate' => [], 'fuori_rata' => 0]
                             + (isset($catena[$k]) ? ['catena' => $catena[$k]] : []);
                         // La parte che sta nei saldi non ancora in un piano approvato (fuori da una rata, o in un piano in bozza): la riga a parte della pagina
@@ -1142,7 +1144,7 @@ final class DebitoEreditato
     /** Decisione 530: l'erede è il defunto di una successione dopo, sulla stessa unità, con l'arretrato agli eredi, entro la data. */
     private function mortoDopo(int $erede, Subentro $s, int $unita, Collection $successioni): bool
     {
-        return $successioni->contains(fn (Subentro $x) => (int) $x->anagrafica_uscente_id === $erede && $x->decorrenza->format('Y-m-d') > $s->decorrenza->format('Y-m-d')
+        return $successioni->contains(fn (Subentro $x) => (int) $x->anagrafica_uscente_id === $erede && $x->dataDellAtto()->format('Y-m-d') > $s->dataDellAtto()->format('Y-m-d')
             && in_array($unita, $this->unitaDelPassaggio($x), true));
     }
 

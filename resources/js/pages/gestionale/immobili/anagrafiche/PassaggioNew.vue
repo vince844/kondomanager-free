@@ -48,8 +48,11 @@ import SpeseAssegnatePassaggio from '@/components/gestionale/immobili/SpeseAsseg
 import AccessoriSegnalatiDelDefunto from '@/components/gestionale/immobili/AccessoriSegnalatiDelDefunto.vue';
 import AccordoDelDefunto from '@/components/gestionale/immobili/AccordoDelDefunto.vue';
 import InteressiDelDefunto from '@/components/gestionale/immobili/InteressiDelDefunto.vue';
+import SpeseDopoIlDecesso from '@/components/gestionale/immobili/SpeseDopoIlDecesso.vue';
 import InteressiDegliEredi from '@/components/gestionale/immobili/InteressiDegliEredi.vue';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import BadgeRuolo from '@/components/gestionale/immobili/BadgeRuolo.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -70,7 +73,7 @@ import type { BreadcrumbItem } from '@/types';
 import type { Building } from '@/types/buildings';
 import type { Immobile } from '@/types/gestionale/immobili';
 import { eAnteprimaGruppo, erroreRuoliDiversi, sommaQuoteCentesimi, sommaQuoteComeStringa } from '@/types/gestionale/passaggi';
-import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaInteressiDelDefunto, SceltaSpesaDelModulo, SpesaAssegnata, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
+import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaInteressiDelDefunto, SceltaSpesaDelModulo, SceltaSpeseDopoIlDecesso, SpesaAssegnata, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
 import { interessiCheValgono } from '@/lib/gestionale/passaggi/interessiDelDefunto';
 import { cambiaSpunta, dividiVoci, voceSpuntata } from '@/lib/gestionale/passaggi/vociDaSpostare';
 import { nudiInteriPossibili as nudiInteriPossibiliPer } from '@/lib/gestionale/passaggi/nudiInteri';
@@ -194,6 +197,8 @@ const form = useForm({
   // Decisione 483: gli interessi del defunto dopo il decesso. Null finché l'amministratore non tocca il menu: vale il di serie della strada dell'arretrato
   // («si fermano al decesso» agli eredi, «continuano a suo nome» a nome del defunto), e lo segue se la strada cambia; toccata, la scelta resta.
   interessi_del_defunto: null as SceltaInteressiDelDefunto | null,
+  // Decisione 1146: con il decesso in un esercizio che non cambia più, le spese di quell'anno dopo il decesso; di serie la proposta, «restano».
+  spese_dopo_il_decesso: 'restano' as SceltaSpeseDopoIlDecesso,
   // Decisione 494 (2): le otto scelte sugli interessi degli eredi cambiate per questa successione; null: le regole del condominio.
   interessi_eredi: null as Record<string, boolean> | null,
   // Chi vende e si toglie dalle persone del condominio con la registrazione: di serie chi non ha altro qui (lo dice il pannello).
@@ -551,6 +556,8 @@ const anteprima = ref<AnteprimaPassaggioDati | null>(null);
 const gruppo = ref<AnteprimaGruppoDati | null>(null);
 /** Quello che il pannello mostra ora: l'insieme se sono spuntate più persone, altrimenti il passaggio di sempre. */
 const pannelloDati = computed<AnteprimaRisposta | null>(() => insieme.value ? gruppo.value : anteprima.value);
+/** Lo stato dell'esercizio con la maiuscola, per il badge della frase dell'atto: «Approvato», «Bloccato», «Chiuso». */
+const statoInParole = (stato: string) => stato.charAt(0).toUpperCase() + stato.slice(1);
 // Il riquadro delle spese segue l'ultimo pannello calcolato; con il pannello fermo su un errore resta com'era.
 watch(pannelloDati, (d) => { if (d) speseDelRiquadro.value = d.spese_assegnate ?? []; });
 const pannelloPronto = computed(() => pannelloDati.value !== null);
@@ -650,6 +657,8 @@ function corpoAnteprima() {
       interessi_del_defunto: form.arretrato ? interessiCheValgono(form.interessi_del_defunto, form.arretrato) : null,
       // Decisione 494 (2): solo con l'arretrato agli eredi, e solo se l'amministratore le ha cambiate.
       interessi_eredi: form.arretrato === 'eredi' ? form.interessi_eredi : null,
+      // Decisione 1146: il server la legge solo quando il decesso è in un esercizio che non cambia più; altrimenti non c'è il riquadro.
+      spese_dopo_il_decesso: form.spese_dopo_il_decesso,
     } : {}),
   };
 }
@@ -953,6 +962,8 @@ function urlTipo(t: TipoPassaggio) {
             </nav>
 
             <!-- Errore di scrittura senza campo (`passaggio`): il catch di store, o un errore che nessun campo può ospitare. -->
+            <!-- Il rifiuto «apri il 2027» (decisione 1125), se il server lo manda sotto la sua chiave: il riquadro comune, con il pulsante. -->
+            <RifiutoEsercizioDaAprire :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
             <FormErrorSummary :errors="erroriSenzaRiquadro" :labels="ETICHETTE_ERRORI" titolo="La registrazione è stata rifiutata" />
             <div v-if="erroreScrittura" class="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800/50 dark:bg-amber-900/10 p-4 flex items-start gap-3">
               <AlertTriangle class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -1156,6 +1167,16 @@ function urlTipo(t: TipoPassaggio) {
                   <CalendarDays class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>{{ pannelloDati.riferimento.frase }}</span>
                 </p>
+                <!-- Decisione 1113: l'atto in un esercizio che non cambia più vale nei conti dal primo giorno dell'in corso -->
+                <p v-if="pannelloDati?.riferimento.frase_atto" class="rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-4 py-3 text-sm text-slate-800 dark:text-slate-200 flex items-start gap-2">
+                  <CalendarDays class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>
+                    <!-- Lo stato dell'esercizio dell'atto (1.13.0-beta.2), come nella bozza approvata («Approvato»). -->
+                    <span v-if="pannelloDati.riferimento.stato_atto" data-testid="stato-atto"
+                      class="mr-1.5 inline-block rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ statoInParole(pannelloDati.riferimento.stato_atto) }}</span>
+                    {{ pannelloDati.riferimento.frase_atto }}
+                  </span>
+                </p>
                 <p v-else-if="form.decorrenza && !completo" class="text-[12px] text-slate-500 dark:text-slate-400 italic">
                   Appena il modulo è completo, qui compare chi risulterà titolare fino a quando e chi da quando.
                 </p>
@@ -1247,6 +1268,14 @@ function urlTipo(t: TipoPassaggio) {
                   </span>
                 </label>
                 <InputError :message="form.errors.sottotipo" />
+              </CardContent>
+            </Card>
+
+            <!-- ------------- Decisioni 1143 e 1146: le spese dell'anno chiuso dopo il decesso, nella successione registrata tardi ------------- -->
+            <Card v-if="eSuccessione && anteprima?.rate.spese_dopo_il_decesso" class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
+              <CardContent class="pt-5">
+                <SpeseDopoIlDecesso :riquadro="anteprima.rate.spese_dopo_il_decesso" v-model="form.spese_dopo_il_decesso" />
+                <InputError :message="(form.errors as Record<string, string>).spese_dopo_il_decesso" />
               </CardContent>
             </Card>
 

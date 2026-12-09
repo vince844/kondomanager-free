@@ -248,6 +248,33 @@ it('decisione 529, lo storno dopo il piano: la coppia è nel piano, e lo storno 
     expect($libere)->toBe([$s['persone']['Neri']->id => -15000, $s['persone']['Marco']->id => 15000]);
 });
 
+it('decisione 1137, lo storno con il 2026 bloccato: la coppia del 2026 non si toglie; la coppia rovescia va nel 2027 in corso, con il 2026 come origine, e le due si compensano', function () {
+    $s = ideCaso($this);
+    $p = ideRegistra($this, $s, ideSuccessione($s));
+    [$ettore, $elena] = [$s['persone']['Neri']->id, $s['persone']['Elena']->id];
+    idrVersaErede($this, $s, 'Elena', [$p->id => 15000], '2026-11-25')->assertSessionHasNoErrors();
+    $sc = \App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'incasso_rata')->latest('id')->firstOrFail();
+    $coppia = DB::table('saldi')->where('passaggio_id', $p->id)->orderBy('id')->pluck('id')->all();
+    $e2027 = apriIl2027((int) $s['c']->id, (int) $s['g']->id, (int) $s['e']->id, 'bloccato');
+
+    // Lo storno come errore il 15/01/2027: la rettifica va nel 2027 al suo primo giorno (1096), e la coppia del 2026 non cambia più (S09).
+    $this->travelTo('2027-01-15 10:00:00');
+    app(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::class)->execute($sc, $s['c'], \App\Enums\NaturaStorno::ERRORE_REGISTRAZIONE);
+
+    expect(DB::table('saldi')->whereIn('id', $coppia)->where('esercizio_id', $s['e']->id)->count())->toBe(2);
+    $rovesce = DB::table('saldi')->where('passaggio_id', $p->id)->whereNotIn('id', $coppia)->orderBy('anagrafica_id')
+        ->get(['anagrafica_id', 'saldo_iniziale', 'esercizio_id', 'esercizio_origine_id'])
+        ->map(fn ($r) => [(int) $r->anagrafica_id, (int) $r->saldo_iniziale, (int) $r->esercizio_id, (int) $r->esercizio_origine_id])->all();
+    $atteso = [[$ettore, -15000, (int) $e2027->id, (int) $s['e']->id], [$elena, 15000, (int) $e2027->id, (int) $s['e']->id]];
+    usort($atteso, fn ($a, $b) => $a[0] <=> $b[0]);
+    expect($rovesce)->toBe($atteso)
+        // Le due coppie si compensano: Ettore ed Elena tornano a zero nel Wallet del passaggio.
+        ->and(idrCoppia($p))->toBe(collect([$ettore => 0, $elena => 0])->sortKeys()->all());
+    $voce = $p->fresh()->registro['versamenti_degli_eredi'][0];
+    expect($voce['stornato_il'])->toBe('2027-01-15')
+        ->and(count($voce['rovesce'] ?? []))->toBe(1);
+});
+
 it('decisione 529, tranche() al netto: Marco versa € 100,00, poi il piano assorbe ed è emesso; la sua chiave ereditata non va sotto zero, e la rata nuova parte intera dal 01/04', function () {
     $s = ideCaso($this);
     $p = ideRegistra($this, $s, ideSuccessione($s));

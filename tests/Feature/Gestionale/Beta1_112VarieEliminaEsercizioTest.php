@@ -58,7 +58,7 @@ function esercizioChiusoDaEliminare(): array
         'nome' => 'Esercizio 2025',
         'data_inizio' => '2025-01-01',
         'data_fine' => '2025-12-31',
-        'stato' => 'chiuso',
+        'stato' => 'bloccato',
     ]);
 
     return compact('condominio', 'chiuso', 'aperto', 'gestione', 'immobile', 'fornitore', 'voce');
@@ -76,15 +76,18 @@ function eliminaEsercizio(object $prova, array $ctx, ?Esercizio $esercizio = nul
 /** Un saldo iniziale di un condòmino sull'esercizio, come lo scrive la sezione «Saldi». */
 function saldoDelCondomino(array $ctx, Esercizio $esercizio, int $centesimi, ?Anagrafica $anagrafica = null): Saldo
 {
-    return Saldo::create([
-        'esercizio_id' => $esercizio->id,
-        'condominio_id' => $ctx['condominio']->id,
-        'anagrafica_id' => ($anagrafica ?? Anagrafica::factory()->create())->id,
-        'immobile_id' => $ctx['immobile'],
-        'gestione_id' => $ctx['gestione']->id,
-        'saldo_iniziale' => $centesimi,
-        'origine' => 'manuale',
-    ]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($esercizio->id, function () use ($ctx, $esercizio, $centesimi, $anagrafica) {
+        return Saldo::create([
+            'esercizio_id' => $esercizio->id,
+            'condominio_id' => $ctx['condominio']->id,
+            'anagrafica_id' => ($anagrafica ?? Anagrafica::factory()->create())->id,
+            'immobile_id' => $ctx['immobile'],
+            'gestione_id' => $ctx['gestione']->id,
+            'saldo_iniziale' => $centesimi,
+            'origine' => 'manuale',
+        ]);
+    });
 }
 
 // ─── I saldi iniziali ────────────────────────────────────────────────────────
@@ -107,15 +110,15 @@ test('Coda 275 — il messaggio conta i saldi dei condòmini e i debiti verso i 
     saldoDelCondomino($ctx, $ctx['chiuso'], 10000);
     saldoDelCondomino($ctx, $ctx['chiuso'], -2500);
 
-    // Un debito verso un fornitore: nessuna anagrafica e nessuna unità, nella sezione «Saldi» non compare.
-    Saldo::create([
+    // Un debito verso un fornitore: nessuna anagrafica e nessuna unità, nella sezione «Saldi» non compare. C'era prima della chiusura (1.13.0-beta.2).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($ctx['chiuso']->id, fn () => Saldo::create([
         'esercizio_id' => $ctx['chiuso']->id,
         'condominio_id' => $ctx['condominio']->id,
         'fornitore_id' => $ctx['fornitore']->id,
         'gestione_id' => $ctx['gestione']->id,
         'saldo_iniziale' => 48000,
         'origine' => 'manuale',
-    ]);
+    ]));
 
     [$risposta, $messaggio] = eliminaEsercizio($this, $ctx);
 
@@ -129,14 +132,15 @@ test('Coda 275 — il messaggio conta i saldi dei condòmini e i debiti verso i 
 test('Coda 275 — il debito verso un fornitore da solo basta a rifiutare, senza nominare saldi di condòmini che non ci sono', function () {
     $ctx = esercizioChiusoDaEliminare();
 
-    Saldo::create([
+    // Il debito c'era prima della chiusura (1.13.0-beta.2: l'esercizio bloccato non riceve più saldi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($ctx['chiuso']->id, fn () => Saldo::create([
         'esercizio_id' => $ctx['chiuso']->id,
         'condominio_id' => $ctx['condominio']->id,
         'fornitore_id' => $ctx['fornitore']->id,
         'gestione_id' => $ctx['gestione']->id,
         'saldo_iniziale' => 48000,
         'origine' => 'manuale',
-    ]);
+    ]));
 
     [$risposta, $messaggio] = eliminaEsercizio($this, $ctx);
 
@@ -492,7 +496,7 @@ test('Coda 275 — l esercizio di un altro condominio non si raggiunge dalla rot
     $ctx = esercizioChiusoDaEliminare();
 
     $altro = \App\Models\Condominio::factory()->create();
-    $esercizioAltrui = Esercizio::factory()->create(['condominio_id' => $altro->id, 'stato' => 'chiuso']);
+    $esercizioAltrui = Esercizio::factory()->create(['condominio_id' => $altro->id, 'stato' => 'bloccato']);
     Esercizio::factory()->create(['condominio_id' => $altro->id, 'stato' => 'aperto']);
 
     $this->actingAs($this->user)

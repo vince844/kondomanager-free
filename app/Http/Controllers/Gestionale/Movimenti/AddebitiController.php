@@ -276,7 +276,7 @@ class AddebitiController extends Controller
                 'inizio' => substr((string) $r->data_inizio, 0, 10), 'fine' => substr((string) $r->data_fine, 0, 10)])
             ->values();
         $proposta = null;
-        if ($origine !== null && $esercizio !== null && ($esercizio->stato ?? 'aperto') === 'aperto') {
+        if ($origine !== null && $esercizio !== null && \App\Models\Esercizio::statoScrivibile($esercizio->stato ?? 'aperto')) {
             $proposta = $scelte->first(fn ($s) => $s['gestione_id'] === (int) $origine->id && $s['esercizio_id'] === (int) $esercizio->id);
         }
         $diOggi = $scelte->filter(fn ($s) => $s['oggi'])->values();

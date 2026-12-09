@@ -118,6 +118,34 @@ class ContributoVersato extends Model
         return $this->belongsTo(Anagrafica::class);
     }
 
+    /**
+     * Decisioni 1144 e 1139 (1.13.0-beta.2): l'indice unico è voce, unità, persona ed esercizio, e un NULL non collide in un UNIQUE. Le righe di
+     * una persona per «Tutti gli esercizi» (esercizio vuoto) le protegge questo controllo, come prima le proteggeva l'indice: una riga «Tutti» è l'unica
+     * della voce per quell'unità e quella persona, e una riga di un esercizio non sta accanto a una «Tutti», che vale anche lì. La pagina lo dice prima,
+     * con la strada (`ContributoVersatoController::update`); qui è il fondo, per ogni scrittura. Le righe dell'unità senza persona restano del controller,
+     * come dalla 1.11.0-beta.31 (lo schema non le ha mai distinte). Conta solo una riga nuova o una che cambia voce, unità, persona o esercizio: le righe già
+     * salvate non si rileggono.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $versato): void {
+            if ($versato->anagrafica_id === null
+                || ($versato->exists && ! $versato->isDirty(['target_type', 'target_id', 'immobile_id', 'anagrafica_id', 'esercizio_id']))) {
+                return;
+            }
+            $accanto = static::query()->where('target_type', $versato->target_type)->where('target_id', $versato->target_id)
+                ->where('immobile_id', $versato->immobile_id)->where('anagrafica_id', $versato->anagrafica_id)
+                ->when($versato->exists, fn (Builder $q) => $q->whereKeyNot($versato->getKey()))
+                ->when($versato->esercizio_id !== null, fn (Builder $q) => $q->whereNull('esercizio_id'))
+                ->exists();
+            if ($accanto) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['gia_versato' => $versato->esercizio_id === null
+                    ? 'Su questa voce e su questa unità c\'è già un versato di questa persona: una riga per «Tutti gli esercizi» è l\'unica. Correggi quella, o toglila prima.'
+                    : 'Su questa voce e su questa unità c\'è già un versato di questa persona per «Tutti gli esercizi», che vale anche qui: correggi quello, o toglilo prima.']);
+            }
+        });
+    }
+
     /** L'esercizio per cui vale (Coda 438): nullo, vale per tutti i piani della voce. */
     public function esercizio(): BelongsTo
     {

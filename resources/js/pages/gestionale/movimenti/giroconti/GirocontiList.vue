@@ -14,6 +14,8 @@ import GirocontiGuide from '@/components/guides/GirocontiGuide.vue';
 import DataTable from '@/components/gestionale/movimenti/giroconti/Datatable.vue'
 import { createColumns } from '@/components/gestionale/movimenti/giroconti/columns';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { Repeat2, RotateCcw, CheckCircle, AlertTriangle, ChevronDown, Loader2 } from 'lucide-vue-next';
 import Alert from "@/components/Alert.vue";
@@ -115,6 +117,9 @@ const confirmRiallinea = () => {
                     <PulsanteGuida testo="Guida completa" @click="showGuide = true" />
                 </template>
             </PageHeaderGuide>
+
+            <!-- Il rifiuto «apri il 2027» del riallineamento, che scrive con la data di oggi (decisione 1125): il riquadro comune, con il pulsante. -->
+            <RifiutoEsercizioDaAprire :errore="fraseDaAprire(page.props.errors)" :condominio-id="props.condominio.id" />
 
             <div class="w-full">
                 <section class="w-full space-y-4">

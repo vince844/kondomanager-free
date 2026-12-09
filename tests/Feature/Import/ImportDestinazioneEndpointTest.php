@@ -88,7 +88,7 @@ it('l\'esercizio non è un parametro: lo risolve il programma, e ignora quello p
         'nome' => '2023/2024',
         'data_inizio' => '2023-11-01',
         'data_fine' => '2024-10-31',
-        'stato' => 'chiuso',
+        'stato' => 'bloccato',
     ]);
     Esercizio::create([
         'condominio_id' => $c->id,

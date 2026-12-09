@@ -32,7 +32,7 @@ it('alle 00:30 di Roma del 01/01/2027 lo storno di una fattura scrive la nota co
         ->toBe(['NC-2027-0001']);
 });
 
-it('alle 00:30 di Roma del 01/01/2027 la nota dello storno è del 01/01/2027, come la sua scrittura: la situazione del 2026 ha ancora la fattura aperta', function () {
+it('alle 00:30 di Roma del 01/01/2027 la nota dello storno è del 01/01/2027; la sua scrittura ha la data della fattura, e la situazione del 2026 non ha più la fattura aperta', function () {
     $s = vrmBase($this);
     vrmGiorno($this, '2026-12-10');
     $ft = vrmFattura($this, $s, $s['fornitore'], 'FT-DIC', [[$s['pulizie']->id, 300.00]], '2026-12-10');
@@ -44,8 +44,10 @@ it('alle 00:30 di Roma del 01/01/2027 la nota dello storno è del 01/01/2027, co
     $scrittura = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('numero_protocollo', 'like', 'NC-%')->first();
     expect(substr((string) $nota->data_documento, 0, 10))->toBe('2027-01-01')
         ->and(substr((string) $nota->data_scadenza, 0, 10))->toBe('2027-01-01')
-        ->and(substr((string) $scrittura->data_competenza, 0, 10))->toBe('2027-01-01')
-        ->and(collect(app(\App\Services\Gestionale\StatoPatrimonialePaginaService::class)->costruisci($s['c'], $s['e'])['debiti']['fatture'])->pluck('numero')->all())->toContain('FT-DIC');
+        // Dalla 1.13.0-beta.2 lo storno di una fattura è una registrazione sbagliata: la scrittura ha la data della fattura (decisione 1098), nel
+        // 2026 in corso; il documento tiene la sua (1096).
+        ->and(substr((string) $scrittura->data_competenza, 0, 10))->toBe('2026-12-10')
+        ->and(collect(app(\App\Services\Gestionale\StatoPatrimonialePaginaService::class)->costruisci($s['c'], $s['e'])['debiti']['fatture'])->pluck('numero')->all())->not->toContain('FT-DIC');
 });
 
 it('il numero della nota dello storno si legge dentro la transazione e dopo il blocco della riga del condominio: due storni insieme non leggono lo stesso ultimo numero', function () {

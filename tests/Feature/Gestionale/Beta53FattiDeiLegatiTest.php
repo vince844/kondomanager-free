@@ -199,12 +199,33 @@ it('l\'inizio che azzera la fermata, con le righe ferme di ognuno e le altre a �
 /** Il 2026 si chiude e si apre il 2027 con la stessa gestione; con `$apri` falso nessun esercizio resta aperto. */
 function sl53hChiudiIl2026(array $s, bool $apri = true): void
 {
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'terminato']);
     if ($apri) {
         $nuovo = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
         legaAEsercizio($nuovo, $s['g']->id);
     }
 }
+
+it('1.13.0-beta.2 — la frase dice lo stato in parole: le righe del 2026 bloccato «non si modificano più», quelle del 2026 terminato la pagina dei saldi non le mostra, e non dice mai «chiuso»', function () {
+    $s = sl53hVendita($this);
+    sl53DueLegate($this, $s);
+    $this->travel(1)->minutes();
+    foreach (['Ugo' => -3058, 'Elsa' => 3058] as $chi => $cents) {
+        expect(sl53hModifica($this, $s, $s['vendita'], $chi, $cents))->toBe([]);
+    }
+    sl53hChiudiIl2026($s);
+    $righe = fn () => Saldo::where('passaggio_id', $s['vendita']->id)->get();
+    $cifre = '(€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa)';
+
+    $terminato = \App\Services\Subentro\FermataDopoScrivi::fattiDeiLegati($righe(), null, 'la parte nuova');
+    expect($terminato)->toContain('Quelli nell\'esercizio «Esercizio 2026», terminato ' . $cifre . ', la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso.')
+        ->and($terminato)->not->toContain('Non si modific')->and($terminato)->not->toContain('chiuso')->and($terminato)->not->toContain('che non è quello aperto');
+
+    $s['e']->update(['stato' => 'bloccato']);
+    $bloccato = \App\Services\Subentro\FermataDopoScrivi::fattiDeiLegati($righe(), null, 'la parte nuova');
+    expect($bloccato)->toContain('Non si modificano più quelli nell\'esercizio «Esercizio 2026», bloccato ' . $cifre . '.')
+        ->and($bloccato)->not->toContain('la pagina dei saldi non li mostra')->and($bloccato)->not->toContain('che è chiuso');
+});
 
 it('le righe libere nel 2026 chiuso, la parte che risale nel 2027: la frase dice di registrare la differenza; seguita; poi l\'annullamento della fine dice di correggere le righe del 2027; seguito, le righe tornano a € 30,58', function () {
     $s = sl53hVendita($this);
@@ -219,7 +240,7 @@ it('le righe libere nel 2026 chiuso, la parte che risale nel 2027: la frase dice
     $this->travel(1)->minutes();
 
     $frase = (string) collect(fds50Anteprima($this, $s, b51aIntFine($s, '2026-12-01'))['rate']['frasi'])->first(fn (string $t) => str_contains($t, 'sale da'));
-    expect($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte nuova è € 61,15 a credito di Ugo e € 61,15 a debito di Elsa. Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa). Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
+    expect($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte nuova è € 61,15 a credito di Ugo e € 61,15 a debito di Elsa. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
     $fine = fds50Registra($this, $s, fds50ModuloFine($s, Subentro::NON_SCRIVERE_IL_CONGUAGLIO, '2026-12-01', 'Luca'))['subentro'];
     $this->travel(1)->minutes();
     // Conto a mano: −6115 + 3058 = −3057 per Ugo, 3057 per Elsa, nel 2027.
@@ -228,7 +249,7 @@ it('le righe libere nel 2026 chiuso, la parte che risale nel 2027: la frase dice
     $this->travel(1)->minutes();
 
     $avviso = sl53hAvviso($s, $fine, 'è risalita');
-    expect($avviso)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo e € 61,15 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa). Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo e € 61,15 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -3058, 'Elsa' => 3058], $avviso))->toBe([]);
     expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 3058, 'Ugo' => -3058]);
@@ -252,7 +273,7 @@ it('la successione ad Anna e Bruno con le righe libere nel 2026 chiuso: la parte
     $this->travel(1)->minutes();
 
     $frase = (string) collect(fds50Anteprima($this, $s, b51aIntFine($s, '2026-12-01'))['rate']['frasi'])->first(fn (string $t) => str_contains($t, 'sale da'));
-    expect($frase)->toEndWith(' I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno; la parte nuova è € 61,15 a credito di Ugo, € 30,58 a debito di Anna e € 30,57 a debito di Bruno. Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 30,58 a credito di Ugo, € 15,29 a debito di Anna, € 15,29 a debito di Bruno). Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla successione del 1 ottobre 2026.');
+    expect($frase)->toEndWith(' I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno; la parte nuova è € 61,15 a credito di Ugo, € 30,58 a debito di Anna e € 30,57 a debito di Bruno. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 30,58 a credito di Ugo, € 15,29 a debito di Anna, € 15,29 a debito di Bruno), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla successione del 1 ottobre 2026.');
     fds50Registra($this, $s, fds50ModuloFine($s, Subentro::NON_SCRIVERE_IL_CONGUAGLIO, '2026-12-01', 'Luca'));
     $this->travel(1)->minutes();
     // Conto a mano: Ugo −3058 − 3057 = −6115, Anna 1529 + 1529 = 3058, Bruno 1529 + 1528 = 3057.
@@ -267,7 +288,7 @@ it('nessun esercizio aperto: la frase non propone il Wallet, che non si apre, e 
     sl53hChiudiIl2026($s, apri: false);
 
     $frase = sl53hFrase(fds50Anteprima($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01')), 'Con questo inizio');
-    expect($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa). Oggi non c\'è un esercizio aperto, e la pagina dei saldi corregge e registra solo nell\'esercizio aperto: aprine uno prima.')
+    expect($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. Oggi non c\'è un esercizio aperto, e la pagina dei saldi corregge e registra solo nell\'esercizio aperto: aprine uno prima.')
         ->and($frase)->not->toContain('la differenza con un saldo legato');
     // Che cosa dice la pagina: la porta rifiuta, la pagina dei saldi non si apre.
     expect(sl53Errori(sl53Posta($this, $s, 'Ugo', 6016, (int) $s['vendita']->id)))->not->toBe([]);

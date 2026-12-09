@@ -17,10 +17,9 @@ final class ParoleDellaStampa
         SintesiDelRendiconto::FRASE_LIQUIDITA => 'Secondo la contabilità: non è il saldo dell\'estratto conto della banca, che si confronta a parte.',
         StatoPatrimonialePaginaService::FRASE_BANCA => 'Il confronto con l\'estratto conto della banca si fa a parte: le cifre qui sono quelle della contabilità.',
         StatoPatrimonialePaginaService::NOTA_VINCOLI_A_OGGI => 'Per un esercizio finito questo confronto non si fa: i vincoli si leggono a oggi, non alla data di fine.',
-        AnnoACavallo::FRASE_NORMA => 'Una registrazione va nell\'esercizio aperto quando la si scrive, non in quello della sua data '
-            .'(un versamento F24 va in quello della sua delega, lo storno di un incasso in quello dell\'incasso): '
-            .'per questo alcune stanno oltre il confine quasi ogni anno, e l\'elenco dice dove.',
-        AnnoACavallo::RIMEDIO_QUI_APERTO => 'Questo esercizio è ancora aperto: le nuove registrazioni con la data dopo la sua fine restano in questo, e l\'elenco le mostra.',
+        AnnoACavallo::FRASE_NORMA => 'Una registrazione va nell\'esercizio della sua data. Con le versioni precedenti del programma andava nell\'esercizio aperto quando la si '
+            .'scriveva (un versamento F24 in quello della sua delega, lo storno di un incasso in quello dell\'incasso): quelle registrazioni restano dove sono, '
+            .'e l\'elenco dice dove.',
         AnnoACavallo::RIMEDIO_FUORI => 'Se le date dell\'esercizio sono sbagliate, si correggono nei dati dell\'esercizio. Se sono registrazioni di un esercizio che nella '
             .'contabilità non c\'è, restano qui.',
         AnnoACavallo::CATEGORIE['regolazione'] => 'Spese pagate subito, senza fattura',

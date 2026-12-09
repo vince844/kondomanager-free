@@ -8,6 +8,7 @@ namespace App\Services\Import\Livelli;
 use App\Helpers\MoneyHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\PianoConto;
 use App\Models\ImportBatchItem;
@@ -198,6 +199,17 @@ final class LivelloCapitoli implements LivelloImport
                 .'la fotografia dell\'anno scorso, non il preventivo di quest\'anno. Trovi la cifra '
                 .'dell\'anno scorso nella descrizione di ogni voce. Scrivi il preventivo dal piano '
                 .'dei conti prima di emettere il piano rate, perché dopo le voci si bloccano.',
+            );
+        }
+
+        // L'anno importato è terminato (1.13.0-beta.2, tappa 4a, decisione 1122): il piano dei conti è della gestione, la stessa dell'esercizio in corso.
+        // Le voci nuove entrano con importo zero, e nessun importo di una voce che c'era già cambia: il preventivo dell'esercizio in corso resta com'è.
+        $inCorso = $ctx->risolto(LivelloEsercizi::SALDI_IN);
+        if ($creati > 0 && $inCorso instanceof Esercizio) {
+            $avvisi[] = Rilievo::avviso(
+                'capitoli.nell_anno_in_corso',
+                sprintf('Il piano dei conti è della gestione, la stessa di %s, che è in corso: le voci nuove ci compaiono a € 0,00.', AperturaDellEsercizio::nominato((string) $inCorso->nome)),
+                'Gli importi del preventivo di quell\'esercizio non cambiano: l\'importazione scrive solo la struttura delle spese, e la cifra dell\'anno importato nella descrizione di ogni voce.',
             );
         }
 

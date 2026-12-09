@@ -87,6 +87,8 @@ export interface FatturaPassiva {
      */
     motivo_blocco_storno?: string | null;
     avviso_storno?: string | null;
+    // Coda 981: lo storno di una fattura di un anno bloccato aggancia la gestione all'esercizio in corso, e la conferma lo dice prima.
+    aggancio_storno?: string | null;
 
     /**
      * Coda 165 (1.11.0-beta.36): sulla nota di credito del fornitore, la fattura che rettifica (facoltativa). Colonna vera;

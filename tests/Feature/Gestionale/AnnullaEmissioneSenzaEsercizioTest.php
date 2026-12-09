@@ -46,14 +46,14 @@ function t4i_scritture(array $s): int
     return DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->whereNull('deleted_at')->count();
 }
 
-it('senza un esercizio aperto l\'emissione non si annulla, e la frase dice che cosa fare', function () {
+it('senza un esercizio aperto l\'emissione non si annulla, e la frase lo dice senza mandare a «Nuovo esercizio», che non c\'è (decisione 1216)', function () {
     $s = t4i_pianoConLaPrimaEmessa($this);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $scritture = t4i_scritture($s);
 
     t4i_annulla($this, $s)->assertRedirect()->assertSessionHas('message', function (array $m) {
         expect($m['type'])->toBe('error')
-            ->and($m['message'])->toBe('Il condominio non ha un esercizio aperto: l\'emissione non si annulla. Apri l\'esercizio (o riaprilo da «Esercizi»), poi annulla l\'emissione.');
+            ->and($m['message'])->toBe('Il condominio non ha un esercizio in corso: l\'emissione non si annulla.');
 
         return true;
     });
@@ -65,9 +65,9 @@ it('il rifiuto per l\'esercizio viene prima degli altri: con un incasso sulla ra
     $s = t4i_pianoConLaPrimaEmessa($this);
     $quota = (int) DB::table('rate_quote')->where('rata_id', lcdRata($s, 1))->value('id');
     lcdIncassa($this, $s, 'ugo', [$quota => 5000], '2026-01-20');
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
 
-    t4i_annulla($this, $s)->assertSessionHas('message', fn (array $m) => str_contains($m['message'], 'non ha un esercizio aperto'));
+    t4i_annulla($this, $s)->assertSessionHas('message', fn (array $m) => str_contains($m['message'], 'non ha un esercizio in corso'));
 });
 
 it('controprova — con l\'esercizio aperto l\'emissione si annulla come prima', function () {

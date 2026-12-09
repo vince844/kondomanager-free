@@ -465,7 +465,7 @@ defineEmits(['update:open']);
 
                         <section data-testid="guida-rata-non-emessa" class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Incassare una rata non ancora emessa</h3>
-                            <p>Si può: sotto le rate un avviso dice che cosa ne segue.</p>
+                            <p>Si può: sotto la rata la riga «Non ancora emessa» dice che cosa ne segue, e «Perché?» ne dà i motivi.</p>
                             <ul class="mt-1 list-disc space-y-0.5 pl-5">
                                 <li>il piano non si ricalcola più: si emette com'è;</li>
                                 <li>dopo una vendita o una successione la rata resta di chi l'ha pagata, e i giorni si pareggiano nel conguaglio;</li>
@@ -560,8 +560,10 @@ defineEmits(['update:open']);
                                     <p class="sm:col-span-3">Vale da oggi.</p>
                                 </div>
                             </div>
-                            <p class="mt-2">Se l'esercizio che contiene la data del versamento è chiuso, o non c'è, vale da oggi in tutti e due i casi.</p>
+                            <p class="mt-2">Se l'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è, la registrazione sbagliata va nell'esercizio in corso, dal suo primo giorno; il versamento tornato vale da oggi.</p>
                             <p class="mt-2">Poi scrive lo specchio dell'incasso e della sua compensazione, sugli stessi conti, e le rate tornano da pagare.</p>
+                            <!-- 1.13.0-beta.2: lo stornato con il predicato dello storno, nell'elenco e nel giornale. -->
+                            <p class="mt-2" data-testid="guida-stornato-nell-elenco"><!-- prova: app/Services/Gestionale/IncassoRateService.php:64 «stornataSql» -->Nell'elenco l'incasso stornato dice «Stornato» e non offre più «Storna», anche quando è di un esercizio approvato o bloccato e lì resta com'era; il filtro «Stornata», la card degli stornati e il giornale lo contano, e «Fuori ordine, non dichiarata» non lo mostra.</p>
                             <p class="mt-2">Se il credito usato era riportato da una rata ancora in bozza e nel frattempo quella rata è stata emessa, una
                                 seconda scrittura, legata all'emissione, porta il credito restituito fra i crediti verso condomini, come l'avrebbe
                                 portato l'emissione.</p>

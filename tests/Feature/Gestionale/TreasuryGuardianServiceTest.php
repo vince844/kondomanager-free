@@ -424,7 +424,7 @@ test('Azioni suggerite: «Emetti Nuove Rate» e «Gestisci Debiti Pregressi» pu
 });
 
 test('Azioni suggerite: senza un esercizio aperto «Emetti Nuove Rate» apre l\'elenco degli esercizi, non una rotta che manca di parametri', function () {
-    DB::table('esercizi')->where('id', $this->esercizioId)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $this->esercizioId)->update(['stato' => 'bloccato']);
     assegnaLiquidita($this->condominio->id, $this->contoLiquiditaId, 50000, $this->gestioneId);
     creaFattura($this->condominio->id, $this->fornitoreId, $this->esercizioId, 100000, 0, 'aperta', 'approvata', now()->addDays(5));
 

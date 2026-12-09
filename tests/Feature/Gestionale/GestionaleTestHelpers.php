@@ -47,6 +47,20 @@ function legaAEsercizio(\App\Models\Esercizio $esercizio, int $gestioneId): void
     ]);
 }
 
+/**
+ * Il 2027 in corso, legato alla gestione, e l'esercizio di prima nello stato dato: dalla 1.13.0-beta.2 una data del 2027 chiede il suo esercizio
+ * (decisione 1095), e due esercizi in corso non stanno insieme (decisione 1093).
+ */
+function apriIl2027(int $condominioId, int $gestioneId, int $esercizioPrimaId, string $statoPrima = 'terminato'): \App\Models\Esercizio
+{
+    DB::table('esercizi')->where('id', $esercizioPrimaId)->update(['stato' => $statoPrima]);
+    $e = \App\Models\Esercizio::factory()->create(['condominio_id' => $condominioId, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01',
+        'data_fine' => '2027-12-31', 'stato' => 'aperto']);
+    legaAEsercizio($e, $gestioneId);
+
+    return $e;
+}
+
 function setupContabile(): array
 {
     // Disabilita listener che dipendono da tabelle non rilevanti per questi test

@@ -172,7 +172,7 @@ function vacStornoNelDuemilaventisette($test): array
     $s['e27'] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $s['o27'] = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2027', 'tipo' => 'ordinaria', 'attiva' => true, 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
     legaAEsercizio($s['e27'], $s['o27']->id);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
 
     $s['scale'] = Tabella::create(['condominio_id' => $s['c']->id, 'nome' => 'Scale', 'tipo' => 'standard', 'quota' => 'millesimi', 'attiva' => true]);
     foreach (['A' => 600, 'C' => 400] as $sigla => $millesimi) {
@@ -274,7 +274,7 @@ it('con l\'esercizio chiuso «Cambia la voce» e «Togli la voce» sono rifiutat
     $s = vacScenario($this);
     $id = (int) vacPagina($this, $s)['commissioni'][0]['id'];
     vacPost($this, $s, 'assegna', ['commissioni' => [$id], 'voce_id' => $s['bancarie']->id])->assertSessionHasNoErrors();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $prima = DB::table('righe_scritture')->find($id);
 
     $frase = CommissioniSenzaVoce::fraseChiusoPerCambiare('Esercizio 2026');

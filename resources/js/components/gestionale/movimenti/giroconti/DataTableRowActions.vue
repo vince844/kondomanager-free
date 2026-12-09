@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label'
 import { MoreHorizontal, RotateCcw, Loader2, AlertTriangle } from 'lucide-vue-next'
 import { useForm } from '@inertiajs/vue3'
 import { usePermission } from '@/composables/permissions'
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue'
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire'
 import type { GirocontoRow } from './columns'
 
 const props = defineProps<{
@@ -31,6 +33,7 @@ const stornoForm = useForm({
 
 const openStornoModal = () => {
     stornoForm.reset();
+    stornoForm.clearErrors();
     isStornoModalOpen.value = true;
 };
 
@@ -114,6 +117,8 @@ const confirmStorno = () => {
           </p>
           <p class="text-[10px] text-slate-400 ml-auto">{{ stornoForm.motivo.length }}/1000</p>
         </div>
+        <!-- Il rifiuto «apri il 2027» (decisione 1125): lo storno porta la data di oggi. Il riquadro comune, con il pulsante. -->
+        <RifiutoEsercizioDaAprire solo-rifiuto :errore="fraseDaAprire(stornoForm.errors)" :condominio-id="condominioId" />
       </div>
 
       <DialogFooter>

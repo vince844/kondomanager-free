@@ -417,7 +417,7 @@ test('lo storno di una regolazione immediata resta possibile anche a esercizio c
         ->execute(datiRegolazioneImmediata($ctx), $condominio, $esercizio);
 
     // L'esercizio si chiude: la regola cardine dice che lo storno resta ammesso.
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
     $esercizioNuovo = \App\Models\Esercizio::factory()->create([
         'condominio_id' => $condominio->id,
         'stato' => 'aperto',
@@ -441,7 +441,7 @@ test('l esercizio chiuso non è selezionabile per una regolazione immediata', fu
     $ctx = setupPagamentiService();
     [$condominio, $esercizio] = $ctx;
 
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
 
     $response = $this->actingAs($this->user)->post(
         route('admin.gestionale.regolazioni-immediate.store', $condominio),

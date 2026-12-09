@@ -18,6 +18,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/co
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ContoHelpers, type Conto } from '@/types/gestionale/conti'
 import { consuntivoDellaVoce } from '@/lib/gestionale/pianiConti/consuntivoDellaVoce'
+import { motivoDelNuovoPianoSpento } from '@/lib/gestionale/pianiRate/nuovoPiano'
 import LettureDiFineAnno from './LettureDiFineAnno.vue'
 
 interface TabellaAssociata {
@@ -33,6 +34,8 @@ interface Props {
   esercizioId: number
   /** Gestione del piano dei conti: serve alla scorciatoia "crea piano rate". */
   gestioneId?: number | null
+  /** Il nome e lo stato dell'esercizio della pagina: fuori dall'esercizio in corso la scorciatoia "crea piano rate" lascia il posto alla frase. */
+  esercizio?: { nome?: string; stato?: string } | null
 }
 
 interface Emits {
@@ -56,8 +59,12 @@ const { euro } = useCurrencyFormatter()
 // banner «arrivi dalla Dashboard» e blocca le card, e qui sarebbe un dato falso.
 // Conseguenza: le due card restano entrambe selezionabili. Se volessimo il blocco
 // anche da qui servirebbe insegnare a PianiRateNew.vue un `origine=piano_conti`.
+// I piani rate nascono solo nell'esercizio in corso: nel terminato, nell'approvato o nel bloccato il salvataggio li rifiuta, e il riquadro al posto
+// del collegamento dice perché, con la frase di «Nuovo piano rate» spento nell'elenco dei piani.
+const pianoNuovoSpento = computed(() => motivoDelNuovoPianoSpento(props.esercizio))
+
 const linkPianoRate = computed(() => {
-  if (!props.conto || !props.gestioneId) return null
+  if (!props.conto || !props.gestioneId || pianoNuovoSpento.value) return null
 
   const tipo = props.conto.is_tecnico ? 'straordinario' : 'ordinario'
 
@@ -563,6 +570,11 @@ const statusColorClass = computed(() => {
                     Crea il piano rate
                     <ArrowRight class="w-3 h-3" />
                   </Link>
+                  <p
+                    v-else-if="sforo.strategia === 'rata_integrativa' && pianoNuovoSpento"
+                    data-testid="sforo-piano-spento"
+                    class="mt-2 text-xs text-slate-600 dark:text-slate-400"
+                  >{{ pianoNuovoSpento }}</p>
                 </div>
                 <div class="shrink-0 text-right self-center">
                   <span class="text-sm font-black" :class="sforo.strategia === 'fondo_riserva' ? 'text-emerald-600' : 'text-indigo-600'">

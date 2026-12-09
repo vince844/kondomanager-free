@@ -181,7 +181,7 @@ it('una cassa disattivata con un saldo resta nella cifra e lo dice; il saldo del
     tsrScrittura($s, '2026-01-01', 'apertura', $banca->conto_contabile_id, $s['passate'], 100000);
     tsrScrittura($s, '2026-01-01', 'apertura', $vecchio->conto_contabile_id, $s['passate'], 12000);
     DB::table('casse')->where('id', $vecchio->id)->update(['attiva' => false]);
-    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     NotaSintetica::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $e2025->id, 'contenuto' => ['banca' => [(string) $banca->id => ['data' => '2025-12-31', 'saldo' => 470000]]]]);
     NotaSintetica::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'contenuto' => ['banca' => [(string) $banca->id => ['data' => '2026-06-30', 'saldo' => 480000]]]]);
 

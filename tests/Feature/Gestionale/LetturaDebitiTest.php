@@ -131,7 +131,9 @@ it('al 31/12 conta il versamento con data 20/12 registrato il 10/01, non quello 
     $bianca = lcdIncassa($this, $s, 'bianca', [lcdQuota($s, 'bianca', 1) => 30000], '2026-12-10');
     $this->travelTo('2026-12-22 10:00:00');
     lcdIncassa($this, $s, 'carla', [lcdQuota($s, 'carla', 1) => 30000], '2026-12-22', 5000);
-    // Il 2026 resta aperto fino al 15/01: Ugo registra il 10/01 un bonifico del 20/12 e uno del 03/01.
+    // A gennaio il 2027 è in corso e il 2026 terminato (dalla 1.13.0-beta.2 il 03/01/2027 chiede il 2027, decisione 1095): Ugo registra il 10/01 un
+    // bonifico del 20/12 e uno del 03/01.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     $this->travelTo('2027-01-10 11:00:00');
     lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 20000], '2026-12-20');
     lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 5000], '2027-01-03');

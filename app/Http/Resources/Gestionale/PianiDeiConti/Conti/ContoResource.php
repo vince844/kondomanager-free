@@ -263,6 +263,10 @@ class ContoResource extends JsonResource
             'dettaglio_copertura'   => $dettaglioPiani,
             'has_rate_emesse'       => $hasHardLock,
             'blocco'                => $blocco,
+            // Decisione 1122: i piani che tengono la voce sono tutti di esercizi fotografati, e l'importo (il preventivo dell'esercizio in corso) si scrive.
+            'importo_fuori_dal_blocco' => $tengonoLaVoce !== []
+                && count(\App\Services\Gestionale\ImportoDellaVoce::pianiFuoriDalBlocco(array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce)))
+                    === count(array_unique(array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce))),
             'sottoconti' => $this->whenLoaded('sottoconti', function () {
                 return ContoResource::collection($this->sottoconti);
             }),

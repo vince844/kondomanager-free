@@ -5,8 +5,10 @@
 
 /**
  * Le rate senza la data dei sei mesi, nel riquadro: per ogni persona il nome, le unità, quanto non ha versato, perché la data manca (con una spiegazione) e la
- * prossima azione che quel perché chiede: «Dichiara l'origine» per un saldo riportato senza l'origine o con l'origine «prima del primo esercizio», «Crea
- * l'esercizio» quando manca l'esercizio che contiene la data, il piano rate quando manca la delibera o l'esercizio di competenza. Mai un rimando generico.
+ * prossima azione che quel perché chiede: «Dichiara l'origine» per un saldo riportato senza l'origine o con l'origine «prima del primo esercizio», «Apri il
+ * 2027» quando manca l'esercizio che contiene la data e c'è quello da cui aprirlo, il piano rate quando non c'è (quell'anno lo crea solo l'importazione:
+ * «Crea l'esercizio» portava a «Nuovo esercizio», che non c'è più dalla 1216), quando manca la delibera o l'esercizio di competenza. Mai un rimando
+ * generico.
  */
 
 use App\Services\Gestionale\Debiti\SeiMesi;
@@ -58,9 +60,10 @@ it('ogni perché ha la sua prossima azione: l\'esercizio che manca, la delibera,
     $voce = fn (string $stato, array $altro = []) => ['data' => null, 'stato' => $stato] + $altro;
     $esito = fn (array $scadenza, array $competenza) => ['dalla_scadenza' => $scadenza, 'dalla_competenza' => $competenza, 'piu_vicina' => null];
 
-    expect(SeiMesi::senzaData($esito($voce('manca_esercizio', ['data_cercata' => '2027-01-15']), $voce('senza_delibera'))))->toBe([
-        'caso' => 'manca_esercizio', 'perche' => 'L\'esercizio che contiene il 15/01/2027 non c\'è.',
-        'spiegazione' => 'I sei mesi si contano dalla chiusura di quell\'esercizio: quando c\'è, la data si calcola.', 'azione' => ['tipo' => 'esercizio', 'etichetta' => 'Crea l\'esercizio']])
+    expect(SeiMesi::senzaData($esito($voce('manca_esercizio', ['data_cercata' => '2025-01-15']), $voce('senza_delibera'))))->toBe([
+        'caso' => 'manca_esercizio', 'perche' => 'L\'esercizio che contiene il 15/01/2025 non c\'è.',
+        'spiegazione' => 'I sei mesi si contano dalla chiusura di quell\'esercizio, e un anno passato entra solo con l\'importazione.',
+        'azione' => ['tipo' => 'piano', 'etichetta' => 'Apri il piano rate']])
         ->and(SeiMesi::senzaData($esito($voce('prima_degli_esercizi', ['data_cercata' => '2019-03-05']), $voce('senza_delibera')))['azione'])
         ->toBe(['tipo' => 'piano', 'etichetta' => 'Apri il piano rate'])
         ->and(SeiMesi::senzaData($esito($voce('prima_degli_esercizi', ['data_cercata' => '2019-03-05']), $voce('senza_delibera')))['perche'])
@@ -71,4 +74,36 @@ it('ogni perché ha la sua prossima azione: l\'esercizio che manca, la delibera,
             'spiegazione' => 'Per la straordinaria i sei mesi si contano dall\'esercizio della delibera.', 'azione' => ['tipo' => 'piano', 'etichetta' => 'Scrivi la data della delibera']])
         ->and(SeiMesi::senzaData(['dalla_scadenza' => $voce('senza_competenza'), 'dalla_competenza' => $voce('senza_competenza'), 'piu_vicina' => null])['azione'])
         ->toBe(['tipo' => 'piano', 'etichetta' => 'Apri il piano rate']);
+});
+
+it('l\'esercizio che manca dopo quello in corso: il programma lo apre, e la frase dice dove, senza «non apre»', function () {
+    $voce = fn (array $altro) => ['data' => null, 'stato' => 'manca_esercizio', 'data_cercata' => '2027-01-05'] + $altro;
+    $esito = fn (array $scadenza) => ['dalla_scadenza' => $scadenza, 'dalla_competenza' => ['data' => null, 'stato' => 'manca_esercizio'], 'piu_vicina' => null];
+
+    $conInCorso = SeiMesi::percheSenzaData($esito($voce(['esercizio_da_chiudere' => 'Esercizio 2026'])));
+    expect($conInCorso)->toBe('L\'esercizio che contiene il 05/01/2027 non c\'è: la data si calcola dopo l\'apertura del nuovo esercizio, dall\'elenco degli esercizi.')
+        ->and($conInCorso)->not->toContain('non apre')
+        ->and(SeiMesi::percheSenzaData($esito($voce(['esercizio_da_chiudere' => null]))))
+        ->toBe('L\'esercizio che contiene il 05/01/2027 non c\'è: questa data non si calcola.');
+});
+
+it('l\'esercizio che manca dopo quello in corso: la prossima azione è «Apri il 2027», la porta dell\'apertura, non «Crea l\'esercizio»', function () {
+    $voce = fn (array $altro) => ['data' => null, 'stato' => 'manca_esercizio', 'data_cercata' => '2027-01-05'] + $altro;
+    $esito = fn (array $scadenza) => ['dalla_scadenza' => $scadenza, 'dalla_competenza' => ['data' => null, 'stato' => 'senza_delibera'], 'piu_vicina' => null];
+
+    expect(SeiMesi::senzaData($esito($voce(['esercizio_da_chiudere' => 'Esercizio 2026'])), 'Apri il 2027'))->toBe([
+        'caso' => 'manca_esercizio', 'perche' => 'L\'esercizio che contiene il 05/01/2027 non c\'è.',
+        'spiegazione' => 'I sei mesi si contano dalla chiusura di quell\'esercizio: la data si calcola dopo l\'apertura del nuovo esercizio.',
+        'azione' => ['tipo' => 'apertura', 'etichetta' => 'Apri il 2027']])
+        // Senza l'etichetta del pulsante (nessun esercizio in corso da cui aprire), la stessa porta con le parole generiche.
+        ->and(SeiMesi::senzaData($esito($voce(['esercizio_da_chiudere' => 'Esercizio 2026'])))['azione'])->toBe(['tipo' => 'apertura', 'etichetta' => 'Apri il nuovo esercizio'])
+        // Senza un esercizio prima della data da cui aprire, quell'anno lo crea solo l'importazione: il piano rate, come prima degli esercizi (1216).
+        ->and(SeiMesi::senzaData($esito($voce(['esercizio_da_chiudere' => null])), 'Apri il 2027')['azione'])->toBe(['tipo' => 'piano', 'etichetta' => 'Apri il piano rate']);
+});
+
+it('il riquadro chiede l\'etichetta al pulsante dell\'elenco degli esercizi, una volta sola e solo se serve', function () {
+    $sorgente = file_get_contents(base_path('app/Services/Gestionale/Debiti/SeiMesiPerAgire.php'));
+
+    expect($sorgente)->toContain('$apri ??= \\App\\Services\\Gestionale\\Esercizi\\AperturaDellEsercizio::pulsante($condominio)[\'etichetta\'] ?? \'\';')
+        ->and($sorgente)->toContain('SeiMesi::senzaData($sm, $apri ?: null)');
 });

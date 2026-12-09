@@ -26,6 +26,8 @@ const props = defineProps<{
   /** Gli esercizi del condominio, per l'origine del pregresso; la frase accanto al campo. */
   esercizi?: EsercizioDellOrigine[];
   fraseOrigine?: string;
+  /** La pagina mostra un esercizio terminato (decisione 1105): i saldi si correggono, ma non se ne aggiungono. */
+  terminato?: boolean;
 }>();
 // «Dichiara l'origine» di un saldo: la finestra sta nella pagina, che la usa anche in blocco.
 const emit = defineEmits<{ (e: 'dichiara-origine', saldoId: number): void }>();
@@ -85,6 +87,17 @@ const dataPassaggio = (iso?: string | null) => (iso ? String(iso).slice(0, 10).s
 // `usePage()` è indefinito fuori da un'app Inertia (i test montano il componente da solo): si legge con prudenza.
 const page = usePage<{ errors?: Record<string, string> }>() as { props?: { errors?: Record<string, string> } } | undefined;
 const erroreSaldo = computed(() => page?.props?.errors?.saldo ?? null);
+
+/**
+ * Nel terminato (decisione 1105) il saldo che un piano ha preso si corregge dal piano, non da qui: niente matita né cestino, e il lucchetto dice quale piano.
+ * Lo stesso predicato del server (`Saldo::fraseDellEsercizio`).
+ */
+function presoNelTerminato(saldo: any): boolean {
+  return !!props.terminato && !saldo.fornitore_id && (saldo.piano_rate_id != null || !!saldo.is_applicato);
+}
+function fraseDelPreso(saldo: any): string {
+  return `${saldo.piano_rate?.nome ? `Il piano rate «${saldo.piano_rate.nome}»` : 'Un piano rate'} ha già preso questo saldo: si corregge dal piano.`;
+}
 
 function apriModaleLucchetto(saldo: any) {
   saldoBloccatoSelezionato.value = saldo;
@@ -220,6 +233,8 @@ const modalForm = ref({
   passaggioId: null as number | null,
   // L'origine del pregresso (1.12.0-beta.4): facoltativa, senza una risposta già scelta.
   origine: '',
+  // La nota, facoltativa (1231 (2), 1234): perché c'è questo saldo; si legge accanto all'importo.
+  nota: '',
 });
 
 // Chi ha già un saldo sulla gestione. Il server (`CreateSaldoRequest`) non conta né le righe che un passaggio ha scritto
@@ -276,6 +291,7 @@ function openAddModal(gestioneId: number, tipo: 'credito' | 'debito') {
     legato: false,
     passaggioId: null,
     origine: '',
+    nota: '',
   };
   showAddModal.value = true;
 }
@@ -322,6 +338,7 @@ function submitAddModal() {
       immobile_id:    props.immobile.id,
       gestione_id:    modalForm.value.gestioneId,
       saldo_iniziale: finalCents,
+      ...(modalForm.value.nota.trim() ? { descrizione: modalForm.value.nota.trim() } : {}),
       ...(legato.value ? { passaggio_id: modalForm.value.passaggioId } : {}),
       ...(modalForm.value.tipo === 'debito' && daScelta(modalForm.value.origine).origine
         ? { origine_dichiarata: daScelta(modalForm.value.origine).origine, esercizio_origine_id: daScelta(modalForm.value.origine).esercizio_origine_id }
@@ -451,7 +468,7 @@ function submitAddModal() {
             </span>
           </button>
 
-            <div v-if="openGestioni.has(group.gestione.id) && group.daRicalcolare"
+            <div v-if="openGestioni.has(group.gestione.id) && group.daRicalcolare && !terminato"
                  class="flex items-start gap-2 px-3 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-100 dark:border-amber-900/40">
               <AlertTriangle class="w-3.5 h-3.5 shrink-0 mt-px" />
               <span>
@@ -507,6 +524,7 @@ function submitAddModal() {
                       <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                         {{ euro(Math.abs(item.saldo.saldo_iniziale)) }}
                       </span>
+                      <span v-if="item.saldo.origine === 'manuale' && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 truncate text-xs text-slate-500" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
                       <button v-if="item.saldo.e_conguaglio"
                               @click.prevent="apriModaleLucchetto(item.saldo)"
                               class="text-indigo-400 hover:text-indigo-600 transition-colors shrink-0"
@@ -525,6 +543,10 @@ function submitAddModal() {
                               title="Saldo Bloccato">
                         <Lock class="w-3 h-3" />
                       </button>
+                      <span v-else-if="presoNelTerminato(item.saldo)" class="text-slate-400 shrink-0" data-testid="preso-nel-terminato"
+                            :title="fraseDelPreso(item.saldo)" :aria-label="fraseDelPreso(item.saldo)">
+                        <Lock class="w-3 h-3" />
+                      </span>
                       <template v-else>
                         <button @click="startEdit(item.saldo)" class="text-slate-300 hover:text-indigo-500 transition-colors shrink-0"><Pencil class="w-3 h-3" /></button>
                         <button @click="deleteSaldo(item.saldo)" class="text-slate-300 hover:text-red-500 transition-colors shrink-0"><Trash2 class="w-3 h-3" /></button>
@@ -534,7 +556,7 @@ function submitAddModal() {
 
                   <p v-if="group.crediti.length === 0" class="text-[11px] text-slate-400 italic px-2">Nessun credito registrato</p>
 
-                  <button @click="openAddModal(group.gestione.id, 'credito')" class="w-full mt-1 py-1.5 border border-dashed border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-400 flex items-center justify-center gap-1.5 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-all">
+                  <button v-if="!terminato" @click="openAddModal(group.gestione.id, 'credito')" class="w-full mt-1 py-1.5 border border-dashed border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-400 flex items-center justify-center gap-1.5 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-all">
                     <Plus class="w-3 h-3" /> Aggiungi credito
                   </button>
                 </div>
@@ -590,6 +612,7 @@ function submitAddModal() {
                       <span class="text-xs font-semibold text-red-600 dark:text-red-400 shrink-0">
                         {{ euro(item.saldo.saldo_iniziale) }}
                       </span>
+                      <span v-if="item.saldo.origine === 'manuale' && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 truncate text-xs text-slate-500" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
                       <!-- L'origine del pregresso: si dichiara anche su un saldo fermo, perché non tocca l'importo. -->
                       <button type="button" data-testid="dichiara-origine" @click="emit('dichiara-origine', item.saldo.id)"
                               class="text-[10px] text-slate-400 hover:text-indigo-600 underline decoration-dotted shrink-0">
@@ -613,6 +636,10 @@ function submitAddModal() {
                               title="Saldo Bloccato">
                         <Lock class="w-3 h-3" />
                       </button>
+                      <span v-else-if="presoNelTerminato(item.saldo)" class="text-slate-400 shrink-0" data-testid="preso-nel-terminato"
+                            :title="fraseDelPreso(item.saldo)" :aria-label="fraseDelPreso(item.saldo)">
+                        <Lock class="w-3 h-3" />
+                      </span>
                       <template v-else>
                         <button @click="startEdit(item.saldo)" class="text-slate-300 hover:text-indigo-500 transition-colors shrink-0"><Pencil class="w-3 h-3" /></button>
                         <button @click="deleteSaldo(item.saldo)" class="text-slate-300 hover:text-red-500 transition-colors shrink-0"><Trash2 class="w-3 h-3" /></button>
@@ -622,7 +649,7 @@ function submitAddModal() {
 
                   <p v-if="group.debiti.length === 0" class="text-[11px] text-slate-400 italic px-2">Nessun debito registrato</p>
 
-                  <button @click="openAddModal(group.gestione.id, 'debito')" class="w-full mt-1 py-1.5 border border-dashed border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-400 flex items-center justify-center gap-1.5 hover:border-red-400 hover:text-red-500 hover:bg-red-50/50 dark:hover:bg-red-900/10 transition-all">
+                  <button v-if="!terminato" @click="openAddModal(group.gestione.id, 'debito')" class="w-full mt-1 py-1.5 border border-dashed border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-400 flex items-center justify-center gap-1.5 hover:border-red-400 hover:text-red-500 hover:bg-red-50/50 dark:hover:bg-red-900/10 transition-all">
                     <Plus class="w-3 h-3" /> Aggiungi debito
                   </button>
                 </div>
@@ -787,6 +814,13 @@ function submitAddModal() {
                   @keyup.enter="submitAddModal"
                 />
               </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="nota-del-saldo" class="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Nota (facoltativa)</label>
+              <input id="nota-del-saldo" v-model="modalForm.nota" data-testid="campo-nota-del-saldo" maxlength="255"
+                placeholder="Perché c'è questo saldo, per esempio: pareggio della quota del 2026"
+                class="w-full text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 dark:text-white rounded-lg px-3 py-2 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20" />
             </div>
 
           </div>

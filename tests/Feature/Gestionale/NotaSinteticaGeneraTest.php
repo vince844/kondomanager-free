@@ -61,7 +61,7 @@ function nsgViaVerdi($test): array
 /** L'esercizio 2025 dello stesso condominio, con la sua nota: un testo, un contratto, un debito, la dichiarazione intera e i dipendenti. */
 function nsgAnnoPrima(array $s, $test): Esercizio
 {
-    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $prima = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     NotaSinteticaDelRendiconto::salva($prima, NotaSinteticaDelRendiconto::normalizza([
         'parti' => ['altre' => ['testo' => 'I documenti si vedono in studio.'], 'criteri' => ['testo' => 'Il criterio di allora.']],
         'fatti' => ['G1' => ['stato' => 'tenuto']],

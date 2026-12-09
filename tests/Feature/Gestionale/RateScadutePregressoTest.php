@@ -50,7 +50,7 @@ function rspTrePersone($test): array
         [['rossi', 'A', 3000], ['bianchi', 'B', 20000], ['ugo', 'C', 50000]], 120000, '2026-01-31', 31);
     lcdEmetti($test, $s, [0], '2026-01-20');
     foreach ([2023, 2025] as $anno) {
-        $s["e{$anno}"] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => "Esercizio {$anno}", 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => 'chiuso']);
+        $s["e{$anno}"] = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => "Esercizio {$anno}", 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => 'bloccato']);
     }
     expect(substr((string) DB::table('rate')->where('id', lcdRata($s, 0))->value('data_scadenza'), 0, 10))->toBe('2026-01-31');
 
@@ -215,7 +215,7 @@ it('un saldo a credito dell\'unità dentro la stessa quota non rende «non dichi
     $this->travelTo('2026-01-20 10:00:00');
     $s = lcdScenario(['C' => ['ugo', 1000]], 12, 'rata_zero', [['ugo', 'C', 50000], [null, 'C', -10000]], 120000, '2026-01-31', 31);
     lcdEmetti($this, $s, [0], '2026-01-20');
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $dettagli = json_decode((string) DB::table('rate_quote')->where('id', lcdQuota($s, 'ugo', 0))->value('regole_calcolo'), true)['dettagli_saldo'];
     expect((int) DB::table('rate_quote')->where('id', lcdQuota($s, 'ugo', 0))->value('importo'))->toBe(40000)
         ->and(collect($dettagli)->pluck('importo_originale')->sort()->values()->all())->toBe([-10000, 50000]);

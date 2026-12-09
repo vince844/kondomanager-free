@@ -74,6 +74,8 @@ export interface Conto {
    * l'importo, il padre, il tipo, la tabella e le percentuali si cambiano.
    */
   blocco?: { piani: Array<{ id: number, nome: string }>, frase: string } | null
+  /** Decisione 1122: i piani del blocco sono tutti di esercizi fotografati, e l'importo si scrive. */
+  importo_fuori_dal_blocco?: boolean
 
   is_parent?: boolean
   is_frazionato?: boolean

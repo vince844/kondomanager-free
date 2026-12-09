@@ -181,6 +181,11 @@ export interface AnteprimaPassaggioDati {
     uscente_fino_al: string | null;
     entrante_dal: string;
     frase: string;
+    /** Decisione 1113: la data dell'atto quando è in un esercizio approvato o bloccato e nei conti il passaggio vale dal primo giorno dell'in corso. */
+    data_atto?: string | null;
+    frase_atto?: string | null;
+    /** 1.13.0-beta.2: lo stato dell'esercizio dell'atto (`approvato`, `bloccato`, un `chiuso` rimasto), per il badge accanto alla frase. */
+    stato_atto?: string | null;
   };
   anagrafica: {
     frasi: string[];
@@ -207,6 +212,8 @@ export interface AnteprimaPassaggioDati {
     piano_da_ricalcolare?: string | null;
     /** Solo nella successione (1.11.0-beta.44). */
     arretrato?: ArretratoDelDefunto | null;
+    /** Decisioni 1143 e 1146: la successione con il decesso in un esercizio che non cambia più, e le spese di quell'anno dopo il decesso. */
+    spese_dopo_il_decesso?: SpeseDopoIlDecesso | null;
     frasi: string[];
     /** 1.11.0-beta.48 (rilievo R2): quando il conguaglio della successione si sceglie, le frasi del calcolo, che valgono solo se si scrive. */
     frasi_del_conguaglio?: string[];
@@ -486,6 +493,9 @@ export interface PassaggioRegistrato {
   fermate?: string[];
   decorrenza: string | null;
   decorrenza_a_parole: string | null;
+  /** Decisione 1113: la data dell'atto in un esercizio che non cambia più, e la frase che la dice con la decorrenza nei conti. */
+  data_atto?: string | null;
+  frase_atto?: string | null;
   registrato_il: string | null;
   uscente: string | null;
   entrante: string | null;
@@ -575,4 +585,30 @@ export interface StoricoTitolaritaDati {
   gruppi: { diritto: string; righe: RigaStorico[] }[];
   /** I passaggi registrati sull'unità, uno per passaggio, dal più recente (S6). */
   subentri?: PassaggioRegistrato[];
+}
+
+/** Le due scelte del riquadro «Le spese del 2026 dopo il decesso» (decisione 1146). */
+export type SceltaSpeseDopoIlDecesso = 'restano' | 'agli_eredi';
+
+/**
+ * Decisioni 1143 e 1146 (1.13.0-beta.2): la successione registrata dopo l'approvazione dell'anno della morte. La cifra è quella che il conguaglio
+ * della stessa successione registrata in tempo darebbe agli eredi; «Restano» (la proposta) non scrive niente, «Passano agli eredi» scrive un conguaglio nei
+ * saldi dell'esercizio in corso.
+ */
+export interface SpeseDopoIlDecesso {
+  scelta: SceltaSpeseDopoIlDecesso;
+  titolo: string;
+  importo: number;
+  importo_formattato: string;
+  dal: string;
+  al: string;
+  esercizi: { id: number; nome: string; stato: string }[];
+  esercizio_in_corso: string | null;
+  per_erede: { anagrafica_id: number; nome: string; importo: number; importo_formattato: string }[];
+  frase: string;
+  etichetta_restano: string;
+  frase_restano: string;
+  etichetta_agli_eredi: string;
+  frase_agli_eredi: string;
+  frase_cosa_cambia: string;
 }

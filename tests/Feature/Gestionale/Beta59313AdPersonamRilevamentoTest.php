@@ -133,7 +133,7 @@ test('Coda 313 — in una rata con una spesa comune e una ad personam l\'elenco 
 test('Coda 313 — un\'emissione in un esercizio chiuso resta nell\'elenco, e la voce dice che l\'esercizio è chiuso', function () {
     // Niente si scrive comunque; la voce dice l'esercizio, perché è il risultato di gestione di quell'esercizio a essere più alto.
     [$s] = b59apGiaScritte($this);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     DB::table('esercizi')->insert(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'stato' => 'aperto', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'created_at' => now(), 'updated_at' => now()]);
 
     $card = b59apCard($this, $s);

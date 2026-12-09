@@ -101,11 +101,14 @@ class IncassoRateController extends Controller
         // Decisione 539 (5): chi ha pagato davvero, con le stesse regole del dettaglio (538), letto in blocco per la pagina. Solo per i versamenti che hanno
         // scritto le coppie degli eredi (`ha_pagato`, con la persona per il collegamento all'estratto conto); gli altri come sempre (null).
         $letture = app(\App\Services\Gestionale\Accessori\VersamentoDegliEredi::class)->deiVersamenti($pagina->getCollection()->pluck('id')->all());
-        $movimenti = $pagina->through(function ($mov) use ($letture) {
+        // 1.13.0-beta.2: stornato con il predicato dello storno, anche quando l'originale resta «registrata» in un anno approvato o bloccato
+        // (decisione 1081). La riga lo dice e non offre «Storna».
+        $stornati = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornateFra($pagina->getCollection()->pluck('id')->all());
+        $movimenti = $pagina->through(function ($mov) use ($letture, $stornati) {
             $formattato = $this->incassoService->formatMovimentoForFrontend($mov);
             $lettura = $letture[(int) $mov->id] ?? null;
 
-            return $formattato + ['ha_pagato' => $lettura === null ? null : IncassoRateService::haPagato($mov, $formattato, $lettura)
+            return $formattato + ['stornato' => isset($stornati[(int) $mov->id]), 'ha_pagato' => $lettura === null ? null : IncassoRateService::haPagato($mov, $formattato, $lettura)
                 + ['anagrafica_id' => $lettura['erede'] ?? $formattato['anagrafica_id_principale']]];
         });
 
@@ -132,9 +135,10 @@ class IncassoRateController extends Controller
             // StornoIncassoRateAction sigilla la scrittura originale con stato='annullata'
             // (giornale append-only: la scrittura resta, viene solo marcata). 'stornato'
             // non è un valore ammesso dalla colonna: il confronto non ha mai trovato nulla.
+            // Dalla 1.13.0-beta.2 (decisione 1081) in un anno approvato o bloccato l'originale resta «registrata»: si conta con il predicato dello storno.
             'stornati' => ScritturaContabile::where('condominio_id', $condominio->id)
                 ->where('tipo_movimento', 'incasso_rata')
-                ->where('stato', 'annullata')
+                ->whereRaw(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato'))
                 ->count(),
         ];
 
@@ -322,7 +326,7 @@ class IncassoRateController extends Controller
             // riga, e la domanda non lo conta fra quelli di cui copre la parte.
             $oggi = $versamento->erediDiOggi($de, $s);
             $successioni[(int) $s->anagrafica_uscente_id][] = [
-                'subentro_id' => (int) $s->id, 'decesso' => $s->decorrenza?->format('d/m/Y'),
+                'subentro_id' => (int) $s->id, 'decesso' => $s->dataDellAtto()?->format('d/m/Y'),
                 'nel_piano' => $nelPiano['dove'] ?? null, 'emessa' => (bool) ($nelPiano['emessa'] ?? false),
                 'eredi' => $oggi['nomi'],
                 'eredi_ids' => array_values(array_map('intval', array_keys(array_diff_key($oggi['pesi'], $oggi['catena'])))),
@@ -348,15 +352,10 @@ class IncassoRateController extends Controller
      */
     public function store(StoreIncassoRateRequest $request, Condominio $condominio, StoreIncassoRateAction $action) 
     {
-        // Senza un esercizio aperto non c'è dove registrare: si torna al modulo compilato con il motivo. L'azione vuole l'esercizio, e senza
-        // questa guardia la richiesta finiva in una pagina 500.
-        $aperto = $this->getEsercizioCorrente($condominio);
-        if ($aperto === null) {
-            return back()->withInput()->withErrors(['esercizio' => 'Non c\'è un esercizio aperto: riaprine uno da «Esercizi», mettendo lo stato su «Aperto».']);
-        }
-
+        // L'esercizio lo dice la data del versamento, dentro l'azione (1.13.0-beta.2). Senza un esercizio in corso, o con la data oltre la sua fine, il
+        // rifiuto del servizio torna al modulo compilato con la frase e il suo codice (1125), non una pagina 500.
         try {
-            $scrittura = $action->execute($request->validated(), $condominio, $aperto);
+            $scrittura = $action->execute($request->validated(), $condominio);
         } catch (IncassoNonRegistrabileException $e) {
             // Conflitto di dominio, non guasto: l'incasso **non si poteva registrare**, e niente è
             // stato scritto. Si torna al modulo compilato con il motivo, invece della pagina 500
@@ -432,8 +431,12 @@ class IncassoRateController extends Controller
         // Svuotiamo la cache della inbox dell'admin una sola volta alla fine
         InboxService::clearAdminCache();
 
+        // La (dd) della prova insieme: un versamento datato in un anno bloccato o approvato va nell'in corso al suo primo giorno (1096), e la pagina lo dice.
+        $spostamento = \App\Services\Gestionale\Esercizi\EsercizioDellaData::per((int) $condominio->id, (string) $request->validated()['data_pagamento'])
+            ->fraseDelloSpostamento('l\'incasso è andato');
+
         return to_route('admin.gestionale.movimenti-rate.index', $condominio)
-            ->with($this->flashSuccess('Incasso registrato con successo.'));
+            ->with($this->flashSuccess($spostamento ? 'Incasso registrato. ' . $spostamento : 'Incasso registrato con successo.'));
     }
 
     /**
@@ -481,11 +484,14 @@ class IncassoRateController extends Controller
 
         // Lo storno: chi l'ha fatto e quando, dalla rettifica; perché, dall'incasso (la natura, decisione 217). Il ramo di prima leggeva
         // `stato === 'stornato'`, un valore che la colonna non ammette (lo storno scrive «annullata»): non trovava mai niente.
-        $rettifica = $scrittura->stato === 'annullata'
+        // Con l'incasso in un esercizio approvato o bloccato l'incasso resta «registrata» e la natura sta sulla rettifica (decisione 1081, tabella stato ×
+        // azione riga X07): lo storno si riconosce dalla rettifica.
+        $stornato = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $scrittura->id);
+        $rettifica = $stornato
             ? ScritturaContabile::where('scrittura_padre_id', $scrittura->id)->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)->orderBy('id')->first()
             : null;
         $utenteStornatore = $rettifica?->created_by ? DB::table('users')->where('id', $rettifica->created_by)->value('name') : null;
-        $natura = \App\Enums\NaturaStorno::tryFrom((string) $scrittura->natura_storno);
+        $natura = \App\Enums\NaturaStorno::tryFrom((string) ($scrittura->natura_storno ?? $rettifica?->natura_storno));
 
         // Recuperiamo anche i formati frontend se vogliamo riciclare le stesse strutture logiche
         $formattato = clone $scrittura;
@@ -504,6 +510,8 @@ class IncassoRateController extends Controller
             // anche le anagrafiche intere delle righe — codice fiscale, email, telefono — che la pagina non mostra.
             // Il resto lo legge da `incassoFormatted`.
             'incasso'          => $scrittura->only(['id', 'numero_protocollo', 'stato', 'causale', 'data_competenza', 'updated_at']),
+            // A5 (1.13.0-beta.2, K85): stornato anche quando l'originale resta «registrata» in un anno approvato o bloccato (decisione 1081).
+            'stornato'         => $stornato,
             'incassoFormatted' => $formattato,
             // Decisione 538: «Ha pagato» è chi ha pagato davvero, e il totale si divide fra il debito ereditato e le sue rate quando c'è una parte ereditata.
             'ha_pagato'        => $haPagato,

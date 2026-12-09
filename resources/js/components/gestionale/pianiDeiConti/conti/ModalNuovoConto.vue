@@ -43,9 +43,14 @@ interface Props {
   esercizioId: number
   pianoContoId: number
   fornitori?: Array<{ id: number, ragione_sociale: string }> 
+  /**
+   * Decisione 1140 (1.13.0-beta.2): dalla pagina di un esercizio terminato una voce nuova nasce a € 0,00, e l'importo si scrive dalla
+   * pagina dell'in corso. La frase del server (`ImportoDellaVoce::fraseDelTerminato`); null nell'in corso.
+   */
+  importoFermo?: string | null
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { importoFermo: null })
 const emit = defineEmits<Emits>()
 const isCapitolo = ref(false)
 const isSottoConto = ref(false)
@@ -137,7 +142,13 @@ const onDropdownCapitoliOpen = () => {
   }
 }
 
+// Il terminato (decisione 1140): la voce nasce a € 0,00, e il campo spento lo mostra da subito.
+watch(() => [props.show, props.importoFermo], () => {
+  if (props.show && props.importoFermo !== null) form.importo = '0,00'
+}, { immediate: true })
+
 const submit = () => {
+  if (props.importoFermo !== null) form.importo = '0,00'
   form.post(route('admin.gestionale.esercizi.piani-conti.conti.store', {
     condominio: props.condominioId,
     esercizio: props.esercizioId,
@@ -308,9 +319,12 @@ const submit = () => {
                 :lazy="true" 
                 placeholder="0,00"
                 class="mt-1"
+                :disabled="props.importoFermo !== null"
+                :class="{ 'opacity-60 bg-gray-100 cursor-not-allowed': props.importoFermo !== null }"
                 @focus="form.clearErrors('importo')"
               />
-              <p class="mt-1 text-xs text-muted-foreground">Si scrive senza il segno: lo decide il tipo della voce.</p>
+              <p v-if="props.importoFermo" class="mt-1 text-xs text-slate-600 dark:text-slate-400" data-testid="importo-fermo">La voce nasce a € 0,00. {{ props.importoFermo }}</p>
+              <p v-else class="mt-1 text-xs text-muted-foreground">Si scrive senza il segno: lo decide il tipo della voce.</p>
               <!-- Seconda prova a video della beta.12: una voce di entrata si crea anche con il preventivo a zero (gli interessi di mora, per esempio). -->
               <p v-if="form.tipo === 'entrata'" class="mt-1 text-xs text-muted-foreground" data-testid="entrata-a-zero">Per una voce di entrata puoi lasciarlo a zero: per esempio gli interessi di mora, che non si prevedono.</p>
               <InputError :message="form.errors.importo" />

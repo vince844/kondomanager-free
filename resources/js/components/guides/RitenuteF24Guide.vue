@@ -202,7 +202,7 @@ const soglia = (cents: number) =>
                             </p>
                             <ul class="ml-5 mt-2 list-disc space-y-1.5">
                                 <li>«Aggiorna scadenze» rifà tutte le bozze, di qualunque esercizio, e le fa nascere nell'esercizio corrente.</li>
-                                <li>Una delega di un altro esercizio ne porta il nome nell'elenco e nella sua scheda: se ne registri il versamento, la scrittura va in quell'esercizio.</li>
+                                <li>Una delega di un altro esercizio ne porta il nome nell'elenco e nella sua scheda: se ne registri il versamento, la scrittura va nell'esercizio della data del versamento, non per forza in quello della delega.</li>
                                 <li>
                                     Le deleghe già versate, stornate o annullate dei vecchi esercizi restano nell'elenco, con il nome del loro esercizio; il totale
                                     «Versato» è quello dell'esercizio corrente.

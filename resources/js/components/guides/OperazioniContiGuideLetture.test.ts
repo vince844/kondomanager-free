@@ -5,12 +5,15 @@
 
 /**
  * La guida del piano dei conti (`OperazioniContiGuide.vue`) e le letture di fine anno dei sottocontatori di una voce (`LettureDiFineAnno.vue`,
- * `Beta15LettureDiFineAnnoTest`): dove si scrivono, che cosa, l'esempio, che cosa cambia, con il piano approvato e nell'esercizio chiuso.
+ * `Beta15LettureDiFineAnnoTest`): dove si scrivono, che cosa, l'esempio, che cosa cambia, con il piano approvato, nell'esercizio terminato e in quello
+ * approvato o bloccato (la riga porta la prova della regola del server, che rifiuta solo questi due).
  *
  * Si monta la guida con i segnaposto del foglio e si legge il testo con gli spazi normalizzati; la guida è solo in italiano.
  *
  * Cosa resta scoperto: la traduzione; il tema scuro.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { mount } from '@vue/test-utils';
 
@@ -31,7 +34,7 @@ function testoDellaGuida(): string {
 }
 
 describe('OperazioniContiGuide — le letture di fine anno', () => {
-    test('a schema: dove, che cosa si scrive, l\'esempio, che cosa cambia, il piano approvato e l\'esercizio chiuso, dove si vede', () => {
+    test('a schema: dove, che cosa si scrive, l\'esempio, che cosa cambia, il piano approvato, il terminato, l\'approvato o bloccato, dove si vede', () => {
         const t = testoDellaGuida();
         expect(t).toContain('Le letture di fine anno');
         expect(t).toContain('Dove: nel dettaglio della voce, il riquadro «Le letture di fine anno».');
@@ -42,6 +45,15 @@ describe('OperazioniContiGuide — le letture di fine anno', () => {
         expect(t).toContain('Esempio: generale da 40.000 a 50.000 kWh (consumo 10.000), ascensore da 12.000 a 17.000 (5.000), impianto termico da 3.000 a 5.000 (2.000), luci per differenza (3.000): 50 %, 20 %, 30 %.');
         expect(t).toContain('Letture senza iniziale: quelle salvate prima si calcolano come prima, il numero scritto vale come consumo. Il riquadro lo dice.');
         expect(t).toContain('Che cosa cambia: il conguaglio divide la spesa con queste percentuali; le rate del preventivo restano.');
-        expect(t).toContain('Con il piano approvato: si scrivono lo stesso. In un esercizio chiuso no.');
+        expect(t).toContain('Con il piano approvato: si scrivono lo stesso, anche nell\'esercizio terminato. In un esercizio approvato o bloccato no: si leggono soltanto.');
+        expect(t).not.toContain('esercizio chiuso');
+    });
+
+    test('la riga dell\'approvato o bloccato porta la prova: il file e la riga esistono, e la riga contiene il testo', () => {
+        const guida = readFileSync(resolve(process.cwd(), 'resources/js/components/guides/OperazioniContiGuide.vue'), 'utf8');
+        const prova = guida.match(/<!-- prova: (app\/Http\/Controllers\/Gestionale\/PianiConti\/Conti\/LettureDiFineAnnoController\.php):(\d+) «([^»]+)» -->/);
+        expect(prova).not.toBeNull();
+        const righe = readFileSync(resolve(process.cwd(), prova![1]), 'utf8').split('\n');
+        expect(righe[Number(prova![2]) - 1]).toContain(prova![3]);
     });
 });

@@ -17,6 +17,7 @@ use App\Services\Riparto\CompetenzaDelPiano;
 use App\Services\Riparto\DettaglioRiparto;
 use App\Services\Riparto\PeriodoDellaRiga;
 use App\Services\Riparto\RuoloDellaVoce;
+use App\Services\Riparto\StagioneDelPiano;
 use App\Support\ImportoInParole;
 use App\Support\InsiemePeriodi;
 use App\Support\PeriodoCompetenza;
@@ -140,6 +141,7 @@ final class ConguaglioPassaggio
         // La spesa di una sola unità data a una persona nel piano («chi indico io») va come l'amministratore sceglie nel passaggio
         // (`SpeseAssegnateNelPassaggio`): le sue righe non si dividono per giorni qui, e la coppia di ogni spesa scelta si aggiunge alla fine.
         $this->speseAssegnate = $speseAssegnate;
+        $this->stagioni = [];
         $predecessori = $this->predecessori((int) $uscente->id, $immobileIds);
         $righe = $this->quoteConguagliabili((int) $uscente->id, $immobileIds, $predecessori);
         if ($righe->isEmpty()) {
@@ -158,7 +160,22 @@ final class ConguaglioPassaggio
             if ($esercizio !== null && $this->competenza->esercizioDedotto($piano)) {
                 $dedotti[] = $piano->nome;
             }
-            $esito = $this->competenza->perPiano($piano, $esercizio);
+            // Coda 983 (decisione 1189): il piano di un'ordinaria a cavallo di due esercizi si divide sulla stagione intera, e le sue righe congelate,
+            // tagliate all'esercizio alla generazione, si allargano alla stagione (`allargaAllaStagione`). Solo qui: il consuntivo resta sul taglio.
+            $esito = $this->competenza->perPassaggio($piano, $esercizio);
+            if (($stagione = StagioneDelPiano::di($piano, $esercizio)) !== null) {
+                // Un cambio di titolarità dentro il taglio, prima della generazione: le quote congelate dei due tratti stanno sui giorni del taglio, non
+                // della stagione, e allargarle non le rimette in proporzione. Il conguaglio di questo piano si ferma e lo dice.
+                if (StagioneDelPiano::cambioNelTaglio($piano, $stagione, $immobileIds)) {
+                    $esiti[$piano->id] = null;
+                    $nonRisolte[] = ['piano' => $piano->nome, 'motivo' => 'il riscaldamento o l\'altra ordinaria a cavallo di due esercizi ha cambiato intestatario '
+                        . 'prima della generazione del piano: le quote congelate stanno sui giorni dell\'esercizio, non della stagione, e la parte di ciascuno '
+                        . 'non si può dividere sulla stagione intera'];
+
+                    continue;
+                }
+                $this->stagioni[(int) $piano->id] = $stagione;
+            }
             if ($esito === null) {
                 $nonRisolte[] = ['piano' => $piano->nome, 'motivo' => 'la gestione non è legata a nessun esercizio: la competenza non si può determinare'];
             }
@@ -1198,7 +1215,8 @@ final class ConguaglioPassaggio
         $riparto = DB::table('righe_riparto')->whereIn('piano_rate_id', $piani->keys()->all())->whereIn('immobile_id', $immobileIds)
             ->whereIn('anagrafica_id', $persone)->whereIn('tipo', [RigaRiparto::TIPO_RIPARTO, RigaRiparto::TIPO_AD_PERSONAM])
             ->get(['id', 'piano_rate_id', 'tipo', 'anagrafica_id', 'immobile_id', 'anagrafica_immobile_id', 'conto_id', 'tabella_id', 'ruolo_richiesto', 'ruolo_risolto', 'quota_possesso',
-                'riga_fattura_id', 'competenza_dal', 'competenza_al', 'titolarita_dal', 'titolarita_al', 'created_at']);
+                'riga_fattura_id', 'competenza_dal', 'competenza_al', 'gradino_competenza', 'giorni_titolarita', 'titolarita_dal', 'titolarita_al', 'created_at']);
+        $riparto = $this->allargaAllaStagione($riparto);
         if ($riparto->isEmpty()) {
             return [];
         }
@@ -1391,6 +1409,36 @@ final class ConguaglioPassaggio
 
     /** @var array<int, array{scelta: string, uscente: int, entrante: int}> le scelte del passaggio sulle spese date a una persona nel piano, per riga di fattura */
     private array $speseAssegnate = [];
+
+    /** @var array<int, array{taglio: PeriodoCompetenza, stagione: PeriodoCompetenza}> Coda 983: le stagioni dei piani del passaggio, per piano */
+    private array $stagioni = [];
+
+    /**
+     * Coda 983 (decisione 1189): le righe congelate di un piano di stagione, con il taglio dell'esercizio tolto (`StagioneDelPiano::allarga`). All'indietro
+     * una riga va fino all'inizio della sua titolarità (`anagrafica_immobile.data_inizio`), se la riga dice da quale viene; senza, resta dov'è.
+     *
+     * @param ?int $pianoRateId il piano delle righe; null = quello scritto su ogni riga
+     */
+    private function allargaAllaStagione(Collection $righe, ?int $pianoRateId = null): Collection
+    {
+        if ($this->stagioni === [] || $righe->isEmpty()) {
+            return $righe;
+        }
+        $ids = $righe->pluck('anagrafica_immobile_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $inizi = $ids === [] ? collect() : DB::table('anagrafica_immobile')->whereIn('id', $ids)->pluck('data_inizio', 'id');
+
+        return $righe->map(function ($r) use ($pianoRateId, $inizi) {
+            $stagione = $this->stagioni[$pianoRateId ?? (int) ($r->piano_rate_id ?? 0)] ?? null;
+            if ($stagione === null) {
+                return $r;
+            }
+            $id = (int) ($r->anagrafica_immobile_id ?? 0);
+            $nota = $id > 0 && $inizi->has($id);
+            $inizio = $nota && $inizi[$id] !== null ? substr((string) $inizi[$id], 0, 10) : null;
+
+            return StagioneDelPiano::allarga($r, $stagione, $inizio, $nota);
+        });
+    }
 
     /**
      * Rilievo L3 della Fase 1-bis della .44: nella successione le frasi della vendita senza sentenze e senza l'art. 63 (decisione 65: la
@@ -1995,13 +2043,15 @@ final class ConguaglioPassaggio
             // negativa dello stesso conto e la quota pura emessa è già al netto — sommandola qui, `totale` torna a
             // essere la quota pura del piano e un conto interamente già versato pesa zero.
             ->whereIn('tipo', [RigaRiparto::TIPO_RIPARTO, RigaRiparto::TIPO_NETTING, RigaRiparto::TIPO_AD_PERSONAM])
-            ->get(['id', 'conto_id', 'conto_nome', 'conto_radice_id', 'tabella_id', 'ruolo_richiesto', 'ruolo_risolto', 'importo', 'tipo', 'giorni_titolarita', 'competenza_dal', 'competenza_al', 'gradino_competenza', 'riga_descrizione', 'riga_fattura_id', 'titolarita_dal', 'titolarita_al']);
+            ->get(['id', 'conto_id', 'conto_nome', 'conto_radice_id', 'tabella_id', 'ruolo_richiesto', 'ruolo_risolto', 'importo', 'tipo', 'giorni_titolarita', 'competenza_dal', 'competenza_al', 'gradino_competenza', 'riga_descrizione', 'riga_fattura_id', 'titolarita_dal', 'titolarita_al', 'anagrafica_immobile_id']);
         if ($righe->isEmpty()) {
             return null;
         }
+        $righe = $this->allargaAllaStagione($righe, $pianoRateId);
         // Le righe di tutti sull'unità: servono a ricostruire i giorni di una riga di ripiego (Fase 1-bis della beta.34, R5).
         $righeUnita = DB::table('righe_riparto')->where('piano_rate_id', $pianoRateId)->where('immobile_id', $immobileId)->where('tipo', RigaRiparto::TIPO_RIPARTO)
-            ->get(['conto_id', 'tabella_id', 'ruolo_richiesto', 'ruolo_risolto', 'giorni_titolarita', 'titolarita_dal', 'titolarita_al']);
+            ->get(['conto_id', 'tabella_id', 'ruolo_richiesto', 'ruolo_risolto', 'giorni_titolarita', 'titolarita_dal', 'titolarita_al', 'anagrafica_immobile_id', 'gradino_competenza']);
+        $righeUnita = $this->allargaAllaStagione($righeUnita, $pianoRateId);
 
         $giorno = fn ($d) => $d === null ? null : substr((string) $d, 0, 10);
         $lordi = $righe->whereIn('tipo', [RigaRiparto::TIPO_RIPARTO, RigaRiparto::TIPO_AD_PERSONAM]);

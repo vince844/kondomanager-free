@@ -3,7 +3,7 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { describe, expect, it } from 'vitest';
-import { descriviMargine, lordoRigaCents, sforaBudget } from './budget';
+import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from './budget';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 
 describe('sforaBudget — «questo documento provoca uno sforo?»', () => {
@@ -55,5 +55,22 @@ describe('descriviMargine — come si mostra il margine che resta sul capitolo (
     it('il segno sta dopo il simbolo sia sopra sia sotto zero, come nel resto del riquadro (R19 della Fase 1-bis)', () => {
         expect(mostra(50000).indexOf('+')).toBeGreaterThan(mostra(50000).indexOf('€'));
         expect(mostra(-50000).indexOf('-')).toBeGreaterThan(mostra(-50000).indexOf('€'));
+    });
+});
+
+describe('residuoNellEsercizio — il residuo della voce nell\'esercizio della fattura (decisione 1122)', () => {
+    const pulizie = { residuo_budget: 130000, residuo_per_esercizio: { '26': 123000, '27': 130000 } };
+
+    it('la fattura tardiva del 2026 legge il preventivo del 2026: € 1.250,00 sono € 20,00 di sforo', () => {
+        expect(residuoNellEsercizio(pulizie, 26)).toBe(123000);
+        expect(sforaBudget(125000, residuoNellEsercizio(pulizie, 26))).toBe(true);
+        expect(125000 - residuoNellEsercizio(pulizie, 26)).toBe(2000);
+        expect(sforaBudget(125000, residuoNellEsercizio(pulizie, 27))).toBe(false);
+    });
+
+    it('senza l\'esercizio, o senza il residuo per esercizio, il residuo di prima', () => {
+        expect(residuoNellEsercizio(pulizie, null)).toBe(130000);
+        expect(residuoNellEsercizio({ residuo_budget: 5000 }, 26)).toBe(5000);
+        expect(residuoNellEsercizio({}, 26)).toBe(0);
     });
 });

@@ -32,6 +32,8 @@ import {
     AlertTriangle, BookOpen, CalendarClock, CheckCircle2, Landmark, RefreshCw, Receipt,
 } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { Permission } from '@/enums/Permission';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import type { Building } from '@/types/buildings';
@@ -214,6 +216,9 @@ const calcola = () => {
                     </Button>
                 </template>
             </PageHeaderGuide>
+
+            <!-- Il rifiuto «apri il 2027» del calcolo delle scadenze (decisione 1125), con il pulsante: arriva negli errori della pagina. -->
+            <RifiutoEsercizioDaAprire :errore="fraseDaAprire(page.props.errors)" :condominio-id="props.condominio.id" />
 
             <!-- ⚠️ Coda 119: senza la natura del percipiente il codice tributo sarebbe
                  1019 o 1020 a caso, e il denaro arriverebbe all'Erario sotto un codice che

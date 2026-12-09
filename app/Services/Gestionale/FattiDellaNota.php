@@ -249,7 +249,10 @@ final class FattiDellaNota
     public static function k4(Esercizio $esercizio): ?array
     {
         $incassi = DB::table('scritture_contabili')->where('esercizio_id', $esercizio->id)->where('tipo_movimento', 'incasso_rata')->whereNull('deleted_at')
-            ->where('stato', '!=', 'annullata')->pluck('imputazione');
+            // B9 (1.13.0-beta.2): fuori anche l'incasso stornato che resta «registrata» in un anno approvato o bloccato (decisione 1081). Solo se la rettifica
+            // è dentro l'esercizio letto (decisione 1141 (a)): uno storno fatto dopo la sua fine non cambia la nota di quell'anno.
+            ->whereRaw('NOT ' . \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato',
+                $esercizio->data_fine->toDateString()))->pluck('imputazione');
         if ($incassi->isEmpty()) {
             return null;
         }

@@ -6,7 +6,7 @@
 /**
  * La migrazione dei promemoria della .52 riallinea i promemoria del caso misto scritti prima della .52 (decisione 90.1).
  *
- * Un promemoria scritto dalla 1.10.0 o dalla .51 ha il pagato e il restante delle sole quote positive (`IncassoRateController.php:250-268`
+ * Un promemoria scritto dalla 1.10.0 o dalla .51 ha il pagato e il restante delle sole quote positive (`IncassoRateController.php:254-272`
  * di v1.10.0, e `allineaPagato()` della .51) e non ha `importo_versato`; il netto (`importo_originale`) invece conta anche le quote a credito.
  * Su una persona che sulla rata ha quote dei due segni la finestra della .52 legge quei numeri come se venissero dallo stato di adesso, e sbaglia
  * fino al primo movimento sulla rata: chiede € 30,00 a chi ha ancora € 45,00 di credito (D2a), dice «usato o restituito» un credito intatto

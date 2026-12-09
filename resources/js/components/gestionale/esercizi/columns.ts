@@ -3,12 +3,13 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // columns.ts
 import { h } from 'vue'
+import { FileDown } from 'lucide-vue-next'
 import DropdownAction from '@/components/gestionale/esercizi/DataTableRowActions.vue'
 import DataTableColumnHeader from '@/components/gestionale/esercizi/DataTableColumnHeader.vue'
-import { statusConstants } from '@/lib/gestionale/esercizi/constants';
+import { BADGE_DEL_MOMENTO, MOMENTI_DELL_ESERCIZIO } from '@/lib/gestionale/esercizi/constants';
 import { useDateConverter } from '@/composables/useDateConverter';
 import type { ColumnDef } from '@tanstack/vue-table'
-import type { Esercizio } from '@/types/gestionale/esercizi'
+import type { Esercizio, MomentoDellEsercizio } from '@/types/gestionale/esercizi'
 import type { Building } from '@/types/buildings'
 
 const { toItalian } = useDateConverter();
@@ -22,7 +23,12 @@ const elenco = (nomi: string[]): string => {
   return chi.length < 2 ? chi.join('') : `${chi.slice(0, -1).join(', ')} e ${chi[chi.length - 1]}`;
 };
 
-export function getColumns(condominio: Building, statiRendiconto: Record<number, StatoRendicontoBreve> = {}, sovrapposizioni: Record<number, string[]> = {}): ColumnDef<Esercizio>[] {
+/**
+ * Le colonne dell'elenco degli esercizi. `riepiloghi`: gli esercizi che hanno il riepilogo dell'apertura in PDF (decisione 1154), con l'indirizzo per
+ * scaricarlo; la riga lo mostra sotto il nome.
+ */
+export function getColumns(condominio: Building, statiRendiconto: Record<number, StatoRendicontoBreve> = {}, sovrapposizioni: Record<number, string[]> = {},
+  riepiloghi: Record<number, string> = {}): ColumnDef<Esercizio>[] {
   return [
     {
       accessorKey: 'nome',
@@ -30,10 +36,17 @@ export function getColumns(condominio: Building, statiRendiconto: Record<number,
       cell: ({ row }) => {
         // Le date che si sovrappongono a un altro esercizio (da versioni di prima, o dall'importazione): si correggono le date.
         const con = sovrapposizioni[(row.original as Esercizio).id] ?? [];
+        const riepilogo = riepiloghi[(row.original as Esercizio).id];
         return h('div', [
           h('div', { class: 'font-bold' }, row.getValue('nome')),
           con.length
             ? h('div', { class: 'mt-0.5 inline-block rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300', 'data-sovrapposizione': '' }, `Si sovrappone a ${elenco(con)}`)
+            : null,
+          // Il riepilogo dell'apertura (1154): il PDF di com'erano le cose al clic, conservato con l'esercizio aperto.
+          riepilogo
+            ? h('div', { class: 'mt-0.5' }, h('a', { href: riepilogo, target: '_blank', rel: 'noopener', 'data-riepilogo': '',
+                class: 'inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 underline underline-offset-2 dark:text-indigo-300' },
+                [h(FileDown, { class: 'size-3.5 shrink-0', 'aria-hidden': 'true' }), 'Riepilogo dell\'apertura']))
             : null,
         ]);
       },
@@ -60,17 +73,13 @@ export function getColumns(condominio: Building, statiRendiconto: Record<number,
     {
       accessorKey: 'stato',
       header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Stato' }),
+      // Il momento dell'esercizio (decisione 1081), nel badge della bozza approvata: «In corso» verde, «Terminato», «Approvato», «Bloccato» grigi.
       cell: ({ row }) => {
-  
-        const value = row.getValue('stato');
-        const stato = statusConstants.find(p => p.value === value);
-    
-        if (!stato) return h('span', '–');
-    
-        return h('div', { class: 'flex items-center gap-2' }, [
-          h(stato.icon, { class: `h-4 w-4 ${stato.colorClass}` }),
-          h('span', stato.label)
-        ]);
+        const value = row.getValue('stato') as MomentoDellEsercizio;
+        const momento = MOMENTI_DELL_ESERCIZIO[value];
+        if (!momento) return h('span', '–');
+
+        return h('span', { class: `${BADGE_DEL_MOMENTO} ${momento.classi}`, 'data-momento': value }, momento.label);
       }
     },
     {

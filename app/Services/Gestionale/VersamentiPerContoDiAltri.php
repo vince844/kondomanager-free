@@ -48,7 +48,8 @@ final class VersamentiPerContoDiAltri
                     'per_conto_di'       => $righe->map(fn ($r) => $r->anagrafica?->nome)->filter()->unique()->implode(', '),
                     'importo_cents'      => $importo,
                     'importo_formattato' => MoneyHelper::format($importo),
-                    'stornato'           => $scrittura->stato === 'annullata',
+                    // B9 (1.13.0-beta.2): anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+                    'stornato'           => \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $scrittura->id),
                 ];
             })
             ->sortByDesc('scrittura_id')

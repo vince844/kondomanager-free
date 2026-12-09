@@ -234,7 +234,7 @@ function cpcDi(array $consuntivo, array $s, string $chi, string $unita): ?array
 /** L'esercizio 2025 del condominio, con la sua gestione «Ordinaria 2025». */
 function cpcAnnoPrima(array $s): array
 {
-    $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $g = Gestione::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2025', 'tipo' => 'ordinaria', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
     legaAEsercizio($e, $g->id);
 

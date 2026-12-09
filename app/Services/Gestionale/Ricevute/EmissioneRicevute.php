@@ -872,7 +872,8 @@ class EmissioneRicevute
             throw new RicevutaNonEmettibileException('Si rimanda solo una ricevuta già inviata per email.');
         }
         $incasso = $this->incassi($condominio, [$riga->documentabile_id])->first();
-        $annullato = $incasso->stato === 'annullata';
+        // B9 (1.13.0-beta.2): stornato anche con l'originale «registrata» in un anno approvato o bloccato (decisione 1081).
+        $annullato = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $incasso->id);
         // Di un incasso annullato si rimanda solo una ricevuta che era già partita, allo stesso indirizzo.
         if ($annullato && $riga->stato !== RegistroInvio::STATO_INVIATA) {
             throw new RicevutaNonEmettibileException('L\'incasso è annullato: si rimanda per email solo una ricevuta che era già partita; altrimenti si stampa.');
@@ -915,7 +916,7 @@ class EmissioneRicevute
      */
     public function nonServeComunicarla(ScritturaContabile $incasso, ?User $utente): array
     {
-        if ($incasso->stato !== 'annullata') {
+        if (! \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $incasso->id)) {
             throw new RicevutaNonEmettibileException('L\'incasso non è annullato: non c\'è niente da comunicare.');
         }
         $sue = fn () => RegistroInvio::where('documentabile_type', ScritturaContabile::class)
@@ -1041,7 +1042,7 @@ class EmissioneRicevute
 
         return $righe
             ->filter(function (RegistroInvio $r) use ($ultimoPdf) {
-                if ($r->documentabile === null || $r->documentabile->stato === 'annullata'
+                if ($r->documentabile === null || \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::giaStornata((int) $r->documentabile->id)
                     || $r->id < ($ultimoPdf[$r->documentabile_id . '|' . $r->anagrafica_id] ?? 0)) {
                     return false;
                 }

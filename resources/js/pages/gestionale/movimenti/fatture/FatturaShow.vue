@@ -538,7 +538,7 @@ const eliminaDocumento = () => {
                             >
                                 <!-- ⚠️ `Banknote` e non `Landmark`: nel prodotto `Landmark` è la banca
                                      come istituzione, mentre l'azione di pagare ha già la sua icona in
-                                     F24Show.vue:515 («Registra versamento»). Allineata anche
+                                     F24Show.vue:520 («Registra versamento»). Allineata anche
                                      «Procedi al pagamento» più in alto: è la stessa azione, e due
                                      icone diverse per la stessa cosa nella stessa pagina si notano.
                                      Resta `Landmark` sul badge dello stato di pagamento, che non è

@@ -687,7 +687,7 @@ test('anche via URL diretto un capitolo non è versabile', function () {
  * guarda, esattamente il tipo di divergenza già corretto una volta in beta.25
  * sul saldo cassa.
  */
-test('il vincolo unique è per (voce, unità, persona) dalla beta.31: la stessa persona due volte sulla stessa unità è rifiutata dal DB; due persone diverse sono ammesse; due righe senza persona restano ammesse dallo schema e le presidia il controller', function () {
+test('il vincolo unique è per (voce, unità, persona) dalla beta.31, e dalla 1.13.0-beta.2 per (voce, unità, persona, esercizio): la stessa persona due volte sulla stessa unità è rifiutata (dal DB nello stesso esercizio, dal controllo nel codice per «Tutti gli esercizi»); due persone diverse sono ammesse; due righe senza persona restano ammesse dallo schema e le presidia il controller', function () {
     $sc = cvScenario(setupContabile());
     $rossi = \App\Models\Anagrafica::forceCreate(['nome' => 'Rossi CV', 'email' => 'cv-rossi@test.it', 'indirizzo' => 'Via Verdi 1', 'codice_fiscale' => 'CVROSSI000000001']);
     $bianchi = \App\Models\Anagrafica::forceCreate(['nome' => 'Bianchi CV', 'email' => 'cv-bianchi@test.it', 'indirizzo' => 'Via Verdi 2', 'codice_fiscale' => 'CVBIANCHI0000001']);
@@ -698,9 +698,15 @@ test('il vincolo unique è per (voce, unità, persona) dalla beta.31: la stessa 
     ContributoVersato::create($base + ['anagrafica_id' => $bianchi->id, 'importo_cents' => 5_000]);
     expect(ContributoVersato::count())->toBe(2);
 
-    // La stessa persona due volte: no.
+    // La stessa persona due volte per «Tutti gli esercizi»: no. L'esercizio vuoto non collide nell'indice (decisione 1144): lo ferma il controllo nel
+    // codice del modello (decisione 1139).
     expect(fn () => ContributoVersato::create($base + ['anagrafica_id' => $rossi->id, 'importo_cents' => 1_000]))
-        ->toThrow(\Illuminate\Database\QueryException::class);
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    // Nello stesso esercizio la ferma il DB, anche scavalcando il modello.
+    $esercizio = \App\Models\Esercizio::where('condominio_id', $sc->condominio->id)->firstOrFail();
+    $riga = ['anagrafica_id' => $bianchi->id, 'esercizio_id' => $esercizio->id, 'importo_cents' => 1_000, 'origine' => 'migrazione', 'created_at' => now(), 'updated_at' => now()];
+    DB::table('contributi_versati')->insert($base + $riga);
+    expect(fn () => DB::table('contributi_versati')->insert($base + $riga))->toThrow(\Illuminate\Database\QueryException::class);
 
     // Senza persona (righe storiche, «dell'unità»): lo schema non le distingue più (NULL non collide in un UNIQUE);
     // è il controller, che sostituisce integralmente le righe di una voce, a garantire una riga per unità.
@@ -723,8 +729,11 @@ test('BACKFILL REALE: la migrazione del vincolo unique di luglio deduplica somma
     $sc = cvScenario(setupContabile());
     $luglio = cvEseguiMigrazioneVincoloUnique();
     $s6 = cvEseguiMigrazioneVincoloPersona();
+    // 1.13.0-beta.2 (decisione 1144): il vincolo per esercizio, che va giù per primo e su per ultimo.
+    $conEsercizio = require database_path('migrations/2026_12_07_100000_contributi_versati_indice_con_esercizio.php');
 
-    // Stato PRIMA di entrambe: S6 giù (ripristina il vincolo di luglio col suo nome), poi luglio giù.
+    // Stato PRIMA di tutte: quella dell'esercizio giù (ripristina il vincolo di S6), S6 giù (ripristina quello di luglio col suo nome), poi luglio giù.
+    $conEsercizio->down();
     $s6->down();
     $luglio->down();
 
@@ -753,6 +762,14 @@ test('BACKFILL REALE: la migrazione del vincolo unique di luglio deduplica somma
     $s6->up();
     $indici = collect(\Illuminate\Support\Facades\Schema::getIndexes('contributi_versati'))->pluck('name');
     expect($indici)->toContain('cv_target_immobile_persona_unique')->not->toContain('cv_target_immobile_unique');
+
+    // Poi per persona ed esercizio; rieseguite dopo, luglio e S6 non rimettono i vincoli vecchi, né il dedup per unità.
+    $conEsercizio->up();
+    $luglio->up();
+    $s6->up();
+    $indici = collect(\Illuminate\Support\Facades\Schema::getIndexes('contributi_versati'))->pluck('name');
+    expect($indici)->toContain('cv_target_immobile_persona_esercizio_unique')->not->toContain('cv_target_immobile_persona_unique')->not->toContain('cv_target_immobile_unique')
+        ->and(ContributoVersato::count())->toBe(1);
 })->group('contributi', 'regressione-avversariale', 'backfill');
 
 test('un immobile di un altro condominio viene rifiutato, non silenziosamente ignorato', function () {

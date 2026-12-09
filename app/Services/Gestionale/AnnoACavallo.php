@@ -26,8 +26,8 @@ use Illuminate\Support\Facades\DB;
  * scrive anche un costo vero (la parte non coperta dai saldi iniziali, una sopravvenienza passiva) l'esercizio in cui sta lo conta, e la riga è rossa
  * anche nel verso A. Il segno «pregressa» sulla riga c'è in tutti e due i versi.
  *
- * NIENTE DA CORREGGERE QUI. Il programma non ha una chiusura guidata dell'esercizio e non sposta le registrazioni: ogni registrazione prende l'esercizio
- * aperto, non quello della sua data; l'elenco dice che cosa sta dove e che effetto ha sul riepilogo. Il rimedio si dice
+ * NIENTE DA CORREGGERE QUI. Il programma non sposta le registrazioni: dalla 1.13.0-beta.2 ognuna va nell'esercizio della sua data (decisione 1095), prima
+ * prendeva l'esercizio aperto; l'elenco dice che cosa sta dove e che effetto ha sul riepilogo. Il rimedio si dice
  * dallo stato vero degli esercizi (quale era aperto quando le registrazioni sono state scritte, se questo è ancora aperto) e dalle regole del versamento
  * F24 e dello storno di un incasso, non dal verso; una fattura registrata come pregressa non ha un rimedio: la sua riga dice che nessun riepilogo la conta fra i costi,
  * tranne la parte non coperta dai saldi iniziali, se c'è.
@@ -63,34 +63,38 @@ final class AnnoACavallo
     /** La nota di un incasso che versa interessi o spese addebitati: la loro voce è nelle spese dell'esercizio in cui l'incasso sta. */
     public const NOTA_INCASSO_ACCESSORI = 'un incasso di interessi o spese cambia le spese dell\'esercizio in cui sta';
 
-    /** Detto una volta, in testa: perché il confine si attraversa quasi ogni anno. */
-    public const FRASE_NORMA = 'Il programma non ha una chiusura guidata dell\'esercizio e non sposta le registrazioni da un esercizio all\'altro: una registrazione va nell\'esercizio aperto '
-        .'quando la scrivi, non in quello della sua data (un versamento F24 va in quello della sua delega, lo storno di un incasso in quello dell\'incasso). '
-        .'Per questo registrazioni oltre il confine ci saranno quasi ogni anno, e l\'elenco dice dove stanno.';
+    /**
+     * Detto una volta, in testa: la regola della data (decisione 1095) e da dove vengono le registrazioni oltre il confine. Il versamento F24 e lo storno
+     * dell'incasso nell'esercizio della delega e dell'incasso erano deroghe che finiscono con la 1.13.0-beta.2 (tabella stato × azione, sezione 5).
+     */
+    public const FRASE_NORMA = 'Una registrazione va nell\'esercizio della sua data. Con le versioni precedenti del programma andava nell\'esercizio aperto quando la si scriveva '
+        .'(un versamento F24 in quello della sua delega, lo storno di un incasso in quello dell\'incasso): il programma non sposta le registrazioni scritte allora, '
+        .'e l\'elenco dice dove stanno.';
 
     /** Scritte qui con la data di un altro esercizio (non pregresse, non F24): stanno qui perché questo era l'esercizio aperto quando sono state scritte. */
     public const RIMEDIO_QUI = 'Le registrazioni scritte qui con la data di un altro esercizio stanno in questo perché, quando sono state scritte, l\'esercizio aperto '
         .'era questo: il programma non le sposta, e restano qui.';
 
     /**
-     * In più, quando questo esercizio è ancora aperto e qualcuna ha la data dopo la sua fine. Dice che cosa succede oggi: il programma non apre l'esercizio
-     * successivo (il pulsante «Crea» degli esercizi è spento, e un esercizio nuovo non si crea se ce n'è un altro aperto), quindi le registrazioni nuove con la
-     * data dell'anno dopo restano in questo. Niente «chiudi questo e apri il successivo»: dall'interfaccia è una strada che non c'è.
+     * In più, quando questo esercizio accetta ancora registrazioni (in corso o terminato, gruppo D della tabella stato × azione) e qualcuna ha la data dopo
+     * la sua fine: le nuove con quella data non vanno più in questo (decisione 1095), quindi l'elenco non cresce per loro.
      */
-    public const RIMEDIO_QUI_APERTO = 'Questo esercizio è ancora aperto e il programma non apre il successivo: le nuove registrazioni con la data dopo la sua fine restano in questo, e l\'elenco le mostra.';
+    public const RIMEDIO_QUI_APERTO = 'Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.';
 
     /** Con la data di questo esercizio e scritte in un altro (non F24): stanno lì perché quello era l'esercizio aperto quando sono state scritte. */
     public const RIMEDIO_ALTRO = 'Le registrazioni con la data di questo esercizio scritte in un altro stanno lì perché, quando sono state scritte, l\'esercizio aperto '
         .'era quello: il programma non le sposta, e restano lì.';
 
-    /** Il versamento F24 sta nell'esercizio della sua delega, qualunque sia la data e qualunque esercizio fosse aperto. */
-    public const RIMEDIO_F24 = 'I versamenti F24 stanno nell\'esercizio della loro delega, anche con la data di un altro.';
+    /** Fino alla 1.13.0-beta.2 il versamento F24 andava nell'esercizio della sua delega, qualunque fosse la data; dopo, in quello della sua data (G03, G12). */
+    public const RIMEDIO_F24 = 'Con le versioni precedenti del programma un versamento F24 andava nell\'esercizio della sua delega, anche con la data di un altro: '
+        .'quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.';
 
     /**
-     * Lo storno di un incasso o di un rimborso, e la figlia dell'emissione che lo storno scrive per il credito restituito, stanno nell'esercizio
-     * dell'originale (anche chiuso), con la data dello storno: non nell'esercizio aperto.
+     * Fino alla 1.13.0-beta.2 lo storno di un incasso o di un rimborso, e la figlia dell'emissione che lo storno scrive per il credito restituito, stavano
+     * nell'esercizio dell'originale (anche chiuso), con la data dello storno; dopo, nell'esercizio della data che dice la natura dello storno (G13, 1099).
      */
-    public const RIMEDIO_STORNO_INCASSO = 'Lo storno di un incasso o di un rimborso sta nell\'esercizio dell\'incasso o del rimborso che storna, anche con la data di un altro.';
+    public const RIMEDIO_STORNO_INCASSO = 'Con le versioni precedenti del programma lo storno di un incasso o di un rimborso andava nell\'esercizio dell\'incasso o del rimborso '
+        .'che storna, anche con la data di un altro: quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.';
 
     /** Le due cause, quando le registrazioni fuori da ogni esercizio sono più di quelle nel periodo. */
     public const RIMEDIO_FUORI = 'Se le date dell\'esercizio sono sbagliate, correggile con «Modifica l\'esercizio». Se sono registrazioni di un esercizio che nel '
@@ -210,7 +214,7 @@ final class AnnoACavallo
 
         return array_values(array_filter([
             $prevale ? self::RIMEDIO_FUORI : null,
-            $qui > 0 ? self::RIMEDIO_QUI.($dopo > 0 && $esercizio->stato === 'aperto' ? ' '.self::RIMEDIO_QUI_APERTO : '') : null,
+            $qui > 0 ? self::RIMEDIO_QUI.($dopo > 0 && $esercizio->scrivibile() ? ' '.self::RIMEDIO_QUI_APERTO : '') : null,
             $altro > 0 ? self::RIMEDIO_ALTRO : null,
             $storno > 0 ? self::RIMEDIO_STORNO_INCASSO : null,
             $f24 > 0 ? self::RIMEDIO_F24 : null,
@@ -250,6 +254,19 @@ final class AnnoACavallo
         }
 
         return $gruppi + ['fuori_da_ogni_esercizio' => $fuori];
+    }
+
+    /**
+     * Le registrazioni scritte nell'esercizio con la data dentro un periodo che comincia dopo la sua fine (il periodo del nuovo esercizio): lo stesso insieme
+     * del verso A dell'elenco, con le stesse categorie e gli stessi importi, ristretto a quel periodo. Lo spostamento dell'apertura parte da qui.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function dellEsercizioNelPeriodo(Condominio $condominio, Esercizio $esercizio, string $dal, string $al): array
+    {
+        $righe = $this->righe($condominio, $esercizio, $this->esercizi($condominio));
+
+        return array_values(array_filter($righe, fn ($r) => $r['verso'] === 'A' && $r['data'] >= $dal && $r['data'] <= $al));
     }
 
     /** Gli esercizi del condominio: id => [dal, al, nome]. */

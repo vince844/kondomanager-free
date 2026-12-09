@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
+use App\Models\Esercizio;
 use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper;
 use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
@@ -244,7 +245,7 @@ class PagamentoFornitoreController extends Controller
             'condominio' => $condominio,
             'condomini' => $listaCondomini,
             'esercizio' => $esercizio,
-            'esercizi' => $condominio->esercizi()->where('stato', 'aperto')->get(),
+            'esercizi' => $condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->get(),
             'fornitori' => Fornitore::all(),
             'banche' => $banche,
             'gestioni' => $gestioni,
@@ -383,6 +384,11 @@ class PagamentoFornitoreController extends Controller
             // generico finirebbe a Log::error con lo stack trace, come rumore fra gli errori
             // veri. Trovato dalla revisione avversariale del 05/09/2026.
             return back()->withErrors(['nota_storno_non_compensabile' => $e->getMessage()]);
+
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // sotto «error» senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
 
         } catch (\Exception $e) {
             // Errore tecnico non previsto. La transazione atomica garantisce
@@ -652,6 +658,13 @@ class PagamentoFornitoreController extends Controller
             'banche' => $banche,
             'fornitori' => Fornitore::all(),
             'voci_commissione' => app(VoceDellaCommissione::class)->elenco($condominio->id),
+            // L'esercizio della scrittura del pagamento: la pagina avvisa mentre si scrive se la data nuova ne esce, che il salvataggio rifiuta (1114;
+            // la (f) della prova insieme della 1.13.0-beta.2).
+            'esercizio_del_pagamento' => ($e = $pagamento->scrittura?->esercizio) === null ? null : [
+                'nome' => $e->nome,
+                'data_inizio' => $e->data_inizio?->toDateString(),
+                'data_fine' => $e->data_fine?->toDateString(),
+            ],
             'commissione' => [
                 'voce_id' => $voceCommissione,
                 'gestione_id' => $pagamento->scrittura?->gestione_id === null ? null : (int) $pagamento->scrittura->gestione_id,
@@ -661,7 +674,7 @@ class PagamentoFornitoreController extends Controller
                 // Scritto prima senza voce, sulle «Spese bancarie» di sistema: la modifica lo può lasciare così finché la commissione non cambia.
                 'puo_restare_senza_voce' => app(VoceDellaCommissione::class)->puoRestareSenzaVoce($pagamento, (int) $pagamento->importo_commissione),
                 // Un pagamento di un esercizio chiuso non si modifica (si storna): la pagina non chiede la voce e non lo dice.
-                'esercizio_chiuso' => $pagamento->scrittura?->esercizio?->stato === 'chiuso',
+                'esercizio_chiuso' => $pagamento->scrittura?->esercizio?->chiusoAllaScrittura() === true,
             ],
         ]);
     }
@@ -746,6 +759,11 @@ class PagamentoFornitoreController extends Controller
 
         } catch (VoceCommissioneNonAmmessaException $e) {
             return back()->withErrors(['voce_commissione_id' => $e->getMessage()]);
+
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // sotto «error» senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
 
         } catch (\Exception $e) {
             Log::error("Errore modifica pagamento ID {$pagamento->id}: ".$e->getMessage());

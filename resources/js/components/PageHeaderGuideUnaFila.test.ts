@@ -9,7 +9,7 @@
  * laterale aperta): sotto, con la barra laterale aperta i quattro pulsanti non ci stanno, e la fila va a capo invece di far scorrere la pagina di lato. Senza
  * `una-fila` le altre pagine restano come sono.
  *
- * Con `una-fila-col-percorso` (solo la pagina del piano rate) la fila comprende il percorso: da `xl` non va a capo, nel percorso un nome lungo si accorcia
+ * Con `una-fila-col-percorso` (la pagina del piano rate e la modifica dell'esercizio) la fila comprende il percorso: da `xl` non va a capo, nel percorso un nome lungo si accorcia
  * ma non sotto 9rem (per intero nel `title`), e «indietro» ha il testo solo se la fila ci sta per intero, altrimenti è la sola freccia con il `title`. Il
  * contenitore delle pagine è largo al massimo 80rem: sopra 1280 px la fila non si allarga, quindi lo spazio si misura e non si deduce dalla larghezza dello
  * schermo. La dashboard del condominio e le altre pagine non la chiedono e restano come sono.
@@ -149,6 +149,24 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         expect(nelPulsante.classes()).not.toContain('xl:max-w-[16rem]');
     });
 
+    test('il nome lungo si accorcia anche quando non è un collegamento (la modifica dell\'esercizio, prova insieme del 09/12); l\'ultima voce resta intera', () => {
+        const SENZA_LINK = [
+            { title: 'Gestionale', href: '/g' },
+            { title: 'Condominio Via delle Gestioni 3 — prova 11' },
+            { title: 'Esercizi', href: '/e' },
+            { title: 'Esercizio 2026', href: '#' },
+            { title: 'Una voce finale lunga più di venti caratteri' },
+        ];
+        w = mount(PageHeaderGuide, { props: conPercorso({ ...DEL_PIANO, breadcrumbs: SENZA_LINK }) as any });
+        const lungo = percorso('Condominio Via delle Gestioni 3 — prova 11');
+        expect(lungo.element.tagName).toBe('SPAN');
+        expect(lungo.classes()).toEqual(expect.arrayContaining(['truncate', 'min-w-[9rem]']));
+        expect(lungo.attributes('title')).toBe('Condominio Via delle Gestioni 3 — prova 11');
+        const ultima = percorso('Una voce finale lunga più di venti caratteri');
+        expect(ultima.classes()).toContain('shrink-0');
+        expect(ultima.classes()).not.toContain('truncate');
+    });
+
     test('«Torna alla lista» si legge solo se la fila ci sta tutta; altrimenti è la sola freccia, con il testo per chi legge lo schermo e nel title', async () => {
         w = mount(PageHeaderGuide, { attachTo: document.body, props: conPercorso(DEL_PIANO) as any });
         await flushPromises();
@@ -231,7 +249,7 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         expect(osservatori).toEqual([]);
     });
 
-    test('la chiede solo la pagina del piano; la dashboard del condominio no', () => {
+    test('la chiedono solo la pagina del piano e la modifica dell\'esercizio (prova insieme del 09/12); la dashboard del condominio no', () => {
         const radice = resolve(process.cwd(), 'resources/js');
         const vue = (cartella: string): string[] => readdirSync(cartella).flatMap((nome) => {
             const p = join(cartella, nome);
@@ -240,6 +258,6 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         });
         const chiedono = vue(radice).filter((f) => /\b(una-fila-col-percorso|:una-fila-col-percorso)\b/.test(readFileSync(f, 'utf8'))).map((f) => relative(radice, f));
 
-        expect(chiedono).toEqual(['pages/gestionale/pianiRate/PianiRateShow.vue']);
+        expect(chiedono.sort()).toEqual(['pages/gestionale/esercizi/EserciziEdit.vue', 'pages/gestionale/pianiRate/PianiRateShow.vue']);
     });
 });

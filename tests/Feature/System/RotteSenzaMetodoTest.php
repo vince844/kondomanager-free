@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Route;
  * Lo stesso difetto è stato corretto **due volte** prima di oggi, ogni volta nel file in cui era
  * stato visto e mai altrove:
  *
- * - **beta.48** — quattro rotte di `ContoController` (`routes/gestionale.php:183-188`, dove il
+ * - **beta.48** — quattro rotte di `ContoController` (`routes/gestionale.php:184-189`, dove il
  *   commento racconta esattamente questo difetto);
  * - **beta.61** — altre nove, tutte in `routes/gestionale.php`, con l'avviso nel changelog
  *   pubblico a chi avesse un segnalibro.
@@ -160,7 +160,7 @@ it('nessuna rotta registrata punta a un metodo inesistente', function () {
 
     expect($fantasma)->toBe([], sprintf(
         "%d rotte puntano a codice che non esiste e rispondono 500 a chiunque ci arrivi per URL.\n".
-        "Si potano con `->only([...])` sulla resource che le genera — vedi `routes/gestionale.php:183`\n".
+        "Si potano con `->only([...])` sulla resource che le genera — vedi `routes/gestionale.php:184`\n".
         "per la forma del commento che spiega perché quelle azioni non sono mai state volute.\n\n%s\n",
         count($fantasma),
         implode("\n", $fantasma),

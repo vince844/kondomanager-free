@@ -24,6 +24,7 @@ use App\Models\Gestionale\ScritturaContabile;
 use App\Models\Anagrafica;
 use App\Helpers\MoneyHelper;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Services\Gestionale\DoubleEntryValidator;
 use App\Services\Gestionale\Incassi\OrdineImputazione;
 use App\Services\Gestionale\PianoCreditoIncasso;
@@ -246,8 +247,15 @@ class StoreIncassoRateAction
         );
     }
 
-    public function execute(array $validated, Condominio $condominio, Esercizio $esercizio): ScritturaContabile
+    public function execute(array $validated, Condominio $condominio, ?Esercizio $esercizioDelChiamante = null): ScritturaContabile
     {
+        // L'esercizio e il giorno del giornale li dice la data del versamento, non chi chiama (1.13.0-beta.2, la regola dei punti che scrivono): il
+        // terminato se cade lì (1081, il bonifico del 30/12), l'in corso al suo primo giorno se cade in un anno approvato o bloccato (1096), il rifiuto
+        // oltre la fine dell'in corso (1095). La data del versamento resta sulle quote: è la data del documento.
+        $dove = EsercizioDellaData::per((int) $condominio->id, (string) $validated['data_pagamento']);
+        $esercizio = $dove->esercizio;
+        $giornoNelGiornale = $dove->dataNelGiornale;
+
         // Decisione 529: un incasso dell'erede può avere solo il debito ereditato, senza righe sulle sue quote.
         $validated['dettaglio_pagamenti'] = $validated['dettaglio_pagamenti'] ?? [];
 
@@ -429,6 +437,7 @@ class StoreIncassoRateAction
         );
 
         return DB::transaction(function () use (
+            $giornoNelGiornale,
             $versamentoDegliEredi,
             $ereditatoDaScrivere,
             $ereditatoCents,
@@ -492,7 +501,7 @@ class StoreIncassoRateAction
                 'esercizio_id'       => $esercizio->id,
                 'gestione_id'        => $gestioneId,
                 'data_registrazione' => DateHelper::oggiUtente(),
-                'data_competenza'    => $validated['data_pagamento'],
+                'data_competenza'    => $giornoNelGiornale,
                 'causale'            => $validated['descrizione'] ?: 'Incasso rate',
                 'tipo_movimento'     => 'incasso_rata',
                 'stato'              => 'registrata',
@@ -718,7 +727,7 @@ class StoreIncassoRateAction
                     'gestione_id'        => $gestioneId,
                     'scrittura_padre_id' => $scritturaIncasso->id, // 🟢 IL LINK DI SANGUE!
                     'data_registrazione' => DateHelper::oggiUtente(),
-                    'data_competenza'    => $validated['data_pagamento'],
+                    'data_competenza'    => $giornoNelGiornale, // la figlia segue l'incasso (G08)
                     'causale'            => 'Compensazione con il credito - ' . ($validated['descrizione'] ?: 'Incasso rate'),
                     'tipo_movimento'     => 'storno_credito',
                     'stato'              => 'registrata',

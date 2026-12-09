@@ -43,7 +43,14 @@ final class LettureDiFineAnno
     public const SALVATE_INSIEME = 'Le letture di questa voce sono state salvate anche da un\'altra finestra nello stesso momento: '
         . 'riapri la voce, controlla quelle che vedi e salvale di nuovo se servono.';
 
-    public const ESERCIZIO_CHIUSO = 'L\'esercizio è chiuso: le letture di fine anno non si scrivono né si tolgono, il suo rendiconto è già stato presentato.';
+    /**
+     * L'esercizio approvato o bloccato (decisione 1139, come le altre frasi dell'anno chiuso): «L'esercizio «Esercizio 2026», bloccato, non cambia più:
+     * le letture di fine anno si leggono, e non si scrivono né si tolgono.» La dicono il rifiuto e la pagina della voce.
+     */
+    public static function esercizioChiuso(Esercizio $esercizio): string
+    {
+        return 'L\'esercizio ' . $esercizio->nomeEStato() . ', non cambia più: le letture di fine anno si leggono, e non si scrivono né si tolgono.';
+    }
 
     /**
      * Le percentuali del consuntivo dalle righe date, o gli errori. Le letture si dividono sul **consumo**: finale (`lettura`) meno iniziale
@@ -271,11 +278,12 @@ final class LettureDiFineAnno
         $calcolo = $salvate->isEmpty() ? null : self::calcolaDalleRighe($salvate->all(), array_keys($nomi), $nomi);
         $generale = $salvate->firstWhere('tabella_id', null);
         $perTabella = $salvate->whereNotNull('tabella_id')->keyBy('tabella_id');
-        $chiuso = ($esercizio->stato ?? null) === 'chiuso';
+        $chiuso = $esercizio->chiusoAllaScrittura();
         $proposta = $salvate->isEmpty() && ! $chiuso ? self::inizialiProposte($conto, $esercizio, array_keys($nomi)) : null;
 
         return [
             'esercizio_chiuso' => $chiuso,
+            'frase_chiusa' => $chiuso ? self::esercizioChiuso($esercizio) : null,
             'data_fine' => $esercizio->data_fine === null ? null : substr((string) $esercizio->data_fine, 0, 10),
             'salvate' => $salvate->isNotEmpty(),
             // Salvate per tabelle che la voce non ha più (o senza una che ha adesso): il consuntivo usa i coefficienti della voce finché non si riscrivono.

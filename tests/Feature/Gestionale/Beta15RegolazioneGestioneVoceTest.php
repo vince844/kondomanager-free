@@ -105,7 +105,7 @@ test('(2) una gestione non agganciata all\'esercizio è rifiutata sul campo dell
         ->assertRedirect()
         ->assertSessionHasErrors('gestione_id');
     expect(b15RegConta())->toBe(0)
-        ->and(session('errors')->first('gestione_id'))->toContain("non è agganciata all'esercizio");
+        ->and(session('errors')->first('gestione_id'))->toContain("non è dell'esercizio")->toContain('scegline una di questo esercizio');
 });
 
 test('(3) la data fuori dal periodo della gestione chiede la conferma; confermata, la regolazione si registra', function () {

@@ -34,6 +34,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Services\Subentro\SuccessioneTardiva;
+use App\Services\Subentro\TitolaritaNellAnnoChiuso;
 
 /**
  * «Registra passaggio»: la scrittura (B2, 1.11.0-beta.31, S5). Chiude il periodo di chi esce a
@@ -225,6 +227,8 @@ final class RegistraSubentroAction
                     'tipologia'              => (string) $dati['tipologia'],
                     'tipo_passaggio'         => $tipo,
                     'decorrenza'             => $decorrenza->toDateString(),
+                    // Decisione 1113: l'atto di un anno approvato o bloccato vale dal primo giorno dell'in corso; la sua data resta qui.
+                    'data_atto'              => isset($dati['data_atto']) ? $dati['data_atto']->toDateString() : null,
                     'data_fine_locazione'    => $dati['data_fine_locazione']?->toDateString(),
                     'regime_contratto'       => $dati['regime_contratto'] ?? null,
                     'estremi_titolo'         => $dati['estremi_titolo'] ?? null,
@@ -269,7 +273,11 @@ final class RegistraSubentroAction
                         // La parte di ogni coppia che viene da spese di una sola unità: il consuntivo per persona la toglie dalle coppie (e dalla cifra
                         // regolata fra le parti), perché quella spesa non è nelle quote. Con il conguaglio la chiave c'è sempre, anche vuota: un passaggio
                         // senza la chiave è stato registrato prima che il registro la conservasse, e il consuntivo lo sa.
-                        + (($anteprima['rate']['conguaglio'] ?? null) !== null ? ['coppie_personali' => self::coppiePersonali($anteprima['rate']['conguaglio'], $uscente?->anagrafica_id)] : []),
+                        + (($anteprima['rate']['conguaglio'] ?? null) !== null ? ['coppie_personali' => self::coppiePersonali($anteprima['rate']['conguaglio'], $uscente?->anagrafica_id)] : [])
+                        // Decisione 1146: nella successione tardiva, la scelta sulle spese dell'anno chiuso dopo il decesso, con la cifra e il periodo; gli
+                        // id delle righe, con «Passano agli eredi», li aggiunge il passo 6-quater.
+                        + (($anteprima['rate']['spese_dopo_il_decesso'] ?? null) !== null ? ['spese_dopo_il_decesso' => collect($anteprima['rate']['spese_dopo_il_decesso'])
+                            ->only(['scelta', 'importo', 'dal', 'al', 'esercizi', 'per_erede'])->all()] : []),
                 ]);
 
                 // 5. Le pertinenze spuntate: la stessa operazione, una riga `subentri` ciascuna.
@@ -299,6 +307,13 @@ final class RegistraSubentroAction
                 // 6-ter. Decisione 65 (2): l'arretrato del defunto, agli eredi per quota (righe di saldo a somma zero) o a suo nome.
                 if ($tipo === 'successione' && ($anteprima['rate']['arretrato'] ?? null) !== null) {
                     $this->scriviArretrato($condominio, $subentro, $anteprima['rate']['arretrato'], $uscente, $decorrenza, $rinuncia, $avvisi, $utente);
+                }
+
+                // 6-quater. Decisione 1146: nella successione tardiva con «Passano agli eredi», le spese dell'anno chiuso dopo il decesso in un conguaglio
+                // nei saldi dell'in corso, con quell'anno come origine. Fuori dalla scelta «Scrivi» / «Non scriverlo»: è una scelta sua.
+                if ($tipo === 'successione' && ($anteprima['rate']['spese_dopo_il_decesso']['scelta'] ?? null) === SuccessioneTardiva::AGLI_EREDI) {
+                    $this->scriviSpeseDopoIlDecesso($condominio, $subentro, $anteprima['rate']['spese_dopo_il_decesso_coppie'] ?? [], (int) $uscente?->anagrafica_id,
+                        CarbonImmutable::instance($dati['data_atto']));
                 }
 
                 // 7. Il PDF del titolo: documento dell'unità, dell'amministratore. Il file si scrive qui, così
@@ -485,6 +500,11 @@ final class RegistraSubentroAction
      */
     private function applicaRighe(Immobile $unita, string $tipo, ?string $sottotipo, ?TitolaritaImmobile $uscente, ?Anagrafica $entrante, float $quotaEntrante, string $tipologiaEntrante, CarbonImmutable $decorrenza, CarbonImmutable $giornoPrima, string $fonteQuota, ?array $nudiCheTornano = null, bool $nudiPerQuota = false): array
     {
+        // Decisione 1130 (righe :630, :793, :859 della tabella): ogni riga che si chiude, si apre o si riscrive cambia la titolarità dalla decorrenza.
+        // La richiesta la sposta già al primo giorno dell'in corso (1113), dalla 1.13.0-beta.2 anche nella successione (1143, il decesso in `data_atto`);
+        // qui la rete per chi chiama senza la richiesta, o senza un esercizio in corso.
+        TitolaritaNellAnnoChiuso::controlla((int) $unita->condominio_id, 'decorrenza', $decorrenza, $decorrenza);
+
         $rigaEntranteId = null;
         $anagraficaEntranteId = $entrante?->id;
 
@@ -701,11 +721,12 @@ final class RegistraSubentroAction
         $defuntoId = (int) $uscente?->anagrafica_id;
         if ($arretrato['scelta'] === Subentro::ARRETRATO_AGLI_EREDI && $defuntoId > 0) {
             $nomi = Anagrafica::whereKey([$defuntoId, ...collect($arretrato['righe'])->flatMap(fn ($r) => [...array_keys($r['per_erede']), ...array_keys($r['di_cui_addebiti'] ?? [])])->unique()->all()])->pluck('nome', 'id');
-            $giorno = $decorrenza->locale('it')->translatedFormat('j F Y');
+            // Il giorno della successione è quello del decesso, che nella successione tardiva è la data dell'atto (decisione 1143).
+            $giorno = CarbonImmutable::instance($subentro->dataDellAtto() ?? $decorrenza)->locale('it')->translatedFormat('j F Y');
             $testa = sprintf('Arretrato agli eredi, successione del %s', $giorno);
             $testaAddebiti = sprintf('Addebiti agli eredi, successione del %s', $giorno);
             foreach ($arretrato['righe'] as $riga) {
-                $esercizioId = $riga['esercizio_id'] ?? $this->getEsercizioCorrente($condominio)?->id;
+                [$esercizioId, $origine] = $this->esercizioDeiSaldi($condominio, $riga['esercizio_id'] ?? null);
                 if ($esercizioId === null) {
                     $avvisi[] = sprintf('Nessun esercizio su cui scrivere l\'arretrato della gestione «%s»: le righe non sono state scritte.', $riga['gestione'] ?? '?');
                     $nonScritto += (int) array_sum($riga['per_erede']);
@@ -726,7 +747,7 @@ final class RegistraSubentroAction
                                 'esercizio_id' => $esercizioId, 'condominio_id' => $condominio->id, 'gestione_id' => $riga['gestione_id'], 'immobile_id' => $riga['immobile_id'],
                                 'anagrafica_id' => $anagraficaId, 'saldo_iniziale' => $cents, 'origine' => 'automatico', 'is_applicato' => false,
                                 'subentro_id' => $subentro->id, 'descrizione' => $descrizione,
-                            ])->id;
+                            ] + $origine)->id;
                             $ids[] = $id;
                             if ($degliAddebiti) {
                                 $idsAddebiti[] = $id;
@@ -746,8 +767,9 @@ final class RegistraSubentroAction
         $accordi = $arretrato['scelta'] === Subentro::ARRETRATO_AGLI_EREDI && $defuntoId > 0
             ? app(\App\Services\Subentro\AccordiDellaSuccessione::class)->chiudi((int) $condominio->id, $defuntoId,
                 array_values(array_unique(array_filter([(int) $subentro->immobile_id, ...array_map(fn ($r) => (int) ($r['immobile_id'] ?? 0), $arretrato['righe'] ?? [])]))),
-                // Decisione 454: per gli interessi del defunto l'accordo resta in regola fino al decesso (di serie) o vale come una decadenza.
-                $decorrenza, auth()->id(), (string) ($arretrato['accordo_del_defunto'] ?? \App\Models\Gestionale\AccordoRientro::SUCCESSIONE_IN_REGOLA))
+                // Decisione 454: per gli interessi del defunto l'accordo resta in regola fino al decesso (di serie) o vale come una decadenza. Il decesso è
+                // la data dell'atto nella successione tardiva (decisione 1143).
+                CarbonImmutable::instance($subentro->dataDellAtto() ?? $decorrenza), auth()->id(), (string) ($arretrato['accordo_del_defunto'] ?? \App\Models\Gestionale\AccordoRientro::SUCCESSIONE_IN_REGOLA))
             : [];
         // Decisione 448: gli accessori con un pagamento segnalato rimasti al defunto, perché fra un anno si sappia perché sono ancora suoi.
         $restati = $arretrato['scelta'] === Subentro::ARRETRATO_AGLI_EREDI && $defuntoId > 0
@@ -903,6 +925,7 @@ final class RegistraSubentroAction
             'tipologia'              => $padre->tipologia,
             'tipo_passaggio'         => $tipo,
             'decorrenza'             => $decorrenza->toDateString(),
+            'data_atto'              => $padre->data_atto?->toDateString(),
             // Giro stretto della .50 (G7): il box spuntato nella locazione sta nello stesso contratto dell'unità, con il suo regime e la sua
             // scadenza (il prospetto del box legge il regime dal passaggio sulla sua riga, il figlio).
             'data_fine_locazione'    => $padre->data_fine_locazione?->toDateString(),
@@ -949,6 +972,19 @@ final class RegistraSubentroAction
         return $esito;
     }
 
+    /**
+     * L'esercizio dei saldi di un passaggio, l'arretrato agli eredi e le coppie del conguaglio (tabella stato × azione, righe S04 e S05): l'in corso, con
+     * l'esercizio della riga (del suo piano) come origine dichiarata quando è un altro, terminato, approvato o bloccato (decisioni 1081, 1113; colonna b
+     * dalla 1.13.0-beta.2, tappa 2: laboratorio K87). La regola è una sola, `Saldo::doveScriveIlPassaggio`, con il versamento degli eredi (S06). Senza
+     * l'in corso, nessuno: chi chiama lo dice in un avviso.
+     *
+     * @return array{0: ?int, 1: array<string, mixed>} l'esercizio dove si scrive, e le colonne dell'origine
+     */
+    private function esercizioDeiSaldi(Condominio $condominio, int|string|null $esercizioDellaRiga): array
+    {
+        return Saldo::doveScriveIlPassaggio((int) $condominio->id, $esercizioDellaRiga);
+    }
+
     /** @param array<string,mixed> $conguaglio `AnteprimaPassaggio::calcola()['rate']['conguaglio']` */
     private function scriviCoppie(Condominio $condominio, Subentro $subentro, array $conguaglio, CarbonImmutable $decorrenza, array &$avvisi): int
     {
@@ -967,7 +1003,7 @@ final class RegistraSubentroAction
             $entranteId = (int) ($c['anagrafica_entrante_id'] ?? $conguaglio['anagrafica_entrante_id']);
             // `saldi.descrizione` è varchar(255): due nomi lunghi non devono far fallire la registrazione (S8-29).
             $descrizione = $this->testaConParti($testa, ($nomi[$uscenteId] ?? '?') . ' → ' . ($nomi[$entranteId] ?? '?'));
-            $esercizioId = $c['esercizio_id'] ?? $this->getEsercizioCorrente($condominio)?->id;
+            [$esercizioId, $origine] = $this->esercizioDeiSaldi($condominio, $c['esercizio_id'] ?? null);
             if ($esercizioId === null) {
                 $avvisi[] = sprintf('Nessun esercizio su cui scrivere il conguaglio della gestione «%s»: la coppia non è stata scritta.', $c['gestione'] ?? '?');
                 continue;
@@ -984,12 +1020,58 @@ final class RegistraSubentroAction
                     'is_applicato'   => false,
                     'subentro_id'    => $subentro->id,
                     'descrizione'    => $descrizione,
-                ]);
+                ] + $origine);
             }
             $scritte++;
         }
 
         return $scritte;
+    }
+
+    /**
+     * Decisione 1146: le spese dell'anno chiuso dopo il decesso che passano agli eredi. Per ogni coppia del riquadro (gestione, unità, esercizio chiuso, erede)
+     * una riga a credito del defunto e una a debito dell'erede, che sommano zero, nei saldi dell'in corso con l'esercizio chiuso come origine
+     * (`Saldo::doveScriveIlPassaggio`), con il `subentro_id` del passaggio: l'annullamento le toglie con le altre. Gli id vanno nel registro.
+     *
+     * Ogni riga passa da `Saldo::create`, quindi dalla guardia sui modelli (`SottoLaGuardiaDegliEsercizi`): un esercizio approvato o bloccato la
+     * rifiuta con la frase, e la transazione toglie tutto. Senza l'in corso non si scrive in un altro esercizio e non si va avanti con un avviso: la
+     * scelta è dell'amministratore, e la successione si rifiuta con la frase che dice che cosa fare.
+     *
+     * @param list<array{gestione_id: int, gestione: ?string, immobile_id: int, esercizio_id: int, anagrafica_entrante_id: int, importo: int}> $coppie
+     */
+    private function scriviSpeseDopoIlDecesso(Condominio $condominio, Subentro $subentro, array $coppie, int $defuntoId, CarbonImmutable $decesso): void
+    {
+        if ($coppie === [] || $defuntoId === 0) {
+            return;
+        }
+        $nomi = Anagrafica::whereKey([$defuntoId, ...array_map(fn (array $c) => (int) $c['anagrafica_entrante_id'], $coppie)])->pluck('nome', 'id');
+        $esercizi = \App\Models\Esercizio::whereIn('id', array_map(fn (array $c) => (int) $c['esercizio_id'], $coppie))->get()->keyBy('id');
+        $ids = [];
+        foreach ($coppie as $c) {
+            if ((int) $c['importo'] === 0) {
+                continue;
+            }
+            [$esercizioId, $origine] = $this->esercizioDeiSaldi($condominio, (int) $c['esercizio_id']);
+            $esercizio = $esercizi->get((int) $c['esercizio_id']);
+            if ($esercizioId === null) {
+                throw ValidationException::withMessages(['spese_dopo_il_decesso' => sprintf(
+                    'Non c\'è un esercizio in corso su cui scrivere le spese %s dopo il decesso: la successione non è stata registrata. Apri il nuovo esercizio, o scegli «Restano %s».',
+                    $esercizio !== null ? SuccessioneTardiva::detto($esercizio, 'del') : 'dell\'anno chiuso', isset($nomi[$defuntoId]) ? \App\Services\Subentro\FrasiObbligati::a((string) $nomi[$defuntoId]) : 'al defunto')]);
+            }
+            $testa = sprintf('Spese %s dopo il decesso del %s', $esercizio !== null ? SuccessioneTardiva::detto($esercizio, 'del') : 'dell\'anno chiuso',
+                $decesso->locale('it')->translatedFormat('j F Y'));
+            $descrizione = $this->testaConParti($testa, ($nomi[$defuntoId] ?? '?') . ' → ' . ($nomi[(int) $c['anagrafica_entrante_id']] ?? '?'));
+            foreach ([[$defuntoId, -(int) $c['importo']], [(int) $c['anagrafica_entrante_id'], (int) $c['importo']]] as [$anagraficaId, $importo]) {
+                $ids[] = (int) Saldo::create([
+                    'esercizio_id' => $esercizioId, 'condominio_id' => $condominio->id, 'gestione_id' => $c['gestione_id'], 'immobile_id' => $c['immobile_id'],
+                    'anagrafica_id' => $anagraficaId, 'saldo_iniziale' => $importo, 'origine' => 'automatico', 'is_applicato' => false,
+                    'subentro_id' => $subentro->id, 'descrizione' => $descrizione,
+                ] + $origine)->id;
+            }
+        }
+        $registro = $subentro->fresh()->registro ?? [];
+        $registro['spese_dopo_il_decesso'] = ($registro['spese_dopo_il_decesso'] ?? []) + ['saldi' => $ids];
+        $subentro->forceFill(['registro' => $registro])->save();
     }
 
     // --- Le bozze che passano (decisione 25, B3a) ----------------------------------------------------

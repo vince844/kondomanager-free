@@ -9,6 +9,8 @@ import { ref, computed, watch, nextTick } from 'vue';
 import { useForm, Head, router, Link } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import PulsanteGuida from '@/components/PulsanteGuida.vue';
+import FatturaRegistrazioneGuide from '@/components/guides/FatturaRegistrazioneGuide.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +19,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { FileText, Plus, Trash2, AlertTriangle, User, ShieldAlert, Save, AlertOctagon, TriangleAlert, TrendingDown, Zap, ArrowRightLeft, Briefcase, History, ChevronDown, CheckCircle, Lock, Info, CalendarRange } from 'lucide-vue-next';
 import { descriviTratti } from '@/lib/gestionale/pianiRate/competenzaCapitolo';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
 import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
@@ -26,9 +30,11 @@ import { watchDebounced } from '@vueuse/core';
 import MoneyInput from '@/components/MoneyInput.vue';
 import { centsToEuro } from '@/lib/gestionale/money';
 import CompetenzaFattura from '@/components/gestionale/movimenti/fatture/CompetenzaFattura.vue';
-import { descriviMargine, lordoRigaCents, sforaBudget } from '@/lib/gestionale/fatture/budget';
+import EsercizioDellaFattura from '@/components/gestionale/movimenti/fatture/EsercizioDellaFattura.vue';
+import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from '@/lib/gestionale/fatture/budget';
 import { euroToCents } from '@/lib/gestionale/fatture/money';
 import { gestioneProposta } from '@/lib/gestionale/fatture/gestioneProposta';
+import { dataCheDecide, esercizioDellaData } from '@/lib/gestionale/fatture/esercizioDellaFattura';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
@@ -94,6 +100,7 @@ interface Esercizio {
     nome: string;
     stato: string;
     data_inizio?: string;
+    data_fine?: string;
 }
 
 interface Gestione {
@@ -112,6 +119,8 @@ interface Conto {
     tipo?: 'spesa' | 'entrata'
     parent_nome?: string | null
     residuo_budget?: number
+    /** Decisione 1122: il residuo nell'in corso e nel terminato, per esercizio. */
+    residuo_per_esercizio?: Record<string, number>
     is_capiente?: boolean
     ultimi_movimenti?: {
         data: string
@@ -163,6 +172,8 @@ const props = defineProps<{
     nota_storno_originale: { importo_imponibile: number; importo_ritenuta: number; ritenuta_details: Record<string, unknown> | null } | null;
     /** 1.12.0-beta.13 (§1.4): la delibera della competenza, se la fattura ne ha una, nella forma di «Scegli la delibera». */
     delibera_competenza?: DeliberaDelMenu | null;
+    /** Decisione 1097: se la modifica può cambiare l'esercizio della fattura e, se no, perché (pagamenti o un piano rate). */
+    spostamento?: { possibile: boolean; motivo: string | null };
 }>();
 // La competenza che la voce ha già in un piano rate (decisione 20): sull'ordinario il riparto segue quella, non la
 // competenza dichiarata su questa fattura (decisione 19). Si dice sotto la voce, dove si sceglie.
@@ -508,7 +519,7 @@ const budgetImpacts = computed(() => {
         const c = props.conti.find(c => c.id === r.conto_id);
         if (!c) return;
 
-        const residuoCents = c.residuo_budget || 0;
+        const residuoCents = residuoNellEsercizio(c, form.esercizio_id);
         const spesaCents   = lordoRigaRegistratoCents(idx, r);
         const cur = grouped.get(r.conto_id) || {
             id:               c.id,
@@ -576,7 +587,7 @@ const rigaInSforo = (idx: number, riga: { conto_id: number | null; immobile_id?:
     const c = props.conti.find(c => c.id === riga.conto_id);
     if (!c || c.residuo_budget === undefined) return false;
 
-    return sforaBudget(lordoRigaRegistratoCents(idx, riga), c.residuo_budget, isNotaCredito.value);
+    return sforaBudget(lordoRigaRegistratoCents(idx, riga), residuoNellEsercizio(c, form.esercizio_id), isNotaCredito.value);
 };
 
 const bancheNormalizzate = computed(() =>
@@ -724,6 +735,26 @@ watch(() => form.esercizio_id, (v) => {
 }, { immediate: true });
 
 /**
+ * L'esercizio dalla data anche nella modifica (decisione 1097), come nella registrazione (`FatturaRegisterNew.vue`): cambiata la data di
+ * competenza (la data del documento, o la fine del «Costo maturato»), il modulo propone l'esercizio fra l'in corso e il terminato che la contiene, finché
+ * l'amministratore non sceglie lui con la riga vicino alla data. All'apertura la pagina non sposta niente: la fattura del 20/10/2026 messa nel 2026/2027
+ * resta lì finché non si tocca «Mettila nell'«Esercizio 2025/2026»», e il server la sposta solo al salvataggio. Una fattura con pagamenti o in un piano
+ * rate non si sposta (`spostamento.possibile` falso): la riga dice perché, e il modulo resta nel suo esercizio.
+ */
+const spostabile = computed(() => props.spostamento?.possibile ?? false);
+const esercizioSceltoAMano = ref(false);
+const scegliEsercizio = (id: number) => {
+    if (!spostabile.value) return;
+    esercizioSceltoAMano.value = true;
+    form.esercizio_id = id;
+};
+watch(() => dataCheDecide(form.data_documento, form.competenza_dal, form.competenza_al)?.data ?? null, (data) => {
+    if (!spostabile.value || esercizioSceltoAMano.value) return;
+    const proposto = esercizioDellaData(props.esercizi, data);
+    if (proposto && proposto.id !== form.esercizio_id) form.esercizio_id = proposto.id;
+}, { flush: 'sync' });
+
+/**
  * Coda 687 (decisione 507): le voci offerte nelle righe sono della gestione scelta (prima erano quelle di tutto il condominio). Restano nel menu le voci
  * che le righe hanno già, anche di un'altra gestione: la riga si vede com'è, e il server dice di sceglierne una della gestione.
  */
@@ -788,6 +819,7 @@ const etichetteErrori = computed<Record<string, string>>(() => {
         data_scadenza: 'Scadenza',
         competenza_dal: 'Competenza (dal)',
         competenza_al: 'Competenza (al)',
+        esercizio_id: 'Esercizio',
         gestione_id: 'Gestione',
         conto_corrente_id: 'Conto addebito',
         modalita_pagamento: 'Modalità di pagamento',
@@ -916,6 +948,7 @@ const breadcrumbs = computed<Breadcrumb[]>(() => [
     { title: 'Modifica' },
 ]);
 
+const showGuideCompleta = ref(false);
 const pageGuides = [
     { title: 'Panel + Ledger',   description: 'I dati principali a sinistra, le voci a destra come un registro contabile. Tutto visibile in un\'unica schermata.', icon: ArrowRightLeft, colorVariant: 'blue' as const },
     { title: 'Controllo Budget', description: 'Il sistema verifica il residuo per ogni capitolo di spesa in tempo reale, riga per riga.',                          icon: Zap,            colorVariant: 'amber' as const },
@@ -937,9 +970,16 @@ const pageGuides = [
                 :video-url="null"
                 :back-url="route(generateRoute('gestionale.fatture.index'), { condominio: props.condominio.id })"
                 back-text="Indietro"
-            />
+            >
+                <!-- La guida della registrazione vale anche qui: dice anche l'esercizio della fattura e lo spostamento nella modifica. -->
+                <template #actions>
+                    <PulsanteGuida testo="Guida completa" @click="showGuideCompleta = true" />
+                </template>
+            </PageHeaderGuide>
 
             <div ref="riepilogoErrori" tabindex="-1" class="outline-none">
+                <!-- Il rifiuto «apri il 2027» (decisione 1125): il riquadro comune con il pulsante; il riepilogo non lo ripete. -->
+                <RifiutoEsercizioDaAprire class="mb-3" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                 <FormErrorSummary :errors="erroriDelRiepilogo" :labels="etichetteErrori" />
             </div>
 
@@ -1190,6 +1230,20 @@ const pageGuides = [
                             </div>
                         </div>
 
+                        <!-- Decisione 1097: in quale esercizio va la fattura e il modo di cambiarlo; con pagamenti o in un piano rate la riga dice
+                             perché resta nel suo. -->
+                        <EsercizioDellaFattura
+                            :esercizi="props.esercizi"
+                            :esercizio-id="form.esercizio_id"
+                            :data-documento="form.data_documento"
+                            :competenza-dal="form.competenza_dal"
+                            :competenza-al="form.competenza_al"
+                            :nota-di-credito="isNotaCredito"
+                            :spostabile="spostabile"
+                            :motivo="props.spostamento?.motivo ?? null"
+                            @sposta="scegliEsercizio" />
+                        <p v-if="form.errors.esercizio_id" class="text-xs text-red-600 dark:text-red-400" data-testid="errore-esercizio">{{ form.errors.esercizio_id }}</p>
+
                         <!-- Competenza (B2, S6): due estremi sulla testata, letti dal riparto straordinario -->
                         <CompetenzaFattura
                             v-model:dal="form.competenza_dal"
@@ -1356,20 +1410,20 @@ const pageGuides = [
                                                 placeholder="Cerca capitolo..."
                                                 class="style-chooser w-full"
                                                 append-to-body>
-                                                <template #option="{ nome, parent_nome, residuo_budget, is_capiente, tipo }">
+                                                <template #option="{ nome, parent_nome, residuo_budget, residuo_per_esercizio, tipo }">
                                                     <div class="flex items-center justify-between py-1.5 border-b border-transparent hover:border-slate-100 dark:hover:border-slate-800">
                                                         <div class="flex flex-col">
                                                             <span v-if="parent_nome" class="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-wider font-semibold mb-0.5">
                                                                 {{ parent_nome }}
                                                             </span>
-                                                            <span class="font-medium text-sm text-slate-800 dark:text-slate-200" :class="{ 'text-rose-600 dark:text-rose-400': !is_capiente }">
+                                                            <span class="font-medium text-sm text-slate-800 dark:text-slate-200" :class="{ 'text-rose-600 dark:text-rose-400': !(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id) >= 0) }">
                                                                 {{ nome }}
                                                                 <em v-if="tipo === 'entrata'" class="ml-1 text-[10px] font-semibold not-italic uppercase tracking-wider text-slate-400 dark:text-slate-500" title="Una voce di entrata non è il capitolo di una fattura">Entrata</em>
                                                             </span>
                                                         </div>
                                                         <span class="text-[10px] px-2 py-1 rounded-md font-semibold whitespace-nowrap ml-4 border"
-                                                            :class="is_capiente ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900/50'">
-                                                            {{ euro(residuo_budget) }}
+                                                            :class="(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id) >= 0) ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-900/50' : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:border-rose-900/50'">
+                                                            {{ euro(residuoNellEsercizio({ residuo_budget, residuo_per_esercizio }, form.esercizio_id)) }}
                                                         </span>
                                                     </div>
                                                 </template>
@@ -1811,6 +1865,7 @@ const pageGuides = [
             </div>
         </Teleport>
 
+        <FatturaRegistrazioneGuide v-model:open="showGuideCompleta" />
     </GestionaleLayout>
 </template>
 

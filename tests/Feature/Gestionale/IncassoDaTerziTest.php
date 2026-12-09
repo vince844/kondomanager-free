@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
 require_once __DIR__.'/Beta52VoceEntrataScenari.php';
+require_once __DIR__.'/GestionaleTestHelpers.php';
 
 beforeEach(function () {
     $this->user = be52Utente();
@@ -258,6 +259,10 @@ it('lo storno di un incasso da un altro condominio risponde 404, e la rotta stor
 
 it('alle 00:30 di Roma del 01/01 «oggi» è il nuovo anno: la data del 01/01 si accetta e lo storno da oggi vale dal 01/01', function () {
     $s = idtScenario($this);
+    // Il 01/01/2027 chiede il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'terminato']);
+    legaAEsercizio(\App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01',
+        'data_fine' => '2027-12-31', 'stato' => 'aperto']), $s['g']->id);
     $this->travelTo(Carbon::parse('2027-01-01 00:30', 'Europe/Rome'));
     expect(DateHelper::oggiUtente())->toBe('2027-01-01');
     idtRegistra($this, $s, ['data_operazione' => '2027-01-01', 'causale' => 'Interessi attivi'])->assertSessionHasNoErrors();
@@ -336,17 +341,17 @@ it('controprova: un\'anagrafica senza incassi da terzi né condominio si cancell
 
 it('con l\'esercizio chiuso l\'incasso è rifiutato sul campo dell\'esercizio, e nessuna scrittura nasce', function () {
     $s = idtScenario($this);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     idtRegistra($this, $s)->assertSessionHasErrors(['esercizio_id' => "L'esercizio scelto non esiste o non è aperto."]);
 
     expect(ScritturaContabile::where('tipo_movimento', 'incasso_diverso')->count())->toBe(0);
 });
 
-it('lo storno di un incasso il cui esercizio è stato chiuso va nell\'esercizio aperto, vale da oggi e lo dice in causale (00:30 di Roma)', function () {
+it('lo storno di un incasso il cui esercizio è stato chiuso va nell\'esercizio aperto, vale dal suo primo giorno e lo dice in causale (00:30 di Roma)', function () {
     $s = idtScenario($this);
     idtRegistra($this, $s)->assertSessionHasNoErrors();
     $sc = idtIncasso($s);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e27 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo(Carbon::parse('2027-02-10 00:30', 'Europe/Rome'));
     $this->actingAs($this->user)->post(route('admin.gestionale.incassi-da-terzi.storno', [$s['c'], $sc]), [
@@ -355,13 +360,21 @@ it('lo storno di un incasso il cui esercizio è stato chiuso va nell\'esercizio 
     $storno = ScritturaContabile::where('scrittura_padre_id', $sc->id)->firstOrFail();
 
     expect($storno->esercizio_id)->toBe($e27->id)
-        ->and($storno->data_competenza->format('Y-m-d'))->toBe('2027-02-10')
+        // L'errore di un anno bloccato va nell'in corso al suo primo giorno (decisione 1096), non più a oggi.
+        ->and($storno->data_competenza->format('Y-m-d'))->toBe('2027-01-01')
         ->and($storno->causale)->toEndWith('Originale nell\'esercizio «Esercizio 2026».')
-        ->and($storno->numero_protocollo)->toStartWith('STO-2027-');
+        ->and($storno->numero_protocollo)->toStartWith('STO-2027-')
+        // Il 2026 bloccato non cambia: l'incasso resta senza la natura, che sta sullo storno (decisione 1081; tabella stato × azione, riga X07).
+        ->and($storno->natura_storno)->toBe('errore_registrazione')
+        ->and($sc->fresh()->natura_storno)->toBeNull();
 });
 
 it('alle 00:30 di Roma del 01/01 il protocollo prende l\'anno nuovo: ENT-2027-00001', function () {
     $s = idtScenario($this);
+    // Il 01/01/2027 chiede il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'terminato']);
+    legaAEsercizio(\App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01',
+        'data_fine' => '2027-12-31', 'stato' => 'aperto']), $s['g']->id);
     $this->travelTo(Carbon::parse('2027-01-01 00:30', 'Europe/Rome'));
     idtRegistra($this, $s, ['data_operazione' => '2027-01-01', 'causale' => 'Interessi attivi'])->assertSessionHasNoErrors();
 

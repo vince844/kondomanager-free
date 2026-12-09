@@ -3,7 +3,7 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { describe, expect, test } from 'vitest';
-import { firmaOrdine, fraseFuoriOrdine, imputazioneMancante, SCELTE_IMPUTAZIONE, type RispostaOrdine } from './imputazione';
+import { firmaOrdine, fraseFuoriOrdine, imputazioneMancante, schedaFuoriOrdine, SCELTE_IMPUTAZIONE, type RispostaOrdine } from './imputazione';
 
 /**
  * L'imputazione dichiarata nel modulo dell'incasso (1.12.0-beta.3, decisioni 217 e 218). Il server dice se la distribuzione segue l'ordine
@@ -93,5 +93,31 @@ describe('la firma della distribuzione', () => {
         expect(firmaOrdine({ ...base, importo_totale: 301 })).not.toBe(firma);
         expect(firmaOrdine({ ...base, credito_prima: true })).not.toBe(firma);
         expect(firmaOrdine({ ...base, imputazione_nota: 'x', descrizione: 'Bonifico' } as any)).toBe(firma);
+    });
+});
+
+describe('la scheda dell\'ordine delle scadenze (1.13.0-beta.2, decisione 1230 (2))', () => {
+    test('il titolo, la riga e la rata: il piano nel nome, la gestione no', () => {
+        expect(schedaFuoriOrdine(fuori, euro)).toEqual({
+            titolo: 'Non segue l\'ordine delle scadenze',
+            riga: 'Resta aperta una rata più vecchia:',
+            rata: { nome: 'Rata 1 · Preventivo 2026', importo: '€ 40,00', dettagli: 'scade il 05/01/2026 · Int. G' },
+            nascosta: false,
+        });
+    });
+
+    test('non emessa e fuori dal filtro: lo dicono la scheda e il pulsante', () => {
+        const bozza: RispostaOrdine = { ...fuori, rata_aperta: { ...fuori.rata_aperta!, emessa: false } };
+        const scheda = schedaFuoriOrdine(bozza, euro, () => false)!;
+        expect(scheda.riga).toBe('Resta aperta una rata più vecchia, fuori dal filtro:');
+        expect(scheda.rata.dettagli).toBe('scade il 05/01/2026 · Int. G · Non emessa');
+        expect(scheda.nascosta).toBe(true);
+    });
+
+    test('la parte in più e chi ha versato cambiano il titolo; nell\'ordine o con l\'accordo non c\'è scheda', () => {
+        expect(schedaFuoriOrdine({ ...fuori, parte_in_piu: true }, euro)!.titolo).toBe('La parte in più resta a credito');
+        expect(schedaFuoriOrdine({ ...fuori, parte_in_piu: true }, euro, undefined, 'Bice')!.titolo).toBe('La parte in più va su una rata di Bice');
+        expect(schedaFuoriOrdine({ ...fuori, esito: 'ordine_scadenze' }, euro)).toBeNull();
+        expect(schedaFuoriOrdine({ ...fuori, nell_accordo: true }, euro)).toBeNull();
     });
 });

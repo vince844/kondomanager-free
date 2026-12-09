@@ -71,6 +71,8 @@ interface Anteprima {
     proposte?: Array<{ chiave: string; inquilino: string; unita: string; cifra: string; frase: string }>;
     /** Confermate, si salvano: non in un esercizio chiuso. */
     si_salvano?: boolean;
+    /** Decisione 1139: in un esercizio approvato o bloccato, la frase con l'esercizio e il suo stato, dal server; null altrimenti. */
+    frase_chiusa?: string | null;
 }
 
 const aperta = ref(false);
@@ -412,6 +414,7 @@ async function rimandaTutti() {
                         <ul class="space-y-1 pl-5">
                             <li v-for="p in proposte" :key="p.chiave"><span class="block">{{ p.inquilino }}, {{ p.unita }}: {{ p.cifra }}</span><span class="block">{{ p.frase }}</span></li>
                         </ul>
+                        <p v-if="anteprima.si_salvano === false && anteprima.frase_chiusa" class="pl-5" data-test="proposte-esercizio-chiuso">{{ anteprima.frase_chiusa }}</p>
                         <label class="flex items-start gap-2 pl-5">
                             <Checkbox :model-value="confermate" data-test="conferma-proposte" @update:model-value="(v) => (confermate = v === true)" />
                             <span>{{ anteprima.si_salvano === false ? 'Confermo queste proposte: i fogli partono così.' : 'Confermo queste scelte: si salvano e i fogli partono così.' }}</span>

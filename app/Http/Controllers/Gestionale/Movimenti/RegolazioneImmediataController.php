@@ -80,7 +80,7 @@ class RegolazioneImmediataController extends Controller
             // costruire i link a Gestioni, Piani conti e Piani rate. Senza, il setup
             // del componente va in errore e l'intera barra di navigazione sparisce.
             'esercizio' => $this->getEsercizioCorrente($condominio),
-            'esercizi' => $condominio->esercizi()->where('stato', 'aperto')->get(['esercizi.id', 'esercizi.nome']),
+            'esercizi' => $condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->get(['esercizi.id', 'esercizi.nome']),
             'gestioni' => $condominio->gestioni()
                 ->where('gestioni.attiva', true)
                 ->with('esercizi:id')
@@ -135,7 +135,7 @@ class RegolazioneImmediataController extends Controller
 
         return [
             'cassa_id' => $cassa !== null && Cassa::where('condominio_id', $condominio->id)->where('attiva', true)->where('tipo', '!=', 'fondo')->whereKey($cassa)->exists() ? $cassa : null,
-            'esercizio_id' => $esercizio !== null && $condominio->esercizi()->where('stato', 'aperto')->whereKey($esercizio)->exists() ? $esercizio : null,
+            'esercizio_id' => $esercizio !== null && $condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->whereKey($esercizio)->exists() ? $esercizio : null,
             'conto_id' => $conto !== null && Conto::whereIn('piano_conto_id', $condominio->pianiDeiConti()->pluck('id'))->whereIn('tipo', Conto::TIPI_DI_SPESA)
                 ->whereNotNull('conto_contabile_id')->whereKey($conto)->exists() ? $conto : null,
             'data_operazione' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $data) ? $data : null,

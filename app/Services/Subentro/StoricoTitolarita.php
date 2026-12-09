@@ -110,6 +110,8 @@ class StoricoTitolarita
                 // 1.11.0-beta.44: le righe dell'arretrato di una successione stanno con quelle del conguaglio, ma sono un'altra cosa.
                 $righeArretrato = $saldi->whereIn('id', $s->saldiDellArretrato());
                 $saldi = $saldi->whereNotIn('id', $s->saldiDellArretrato());
+                // Decisione 1146: le righe delle spese dopo il decesso della successione tardiva non sono del conguaglio: si tolgono con il passaggio.
+                $saldi = $saldi->whereNotIn('id', array_map('intval', (array) ($s->registro['spese_dopo_il_decesso']['saldi'] ?? [])));
                 $motivo = $s->annullato() ? null : $annullamento->motivoBlocco($s);
                 $conguaglio = match (true) {
                     $s->conguaglioAnnullato() => 'annullato',
@@ -124,7 +126,10 @@ class StoricoTitolarita
                 // fonti una riga di questa coppia (`AnnullaConguaglioAction`, la stessa regola): lì lo storico dice la strada al posto del comando, e non ha avvisi da seguire.
                 // La ricerca legge le successioni del condominio, e si fa solo dove il comando c'è.
                 $letto = $conguaglio === 'proposto' && ! $s->annullato() && ! $s->arretratoAgliEredi() ? AnnullaConguaglioAction::successioneCheLeggeLaCoppia($s) : null;
-                $siAnnulla = ! $s->arretratoAgliEredi() && $letto === null;
+                // Le righe in un esercizio approvato o bloccato non si tolgono (riga S09 della tabella stato × azione): lo storico lo dice al posto del comando.
+                $chiusoAllaScrittura = $conguaglio === 'proposto' && ! $s->annullato() && ! $s->arretratoAgliEredi() && $letto === null
+                    ? AnnullaConguaglioAction::fraseDellEsercizioChiuso($saldi) : null;
+                $siAnnulla = ! $s->arretratoAgliEredi() && $letto === null && $chiusoAllaScrittura === null;
 
                 return [
                     'id' => $s->id,
@@ -132,6 +137,10 @@ class StoricoTitolarita
                     'sottotipo' => $this->sottotipo($s),
                     'decorrenza' => $s->decorrenza?->toDateString(),
                     'decorrenza_a_parole' => $s->decorrenza ? $this->data($s->decorrenza) : null,
+                    // Decisione 1113: l'atto datato in un esercizio che non cambia più; nei conti il passaggio vale dalla decorrenza.
+                    'data_atto' => $s->data_atto?->toDateString(),
+                    'frase_atto' => $s->decorrenza ? TitolaritaNellAnnoChiuso::fraseDellAtto((int) $s->condominio_id, $s->data_atto, $s->decorrenza, (string) $s->tipo_passaggio,
+                        self::nomiInElenco(array_values(array_map('strval', (array) ($s->registro['nomi']['eredi'] ?? []))))) : null,
                     'registrato_il' => $s->created_at ? $this->giornoUtente($s->created_at) : null,
                     // Dal registro se la persona non c'è più: un passaggio annullato non impedisce di cancellarla.
                     'uscente' => $s->uscente?->nome ?? ($s->registro['nomi']['uscente'] ?? null),
@@ -166,7 +175,7 @@ class StoricoTitolarita
                         // Con l'arretrato agli eredi la coppia e l'arretrato fanno un conto solo (`AnnullaConguaglioAction`).
                         'annullabile' => $siAnnulla,
                         // Perché non si annulla, e la strada, dove la scheda non la sa da sé (una successione ha letto la coppia): null altrimenti.
-                        'motivo' => $letto === null ? null : AnnullaConguaglioAction::fraseDellaSuccessione($letto),
+                        'motivo' => $letto === null ? $chiusoAllaScrittura : AnnullaConguaglioAction::fraseDellaSuccessione($letto),
                         // Decisione 83.2 (1.11.0-beta.50): prima di confermare, le fermate dei passaggi dopo su questa coppia e il Wallet da rivedere.
                         'avvisi' => $conguaglio === 'proposto' && ! $s->annullato() && $siAnnulla ? FermataDopoScrivi::avvisiDelConguaglio($s) : [],
                     ],
@@ -706,5 +715,17 @@ class StoricoTitolarita
                 'documento'  => $subentro->documento_id,
             ])
             : null;
+    }
+
+    /** «Anna e Marco», «Anna, Marco e Pia»; null senza nomi. */
+    private static function nomiInElenco(array $nomi): ?string
+    {
+        $nomi = array_values(array_filter($nomi));
+        if ($nomi === []) {
+            return null;
+        }
+        $ultimo = array_pop($nomi);
+
+        return $nomi === [] ? $ultimo : implode(', ', $nomi) . ' e ' . $ultimo;
     }
 }

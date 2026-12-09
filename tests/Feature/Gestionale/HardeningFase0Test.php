@@ -12,9 +12,12 @@
  */
 
 use App\Enums\StatoPagamentoFattura;
+use App\Exceptions\Gestionale\AnnoPassatoNonSiCreaException;
+use App\Exceptions\Gestionale\EsercizioDaAprireException;
 use App\Models\Esercizio;
 use App\Models\Gestionale\FatturaPassiva;
 use App\Models\User;
+use App\Services\Gestionale\Esercizi\CreazioneDellEsercizio;
 use App\Services\Gestionale\PagamentoFornitoreService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +65,7 @@ test('un esercizio che contiene scritture non è eliminabile', function () {
 
     expect(DB::table('fatture_passive')->where('esercizio_id', $esercizio->id)->count())->toBe(0);
 
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
 
     // Serve un secondo esercizio, altrimenti scatta prima la guardia "ultimo esercizio".
     Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'aperto']);
@@ -80,7 +83,7 @@ test('un esercizio chiuso e senza scritture resta eliminabile', function () {
     $ctx = setupPagamentiService();
     [$condominio] = $ctx;
 
-    $vuoto = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'chiuso']);
+    $vuoto = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'bloccato']);
 
     $this->actingAs($this->user)
         ->delete(route('admin.gestionale.esercizi.destroy', [$condominio, $vuoto]));
@@ -93,40 +96,37 @@ test('un esercizio chiuso e senza scritture resta eliminabile', function () {
 test('non si può creare un secondo esercizio aperto nello stesso condominio', function () {
     $ctx = setupPagamentiService();
     [$condominio] = $ctx;   // setupContabile ne crea già uno aperto
+    $dati = ['nome' => 'Secondo esercizio aperto', 'descrizione' => 'Tentativo di doppio aperto', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31'];
 
-    $this->actingAs($this->user)
-        ->post(route('admin.gestionale.esercizi.store', $condominio), [
-            'nome' => 'Secondo esercizio aperto',
-            'descrizione' => 'Tentativo di doppio aperto',
-            'data_inizio' => '2027-01-01',
-            'data_fine' => '2027-12-31',
-            'stato' => 'aperto',
-        ])
-        ->assertSessionHasErrors('stato');
+    // 1.13.0-beta.2: lo stato lo sceglie il programma, e l'esercizio dopo quello in corso si apre dall'elenco (decisioni 1123, 1125). La pagina
+    // «Nuovo esercizio» non c'è più (decisione 1216): l'invariante la tiene la funzione unica, da cui passa ogni esercizio nuovo.
+    expect(fn () => app(CreazioneDellEsercizio::class)->crea($condominio, $dati))->toThrow(EsercizioDaAprireException::class);
+    // Chi dichiara «in corso» con un in corso già presente non lo ottiene.
+    expect(fn () => app(CreazioneDellEsercizio::class)->crea($condominio, $dati, Esercizio::IN_CORSO))->toThrow(\LogicException::class);
 
     expect(Esercizio::where('condominio_id', $condominio->id)->where('stato', 'aperto')->count())->toBe(1);
 });
 
-test('si può creare un nuovo esercizio chiuso senza violare l invariante', function () {
+test('un anno passato non si crea a mano: la funzione unica lo rifiuta, e l invariante resta', function () {
     $ctx = setupPagamentiService();
     [$condominio] = $ctx;
 
-    $this->actingAs($this->user)
-        ->post(route('admin.gestionale.esercizi.store', $condominio), [
-            'nome' => 'Esercizio storico chiuso',
-            'descrizione' => 'Import di un anno passato',
-            'data_inizio' => '2024-01-01',
-            'data_fine' => '2024-12-31',
-            'stato' => 'chiuso',
-        ])
-        ->assertSessionHasNoErrors();
+    expect(fn () => app(CreazioneDellEsercizio::class)->crea($condominio, [
+        'nome' => 'Esercizio storico chiuso',
+        'descrizione' => 'Import di un anno passato',
+        'data_inizio' => '2024-01-01',
+        'data_fine' => '2024-12-31',
+    ], rifiutaSovrapposizioni: true))->toThrow(AnnoPassatoNonSiCreaException::class);
+
+    // 1.13.0-beta.2: gli anni passati entrano con l'importazione (1104).
+    expect(Esercizio::where('condominio_id', $condominio->id)->where('nome', 'Esercizio storico chiuso')->exists())->toBeFalse();
 });
 
-test('riaprire un esercizio chiuso è vietato se ce n è già uno aperto', function () {
+test('la modifica non riapre un esercizio chiuso: lo stato mandato dal modulo non conta', function () {
     $ctx = setupPagamentiService();
     [$condominio] = $ctx;   // setupContabile ne crea già uno aperto
 
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'chiuso']);
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'bloccato']);
 
     $this->actingAs($this->user)
         ->put(route('admin.gestionale.esercizi.update', [$condominio, $chiuso]), [
@@ -136,7 +136,10 @@ test('riaprire un esercizio chiuso è vietato se ce n è già uno aperto', funct
             'data_fine' => $chiuso->data_fine->format('Y-m-d'),
             'stato' => 'aperto',
         ])
-        ->assertSessionHasErrors('stato');
+        ->assertSessionHasNoErrors();
+
+    // 1.13.0-beta.2: il campo «Stato» è andato via dalla modifica (Coda 295); un valore mandato lo stesso non cambia niente.
+    expect($chiuso->fresh()->stato)->toBe('bloccato');
 });
 
 test('un esercizio già aperto resta rinominabile anche se il DB ne contiene due', function () {
@@ -208,7 +211,7 @@ test('non si può registrare una fattura in un esercizio chiuso', function () {
     $ctx = setupPagamentiService();
     [$condominio, $esercizio] = $ctx;
 
-    $esercizio->update(['stato' => 'chiuso']);
+    $esercizio->update(['stato' => 'bloccato']);
 
     $this->actingAs($this->user)
         ->post(route('admin.gestionale.fatture.store', $condominio), datiFatturaHttpMinima($ctx))

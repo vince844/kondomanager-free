@@ -442,7 +442,12 @@ class ScritturaContabileController extends Controller
                 });
             })
             ->when($request->tipo_movimento, fn ($q, $v) => $q->where('tipo_movimento', $v))
-            ->when($request->stato, fn ($q, $v) => $q->where('stato', $v))
+            // Lo stornato con il predicato dello storno (1.13.0-beta.2): in un anno approvato o bloccato l'incasso stornato resta «registrata»
+            // e il segno è la rettifica figlia (decisione 1081). «annullata» lo trova; gli altri stati no.
+            ->when($request->stato, function ($q, $v) {
+                $stornata = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato');
+                $v === 'annullata' ? $q->whereRaw($stornata) : $q->where('stato', $v)->whereRaw('NOT ' . $stornata);
+            })
             ->when($request->data_da, fn ($q, $v) => $q->whereDate('data_registrazione', '>=', $v))
             ->when($request->data_a, fn ($q, $v) => $q->whereDate('data_registrazione', '<=', $v));
     }

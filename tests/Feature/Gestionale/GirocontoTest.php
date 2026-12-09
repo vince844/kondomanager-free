@@ -437,7 +437,7 @@ test('storno cross-esercizio (B1): si appoggia all\'esercizio aperto con la prov
         ->execute(datiGiroconto($ctx, $banca, $fondo, 100.00), $condominio, $esercizio);
 
     // Chiudiamo l'esercizio del giroconto e apriamo il successivo.
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
     $nuovoEsercizioId = DB::table('esercizi')->insertGetId([
         'condominio_id' => $condominio->id,
         'nome' => 'Esercizio successivo',
@@ -663,7 +663,7 @@ test('store: esercizio chiuso respinto dalla validazione', function () {
     $banca = creaCassaConConto($condominio->id, 'banca', 100000);
     $fondo = creaCassaConConto($condominio->id, 'fondo', 0);
 
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     $this->actingAs($user)
         ->post(route('admin.gestionale.giroconti.store', $condominio), datiGiroconto($ctx, $banca, $fondo, 10.00))

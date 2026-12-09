@@ -124,7 +124,7 @@ it('allega un documento anche a esercizio chiuso — decisione di Vincenzo, 01/0
     [$condominio, $esercizio] = $ctx;
     $fattura = fatturaConAllegatoTest($ctx);
 
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     // Controprova che l'esercizio chiuso blocca DAVVERO il modulo di Modifica —
     // altrimenti questo test proverebbe una guardia che non esiste.
@@ -155,7 +155,7 @@ it('NON elimina un documento su una fattura congelata — asimmetrico rispetto a
         UploadedFile::fake()->create('fattura.pdf', 100, 'application/pdf')
     );
 
-    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $esercizio->id)->update(['stato' => 'bloccato']);
 
     $response = $this->actingAs($this->user)->delete(
         route('admin.gestionale.fatture.documenti.destroy', [$condominio, $fattura->fresh(), $documento])
@@ -289,7 +289,7 @@ it('elimina un documento allegato', function () {
 });
 
 it('rifiuta di eliminare un documento che appartiene a un\'altra fattura — anti-IDOR', function () {
-    // La rotta 'gestionale.' ha scopeBindings() (routes/gestionale.php:75): Laravel
+    // La rotta 'gestionale.' ha scopeBindings() (routes/gestionale.php:76): Laravel
     // risolve {documento} DENTRO fattura->documenti() e risponde 404 prima ancora di
     // entrare nel controller — il controllo manuale in destroyDocumento() (identico a
     // quello già in download()) è difesa in profondità, non l'unica guardia. Verificato

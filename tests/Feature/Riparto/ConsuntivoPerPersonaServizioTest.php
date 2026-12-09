@@ -158,7 +158,7 @@ it('legge i capitoli dei piani del suo esercizio: con il capitolo nel piano del 
     $generali = cpmVoce($s, 'Spese generali', [[$s['generali'], 100]]);
     $cancelleria = cpmVoce($s, 'Cancelleria', [[$scale, 100]], 'spesa', 0, $generali->id);
     cpmSpesa($s, $giornale, $cancelleria, 10000);
-    $anno2025 = Esercizio::create(['condominio_id' => $s['condominio']->id, 'nome' => '2025', 'stato' => 'chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
+    $anno2025 = Esercizio::create(['condominio_id' => $s['condominio']->id, 'nome' => '2025', 'stato' => 'bloccato', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
     legaAEsercizio($anno2025, $s['gestione']->id);
     cpmPiano($s, [$generali->id => 10000], null, $anno2025);
 

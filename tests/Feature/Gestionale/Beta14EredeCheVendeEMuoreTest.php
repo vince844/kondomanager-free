@@ -66,7 +66,8 @@ function b14evCaso($test): array
     $s->gestioni['Ordinaria'] = ['g' => $g, 'tipo' => 'ordinaria', 'pc' => PianoConto::create(['condominio_id' => $s->c->id, 'gestione_id' => $g->id, 'nome' => 'Piano dei conti'])];
     $s->voce('Ordinaria', 'Spese generali', 365000, ['Proprietà' => 100]);
     $s->titolare('A', 'ugo', 'proprietario', 50)->titolare('A', 'ada', 'proprietario', 50)->titolare('B', 'ada', 'proprietario', 100);
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05');
     $sub = [];
@@ -190,7 +191,8 @@ test('Coda 484, controprova — Ada non vende: la successione è anche su A, e i
     $s->gestioni['Ordinaria'] = ['g' => $g, 'tipo' => 'ordinaria', 'pc' => PianoConto::create(['condominio_id' => $s->c->id, 'gestione_id' => $g->id, 'nome' => 'Piano dei conti'])];
     $s->voce('Ordinaria', 'Spese generali', 365000, ['Proprietà' => 100]);
     $s->titolare('A', 'ugo', 'proprietario', 50)->titolare('A', 'ada', 'proprietario', 50)->titolare('B', 'ada', 'proprietario', 100);
-    $s->e->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05');
     $s->passaggio('successione', 'A', 'ugo', null, '2026-03-01', ['eredi' => ['ada' => 25, 'anna' => 25], 'riferimento' => 'ada']);
     $s->passaggio('successione', 'A', 'ada', null, '2026-05-01', ['eredi' => ['bruno' => 75], 'riferimento' => 'bruno']);

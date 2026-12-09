@@ -139,3 +139,21 @@ describe('GiaVersatoGuide — la data del versamento', () => {
         expect(pagina).toContain('placeholder="Perché (si vede qui e nel Registro)"');
     });
 });
+
+/**
+ * 1.13.0-beta.2 (decisioni 1144 e 1139): il già versato è per esercizio, una riga per esercizio; e «Vale per» cambiato con righe non salvate
+ * chiede prima. I fatti su cui poggiano: l'indice e il controllo li prova `Beta2_113GiaVersatoPerEsercizioTest`, la finestra `ContributiEdit.test.ts`.
+ */
+describe('GiaVersatoGuide — una riga per esercizio e «Vale per» con righe non salvate', () => {
+    test('il caso di Bianchi: € 2.000,00 per il 2026 e € 500,00 per il 2027 sono due righe; non accanto a una «Tutti gli esercizi»', () => {
+        expect(guida).toContain('<strong>Una riga per esercizio.</strong> Bianchi ha versato € 2.000,00 per il 2026 e € 500,00 per il 2027 su «Lavori tetto», Interno 4: sono due righe, '
+            + 'una con «Vale per» 2026 e una con «Vale per» 2027, e ogni piano toglie la sua.');
+        expect(guida).toContain('Una riga di un esercizio non sta accanto a una per «Tutti gli esercizi» della stessa persona, che vale anche lì.');
+    });
+
+    test('«Vale per» con righe non salvate chiede prima; il fatto su cui poggia: la finestra della pagina', () => {
+        expect(guida).toContain('Se cambi «Vale per» con righe scritte e non salvate, la pagina chiede prima di riaprirsi con le righe dell\'altro esercizio: «Annulla» le tiene, per salvarle.');
+        expect(pagina).toContain('Cambiare esercizio senza salvare?');
+        expect(pagina).toContain('Cambia senza salvare');
+    });
+});

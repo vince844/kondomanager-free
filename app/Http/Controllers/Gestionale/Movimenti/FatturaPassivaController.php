@@ -160,12 +160,18 @@ class FatturaPassivaController extends Controller
         // 1.12.0-beta.13 (R12, decisione 561): le fatture con la delibera della ratifica, lette una volta per tutto l'elenco.
         $ratificate = \App\Http\Controllers\Assemblee\RatificaPerLePagine::ratificate((int) $condominio->id);
 
-        $fatture->through(function (FatturaPassiva $fattura) use ($idNoteDaStorno, $ratificate) {
+        // Coda 981: lo storno aggancia solo quando la nota va dall'anno chiuso nell'in corso; senza un anno approvato o bloccato la frase non si cerca.
+        $anniChiusi = Esercizio::query()->where('condominio_id', $condominio->id)->whereIn('stato', Esercizio::CHIUSI_ALLA_SCRITTURA)->exists();
+
+        $fatture->through(function (FatturaPassiva $fattura) use ($idNoteDaStorno, $ratificate, $anniChiusi) {
             // Lo storno ha la sua guardia sul model come l'eliminazione, e l'avviso per il piano che ha già incassato
             // (1.11.0-beta.35, R1 della Fase 1-bis): il menu mostra lo stesso motivo che applicherebbe il server.
             $fattura->append(['motivo_blocco_eliminazione', 'motivo_blocco_storno', 'avviso_storno']);
             $eNataDaStorno = ! empty($fattura->dati_extra['nota_storno'] ?? null) || in_array($fattura->id, $idNoteDaStorno, true);
             $fattura->setAttribute('e_nata_da_storno', $eNataDaStorno);
+            // Coda 981 (decisione 1190): la conferma dello storno dice prima se la nota aggancia la gestione all'in corso. Solo dove lo storno si offre.
+            $fattura->setAttribute('aggancio_storno', $anniChiusi && ! $eNataDaStorno && $fattura->stato_pagamento !== StatoPagamentoFattura::STORNATA
+                && $fattura->motivo_blocco_storno === null ? \App\Services\Gestionale\Esercizi\AggancioDelloStorno::frase($fattura) : null);
             // Coda 165: perché questa nota non si collega a una fattura — `null` se si può. Sulle fatture non serve.
             $fattura->setAttribute('motivo_blocco_collegamento', $fattura->tipo_documento === 'nota_credito'
                 ? $fattura->motivoBloccoCollegamento($eNataDaStorno)
@@ -493,6 +499,9 @@ class FatturaPassivaController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             // La delibera scelta non si sceglie per quel ruolo (R7): la frase torna accanto al campo.
             throw $e;
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna al modulo sotto il suo codice (1125), non come errore del servizio.
+            throw $e->perLaPagina();
         } catch (\Exception $e) {
             Log::error('FATAL ERROR NEL SERVICE: '.$e->getMessage());
             Log::error('Traccia: '.$e->getTraceAsString());
@@ -605,6 +614,8 @@ class FatturaPassivaController extends Controller
 
                 $fattura->scritture()->detach();
 
+                // Le righe si cancellano in blocco, senza gli eventi: la guardia si chiede qui, prima (1.13.0-beta.2, A4).
+                \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture($scritture->pluck('id'), 'le scritture della fattura eliminata');
                 foreach ($scritture as $scrittura) {
                     $scrittura->righe()->delete();
                     $scrittura->forceDelete();
@@ -722,6 +733,12 @@ class FatturaPassivaController extends Controller
             'delibera_competenza' => $deliberaCompetenza === null ? null
                 : \App\Services\Assemblee\DelibereDelCondominio::riga($deliberaCompetenza, ...\App\Services\Assemblee\DelibereDelCondominio::siSceglie($deliberaCompetenza, 'competenza')),
             'nota_storno_originale' => $notaStornoOriginale,
+            // Se la modifica può cambiare l'esercizio della fattura e, se no, perché (decisione 1097): la riga vicino alla data lo dice.
+            'spostamento' => (function () use ($fattura) {
+                $motivo = FatturaPassivaService::motivoBloccoSpostamento($fattura);
+
+                return ['possibile' => $motivo === null, 'motivo' => $motivo];
+            })(),
             'esercizio' => $esercizio,
             'condomini' => $listaCondomini,
             ...$contestoBudget,
@@ -1028,8 +1045,21 @@ class FatturaPassivaController extends Controller
         $giaVersatoDeiPiani = $this->giaVersatoDeiPiani($conti->pluck('id')->filter(fn ($id) => $giaVersatoPerEsercizio->has($id))->all());
         // Le voci divise fra più ruoli: sotto la riga di una sola unità la pagina dice che dopo un passaggio chi paga lo decide il passaggio.
         $divise = \App\Services\Riparto\RuoloDellaVoce::divise($conti->pluck('id')->map(fn ($id) => (int) $id)->all());
+        // Decisione 1122: il residuo della voce in ogni esercizio in cui la fattura si scrive (l'in corso e il terminato), con l'importo della voce in
+        // quell'esercizio (la fotografia se c'è) meno lo speso di quell'esercizio. La pagina legge quello dell'esercizio della fattura: una fattura
+        // tardiva del 2026 misura lo sforo sul preventivo del 2026, non su quello del 2027.
+        $residuiPerEsercizio = [];
+        foreach ($condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->get() as $scrivibile) {
+            $spesoNellEsercizio = $esercizio !== null && (int) $scrivibile->id === (int) $esercizio->id
+                ? $spesePerConto->all()
+                : $this->spesaPerVoce->perEsercizio($scrivibile, null, $escludiFattura?->id);
+            $importi = \App\Services\Gestionale\ImportoDellaVoce::delleVoci($conti, $scrivibile);
+            foreach ($conti as $voce) {
+                $residuiPerEsercizio[(int) $voce->id][(string) $scrivibile->id] = $importi[(int) $voce->id] - (int) ($spesoNellEsercizio[$voce->id] ?? 0);
+            }
+        }
         $conti = $conti
-            ->map(function ($conto) use ($ultimeSpese, $spesePerConto, $giaVersatoPerConto, $giaVersatoPerEsercizio, $competenzePiano, $giaVersatoDeiPiani, $divise) {
+            ->map(function ($conto) use ($ultimeSpese, $spesePerConto, $giaVersatoPerConto, $giaVersatoPerEsercizio, $competenzePiano, $giaVersatoDeiPiani, $divise, $residuiPerEsercizio) {
                 $budgetApprovato = $conto->importo ?? 0;
                 $spesaAttuale = $spesePerConto->get($conto->id, 0);
                 $residuo = $budgetApprovato - $spesaAttuale;
@@ -1058,6 +1088,7 @@ class FatturaPassivaController extends Controller
                     'codice' => null,
                     'residuo_budget' => $residuo,
                     'is_capiente' => $residuo >= 0,
+                    'residuo_per_esercizio' => (object) ($residuiPerEsercizio[(int) $conto->id] ?? []),
                     'ultimi_movimenti' => $storicoRecente,
                     'gia_versato_cents' => (int) ($giaVersatoPerConto->get($conto->id) ?? 0),
                     'gia_versato_per_esercizio' => (object) ($giaVersatoPerEsercizio->get($conto->id) ?? []),
@@ -1123,7 +1154,7 @@ class FatturaPassivaController extends Controller
 
                 return $data;
             }),
-            'esercizi' => $condominio->esercizi()->where('stato', 'aperto')->get(),
+            'esercizi' => $condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->get(),
             'debiti_patrimoniali' => $debitiPatrimoniali,
             'fatture_pregresse_registrate' => $fatturePregresseRegistrate,
             'fondi_riserva' => $fondiRiserva,
@@ -1232,6 +1263,11 @@ class FatturaPassivaController extends Controller
         } catch (\Illuminate\Validation\ValidationException $e) {
             // La delibera scelta non si sceglie per quel ruolo (R7): la frase torna accanto al campo.
             throw $e;
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // sotto «error» senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
+
         } catch (\Exception $e) {
             Log::error("Errore modifica fattura ID {$fattura->id}: ".$e->getMessage());
 

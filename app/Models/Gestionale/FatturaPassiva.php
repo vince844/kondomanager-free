@@ -317,9 +317,16 @@ class FatturaPassiva extends Model
                  . 'documento. Usa lo Storno, che le chiude tutte in modo tracciato.' . $poi;
         }
 
-        if (($this->esercizio?->stato) === 'chiuso') {
-            return 'La fattura appartiene a un esercizio chiuso: le sue registrazioni non si riscrivono. '
-                 . 'Usa lo Storno, che registra la rettifica nell\'esercizio corrente.' . $poi;
+        if ($this->esercizio?->chiusoAllaScrittura() === true) {
+            // X02 e G19 (1.13.0-beta.2): l'anno vero, non «l'esercizio corrente». Lo storno va nell'in corso, al suo primo giorno (1098, 1096).
+            $inCorso = \App\Models\Esercizio::query()->where('condominio_id', $this->condominio_id)->where('stato', \App\Models\Esercizio::IN_CORSO)
+                ->orderByDesc('data_inizio')->first();
+            $dove = $inCorso !== null
+                ? "nell'esercizio «{$inCorso->nome}», dal " . $inCorso->data_inizio->format('d/m/Y')
+                : "nell'esercizio in corso, quando c'è";
+
+            return "La fattura appartiene all'esercizio «{$this->esercizio->nome}», {$this->esercizio->stato}: le sue registrazioni non si riscrivono. "
+                 . "Usa lo Storno, che registra la rettifica {$dove}." . $poi;
         }
 
         return null;

@@ -256,9 +256,9 @@ test('nel pannello ogni palazzo di ogni riga ha il suo esercizio aperto, l\'ulti
     ]);
     $esercizio($this->aurora, '2024-01-01', 'aperto');
     $aperto = $esercizio($this->aurora, '2025-01-01', 'aperto');
-    $esercizio($this->aurora, '2026-01-01', 'chiuso');
+    $esercizio($this->aurora, '2026-01-01', 'bloccato');
     // Con la stessa data di inizio di quello aperto, uno chiuso nato dopo: non conta.
-    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->aurora->id, 'nome' => 'Gemello chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-06-30', 'stato' => 'chiuso']);
+    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->aurora->id, 'nome' => 'Gemello chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-06-30', 'stato' => 'bloccato']);
 
     $props = json_decode(json_encode(
         $this->actingAs($this->admin)->get(route('admin.comunicazioni.index'))->assertOk()->viewData('page')['props']

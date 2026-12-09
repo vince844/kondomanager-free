@@ -144,7 +144,7 @@ it('Coda 287 — la regolazione di un altro condominio non compare', function ()
 it('Coda 287 — una regolazione di un esercizio chiuso compare, e lo storno dalla sua scheda passa nell\'esercizio aperto e la toglie', function () {
     $s = be52Scenario($this);
     $r = b60rRegolazioneSuEntrata($this, $s);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $nuovo = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
 
     expect(collect(b60rAvviso($this, $s))->pluck('id')->all())->toBe([$r->id]);
@@ -159,14 +159,15 @@ it('Coda 287 — una regolazione di un esercizio chiuso compare, e lo storno dal
 it('Coda 287 — senza un esercizio aperto l\'avviso compare lo stesso, la pagina riceve l\'esercizio vuoto e lo storno si rifiuta', function () {
     $s = be52Scenario($this);
     $r = b60rRegolazioneSuEntrata($this, $s);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
 
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.fatture.index', [$s['c']]))->assertOk()->viewData('page')['props'];
     expect(collect($props['regolazioniSuVoceDiEntrata'])->pluck('id')->all())->toBe([$r->id])
         ->and($props['esercizio'])->toBeNull();
 
     // Il fatto su cui poggia la frase della pagina senza esercizio aperto: lo storno di una scrittura di un esercizio chiuso cerca l'esercizio aperto.
+    // Dalla 1.13.0-beta.2 il rifiuto viene dal servizio dell'esercizio della data e arriva come errore del modulo, sotto il suo codice (1121 (e), 1125).
     $this->actingAs($this->user)->post(route('admin.gestionale.regolazioni-immediate.storno', [$s['c'], $r]), ['motivo' => 'Era un interesse attivo, non una spesa'])
-        ->assertSessionHas('message.type', 'error');
+        ->assertSessionHasErrors([\App\Exceptions\Gestionale\NessunEsercizioInCorsoException::CODICE]);
     expect(ScritturaContabile::where('scrittura_padre_id', $r->id)->count())->toBe(0);
 });

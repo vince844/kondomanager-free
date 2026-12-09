@@ -196,6 +196,8 @@ it('§ 10 di Via Roma al 31/12: le tre rate di Bice, € 410,00 scaduti, gli ste
 
 it('§ 10: € 300,00 versati il 20/01/2027 danno «versato dopo» € 300,00 e «resta oggi» € 110,00, senza una seconda lettura dei debiti a oggi', function () {
     $s = vrmScenario($this);
+    // I versamenti del 2027 chiedono il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     vrmGiorno($this, '2027-01-20');
     $bice = vrmQuote($s, 'bice');
     vrmIncassa($this, $s, 'bice', [$bice[10] => 6750, $bice[11] => 17125, $bice[12] => 6125], '2027-01-20');
@@ -219,6 +221,8 @@ it('§ 10: € 300,00 versati il 20/01/2027 danno «versato dopo» € 300,00 e 
 
 it('§ 10: un versamento dopo la data poi stornato non è «versato dopo»; uno con la data del 31/12 registrato a gennaio è già nella lettura alla data', function () {
     $s = vrmScenario($this);
+    // I versamenti del 2027 chiedono il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     vrmGiorno($this, '2027-01-20');
     $bice = vrmQuote($s, 'bice');
     $tornato = vrmIncassa($this, $s, 'bice', [$bice[10] => 6750], '2027-01-20');
@@ -313,7 +317,7 @@ it('§ 9 e § 10 con il pregresso spalmato nella prima rata (il metodo di serie)
     // esercizi precedenti; il § 10 divide la prima rata in due righe, la parte di prima con la sua origine e il resto della rata.
     $this->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 2, 'prima_rata', [['ugo', 'A', 30000]], 24000);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     DB::table('saldi')->where('condominio_id', $s['c']->id)->update(['origine_dichiarata' => 'esercizio', 'esercizio_origine_id' => $e2025->id]);
     lcdEmetti($this, $s, [1, 2], '2026-01-02');
     $this->travelTo('2027-03-01 10:00:00');
@@ -345,7 +349,7 @@ it('§ 9, § 10 e le quote del riepilogo: Ugo deve € 300,00 del 2025 e € 120
     // La regola del forum: un versamento parziale paga prima il debito più vecchio.
     $this->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 1, 'prima_rata', [['ugo', 'A', 30000]], 12000);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     DB::table('saldi')->where('condominio_id', $s['c']->id)->update(['origine_dichiarata' => 'esercizio', 'esercizio_origine_id' => $e2025->id]);
     lcdEmetti($this, $s, [1], '2026-01-02');
     $this->travelTo('2026-02-10 10:00:00');
@@ -375,7 +379,7 @@ it('§ 9 con il pregresso in tutte le rate: il versamento paga prima il debito p
     // A mano, rata per rata: nella rata 1 i € 150,00 del 2025 sono pagati e del 2026 restano € 70,00; la rata 2 resta intera, € 150,00 del 2025 e € 120,00 del 2026.
     $this->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 2, 'tutte_rate', [['ugo', 'A', 30000]], 24000);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     DB::table('saldi')->where('condominio_id', $s['c']->id)->update(['origine_dichiarata' => 'esercizio', 'esercizio_origine_id' => $e2025->id]);
     lcdEmetti($this, $s, [1, 2], '2026-01-02');
     $this->travelTo('2026-02-10 10:00:00');
@@ -401,6 +405,8 @@ it('§ 9 con un credito di prima spalmato nella prima rata: riduce le quote dell
 
 it('§ 10: un versamento dopo la data oltre il residuo lascia «resta oggi» a zero; uno con la data dopo oggi non è ancora «versato dopo»; la frase dice il numero negativo', function () {
     $s = vrmScenario($this);
+    // I versamenti del 2027 chiedono il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     vrmGiorno($this, '2027-01-20');
     $bice = vrmQuote($s, 'bice');
     // € 50,00 in più sulla rata 12, che restano sulla rata come credito.

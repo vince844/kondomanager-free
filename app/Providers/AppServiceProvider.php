@@ -43,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Gestionale\CreditoService::class);
         // La carta delle stampe legge il logo una volta per richiesta (o per lavoro della coda), non una volta per PDF.
         $this->app->scoped(\App\Services\PDF\CartaDiStampa::class);
+        // Il ricalcolo in prova dei piani dell'apertura si ricorda per la durata della richiesta: una volta per piano, non una per ogni lettura.
+        $this->app->scoped(\App\Services\Gestionale\Esercizi\PianiDelNuovoPeriodo::class);
     }
 
     /**

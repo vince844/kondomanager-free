@@ -111,7 +111,7 @@ function ccfUnaBanca(): array
 {
     $ctx = ccfBase();
     $c = $ctx['condominio'];
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $es2026 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $banca = ccfCassa($c->id, 'banca', 'Conto corrente', '1010');
     $contanti = ccfCassa($c->id, 'contanti', 'Cassa contanti', '1011');
@@ -227,7 +227,7 @@ it('due conti in banca, ognuno con il suo fondo: ogni conto ha il suo; un fondo 
 it('una banca chiusa e svuotata non conta: con l\'altra banca sola, il fondo accantonato dalla banca chiusa è nel conto di quella che resta', function () {
     $ctx = ccfBase();
     $c = $ctx['condominio'];
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $es2026 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $vecchia = ccfCassa($c->id, 'banca', 'Banca chiusa', '1010', attiva: false);
     $nuova = ccfCassa($c->id, 'banca', 'Banca nuova', '1011');
@@ -295,7 +295,7 @@ it('un giroconto fra due fondi di banche diverse: il conto di ogni banca non cam
 it('il registro conta come la scheda: la banca che resta ha nel riporto il fondo accantonato dalla banca chiusa, e «Come è composta» lo dice', function () {
     $ctx = ccfBase();
     $c = $ctx['condominio'];
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $es2026 = Esercizio::factory()->create(['condominio_id' => $c->id, 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $vecchia = ccfCassa($c->id, 'banca', 'Banca chiusa', '1010', attiva: false);
     $nuova = ccfCassa($c->id, 'banca', 'Banca nuova', '1011');

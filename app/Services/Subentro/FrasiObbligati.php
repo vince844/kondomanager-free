@@ -72,7 +72,9 @@ final class FrasiObbligati
 
         switch ($tipo) {
             case 'vendita':
-                [$corrente, $precedente] = $this->esercizi($condominio, $dal);
+                // Decisione 1113: la solidarietà dell'art. 63 guarda l'anno dell'atto; con l'atto in un esercizio che non cambia più la decorrenza è
+                // il primo giorno dell'in corso, e la data dell'atto sta in `data_atto`.
+                [$corrente, $precedente] = $this->esercizi($condominio, ($dati['data_atto'] ?? null) instanceof CarbonImmutable ? $dati['data_atto'] : $dal);
                 $chiEntra = $entrante ?? 'Chi entra';
                 $chiEsce = $uscente ?? 'chi esce';
                 // Decisione 705 (rilievo 5 dello scettico della tappa 7): più persone che escono con lo stesso atto. Le frasi al singolare con il genere
@@ -329,6 +331,7 @@ final class FrasiObbligati
             'regime_contratto'   => $subentro->regime_contratto,
             // Decisione 28.8 a: l'unità e le pertinenze passate con lo stesso atto.
             'immobili'           => $this->immobiliDelPassaggio($subentro),
+            'data_atto'          => $subentro->data_atto ? CarbonImmutable::parse($subentro->data_atto->toDateString()) : null,
         ];
         if ($tipo === 'fine_locazione' && $subentro->anagrafica_entrante_id === null && empty($subentro->registro['nomi']['entrante'] ?? null)) {
             // Decisione 77 (1.11.0-beta.50): unità per unità, come il pannello. Il coinquilino dal registro del passaggio, dove c'è: lo

@@ -68,7 +68,7 @@ function b14epCondominio(array $esercizi): array
 function b14epDueAperti(): array
 {
     return b14epCondominio([
-        '2024' => ['2024-01-01', '2024-12-31', 'chiuso'],
+        '2024' => ['2024-01-01', '2024-12-31', 'bloccato'],
         '2025' => ['2025-01-01', '2025-12-31', 'aperto'],
         '2026' => ['2026-01-01', '2026-12-31', 'aperto'],
     ]);
@@ -96,13 +96,16 @@ function b14epCassa(Condominio $c, string $tipo = 'banca', int $saldoIniziale = 
 /** Una scrittura di due righe, scritta nell'esercizio dato. */
 function b14epScrittura(array $s, string $esercizio, TipoMovimentoContabile $tipo, int $dare, int $avere, int $importo = 10000): ScritturaContabile
 {
-    $sc = ScritturaContabile::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $s['e'][$esercizio]->id, 'gestione_id' => $s['g'][$esercizio],
-        'data_registrazione' => $s['e'][$esercizio]->data_inizio->format('Y-m-d'), 'data_competenza' => $s['e'][$esercizio]->data_inizio->format('Y-m-d'),
-        'causale' => 'Prova '.$tipo->value, 'tipo_movimento' => $tipo, 'stato' => 'registrata']);
-    $sc->righe()->create(['conto_contabile_id' => $dare, 'tipo_riga' => 'dare', 'importo' => $importo, 'note' => 'prova']);
-    $sc->righe()->create(['conto_contabile_id' => $avere, 'tipo_riga' => 'avere', 'importo' => $importo, 'note' => 'prova']);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($s['e'][$esercizio]->id, function () use ($s, $esercizio, $tipo, $dare, $avere, $importo) {
+        $sc = ScritturaContabile::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $s['e'][$esercizio]->id, 'gestione_id' => $s['g'][$esercizio],
+            'data_registrazione' => $s['e'][$esercizio]->data_inizio->format('Y-m-d'), 'data_competenza' => $s['e'][$esercizio]->data_inizio->format('Y-m-d'),
+            'causale' => 'Prova '.$tipo->value, 'tipo_movimento' => $tipo, 'stato' => 'registrata']);
+        $sc->righe()->create(['conto_contabile_id' => $dare, 'tipo_riga' => 'dare', 'importo' => $importo, 'note' => 'prova']);
+        $sc->righe()->create(['conto_contabile_id' => $avere, 'tipo_riga' => 'avere', 'importo' => $importo, 'note' => 'prova']);
 
-    return $sc->fresh();
+        return $sc->fresh();
+    });
 }
 
 function b14epMastro(Condominio $c, string $ruolo): int
@@ -120,23 +123,23 @@ beforeEach(function () {
     $this->actingAs(\App\Models\User::factory()->create());
 });
 
-it('lo storno di un incasso da terzi, di un giroconto e di una regolazione immediata di un esercizio chiuso va nel più recente degli aperti', function () {
+it('lo storno di un incasso da terzi, di un giroconto e di una regolazione immediata di un esercizio chiuso, con due esercizi in corso, si rifiuta con i nomi', function () {
+    // 1.13.0-beta.2 (scettico della tappa 1, B3): lo storno va nell'esercizio della data dell'originale; il 2024 bloccato lo manda nell'in corso al suo
+    // primo giorno (decisione 1096), ma gli in corso sono due e la data non è in nessuno dei due. Prima andava nel più recente (decisione 707 (4)); ora il
+    // servizio lo dice, con i nomi, e non scrive niente.
     $s = b14epDueAperti();
     $banca = b14epCassa($s['c']);
 
     $incasso = b14epScrittura($s, '2024', TipoMovimentoContabile::INCASSO_DIVERSO, $banca->conto_contabile_id, b14epMastro($s['c'], 'passate_gestioni'));
     $giroconto = b14epScrittura($s, '2024', TipoMovimentoContabile::GIROCONTO, $banca->conto_contabile_id, b14epCassa($s['c'], 'fondo')->conto_contabile_id);
     $regolazione = b14epScrittura($s, '2024', TipoMovimentoContabile::REGOLAZIONE_IMMEDIATA, b14epMastro($s['c'], 'passate_gestioni'), $banca->conto_contabile_id);
+    $prima = ScritturaContabile::count();
 
-    $storni = [
-        'incasso da terzi' => app(StornaIncassoDaTerziAction::class)->execute($incasso, $s['c'], NaturaStorno::ERRORE_REGISTRAZIONE, 'registrato due volte'),
-        'giroconto' => app(StornaGirocontoAction::class)->execute($giroconto, $s['c'], 'sbagliato'),
-        'regolazione immediata' => app(StornaRegolazioneImmediataAction::class)->execute($regolazione, $s['c'], 'sbagliata'),
-    ];
-
-    expect(array_map(fn (ScritturaContabile $st) => (int) $st->esercizio_id, $storni))->toBe([
-        'incasso da terzi' => $s['e']['2026']->id, 'giroconto' => $s['e']['2026']->id, 'regolazione immediata' => $s['e']['2026']->id,
-    ]);
+    expect(fn () => app(StornaIncassoDaTerziAction::class)->execute($incasso, $s['c'], NaturaStorno::ERRORE_REGISTRAZIONE, 'registrato due volte'))
+        ->toThrow(\App\Exceptions\Gestionale\PiuEserciziInCorsoException::class, 'Il condominio ha più di un esercizio in corso («2025», «2026»)')
+        ->and(fn () => app(StornaGirocontoAction::class)->execute($giroconto, $s['c'], 'sbagliato'))->toThrow(\App\Exceptions\Gestionale\PiuEserciziInCorsoException::class)
+        ->and(fn () => app(StornaRegolazioneImmediataAction::class)->execute($regolazione, $s['c'], 'sbagliata'))->toThrow(\App\Exceptions\Gestionale\PiuEserciziInCorsoException::class);
+    expect(ScritturaContabile::count())->toBe($prima);
 });
 
 it('il saldo d\'apertura di una cassa nuova: proposto il primo giorno del più recente, senza «Saldo al» scritto lì; il minimo resta il più vecchio aperto', function () {
@@ -154,6 +157,8 @@ it('il saldo d\'apertura di una cassa nuova: proposto il primo giorno del più r
 });
 
 it('il riallineamento dei fondi scrive la rettifica nel più recente degli aperti', function () {
+    // G26 (1.13.0-beta.2, tappa 2): la rettifica va nell'esercizio della data di oggi; il giorno della prova è nel 2026, il più recente degli aperti.
+    $this->travelTo('2026-06-10 10:00:00');
     $s = b14epDueAperti();
     $fondo = b14epCassa($s['c'], 'fondo', 100000);
     $storica = b14epScrittura($s, '2025', TipoMovimentoContabile::FATTURA_ACQUISTO, $fondo->conto_contabile_id, b14epMastro($s['c'], 'sopravvenienze_passive'), 30000);

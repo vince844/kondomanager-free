@@ -383,8 +383,11 @@ describe('l\'inquilino senza rate non ancora scelto (decisione 874)', () => {
     });
 
     test('esercizio chiuso: la scelta non si salva, e la frase non lo promette', async () => {
-        await conAnteprima(conNora(false));
+        // Decisione 1139: la frase del server dice l'esercizio e il suo stato.
+        const chiuso = 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: la scelta per l\'inquilino senza rate non si salva, e i fogli partono con la proposta.';
+        await conAnteprima({ ...conNora(false), frase_chiusa: chiuso });
         const riquadro = el('proposte-non-scelte')!.textContent!.replace(/\s+/g, ' ');
+        expect(riquadro).toContain(chiuso);
         expect(riquadro).toContain('Confermo queste proposte: i fogli partono così.');
         expect(riquadro).not.toContain('si salvano');
     });

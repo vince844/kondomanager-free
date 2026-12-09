@@ -55,10 +55,13 @@ function dewScenario($test): array
 /** La successione di Ugo e il piano del 2026 che non applica i saldi, con il 2026 chiuso. */
 function dewSuccessione(Beta51Scenario $s, array $es): void
 {
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2, M4 della tappa 2 (1113 (3)): la successione con il decesso in un esercizio bloccato si rifiuta finché non si sceglie la sua data.
+    // La successione si registra con il 2026 terminato, al giorno del decesso; poi il 2026 si blocca, come nello scenario di prima.
+    $es[2026]->update(['stato' => 'terminato']);
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05', applicaSaldi: false);
     $s->passaggio('successione', 'A', 'ugo', null, '2026-03-01', ['eredi' => ['anna' => 50, 'bruno' => 50], 'arretrato' => 'eredi', 'riferimento' => 'anna']);
+    $es[2026]->update(['stato' => 'bloccato']);
 }
 
 /** Un saldo non legato dalla porta del Wallet (scrive nell'esercizio aperto). */

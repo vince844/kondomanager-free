@@ -133,7 +133,8 @@ function scegli(valore: DateValue | undefined) {
                     :class="cn(
                         'flex h-full w-full min-w-0 items-center justify-between rounded-md border border-input bg-background px-3 text-start tabular-nums',
                         'ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
-                        'dark:border-slate-700 dark:bg-slate-950',
+                        // Nel tema scuro come il campo di testo (`ui/input`): con lo slate-950 i campi del giorno erano blu fra campi grigi (la (t) della prova).
+                        'dark:border-input dark:bg-input/30',
                         giorno ? 'text-slate-900 dark:text-slate-100' : 'text-muted-foreground dark:text-slate-400',
                         conLaX && 'pr-9',
                     )"

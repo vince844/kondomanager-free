@@ -138,7 +138,7 @@ it('dal piano: le quote non assegnate di U3, € 50,96 e € 16,99, a Verdi; poi
 it('dal piano, a cavallo d\'anno: con il 2026 chiuso le quote si addebitano il 10/03/2027 nel 2027; il 2026 le vede coperte e non cambia, il 2027 ha la riga sua', function () {
     $s = aovSenzaTitolare($this);
     $prima = aovViste($this, $s);
-    [$e27, $g27] = adbAnnoDopo($s, 'chiuso');
+    [$e27, $g27] = adbAnnoDopo($s, 'bloccato');
     $this->travelTo('2027-03-10 10:00:00');
     [$p, $rate] = aovDalPiano($this, $s, $g27->id, $e27->id);
     expect($p['dove']['proposta'])->toMatchArray(['gestione_id' => (int) $g27->id, 'esercizio_id' => (int) $e27->id])

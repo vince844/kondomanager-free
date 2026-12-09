@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
@@ -17,7 +17,12 @@ import CampoGiorno from '@/components/CampoGiorno.vue';
 import BarraDelleScelte from '@/components/gestionale/addebiti/BarraDelleScelte.vue';
 import { oggiLocale, giornoItaliano } from '@/lib/giorno';
 import ModalLiquiditaGiaVersato from '@/components/gestionale/contributi/ModalLiquiditaGiaVersato.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
@@ -25,6 +30,9 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
 import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
+import { MOMENTI_DELL_ESERCIZIO } from '@/lib/gestionale/esercizi/constants';
+import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
+import type { MomentoDellEsercizio } from '@/types/gestionale/esercizi';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import type { DeliberaDelMenu } from '@/types/assemblee';
 import {
@@ -107,7 +115,7 @@ const props = defineProps<{
    * Nullo quando la scelta manca: una voce ancora senza già versato su una gestione di più esercizi, o righe con esercizi diversi.
    */
   vale_per: 'tutti' | number | null;
-  /** Le righe valgono per esercizi diversi (scritte fuori da questa pagina): i loro esercizi, a parole. */
+  /** Gli altri esercizi in cui la voce ha righe di già versato, a parole: il salvataggio non li tocca (decisione 1115). */
   vale_per_diversi: string[];
   /** La delibera del già versato, facoltativa, se è collegata. */
   delibera?: DeliberaDelMenu | null;
@@ -217,12 +225,26 @@ const periodiInParole = (periodi: Periodo[]) => periodi
   .join(' e ');
 
 // ── Le voci dei due menu ───────────────────────────────────────────────────
-type OpzioneValePer = { valore: number | 'tutti'; etichetta: string };
+type OpzioneValePer = { valore: number | 'tutti'; etichetta: string; ferma?: boolean };
 type OpzionePersona = { valore: number; etichetta: string };
-const opzioniValePer = computed<OpzioneValePer[]>(() => [
-  ...props.esercizi.map(e => ({ valore: e.id, etichetta: e.nome })),
-  { valore: 'tutti', etichetta: 'Tutti gli esercizi' },
-]);
+/**
+ * La (h) della prova insieme della 1.13.0-beta.2: un esercizio che non cambia più (approvato o bloccato) si legge con il suo stato e non si sceglie, e
+ * nemmeno «Tutti gli esercizi» che lo comprende: il salvataggio li rifiuterebbe (`ContributoVersatoController`, V01, decisione 1115).
+ */
+const fermo = (stato: string) => !['aperto', 'terminato'].includes(stato);
+const statoDi = (stato: string) => (MOMENTI_DELL_ESERCIZIO[stato as MomentoDellEsercizio]?.label ?? stato).toLowerCase();
+const opzioniValePer = computed<OpzioneValePer[]>(() => {
+  const primoFermo = props.esercizi.find(e => fermo(e.stato));
+
+  return [
+    ...props.esercizi.map(e => fermo(e.stato)
+      ? { valore: e.id, etichetta: `${e.nome} · ${statoDi(e.stato)}, non cambia più`, ferma: true }
+      : { valore: e.id, etichetta: e.nome }),
+    primoFermo
+      ? { valore: 'tutti', etichetta: `Tutti gli esercizi · comprende ${nominato(primoFermo.nome)}, ${statoDi(primoFermo.stato)}`, ferma: true } as OpzioneValePer
+      : { valore: 'tutti', etichetta: 'Tutti gli esercizi' } as OpzioneValePer,
+  ];
+});
 
 /** «L'unità (senza persona)»: nel menu vale 0, perché un valore nullo si legge come nessuna scelta. */
 const SENZA_PERSONA = 0;
@@ -268,6 +290,38 @@ const mostraGuida = ref(false);
 const natura = ref(props.natura);
 // Coda 438: una scelta per voce, come la natura. Si rimanda a ogni salvataggio: il backend sostituisce le righe della voce.
 const valePer = ref<'tutti' | number | null>(props.vale_per);
+// V01 (decisione 1115): il salvataggio sostituisce solo le righe dell'esercizio scelto. Se la voce ha righe in un altro esercizio, cambiare «Vale per»
+// riapre la pagina con le righe di quell'esercizio, così non si salvano le righe di un esercizio nell'altro.
+// Con righe scritte e non salvate il cambio chiede prima (la finestra «Cambiare esercizio senza salvare?»): «Lavori tetto», Vale per 2027,
+// Verdi € 500,00 non salvato, «Vale per» 2026 riapriva la pagina e i € 500,00 si perdevano senza avviso. Senza righe non salvate riapre come prima.
+const cambioInAttesa = ref<'tutti' | number | null>(null);
+let ripristino = false;
+const riapriCon = (valore: 'tutti' | number) => router.get(window.location.pathname, { vale_per: valore }, { preserveScroll: true });
+// Prova insieme del 09/12 (decisione 1225): anche quando la voce ha righe salvate in un esercizio solo, quello mostrato, passare a un altro esercizio
+// riapre la pagina con le righe di quello. Prima il menu cambiava e basta: «Rifacimento facciata», € 2.000,00 salvati per il 2025, «Vale per» 2026 e
+// «Salva» scriveva le stesse righe anche nel 2026 (il salvataggio sostituisce solo quelle dell'esercizio scelto, 1115): € 4.000,00 di già versato per
+// una raccolta sola. Da «Tutti gli esercizi» a un esercizio invece non si riapre: salvando, le righe si restringono a quello (1139).
+const righeSalvateDiUnEsercizio = computed(() => typeof props.vale_per === 'number' && props.righe.some(r => r.gia_versato > 0));
+watch(valePer, (nuovo, vecchio) => {
+  if (ripristino) { ripristino = false; return; }
+  if (nuovo === null || nuovo === vecchio) return;
+  const versoUnAltroEsercizio = righeSalvateDiUnEsercizio.value && typeof nuovo === 'number' && nuovo !== props.vale_per;
+  if (props.vale_per_diversi.length === 0 && !versoUnAltroEsercizio) return;
+  if (righeNonSalvate.value) {
+    cambioInAttesa.value = nuovo;
+    // Il menu torna a quello di prima finché la persona non sceglie: le righe a video sono ancora di quello.
+    ripristino = true;
+    valePer.value = vecchio;
+    return;
+  }
+  riapriCon(nuovo);
+});
+const nomeDelCambio = computed(() => opzioniValePer.value.find(o => o.valore === cambioInAttesa.value)?.etichetta ?? '');
+const cambiaSenzaSalvare = () => {
+  const valore = cambioInAttesa.value;
+  cambioInAttesa.value = null;
+  if (valore !== null) riapriCon(valore);
+};
 // L'esercizio su cui si contano i giorni: quello scelto, altrimenti quello che il server indica.
 const esercizioDiCalcolo = computed<number | null>(() => typeof valePer.value === 'number' ? valePer.value : (props.esercizio_di_calcolo ?? null));
 const piuEsercizi = computed(() => props.esercizi.length > 1);
@@ -288,6 +342,8 @@ const descrizione = ref(props.delibera && (props.descrizione ?? '').startsWith(p
   ? (props.descrizione ?? '').slice(props.delibera.frase.length).replace(/^[\s—-]+/, '') : (props.descrizione ?? ''));
 const totaleRaccolto = ref('');
 const salvando = ref(false);
+/** Il rifiuto «apri il 2027» del server, per l'accredito in cassa fuori da ogni esercizio: nel riquadro sotto «Salva», non nel messaggio. */
+const rifiutoDaAprire = ref<string | null>(null);
 
 // ── "Dove sono questi soldi?" (D8-bis) ──────────────────────────────────────
 // Una volta dichiarato (qui o in un salvataggio precedente), va RIMANDATO ad
@@ -326,6 +382,18 @@ const parse = (v: string | number | undefined): number => {
 };
 
 const cents = (v: string | number | undefined) => Math.round(parse(v) * 100);
+
+/** Le righe come le manda «Salva»: diverse da quelle dell'ultima apertura o dell'ultimo salvataggio vuol dire che ci sono righe non salvate. */
+const righeDaMandare = () => righe.value.map(r => ({
+  immobile_id: r.immobile_id,
+  anagrafica_id: r.anagrafica_id,
+  gia_versato: cents(versato.value[r.chiave]),
+  data_versamento: giorni.value[r.chiave] || null,
+  a_chi: aChi.value[r.chiave] ?? null,
+  nota: note.value[r.chiave]?.trim() || null,
+}));
+const improntaSalvata = ref(JSON.stringify(righeDaMandare()));
+const righeNonSalvate = computed(() => JSON.stringify(righeDaMandare()) !== improntaSalvata.value);
 
 // ── Il gesto che fa risparmiare tempo ──────────────────────────────────────
 // L'accantonamento si raccoglie quasi sempre per millesimi: l'amministratore
@@ -462,6 +530,7 @@ const onConfirmLiquidita = (payload: {
 
 const eseguiSalvataggio = () => {
   salvando.value = true;
+  rifiutoDaAprire.value = null;
   router.put(
     generatePath('gestionale/:condominio/contributi/:conto', {
       condominio: props.condominio.id,
@@ -473,14 +542,7 @@ const eseguiSalvataggio = () => {
       descrizione: descrizione.value || null,
       // Senza delibera la chiave non parte: le righe si riscrivono e i legami di prima se ne vanno con loro.
       ...(conLaDelibera.value && delibera.value ? { delibera_id: delibera.value.id } : {}),
-      righe: righe.value.map(r => ({
-        immobile_id: r.immobile_id,
-        anagrafica_id: r.anagrafica_id,
-        gia_versato: cents(versato.value[r.chiave]),
-        data_versamento: giorni.value[r.chiave] || null,
-        a_chi: aChi.value[r.chiave] ?? null,
-        nota: note.value[r.chiave]?.trim() || null,
-      })),
+      righe: righeDaMandare(),
       liquidita_stato: liquiditaStato.value,
       cassa_id: liquiditaStato.value === 'registrata_in_cassa' ? cassaIdSelezionata.value : null,
       nota_acconto: notaAccontoTransiente.value || null,
@@ -490,12 +552,17 @@ const eseguiSalvataggio = () => {
       onSuccess: () => {
         // Consumata: non deve essere rimandata su un eventuale prossimo resave.
         notaAccontoTransiente.value = '';
+        // Le righe a video sono quelle salvate: cambiare «Vale per» non chiede più.
+        improntaSalvata.value = JSON.stringify(righeDaMandare());
         toast({ title: 'Salvato', description: 'Contributi già versati aggiornati.', variant: 'default' });
       },
       // Senza questo handler un 422 (validazione fallita, es. un immobile non
       // di questo condominio) non dava alcun segnale: il pulsante si
       // riabilitava e la pagina restava lì, senza dire perché nulla è cambiato.
       onError: (errors) => {
+        // La dichiarazione della cassa era completa: il rifiuto è sulla data, e si rimanda uguale dopo l'apertura.
+        rifiutoDaAprire.value = fraseDaAprire(errors);
+        if (rifiutoDaAprire.value) return;
         const primo = Object.values(errors)[0];
         toast({
           title: 'Salvataggio non riuscito',
@@ -536,7 +603,7 @@ const guide = [
   },
   {
     title: 'Compilazione rapida',
-    description: 'Se conosci solo il totale raccolto, digitalo una volta sola: lo distribuiamo per millesimi, penny-perfect. Ogni riga resta comunque correggibile a mano.',
+    description: 'Se conosci solo il totale raccolto, digitalo una volta sola: lo distribuiamo per millesimi, al centesimo. Ogni riga resta comunque correggibile a mano.',
     icon: Sparkles,
     colorVariant: 'amber' as const,
   },
@@ -560,6 +627,9 @@ const guide = [
         text-guide-title="Guida"
         @open-text-guide="mostraGuida = true"
       />
+
+      <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+      <RifiutoEsercizioDaAprire :condominio-id="condominio.id" />
 
       <div class="w-full">
         <StrutturaLayout>
@@ -653,6 +723,7 @@ const guide = [
           <Label for="vale-per" class="text-xs font-bold text-slate-600 dark:text-slate-300">Vale per</Label>
           <div class="menu-campo menu-vale-per w-full max-w-xs text-sm">
             <v-select input-id="vale-per" v-model="valePer" :options="opzioniValePer" label="etichetta" :reduce="(o: OpzioneValePer) => o.valore"
+              :selectable="(o: OpzioneValePer) => !o.ferma"
               :clearable="false" :searchable="false" placeholder="Scegli l'esercizio…" class="w-full bg-white dark:bg-slate-950" />
           </div>
         </div>
@@ -660,7 +731,7 @@ const guide = [
           class="mt-3 flex gap-2.5 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-xl">
           <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <p class="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
-            Le righe di questa voce valgono per esercizi diversi: {{ vale_per_diversi.join(', ') }}. Salvando, varranno tutte per l'esercizio che scegli qui.
+            Questa voce ha già versato anche in: {{ vale_per_diversi.join(', ') }}. Qui ci sono le righe dell'esercizio scelto in «Vale per»: salvando si sostituiscono solo quelle.
           </p>
         </div>
         <div v-else-if="piuEsercizi && valePer === 'tutti'"
@@ -773,7 +844,7 @@ const guide = [
                      con la persona lo sconto va solo al suo lordo. Dopo i titolari di oggi c'è chi lo è stato, con il periodo. -->
                 <td class="px-3 py-2.5">
                   <div class="flex items-center gap-1.5">
-                    <div class="menu-campo w-64 shrink-0 text-xs" :title="opzioniVersatoDa(r.immobile_id).find(o => o.valore === sceltaDi(r))?.etichetta">
+                    <div class="menu-campo w-72 shrink-0 text-xs" :title="opzioniVersatoDa(r.immobile_id).find(o => o.valore === sceltaDi(r))?.etichetta">
                       <v-select :model-value="sceltaDi(r)" :options="opzioniVersatoDa(r.immobile_id)" label="etichetta" :reduce="(o: OpzionePersona) => o.valore"
                         :clearable="false" :searchable="false" append-to-body :calculate-position="menuSulCorpo" class="w-full bg-white dark:bg-slate-950"
                         @update:model-value="(v: number) => scegliPersona(r.chiave, v)" />
@@ -907,11 +978,13 @@ const guide = [
           <ScegliLaDelibera v-model="delibera" :condominio-id="condominio.id" :condominio-nome="condominio.nome" ruolo="nota" etichetta="La delibera (facoltativa)"
             per-questo="questa voce" :con-memo="false" />
         </div>
-        <div class="flex-1">
-          <Label class="text-xs font-bold text-slate-600 dark:text-slate-300">
+        <!-- La (g) della prova insieme della 1.13.0-beta.2: etichetta e campo come quelli della delibera accanto (16 px di riga, 6 di stacco, 36 di campo),
+             che con «items-end» stavano 5 px più su. -->
+        <div class="flex-1 space-y-1.5" data-testid="nota-gia-versato">
+          <Label class="block text-xs font-medium leading-4 text-slate-600 dark:text-slate-400">
             {{ delibera ? 'Nota (facoltativa): la frase della delibera ci va in testa' : 'Nota (facoltativa) — es. estremi della delibera' }}
           </Label>
-          <Input v-model="descrizione" class="mt-1 h-10 text-sm"
+          <Input v-model="descrizione" class="h-9 text-sm"
             placeholder="Delibera assembleare del 12/05/2025" />
         </div>
         <Button class="h-11 px-8 font-bold gap-2" :disabled="salvando" @click="salva">
@@ -920,6 +993,7 @@ const guide = [
           Salva
         </Button>
       </div>
+      <RifiutoEsercizioDaAprire solo-rifiuto :errore="rifiutoDaAprire" :condominio-id="condominio.id" />
 
           </div>
         </StrutturaLayout>
@@ -938,6 +1012,22 @@ const guide = [
       @open-guida="mostraGuida = true"
     />
     <GiaVersatoGuide v-model:open="mostraGuida" />
+    <!-- «Vale per» cambiato con righe non salvate (1.13.0-beta.2). -->
+    <AlertDialog :open="cambioInAttesa !== null" @update:open="(aperta: boolean) => { if (!aperta) cambioInAttesa = null }">
+      <AlertDialogContent class="max-w-lg" data-testid="finestra-vale-per">
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-base">Cambiare esercizio senza salvare?</AlertDialogTitle>
+          <AlertDialogDescription class="text-sm text-slate-600 dark:text-slate-300">
+            Qui ci sono righe scritte e non salvate. Con «Vale per» su «{{ nomeDelCambio }}» la pagina si riapre con le righe di quell'esercizio, e queste si
+            perdono. Per tenerle, annulla e salva prima.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel class="h-[30px] px-2.5 text-xs" @click="cambioInAttesa = null">Annulla</AlertDialogCancel>
+          <AlertDialogAction class="h-[30px] px-2.5 text-xs" @click="cambiaSenzaSalvare">Cambia senza salvare</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </GestionaleLayout>
 </template>
 

@@ -258,6 +258,8 @@ class PianoRateController extends Controller
 
             // E usiamo il service per farci dire se è bloccata o meno
             $saldoInfo = $this->saldoService->calcolaSaldoApplicabile($gestioneSelezionata);
+            // Decisione 1106: i saldi liberi di altri esercizi, a parte, per la riga «includili» (spuntata) della creazione.
+            $saldoInfo['altri_esercizi'] = \App\Services\Gestionale\SaldiDelPiano::liberiDiAltriEsercizi((int) $gestioneSelezionata->id, (int) $esercizio->id);
 
             // Segnala al frontend se per questa gestione esiste già un piano rate
             // "madre" (preventivo iniziale, non un'integrazione né uno
@@ -386,8 +388,18 @@ class PianoRateController extends Controller
      * @param Esercizio $esercizio L'esercizio contabile corrente
      * @return RedirectResponse Reindirizzamento al dettaglio del piano rate generato
      */
+    /** Decisione 1081, riga P01: la frase del piano nuovo fuori dall'esercizio in corso. */
+    public static function fraseDelPianoNuovo(Esercizio $esercizio): string
+    {
+        return 'I piani rate si creano nell\'anno in corso: l\'esercizio ' . $esercizio->nomeEStato() . ', non ne riceve di nuovi.';
+    }
+
     public function store(CreatePianoRateRequest $request, Condominio $condominio, Esercizio $esercizio)
     {
+        // Decisione 1081, riga P01: i piani rate nascono solo nell'esercizio in corso (rate ed emissioni stanno lì).
+        if (! $esercizio->inCorso()) {
+            return back()->withInput()->with($this->flashError(self::fraseDelPianoNuovo($esercizio)));
+        }
         $request->validate([
             // `required_if_accepted` e non `required_if:…,true`: con «1» o «on» la regola di prima non chiedeva la nota, mentre
             // `boolean()` qui sotto la presa d'atto la accettava lo stesso (R10 della Fase 1-bis, 1.11.0-beta.35). E la regola
@@ -637,6 +649,10 @@ class PianoRateController extends Controller
                 }
             }
             unset($configSaldo, $rip);
+            // Decisione 1106: la scelta dei saldi di altri esercizi resta nel piano, per la generazione di adesso e per quelle dopo (`SaldiDelPiano`).
+            if (is_array($validated['esercizi_dei_saldi'] ?? null)) {
+                $saldiConfigCents[] = \App\Services\Gestionale\SaldiDelPiano::voce($validated['esercizi_dei_saldi'], (int) $esercizio->id);
+            }
 
             // Il riparto manuale di un saldo solidale (Art. 63) è una decisione
             // dell'amministratore, non un dato ricalcolabile: va persistita, o
@@ -1143,6 +1159,8 @@ class PianoRateController extends Controller
             'budgetMovements.destinationConto',
             'budgetMovements.user'
         ]);
+        // Il piano di un esercizio fotografato mostra il preventivo di quell'esercizio (decisione 1122).
+        \App\Services\Gestionale\ImportoDellaVoce::sulPiano($pianoRate);
 
         // Calcolo voci di bilancio non coperte da questo (o altri) piani rate attivi
         $orfani = [];
@@ -1171,15 +1189,23 @@ class PianoRateController extends Controller
             }
 
             // 2. Usiamo la nuova intelligenza!
-            $report = $coverageService->analyze($pianoRate->gestione, $fatturatoMap, $coperturaVirtualeMap);
+            // Il pianificato come nel selettore (`FetchCapitoliPerGestioneController`, Coda 438): l'ordinaria conta i piani del suo esercizio, così
+            // nel piano del nuovo una voce non risulta coperta dal piano dell'anno prima; la straordinaria che continua tiene i piani degli anni prima,
+            // perché il suo preventivo è quello dei lavori, che attraversa gli anni (decisione 1147; 1.13.0-beta.2).
+            $report = $coverageService->analyze($pianoRate->gestione, $fatturatoMap, $coperturaVirtualeMap,
+                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::esercizioDeiPiani($pianoRate->gestione, $esercizio), (int) $esercizio->id);
 
             // ⚠️ Beta.73: quali voci hanno ancora un residuo aperto da "Sposta spesa", in
-            // qualunque piano rate di QUESTA gestione — non solo questo piano, perché il deficit
-            // misurato da analyze() è già aggregato a livello di gestione. Saldo netto, non
-            // semplice presenza: una voce stornata per intero non deve portare l'etichetta, o
-            // direbbe che Sposta Spesa l'ha lasciata scoperta quando non è più vero (trovato in
-            // Fase 1-bis, verificando che lo storno chiudesse davvero il cerchio).
-            $pianiRateIds = $pianoRate->gestione->pianiRate()->pluck('id');
+            // qualunque piano rate di QUESTA gestione e di QUESTO esercizio — non solo questo piano.
+            // Saldo netto, non semplice presenza: una voce stornata per intero non deve portare
+            // l'etichetta, o direbbe che Sposta Spesa l'ha lasciata scoperta quando non è più vero
+            // (trovato in Fase 1-bis, verificando che lo storno chiudesse davvero il cerchio).
+            // Per esercizio (1159, con la competenza del piano come la Coda 438): la gestione ordinaria
+            // che continua nel nuovo esercizio ha anche il piano dell'anno prima, e uno spostamento
+            // fatto lì non lascia scoperta la voce nel piano del nuovo.
+            $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+            $pianiRateIds = $pianoRate->gestione->pianiRate()->get()
+                ->filter(fn ($piano) => (int) ($competenza->esercizioDelPiano($piano)?->id ?? 0) === (int) $esercizio->id)->pluck('id');
             $ceduto = BudgetMovement::whereIn('piano_rate_id', $pianiRateIds)
                 ->selectRaw('source_conto_id, SUM(amount) as tot')
                 ->groupBy('source_conto_id')
@@ -1284,6 +1310,9 @@ class PianoRateController extends Controller
             // passaggi del conguaglio (sotto l'ultima ragione) e i rimedi uno per voce: l'avviso li mette in elenco, perché in una
             // frase sola erano un blocco.
             'fermo_del_piano' => $pianoRate->fermoPerLaPagina(),
+            // Il piano di un anno che non è in corso (decisione 1117), con la frase del rifiuto: la pagina non suggerisce «Ricalcola», l'approvazione né
+            // l'eliminazione, che il server rifiuta (la (l), (m) e (n) della prova insieme della 1.13.0-beta.2). Null nell'anno in corso.
+            'piano_dell_anno_fermo' => $pianoRate->fraseDellEsercizio(),
             // Una voce di spesa con l'importo negativo il motore la addebita in positivo: l'avviso c'è in ogni stato del piano, anche quando le vie
             // per correggerlo rifiutano già (rate emesse, incassi, un passaggio che l'ha conguagliato). Non è una ragione del fermo: non spegne niente.
             'avviso_spesa_negativa' => app(AvvisoSpeseNegative::class)->perLaPagina($pianoRate),
@@ -1461,6 +1490,11 @@ class PianoRateController extends Controller
         if ($cambio['fermo'] !== null) {
             return back()->with($this->flashError($cambio['fermo']));
         }
+        $verso = Esercizio::query()->where('condominio_id', $condominio->id)->find((int) $request->input('esercizio_id'));
+        if ($verso !== null && ! $verso->inCorso() && (int) $verso->id !== (int) ($cambio['attuale']['id'] ?? 0)) {
+            // Sotto il campo, come l'esercizio che non è fra le scelte: la frase dice perché.
+            throw \Illuminate\Validation\ValidationException::withMessages(['esercizio_id' => 'Il piano non si sposta nell\'esercizio ' . $verso->nomeEStato() . ': i piani stanno nell\'anno in corso.']);
+        }
         $request->validate(['esercizio_id' => ['required', 'integer', Rule::in(array_column($cambio['scelte'], 'id'))]],
             ['esercizio_id.required' => 'Scegli l\'esercizio del piano.', 'esercizio_id.in' => 'Scegli un esercizio aperto della gestione del piano, diverso da quello di oggi.']);
         $nuovo = Esercizio::findOrFail((int) $request->input('esercizio_id'));
@@ -1532,16 +1566,21 @@ class PianoRateController extends Controller
         $attuale = app(\App\Services\Riparto\CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate);
         $fermo = match (true) {
             $pianoRate->eDegliAddebiti() => 'Il piano degli addebiti resta nel suo esercizio: ogni addebito è di quell\'anno.',
-            ($attuale?->stato ?? null) === 'chiuso' => 'L\'esercizio «' . $attuale->nome . '» è chiuso: il piano resta lì.',
+            Esercizio::statoChiusoAllaScrittura($attuale?->stato) => 'L\'esercizio «' . $attuale->nome . '» è chiuso: il piano resta lì.',
             $pianoRate->rate()->whereHas('rateQuote', fn ($q) => $q->whereNotNull('scrittura_contabile_id'))->exists(),
             $pianoRate->haIncassiRegistrati(),
             $pianoRate->fraseConguagliato('Cambiarne l\'esercizio', 'ricalcola il piano') !== null
-                => 'Il piano ha rate emesse, incassi o il conguaglio di un passaggio: non cambia esercizio, si rifà. Annulla prima gli incassi e le emissioni, '
-                    . 'poi eliminalo e crealo di nuovo dalla pagina dell\'esercizio giusto.',
+                // Un piano di un anno terminato non si elimina (1117): la strada del rifacimento non c'è, il piano resta nel suo anno.
+                => $attuale?->terminato() === true
+                    ? 'Il piano ha rate emesse, incassi o il conguaglio di un passaggio, e il suo esercizio ' . $attuale->nomeEStato() . ', non lo lascia eliminare: '
+                        . 'resta lì, si incassa e si emette, ma non si cambia.'
+                    : 'Il piano ha rate emesse, incassi o il conguaglio di un passaggio: non cambia esercizio, si rifà. Annulla prima gli incassi e le emissioni, '
+                        . 'poi eliminalo e crealo di nuovo dalla pagina dell\'esercizio giusto.',
             default => null,
         };
         $scelte = $pianoRate->gestione === null ? collect() : $pianoRate->gestione->esercizi()->where('esercizi.condominio_id', $pianoRate->condominio_id)
-            ->where('esercizi.stato', '!=', 'chiuso')->when($attuale !== null, fn ($q) => $q->where('esercizi.id', '!=', $attuale->id))
+            // Riga P04 (decisione 1117): il piano si sposta solo verso l'esercizio in corso; dal terminato all'in corso sì, verso il terminato no.
+            ->where('esercizi.stato', Esercizio::IN_CORSO)->when($attuale !== null, fn ($q) => $q->where('esercizi.id', '!=', $attuale->id))
             ->orderBy('esercizi.data_inizio')->get(['esercizi.id', 'esercizi.nome', 'esercizi.data_inizio', 'esercizi.data_fine', 'esercizi.stato']);
 
         // Per ogni esercizio, se il piano lì chiederebbe una voce oltre il tetto, il perché (`perche`): il menu lo dice e non lo fa scegliere. Il piano si
@@ -1567,6 +1606,10 @@ class PianoRateController extends Controller
     {
         // Il piano degli addebiti nasce approvato senza una delibera, e resta così: una bozza toglierebbe gli addebiti dallo scadenziario.
         if (($rifiuto = $pianoRate->rifiutoDegliAddebiti()) !== null) {
+            return back()->with($this->flashError($rifiuto));
+        }
+        // Decisione 1117: lo stato del piano di un anno terminato, approvato o bloccato non cambia.
+        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
 
@@ -1686,6 +1729,7 @@ class PianoRateController extends Controller
                     'importo' => $s->saldo_iniziale,
                     'is_debito' => $s->saldo_iniziale > 0,
                     'immobile_id' => $s->immobile_id,
+                    'esercizio_id' => $s->esercizio_id === null ? null : (int) $s->esercizio_id, // 1106: la card toglie i saldi degli esercizi senza spunta.
                     // L'anteprima del riparto automatico: chi pagherebbe cosa se il piano
                     // venisse generato adesso. Solo per i solidali — un saldo nominale ha già
                     // il suo destinatario e non c'è niente da risolvere. La calcola il server
@@ -1718,6 +1762,10 @@ class PianoRateController extends Controller
     public function destroy(Condominio $condominio, Esercizio $esercizio, PianoRate $pianoRate): RedirectResponse
     {
         if (($rifiuto = $pianoRate->rifiutoDegliAddebiti()) !== null) {
+            return back()->with($this->flashError($rifiuto));
+        }
+        // Decisione 1117: il piano di un anno terminato, approvato o bloccato non si elimina (anche in bozza, 1124).
+        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
 
@@ -1892,6 +1940,10 @@ class PianoRateController extends Controller
     public function detachCapitolo(Request $request, Condominio $condominio, Esercizio $esercizio, PianoRate $pianoRate, $capitoloId)
     {
         if (($rifiuto = $pianoRate->rifiutoDegliAddebiti()) !== null) {
+            return back()->with($this->flashError($rifiuto));
+        }
+        // Decisione 1117: i capitoli del piano di un anno terminato, approvato o bloccato non cambiano.
+        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
         // Nel piano straordinario le voci sono le fatture: l'id che arriva è quello di una fattura, non di un conto del piano.

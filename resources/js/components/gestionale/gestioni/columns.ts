@@ -6,15 +6,30 @@ import { h } from 'vue'
 import DropdownAction from '@/components/gestionale/gestioni/DataTableRowActions.vue'
 import DataTableColumnHeader from '@/components/gestionale/gestioni/DataTableColumnHeader.vue'
 import { typeConstants } from '@/lib/gestionale/gestioni/constants';
-import { useDateConverter } from '@/composables/useDateConverter';
+import DataDellaGestione from '@/components/gestionale/gestioni/DataDellaGestione.vue'
+import { etichettaDelPeriodo } from '@/lib/gestionale/esercizi/dateDellApertura';
 import type { ColumnDef } from '@tanstack/vue-table'
-import type { Gestione } from '@/types/gestionale/gestioni'
+import type { AggancioAllInCorso, Gestione } from '@/types/gestionale/gestioni'
 import type { Building } from '@/types/buildings'
 import type { Esercizio } from '@/types/gestionale/esercizi';
 
-const { toItalian } = useDateConverter();
+/**
+ * Le colonne «Inizio» e «Fine» dicono il periodo della gestione nell'esercizio della pagina (Coda 967). Se la riga non ha date nell'esercizio (le scrive
+ * vuote l'importatore, e l'aggancio di una gestione finita) si vedono quelle della gestione, in grigio, con il suggerimento che lo dice.
+ */
+export const dataDelPeriodo = (gestione: Gestione, esercizio: Esercizio, quale: 'data_inizio' | 'data_fine') => {
+  const periodo = gestione.periodo;
+  const nelPeriodo = periodo ? periodo[quale] : gestione[quale];
+  const anni = etichettaDelPeriodo(esercizio.data_inizio, esercizio.data_fine);
 
-export const createColumns = (condominio: Building, esercizio: Esercizio): ColumnDef<Gestione>[] => [
+  return h(DataDellaGestione, {
+    data: nelPeriodo,
+    suggerimento: periodo?.della_gestione ? `Le date della gestione: ${anni ? `nel ${anni}` : 'in questo esercizio'} non ha un periodo` : null,
+  });
+};
+
+// `aggancio`: «Aggancia al 2027» nel menu della riga (decisione 1161), null dalla pagina dell'esercizio in corso.
+export const createColumns = (condominio: Building, esercizio: Esercizio, aggancio: AggancioAllInCorso | null = null): ColumnDef<Gestione>[] => [
   {
     accessorKey: 'nome',
     header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Denominazione' }),
@@ -30,13 +45,13 @@ export const createColumns = (condominio: Building, esercizio: Esercizio): Colum
   {
     accessorKey: 'data_inizio',
     header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Inizio' }),
-    cell: ({ row }) => h('div', toItalian(row.getValue('data_inizio'))),
+    cell: ({ row }) => dataDelPeriodo(row.original as Gestione, esercizio, 'data_inizio'),
 
   },
   {
     accessorKey: 'data_fine',
     header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Fine' }),
-    cell: ({ row }) => h('div', toItalian(row.getValue('data_fine'))),
+    cell: ({ row }) => dataDelPeriodo(row.original as Gestione, esercizio, 'data_fine'),
 
   },
   {
@@ -61,7 +76,7 @@ export const createColumns = (condominio: Building, esercizio: Esercizio): Colum
     cell: ({ row }) => {
       const gestione = row.original as Gestione
       return h('div', { class: 'relative' },
-        h(DropdownAction, { gestione, condominio, esercizio })
+        h(DropdownAction, { gestione, condominio, esercizio, aggancio })
       )
     },
   },

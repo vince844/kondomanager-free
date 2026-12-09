@@ -27,6 +27,8 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { costruisciAllocazioni, distribuisciNetting } from '@/lib/gestionale/fatture/netting';
 import { REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
@@ -257,6 +259,8 @@ const genericErrorMsg = ref('');
  */
 const showRifiutoModal = ref(false);
 const rifiutoMotivi = ref<string[]>([]);
+/** Il rifiuto «apri il 2027» (decisione 1125): nella stessa finestra, nel riquadro comune con il pulsante, non fra i motivi. */
+const rifiutoDaAprire = ref<string | null>(null);
 
 /**
  * Le chiavi che hanno già una finestra dedicata nella catena di `handleSubmit`.
@@ -278,6 +282,8 @@ const CHIAVI_CON_FINESTRA_PROPRIA = [
     // Il pagamento in contanti e la nota senza ritenuta hanno le loro finestre, con l'errore del motivo sotto il campo.
     'contanti_motivo', 'contanti_motivo_data', 'motivo_contanti',
     'nota_senza_ritenuta', 'nota_senza_ritenuta_data', 'motivo_nota_senza_ritenuta',
+    // Il rifiuto «apri il 2027» (decisione 1125) ha il suo riquadro, con il pulsante, nella finestra del rifiuto.
+    'esercizio_da_aprire',
 ];
 
 /** I motivi del rifiuto che nessuna finestra dedicata mostrerebbe. */
@@ -684,7 +690,8 @@ const handleSubmit = () => {
             // Prima di qui il codice finiva. Ogni chiave non elencata sopra — `ritenuta_incoerente`
             // e ogni validazione ordinaria — tornava dal server e non compariva da nessuna parte.
             const motivi = motiviSenzaFinestra(errors as Record<string, string>);
-            if (motivi.length) {
+            rifiutoDaAprire.value = fraseDaAprire(errors);
+            if (motivi.length || rifiutoDaAprire.value) {
                 rifiutoMotivi.value = motivi;
                 showRifiutoModal.value = true;
             }
@@ -848,6 +855,9 @@ const pageGuides = [
                 </template>
             </PageHeaderGuide>
 
+            <!-- Il ritorno dopo l'apertura «Apri il 2027»: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+            <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
+
             <PagamentoFornitoreGuide v-model:open="mostraGuida" />
 
             <!-- Banner warning cash -->
@@ -931,13 +941,13 @@ const pageGuides = [
                             </v-select>
                         </div>
 
-                        <!-- Treasury Guardian Light -->
+                        <!-- Il conto dopo il pagamento -->
                         <Transition enter-active-class="transition-all duration-300 ease-out" enter-from-class="opacity-0 -translate-y-2" enter-to-class="opacity-100 translate-y-0">
                             <div v-if="bankForecast" class="rounded-xl border p-4 space-y-3 transition-colors"
                                 :class="bankForecast.isRed ? 'bg-rose-50/50 border-rose-200 dark:bg-rose-950/20 dark:border-rose-800/50' : 'bg-slate-50 border-slate-200 dark:bg-slate-800/30 dark:border-slate-700'">
                                 <div class="flex items-center gap-2">
                                     <Wallet class="w-4 h-4" :class="bankForecast.isRed ? 'text-rose-500' : 'text-blue-500'" />
-                                    <span class="text-[10px] font-black uppercase tracking-widest" :class="bankForecast.isRed ? 'text-rose-500' : 'text-slate-400'">Treasury Guardian</span>
+                                    <span class="text-[10px] font-black uppercase tracking-widest" :class="bankForecast.isRed ? 'text-rose-500' : 'text-slate-400'">Il conto dopo il pagamento</span>
                                 </div>
                                 <div class="space-y-2">
                                     <div class="flex justify-between text-xs">
@@ -2040,7 +2050,8 @@ const pageGuides = [
                         </div>
 
                         <div class="p-8 space-y-5">
-                            <ul class="space-y-3">
+                            <RifiutoEsercizioDaAprire solo-rifiuto :errore="rifiutoDaAprire" :condominio-id="props.condominio.id" />
+                            <ul v-if="rifiutoMotivi.length" class="space-y-3">
                                 <li v-for="(motivo, i) in rifiutoMotivi" :key="i"
                                     class="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
                                     <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />

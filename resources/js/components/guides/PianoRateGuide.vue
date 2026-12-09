@@ -69,6 +69,15 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             </p>
                         </section>
 
+                        <!-- Decisione 1081, riga P01 (1.13.0-beta.2): dove nasce un piano. -->
+                        <section data-testid="guida-nuovo-piano-in-corso">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Un piano nasce nell'esercizio in corso</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li><!-- prova: resources/js/lib/gestionale/pianiRate/nuovoPiano.ts:15 «I piani rate si creano nell'anno in corso» -->Nell'elenco dei piani di un esercizio terminato, approvato o bloccato «Nuovo piano rate» è spento, e la riga sotto dice perché.</li>
+                                <li>I piani di quell'esercizio restano: si incassano e si emettono.</li>
+                            </ul>
+                        </section>
+
                         <!-- Decisione 510: le due schede dicono che cosa mettono a rate, non la natura della gestione (decisione 11). -->
                         <section class="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Dalle voci del preventivo»</h3>
@@ -160,6 +169,16 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                                 se sono <strong>liberi</strong>: quelli già assorbiti da un altro piano non si possono
                                 chiedere due volte.
                             </p>
+                        </section>
+
+                        <!-- Decisione 1106 (1.13.0-beta.2): i saldi liberi di un altro esercizio. -->
+                        <section data-testid="guida-includili">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">I saldi di un altro esercizio</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li><!-- prova: resources/js/pages/gestionale/pianiRate/PianiRateNew.vue:1527 «altro.frase» -->Scelta la gestione, i saldi liberi di un altro esercizio compaiono a parte, già spuntati: «€ 100,00 a debito e € 100,00 a credito di saldi dell'«Esercizio 2026», terminato: includili nel piano».</li>
+                                <li>Spuntati, entrano nel piano con il loro esercizio: la quota dice da quale esercizio vengono.</li>
+                                <li>Senza spunta restano liberi per un altro piano, e la card dei saldi non li conta.</li>
+                            </ul>
                         </section>
 
                         <section>

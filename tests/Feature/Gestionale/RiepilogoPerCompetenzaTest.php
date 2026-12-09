@@ -140,7 +140,7 @@ it('il risultato € −21,00 con i suoi due termini, gli stessi della pagina de
 
 it('con una fattura del 2025 da € 300,00 ancora aperta il riepilogo dice «da pagare» € 650,00 e non dice che è uguale ai debiti, che sono € 950,00', function () {
     $s = vrmScenario($this);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 300.00]], '2025-12-10');
     // La fattura scritta nell'esercizio 2025: la sua scrittura di competenza e il documento.
     $sc = DB::table('fattura_scrittura')->where('fattura_passiva_id', $vecchia->id)->where('tipo', 'competenza')->value('scrittura_contabile_id');
@@ -281,7 +281,8 @@ it('un pagamento stornato dopo la data non cambia il pagato alla data', function
     // Il 2026 è finito per data: la lettura è al 31/12. Lo storno del 10/01/2027 è dopo la data.
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     vrmGiorno($this, '2027-01-10');
-    app(\App\Services\Gestionale\PagamentoFornitoreService::class)->stornaPagamento($p->fresh(), 'Bonifico respinto');
+    // Il bonifico respinto è un versamento tornato: vale da oggi (decisione 1099). Senza la natura lo storno avrebbe la data del pagamento.
+    app(\App\Services\Gestionale\PagamentoFornitoreService::class)->stornaPagamento($p->fresh(), 'Bonifico respinto', \App\Enums\NaturaStorno::VERSAMENTO_TORNATO);
     $alla = rpcVoce(rpcLeggi($s), $s['pulizie']->id);
 
     expect(rpcColonne($alla))->toBe([100000, 100000, 0]);
@@ -351,9 +352,16 @@ it('una rata del piano 2026 emessa dalla rotta con la data 31/12/2026 nel 2027 a
     lcdEmetti($this, $s, range(1, 10), '2026-01-31');
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($e2027, $s['g']->id);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-05 10:00', 'Europe/Rome'));
+    // Come la scriveva la versione di prima: dalla 1.13.0-beta.2 l'emissione con la data del 31/12/2026 si rifiuta (decisione 1100), e la data nel
+    // periodo del 2026 bloccato la ferma la guardia. Per scriverla, il 2027 comincia il 31/12/2026 e il 2026 è terminato fino al 30/12; poi tutto
+    // torna com'era: le pagine leggono le registrazioni di prima così come sono.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'terminato', 'data_fine' => '2026-12-30']);
+    DB::table('esercizi')->where('id', $e2027->id)->update(['data_inizio' => '2026-12-31']);
     lcdEmetti($this, $s, [11], '2026-12-31');
+    DB::table('esercizi')->where('id', $e2027->id)->update(['data_inizio' => '2027-01-01']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato', 'data_fine' => '2026-12-31']);
     lcdEmetti($this, $s, [12], '2027-01-05');
     expect(DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'emissione_rata')->where('esercizio_id', $e2027->id)->count())->toBe(2);
     $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-15 10:00', 'Europe/Rome'));
@@ -511,7 +519,7 @@ it('una gestione straordinaria: solo il deliberato, nessuno scostamento, e la co
 it('l\'anno prima: lo speso 2025 delle stesse voci (la gestione è riusata); un primo esercizio dice «primo esercizio nel programma»', function () {
     $s = vrmBase($this);
     $primo = rpcLeggi($s);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2025, $s['g']->id);
     vrmGiorno($this, '2026-03-10');
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 2750.00]], '2026-03-10');
@@ -658,7 +666,7 @@ it('la FT-2 pagata oltre il netto (dalla rotta, con il pagamento in più permess
 
 it('la fattura del 2025 pagata in parte nel 2026: il riepilogo del 2026 non la vede (il perimetro è l\'esercizio della fattura)', function () {
     $s = vrmScenario($this);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     vrmGiorno($this, '2026-12-20');
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 300.00]], '2026-12-20');
     $sc = DB::table('fattura_scrittura')->where('fattura_passiva_id', $vecchia->id)->where('tipo', 'competenza')->value('scrittura_contabile_id');
@@ -675,6 +683,8 @@ it('la fattura del 2025 pagata in parte nel 2026: il riepilogo del 2026 non la v
 
 it('le quote alla data: Bice paga i suoi € 410,00 il 20/01/2027, e il riepilogo del 2026 letto il 15/02 dice ancora non pagate € 410,00', function () {
     $s = vrmScenario($this);
+    // Il versamento del 20/01/2027 chiede il 2027 (decisione 1095): il 2026 terminato, il 2027 in corso.
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     vrmGiorno($this, '2027-01-20');
     $bice = vrmQuote($s, 'bice');
     vrmIncassa($this, $s, 'bice', [$bice[10] => 6750, $bice[11] => 17125, $bice[12] => 17125], '2027-01-20');
@@ -705,7 +715,7 @@ it('una scrittura cancellata non conta: l\'incasso di Bice cancellato toglie le 
 it('il cumulato dell\'opera di una gestione straordinaria su due esercizi: le spese dal suo inizio', function () {
     $s = vrmBase($this);
     DB::table('gestioni')->where('id', $s['g']->id)->update(['tipo' => 'straordinaria']);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2025, $s['g']->id);
     vrmGiorno($this, '2026-03-10');
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 2750.00]], '2026-03-10');
@@ -719,7 +729,7 @@ it('il cumulato dell\'opera di una gestione straordinaria su due esercizi: le sp
 it('l\'anno prima con due esercizi prima è il più vicino', function () {
     $s = vrmBase($this);
     foreach ([['Esercizio 2024', '2024', 99900], ['Esercizio 2025', '2025', 275000]] as [$nome, $anno, $cent]) {
-        $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => $nome, 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => 'chiuso']);
+        $e = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => $nome, 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => 'bloccato']);
         legaAEsercizio($e, $s['g']->id);
         vrmGiorno($this, '2026-03-10');
         $f = vrmFattura($this, $s, $s['fornitore'], "FT-{$anno}", [[$s['pulizie']->id, $cent / 100]], '2026-03-10');

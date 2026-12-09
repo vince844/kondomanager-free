@@ -32,7 +32,7 @@ function rmfScenario($test): array
 {
     $test->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 1, 'prima_rata', [['ugo', 'A', 30000]], 12000);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     DB::table('saldi')->where('condominio_id', $s['c']->id)->update(['origine_dichiarata' => 'esercizio', 'esercizio_origine_id' => $e2025->id]);
     lcdEmetti($test, $s, [1], '2026-01-02');
 

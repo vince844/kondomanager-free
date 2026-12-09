@@ -472,7 +472,7 @@ it('il deliberato con le rate che un piano vecchio non ha conservato: nella stam
         ->and(substr_count($senza['riepilogo']['testo'], $frase))->toBe(1)
         ->and($senza['riepilogo']['testo'])->not->toContain('non conservato')->not->toContain('non disponibile');
     // Il preventivo che le voci non portano più resta «nel verbale dell'assemblea»: non è il deliberato.
-    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'chiuso']);
+    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2027, $s['g']->id);
     $dopo = vrmTestiDelFascicolo($s, $s['e'], ['riepilogo'], false);
     expect($dopo['riepilogo']['testo'])->toContain('Pulizie nel verbale dell\'assemblea — € 2.900,00')->and($dopo['frontespizio']['testo'])->toContain('Preventivo nel verbale dell\'assemblea');
@@ -764,7 +764,7 @@ it('la percentuale dei costi è in millesimi, arrotondata al più vicino; senza 
 
 it('quando la gestione è già nell\'esercizio dopo, la Sintesi rimanda al verbale dell\'assemblea per il preventivo e la percentuale resta sul deliberato', function () {
     $s = vrmScenario($this);
-    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'chiuso']);
+    $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'bloccato']);
     legaAEsercizio($e2027, $s['g']->id);
     vrmGiorno($this, '2027-01-15');
     $si = rpgProps($this, 'admin.gestionale.esercizi.rendiconto.sintesi', $s)['sintesi'];

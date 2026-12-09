@@ -40,7 +40,7 @@ function sodDichiara($test, array $s, array $saldi, string $origine, ?int $eserc
 it('nel modulo del saldo l\'origine è facoltativa e non ha una risposta già scelta; dichiarata, porta chi e quando', function () {
     $this->travelTo('2026-03-20 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 500], 'B' => ['bice', 500]], 12, 'prima_rata');
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $rotta = route('admin.gestionale.saldi.store', ['condominio' => $s['c']->id]);
     $campi = fn (string $chi, string $unita) => ['anagrafica_id' => $s['persone'][$chi]->id, 'immobile_id' => $s['immobili'][$unita]->id, 'gestione_id' => $s['g']->id, 'saldo_iniziale' => 20000];
 

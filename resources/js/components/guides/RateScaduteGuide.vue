@@ -205,6 +205,7 @@ defineEmits(['update:open']);
                             <li>Sei mesi dopo è lo stesso giorno del sesto mese dopo, o l'ultimo giorno di quel mese se quel giorno manca (31/08 → 28/02, o 29/02 negli anni bisestili).</li>
                             <li>Una data che cade di festivo non si sposta.</li>
                             <li>Sono scelte prudenti: la data più presto.</li>
+                            <li><!-- prova: resources/js/lib/gestionale/debiti/rateScadute.ts:104 «la data si calcola dopo l'apertura del nuovo esercizio» -->Se l'esercizio che contiene la scadenza non c'è (a gennaio, con il vecchio in corso), la cella lo dice: la data si calcola dopo l'apertura del nuovo esercizio, dall'elenco degli esercizi.</li>
                         </ul>
                         <blockquote v-if="testoNorma" class="border-l-4 border-slate-300 dark:border-slate-600 pl-3 text-[13px] italic text-slate-600 dark:text-slate-400 mb-3" data-testid="guida-norma">
                             {{ testoNorma }}

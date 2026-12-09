@@ -85,9 +85,8 @@ function ddtScenario($test, bool $nellAperto = false, array $erediAda = ['anna' 
     if ($eva) {
         $s->titolare('A', 'eva', 'proprietario', 25)->titolare('A', 'pia', 'proprietario', 25);
     }
-    if (! $nellAperto) {
-        $es[2026]->update(['stato' => 'chiuso']);
-    }
+    // Il piano del 2026 si genera dalla sua pagina solo se il 2026 è in corso (decisione 1117, riga P02): il 2026 resta «aperto» accanto al 2027, come nei
+    // dati di prima della 1.13.0-beta.2, e la porta del Wallet scrive nel più recente, il 2027. Le regole del cancello non guardano lo stato del 2026.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05', applicaSaldi: $applicaSaldi);
     $eredi = $eva ? ['anna' => 15, 'bruno' => 10] : ['anna' => 30, 'bruno' => 20];
@@ -113,9 +112,12 @@ function ddtWallet($test, Beta51Scenario $s, string $chi, int $cents, ?Subentro 
 /** Una riga non legata nel 2026, l'esercizio del piano, come la scrive l'importatore (la porta del Wallet scrive solo nell'esercizio aperto). */
 function ddtImportata(Beta51Scenario $s, string $chi, int $cents): void
 {
-    Saldo::create(['esercizio_id' => Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), 'condominio_id' => $s->c->id,
-        'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id, 'gestione_id' => $s->gestioni['Ordinaria']['g']->id,
-        'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi((int) Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), function () use ($s, $chi, $cents): void {
+        Saldo::create(['esercizio_id' => Esercizio::where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2026')->value('id'), 'condominio_id' => $s->c->id,
+            'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id, 'gestione_id' => $s->gestioni['Ordinaria']['g']->id,
+            'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    });
 }
 
 /** Toglie dalla porta del Wallet la riga legata di una persona alla successione data. */

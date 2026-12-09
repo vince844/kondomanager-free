@@ -9,11 +9,13 @@ import { useForm } from '@inertiajs/vue3';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import MoneyInput from '@/components/MoneyInput.vue';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertTriangle, ArrowRightLeft, Wallet, Lightbulb, Info } from 'lucide-vue-next';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { destinazioniAmmesse, TIPO_MISTO } from '@/lib/gestionale/pianiRate/budgetMovements';
+import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 
 const props = defineProps<{
   show: boolean;
@@ -56,20 +58,18 @@ watch(() => form.source_id, () => {
   }
 });
 
+// L'importo con la virgola, come nelle altre finestre del denaro (1.13.0-beta.2): il campo manda «1.200,00», e il server lo accetta così.
+const moneyOptions = { prefix: '', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: true, masked: true, disableNegative: true };
+
+// L'importo in centesimi, letto dalla cifra italiana: prima `parseFloat` leggeva «1.300,00» come € 1,30.
+const importoCents = computed(() => centesimiDaImporto(form.amount));
+
 // Validazione Importo: Confrontiamo Centesimi con Centesimi per evitare errori di virgola mobile
 const isAmountValid = computed(() => {
   if (!form.amount || !selectedSource.value) return true;
-  
-  // Convertiamo l'input dell'utente (es. "150.50") in centesimi (15050)
-  const inputCents = Math.round(parseFloat(form.amount) * 100);
-  
-  // Il residuo arriva dal backend GIÀ in centesimi
-  return inputCents <= selectedSource.value.importo_residuo;
-});
 
-// Max Amount per l'attributo HTML (convertito in euro per l'input)
-const maxAmount = computed(() => {
-    return selectedSource.value ? (selectedSource.value.importo_residuo / 100) : 0;
+  // Il residuo arriva dal backend GIÀ in centesimi
+  return importoCents.value <= selectedSource.value.importo_residuo;
 });
 
 const submit = () => {
@@ -116,11 +116,13 @@ watch(() => props.show, (val) => {
                 <div class="text-sm text-blue-900 dark:text-blue-300">
                     <strong>Come funziona:</strong>
                     Stai modificando la destinazione d'uso interna dei fondi.
-                    <span class="block mt-1 text-blue-800/80">
+                    <span class="block mt-1 text-blue-800/80 dark:text-blue-300/80">
                         Le rate già emesse ai condomini <strong>NON VERRANNO RICALCOLATE</strong>.
-                        La voce che cede i fondi resta scoperta di quell'importo: <strong>non è automatico</strong> —
-                        comparirà come voce da finanziare la prossima volta che ricalcoli o crei un nuovo
-                        piano rate, con l'indicazione che il residuo viene da uno spostamento.
+                        La voce che cede i fondi resta scoperta di quell'importo, e il recupero <strong>non è automatico</strong>.
+                        Finché l'esercizio è in corso comparirà come voce da finanziare la prossima volta che ricalcoli o crei un piano rate
+                        dello stesso esercizio, con l'indicazione che il residuo viene da uno spostamento.
+                        <!-- Decisione 1159 (c): dopo l'apertura il residuo lo recupera il conguaglio, al futuro (1157). -->
+                        Dopo l'apertura del nuovo esercizio non si mette più a rate: lo recupererà il conguaglio, quando si approverà il rendiconto.
                     </span>
                 </div>
             </div>
@@ -207,17 +209,18 @@ watch(() => props.show, (val) => {
             <div class="grid gap-2">
               <Label>Importo (€)</Label>
               <div class="relative">
-                  <Input 
-                    v-model="form.amount" 
-                    :max="maxAmount"
-                    :class="{'border-red-500': !isAmountValid || form.errors.amount}"
-                    placeholder="0.00" 
+                  <MoneyInput
+                    v-model="form.amount"
+                    :money-options="moneyOptions"
+                    :class="['h-9', { 'border-red-500': !isAmountValid || form.errors.amount }]"
+                    placeholder="0,00"
+                    data-testid="importo-sposta-spesa"
                   />
                   <div v-if="!isAmountValid && form.amount" class="absolute right-2 top-2.5 text-red-500">
                       <AlertTriangle class="w-4 h-4" />
                   </div>
               </div>
-              <span v-if="!isAmountValid" class="text-[10px] text-red-500 font-bold">Importo superiore alla disponibilità!</span>
+              <span v-if="!isAmountValid" class="text-xs text-red-500 font-bold">Importo superiore alla disponibilità!</span>
               <span v-if="form.errors.amount" class="text-xs text-red-500">{{ form.errors.amount }}</span>
             </div>
 
@@ -234,7 +237,7 @@ watch(() => props.show, (val) => {
         <Button variant="outline" @click="$emit('update:show', false)">Annulla</Button>
         <Button 
             class="bg-indigo-600 hover:bg-indigo-700 whitespace-nowrap" 
-            :disabled="form.processing || !isAmountValid || !form.source_id || !form.destination_id"
+            :disabled="form.processing || !isAmountValid || importoCents <= 0 || !form.source_id || !form.destination_id"
             @click="submit"
         >
             <ArrowRightLeft class="w-4 h-4 mr-2" /> Esegui spostamento

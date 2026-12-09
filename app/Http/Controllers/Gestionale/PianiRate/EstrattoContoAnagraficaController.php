@@ -71,6 +71,11 @@ class EstrattoContoAnagraficaController extends Controller
             'fascia_chiuso' => $letto['fascia_chiuso'] ?? null,
             // Movimenti in un esercizio dopo quello di oggi non scelto nel menu: la riga sotto il menu.
             'avviso_dopo' => $letto['avviso_dopo'] ?? null,
+            // La riga rapida: le rate degli anni prima non pagate e i saldi riportati, solo con l'esercizio in corso in testa.
+            'riga_rapida' => fn () => app(\App\Services\Gestionale\RigaRapidaDellEstrattoConto::class)->per($esercizio, $aperto, $anagrafica),
+            // Decisione 1222 (1): il conguaglio di un passaggio rimasto nei saldi di un altro esercizio: la scheda del credito lo conta, il saldo di questo no.
+            'conguaglio_fuori_dal_saldo' => fn () => $esercizio === null ? 0
+                : (int) \App\Services\Gestionale\RigaRapidaDellEstrattoConto::conguagliFuoriDa((int) $condominio->id, (int) $anagrafica->id, (int) $esercizio->id)->sum('saldo_iniziale'),
             // La finestra di stampa: le chiusure degli esercizi che la pagina non mostra, calcolate solo quando la finestra le chiede.
             'saldi_per_stampa' => Inertia::optional(fn () => $this->saldiPerLaStampa($condominio, $anagrafica, $scelti, $diOggi)),
             'avviso_esercizio' => match (true) {

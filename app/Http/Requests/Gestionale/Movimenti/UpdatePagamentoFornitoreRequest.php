@@ -140,7 +140,7 @@ class UpdatePagamentoFornitoreRequest extends FormRequest
         $validator->after(function ($validator) {
             $pagamento = $this->route('pagamento');
             $esercizioChiuso = $pagamento instanceof \App\Models\Gestionale\PagamentoFornitore
-                && \Illuminate\Support\Facades\DB::table('esercizi')->where('id', $pagamento->scrittura?->esercizio_id)->value('stato') === 'chiuso';
+                && \App\Models\Esercizio::statoChiusoAllaScrittura(\Illuminate\Support\Facades\DB::table('esercizi')->where('id', $pagamento->scrittura?->esercizio_id)->value('stato'));
             $commissioni = (int) $this->input('importo_commissioni_cents', 0);
             $restaSenzaVoce = $pagamento instanceof \App\Models\Gestionale\PagamentoFornitore
                 && app(\App\Services\Gestionale\VoceDellaCommissione::class)->puoRestareSenzaVoce($pagamento, $commissioni);
@@ -159,7 +159,7 @@ class UpdatePagamentoFornitoreRequest extends FormRequest
      * che non rimandava la ritenuta la **azzerava** — e le allocazioni alle fatture non
      * sono nemmeno modificabili in questa schermata, quindi non c'era modo di dichiarare
      * legittimamente «questo pagamento non ha più ritenuta». Il flusso reale era salvo solo
-     * perché `PagamentoEdit.vue:118` il campo lo rimanda sempre; nulla lo garantiva.
+     * perché `PagamentoEdit.vue:121` il campo lo rimanda sempre; nulla lo garantiva.
      *
      * Ora l'assenza è assenza: `PagamentoFornitoreService::aggiornaPagamento()` conserva il
      * valore registrato, e un valore presente che non coincide con quello viene rifiutato.

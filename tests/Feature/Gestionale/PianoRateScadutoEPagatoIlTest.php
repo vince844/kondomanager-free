@@ -63,6 +63,9 @@ it('dopo lo storno del secondo di due versamenti la data dell\'ultimo pagamento 
     expect(substr((string) RataQuote::find(lcdQuota($s, 'ugo', 1))->data_pagamento, 0, 10))->toBe('2026-12-20');
 
     $this->travelTo('2027-01-15 11:00:00');
+    // Dalla 1.13.0-beta.2 lo storno del 15/01/2027 chiede il suo esercizio (decisione 1095): il 2027 in corso, e il 2026 terminato. La rata e le sue date
+    // sono quelle di prima: la prova guarda ancora la data dell'ultimo pagamento.
+    apriIl2027((int) $s['c']->id, (int) $s['g']->id, (int) $s['e']->id);
     lcdStorna($this, $s, $secondo);
 
     $quota = RataQuote::find(lcdQuota($s, 'ugo', 1));
@@ -83,6 +86,8 @@ it('«Pagato il»: un versamento tornato indietro e poi rifatto; la rata pagata 
     $secondo = lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 20000], '2026-12-20');
     // Il bonifico del 20/12 torna indietro; Ugo lo rifà con data 22/12, registrato il 20/01.
     $this->travelTo('2027-01-15 11:00:00');
+    // Lo storno del 15/01/2027 chiede il suo esercizio (decisione 1095): il 2027 in corso, il 2026 terminato, che riceve ancora il versamento del 22/12.
+    apriIl2027((int) $s['c']->id, (int) $s['g']->id, (int) $s['e']->id);
     lcdStorna($this, $s, $secondo);
     $this->travelTo('2027-01-20 10:00:00');
     lcdIncassa($this, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 20000], '2026-12-22');

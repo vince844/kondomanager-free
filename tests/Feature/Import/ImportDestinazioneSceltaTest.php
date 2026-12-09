@@ -102,7 +102,7 @@ it('non tocca gli esercizi chiusi', function () {
         'nome' => '2023/2024',
         'data_inizio' => '2023-11-01',
         'data_fine' => '2024-10-31',
-        'stato' => 'chiuso',
+        'stato' => 'bloccato',
     ]);
 
     $batch = ImportBatch::create([

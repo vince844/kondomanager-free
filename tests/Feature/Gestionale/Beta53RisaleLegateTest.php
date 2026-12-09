@@ -728,14 +728,14 @@ it('con le righe di Ugo, una ferma e una libera, già alla sua parte e quella di
 /** L'esercizio 2026 si chiude e si apre il 2027, con la stessa gestione: la pagina dei saldi mostra solo l'esercizio aperto. */
 function sl53rChiudiIl2026($test, array $s): \App\Models\Esercizio
 {
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $nuovo = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($nuovo, $s['g']->id);
 
     return $nuovo;
 }
 
-it('con le righe libere di Ugo e di Elsa nell\'esercizio 2026 e il 2027 aperto, la parte che risale dice che quelle del 2026 non si modificano più e di registrare la differenza; seguita dalla porta, le righe sommano € 61,15', function () {
+it('con le righe libere di Ugo e di Elsa nell\'esercizio 2026 bloccato e il 2027 aperto, la fine di Luca del 01/12/2026 vale nei conti dal 01/01/2027: la parte non risale e le righe restano', function () {
     $s = sl53rFermeELibere($this);
     $libere = Saldo::with('pianoRate')->where('passaggio_id', $s['vendita']->id)->get()->reject(fn (Saldo $x) => $x->eBloccato())->pluck('id')->map(fn ($id) => (int) $id)->all();
     sl53rChiudiIl2026($this, $s);
@@ -743,17 +743,12 @@ it('con le righe libere di Ugo e di Elsa nell\'esercizio 2026 e il 2027 aperto, 
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
     expect(array_intersect($libere, collect($props['immobili'])->flatMap(fn ($u) => $u['saldi'])->pluck('id')->map(fn ($id) => (int) $id)->all()))->toBe([]);
 
-    $frase = sl53rFrase($this, $s);
-    expect($frase)->toBe(SL53R_RISALE . SL53R_LEGATI . '€ 30,58 a credito di Ugo e € 30,58 a debito di Elsa' . SL53R_NUOVA
-        . ' Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa) e quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 60,16 a debito di Ugo, € 60,16 a credito di Elsa).'
-        . SL53R_REGISTRA);
-
-    // Conto a mano: Ugo −6115 − (−3058) = −3057, Elsa 6115 − 3058 = 3057, dalla porta nel 2027.
-    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -6115, 'Elsa' => 6115], $frase))->toBe([]);
-    expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 6115, 'Ugo' => -6115]);
+    // 1.13.0-beta.2 (decisioni 1113 e 1130): l'atto del 01/12/2026 è nel 2026 bloccato e nei conti vale dal 01/01/2027. I giorni di dicembre restano a
+    // Luca, la parte della fermata non risale e non c'è niente da registrare: prima la frase chiedeva la differenza dalla porta del 2027.
+    sl53rFineNelloSpostato($this, $s, ['Elsa' => 3058, 'Ugo' => -3058]);
 });
 
-it('con l\'altra riga di Elsa nel 2026 e una nel 2027 aperto, la parte che risale dice le due strade: la riga del 2027 si modifica; seguita, le righe sommano € 61,15', function () {
+it('con l\'altra riga di Elsa nel 2026 bloccato e una nel 2027 aperto, la fine di Luca del 01/12/2026 vale nei conti dal 01/01/2027: la parte non risale e le righe restano', function () {
     $s = sl53rFermeELibere($this);
     sl53rChiudiIl2026($this, $s);
     $this->travel(1)->minutes();
@@ -761,18 +756,11 @@ it('con l\'altra riga di Elsa nel 2026 e una nel 2027 aperto, la parte che risal
     expect(sl53Errori(sl53Posta($this, $s, 'Elsa', 100, (int) $s['vendita']->id)))->toBe([]);
     $this->travel(1)->minutes();
 
-    $frase = sl53rFrase($this, $s);
-    expect($frase)->toBe(SL53R_RISALE . SL53R_LEGATI . '€ 30,58 a credito di Ugo e € 31,58 a debito di Elsa' . SL53R_NUOVA
-        . ' Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa) e quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 60,16 a debito di Ugo, € 60,16 a credito di Elsa).'
-        . SL53R_TUTTE_E_DUE);
-
-    // Conto a mano: la riga di Elsa del 2027 100 + 6115 − 3158 = 3057; Ugo, senza righe che si modificano, −6115 + 3058 = −3057 dalla porta.
-    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -6115, 'Elsa' => 6115], $frase))->toBe([]);
-    expect(Saldo::where('passaggio_id', $s['vendita']->id)->where('anagrafica_id', $s['persone']['Elsa']->id)->where('esercizio_id', '!=', $s['e']->id)->sole()->saldo_iniziale)->toEqual(3057);
-    expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 6115, 'Ugo' => -6115]);
+    // Decisioni 1113 e 1130, come sopra: la riga di Elsa del 2027 resta di € 1,00, nessuna strada da seguire.
+    sl53rFineNelloSpostato($this, $s, ['Elsa' => 3158, 'Ugo' => -3058]);
 });
 
-it('con le righe legate tutte libere nell\'esercizio 2026 e il 2027 aperto, la parte che risale dice che non si modificano più e di registrare la differenza; seguita dalla porta, le righe sommano € 61,15', function () {
+it('con le righe legate tutte libere nell\'esercizio 2026 bloccato e il 2027 aperto, la fine di Luca del 01/12/2026 vale nei conti dal 01/01/2027: la parte non risale e le righe restano', function () {
     $s = sl53rCaso($this);
     $ids = Saldo::where('passaggio_id', $s['vendita']->id)->pluck('id')->map(fn ($id) => (int) $id)->all();
     sl53rChiudiIl2026($this, $s);
@@ -780,14 +768,22 @@ it('con le righe legate tutte libere nell\'esercizio 2026 e il 2027 aperto, la p
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
     expect(array_intersect($ids, collect($props['immobili'])->flatMap(fn ($u) => $u['saldi'])->pluck('id')->map(fn ($id) => (int) $id)->all()))->toBe([]);
 
-    $frase = sl53rFrase($this, $s);
-    expect($frase)->toBe(SL53R_RISALE . SL53R_LEGATI . '€ 30,58 a credito di Ugo e € 30,58 a debito di Elsa' . SL53R_NUOVA
-        . ' Non si modificano più quelli nell\'esercizio «Esercizio 2026», che è chiuso (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa).' . SL53R_REGISTRA);
-
-    // Conto a mano: Ugo −6115 − (−3058) = −3057, Elsa 6115 − 3058 = 3057.
-    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -6115, 'Elsa' => 6115], $frase))->toBe([]);
-    expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 6115, 'Ugo' => -6115]);
+    // Decisioni 1113 e 1130, come sopra.
+    sl53rFineNelloSpostato($this, $s, ['Elsa' => 3058, 'Ugo' => -3058]);
 });
+
+/**
+ * La fine di Luca del 01/12/2026 con il 2026 bloccato (decisioni 1113 e 1130): l'anteprima dice che nei conti vale dal 01/01/2027, la parte della
+ * fermata non risale (nessuna frase «sale da»), e le righe legate alla vendita restano come sono.
+ */
+function sl53rFineNelloSpostato($test, array $s, array $legate): void
+{
+    $a = fds50Anteprima($test, $s, b51aIntFine($s, '2026-12-01'));
+    expect($a['riferimento']['frase_atto'])->toBe('L\'atto è del 01/12/2026, nell\'esercizio «Esercizio 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.')
+        ->and($a['riferimento']['entrante_dal'])->toBe('2027-01-01')
+        ->and(sl53rFrase($test, $s))->toBe('')
+        ->and(sl53Legate($s, $s['vendita']))->toBe($legate);
+}
 
 it('con le righe di Ugo, una ferma e una libera, già alla sua parte, ed Elsa senza righe, l\'inizio di Luca nomina Elsa con la sua parte; seguita dalla porta, le righe sommano € 30,58', function () {
     $s = sl53rCaso($this, legate: false);

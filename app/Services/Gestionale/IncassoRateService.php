@@ -58,11 +58,16 @@ class IncassoRateService
         }
 
         // «Fuori ordine, non dichiarata» (1.12.0-beta.3) è una scelta in più del filtro dello stato: gli incassi che non seguono l'ordine
-        // delle scadenze senza che nessuno abbia detto perché, ancora in piedi (uno annullato non c'è più da guardare).
+        // delle scadenze senza che nessuno abbia detto perché, ancora in piedi (uno stornato non c'è più da guardare).
+        // Lo stornato si legge con il predicato dello storno, non con lo stato (1.13.0-beta.2): in un esercizio approvato o bloccato
+        // l'originale resta «registrata» e il segno è la rettifica figlia (decisione 1081). «Stornata» (annullata) lo trova; gli altri stati no.
+        $stornata = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato');
         if ($stato === \App\Services\Gestionale\Incassi\OrdineImputazione::FUORI_ORDINE) {
-            $query->where('imputazione', \App\Services\Gestionale\Incassi\OrdineImputazione::FUORI_ORDINE)->where('stato', '!=', 'annullata');
+            $query->where('imputazione', \App\Services\Gestionale\Incassi\OrdineImputazione::FUORI_ORDINE)->whereRaw('NOT ' . $stornata);
+        } elseif ($stato === 'annullata') {
+            $query->whereRaw($stornata);
         } elseif ($stato) {
-            $query->where('stato', $stato);
+            $query->where('stato', $stato)->whereRaw('NOT ' . $stornata);
         }
 
         // L'elenco è per data del versamento (`data_competenza`), come il registro di contabilità: un versamento del 20/12 registrato il 10/01 è

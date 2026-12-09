@@ -239,7 +239,8 @@ final class ImportVerificaService
         // Il livello un messaggio ce l'ha — `esercizi.dati_assenti` — ma è quello sbagliato per
         // questo caso: dice «nessuno dei file dichiara il periodo» e manda a cercare una stampa
         // con la testata. Qui non è colpa dei file, e quella stampa non risolverebbe niente:
-        // manca un esercizio **in archivio**, e si apre dal condominio.
+        // manca un esercizio **in archivio**. La frase non manda più a «Nuovo esercizio», che non c'è
+        // dalla decisione 1216.
         //
         // Va detto **prima**, dove c'è ancora la tendina con cui rimediare, e non dopo la
         // conferma con un'importazione che si ferma al secondo passo.
@@ -255,8 +256,7 @@ final class ImportVerificaService
                         $canonici[LivelloCondominio::CHIAVE]->nome,
                     ),
                     'Ogni unità, persona e tabella entra dentro un esercizio, quindi senza non si '
-                    .'scrive nemmeno la prima riga. Riaprine uno dal condominio — «Esercizi», mettendo lo '
-                    .'stato su «Aperto» — e torna qui: i file caricati restano dove sono.',
+                    .'scrive nemmeno la prima riga.',
                 ));
         }
 
@@ -279,6 +279,16 @@ final class ImportVerificaService
                     .'gestione straordinaria del condominio, senza aprire un secondo esercizio. '
                     .'Serve che l\'esercizio che copre quel periodo sia già stato importato.',
                 ));
+        }
+
+        // L'anno del file rispetto agli esercizi che il condominio ha già (1.13.0-beta.2, tappa 4a; decisioni 1104, 1121, 1123): un anno passato nasce
+        // terminato e i suoi saldi vanno nell'esercizio in corso (un avviso, detto prima di scrivere); un anno dopo quello in corso si rifiuta, e uno che
+        // si accavalla a un esercizio approvato o bloccato anche (due errori, con il nome dell'esercizio da aprire).
+        if ($esercizio !== null && ! $esercizio->eStraordinario() && ($canonicoCondominio = $canonici[LivelloCondominio::CHIAVE] ?? null) instanceof CanonicalCondominio) {
+            $esistenteDelFile = (new RicercaEsistenti)->condominio($canonicoCondominio);
+            foreach ($esistenteDelFile === null ? [] : AnnoImportato::per($esistenteDelFile, $esercizio)->rilievi() as $rilievo) {
+                $esiti[LivelloCondominio::CHIAVE] = ($esiti[LivelloCondominio::CHIAVE] ?? new EsitoVerifica(1))->con($rilievo);
+            }
         }
 
         // Coda 759 (1) e (2): i saldi che la conferma non scriverebbe si dicono qui, prima, e non dopo con l'importazione a metà. Sono
@@ -348,6 +358,9 @@ final class ImportVerificaService
 
     /** Lo scarto fra la somma dei saldi e il totale scritto nel riparto: lo stesso codice del blocco di `LivelloSaldi`. */
     public const SALDI_NON_QUADRANO = 'saldi.non_quadrano';
+
+    /** I saldi di un anno non in corso, senza un esercizio in corso che li riceva. */
+    public const SALDI_SENZA_ESERCIZIO_IN_CORSO = 'saldi.senza_esercizio_in_corso';
 
     /** Un saldo su un'unità che i file non hanno. */
     public const SALDI_UNITA_SCONOSCIUTA = 'saldi.unita_sconosciuta';
@@ -448,6 +461,26 @@ final class ImportVerificaService
                     'I saldi non entrano finché il totale non torna: un saldo sbagliato si trascina in ogni riparto e non si nota più. '
                     .'Controlla di aver esportato il riparto completo, senza filtri e senza righe cancellate a mano, e ricaricalo. '
                     .'Oppure, nella schermata di conferma, importa tutto il resto senza i saldi: li scriverai tu.',
+                ),
+            ];
+        }
+
+        // L'anno del file non si scrive più (bloccato) e il condominio non ha un esercizio in corso: i saldi non hanno dove entrare (1081, 1104). Si dice qui,
+        // prima della conferma, come gli altri saldi che non entrano.
+        $esercizio = $canonici[LivelloEsercizi::CHIAVE] ?? null;
+        $canonicoCondominio = $canonici[LivelloCondominio::CHIAVE] ?? null;
+        if ($esercizio instanceof CanonicalEsercizio && ! $esercizio->eStraordinario() && $canonicoCondominio instanceof CanonicalCondominio
+            && ($esistente = (new RicercaEsistenti)->condominio($canonicoCondominio)) !== null
+            && ($anno = AnnoImportato::per($esistente, $esercizio))->saldiSenzaDestinazione()) {
+            $blocchi[] = [
+                'codice' => self::SALDI_SENZA_ESERCIZIO_IN_CORSO,
+                'motivo' => $anno->fraseDeiSaldiSenzaDestinazione(),
+                'strada' => $anno->rimedioDeiSaldiSenzaDestinazione(),
+                'esito' => $anno->fraseDeiSaldiSenzaDestinazione(),
+                'rilievo' => Rilievo::daDecidere(
+                    self::SALDI_SENZA_ESERCIZIO_IN_CORSO,
+                    $anno->fraseDeiSaldiSenzaDestinazione(),
+                    $anno->rimedioDeiSaldiSenzaDestinazione(),
                 ),
             ];
         }
@@ -660,10 +693,10 @@ final class ImportVerificaService
     }
 
     /**
-     * Gli esercizi che resteranno aperti dopo la conferma, quando sono più d'uno (Coda 646, decisione 707 (4)).
+     * Gli esercizi che restano aperti dopo la conferma, quando sono più d'uno (Coda 646, decisione 707 (4)).
      *
-     * Succede importando l'esercizio nuovo in un condominio che ne ha ancora uno aperto: l'esercizio importato nasce aperto
-     * (`LivelloEsercizi`), e le pagine non lasciano aprirne un secondo. La schermata di conferma lo dice prima: incassi, pagamenti e
+     * Dalla 1.13.0-beta.2 l'importazione non ne apre più un secondo (decisioni 1104 e 1123): succede solo per i dati di prima, un condominio che ne ha
+     * già due aperti. La schermata di conferma lo dice prima: incassi, pagamenti e
      * saldi registrati dopo vanno nell'esercizio aperto più recente (`HasEsercizio::esercizioApertoPiuRecente()`, la stessa regola
      * e lo stesso ordine), le rate nell'esercizio del loro piano. `null` con un esercizio aperto solo.
      *
@@ -695,13 +728,8 @@ final class ImportVerificaService
             ->map(fn (Esercizio $e) => ['nome' => $nome($e->nome), 'dal' => $e->data_inizio?->toDateString() ?? '', 'id' => (int) $e->id])
             ->all();
 
-        $importato = $canonici[LivelloEsercizi::CHIAVE] ?? null;
-
-        // Lo straordinario entra in una gestione dell'esercizio che c'è, e un esercizio sullo stesso periodo si riusa: nessuno dei due
-        // apre un esercizio in più. L'esercizio nuovo è scritto dopo gli altri, quindi a parità di data è il più recente.
-        if ($importato instanceof CanonicalEsercizio && ! $importato->eStraordinario() && $ricerca->esercizio($importato, $esistente) === null) {
-            $aperti[] = ['nome' => $nome($importato->etichetta), 'dal' => $importato->dataInizio->toDateString(), 'id' => PHP_INT_MAX];
-        }
+        // L'esercizio del file non si aggiunge più (1.13.0-beta.2, tappa 4a, decisioni 1104 e 1123): un anno passato nasce terminato, un anno dopo
+        // l'in corso si rifiuta, e il primo esercizio di un condominio senza esercizi nasce in corso. Restano due «aperti» solo i dati di prima.
 
         if (count($aperti) < 2) {
             return null;
@@ -970,9 +998,9 @@ final class ImportVerificaService
         // tendina per giunta elencava **anche gli esercizi chiusi**.
         //
         // La regola è quella che usa tutto il resto del prodotto — `HasEsercizio::getEsercizioCorrente()`:
-        // l'esercizio **aperto**, con l'invariante «al più uno per condominio» presidiata da
-        // `CreateEsercizioRequest` e da `CondominioService::createEsercizioForCondominio()`; con due
-        // aperti (l'importazione ne lascia due), il più recente (Coda 646, decisione 707 (4)).
+        // l'esercizio **aperto**, con l'invariante «al più uno per condominio» presidiata dalla
+        // funzione unica `CreazioneDellEsercizio` (lo stato lo sceglie `StatoDellEsercizioNuovo`); con due
+        // aperti (un'importazione di prima della 1.13.0-beta.2 ne lasciava due), il più recente (Coda 646, decisione 707 (4)).
         // Importare significa registrare chi possiede cosa **adesso**, e «adesso» è l'esercizio
         // aperto: non c'è una seconda risposta ragionevole da offrire.
         $e = self::esercizioApertoDi($c->id);

@@ -18,6 +18,7 @@ use App\Http\Resources\Condominio\CondominioResource;
 use App\Models\Condominio;
 use App\Actions\Condominio\CreaCondominioDimostrativoAction;
 use App\Services\CondominioService;
+use App\Services\Gestionale\Esercizi\AperturaInBlocco;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use Illuminate\Http\RedirectResponse;
@@ -108,6 +109,10 @@ class CondominioController extends Controller
                 : null, 
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
+            // «Apri gli esercizi» (1.13.0-beta.2, tappa 4b): il pulsante con il numero dei condomini dall'esercizio in corso già finito; senza nessuno, niente.
+            'aperturaInBlocco' => ($quanti = AperturaInBlocco::quanti($request->user())) > 0
+                ? ['quanti' => $quanti, 'href' => route('admin.esercizi.apertura-in-blocco', [], false)]
+                : null,
         ]);
     }
 

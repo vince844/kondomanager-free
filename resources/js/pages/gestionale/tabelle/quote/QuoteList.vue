@@ -4,12 +4,13 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import { Head, useForm, Link, router } from "@inertiajs/vue3";
 import GestionaleLayout from "@/layouts/GestionaleLayout.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import InputError from '@/components/InputError.vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import QuoteMillesimiGuide from '@/components/guides/QuoteMillesimiGuide.vue';
 import IncollaMillesimi from '@/components/gestionale/tabelle/IncollaMillesimi.vue';
@@ -234,6 +235,11 @@ const onInputValore = (evento: Event, quota: { valore: string }): void => {
 let contatoreChiavi = 0;
 const prossimaChiave = () => `riga-${++contatoreChiavi}`;
 
+// Decisione 1116: con un esercizio terminato, se i millesimi nuovi cambiano il suo conguaglio, il server non salva e lo dice con le cifre; la pagina
+// lo mostra e, con «Salva lo stesso», manda di nuovo con la conferma.
+const fraseDelTerminato = ref<string | null>(null);
+const confermatoIlTerminato = ref(false);
+
 const form = useForm({
   quote: rawMillesimi.map((q: Millesimo) => {
     return {
@@ -254,6 +260,7 @@ const form = useForm({
 form.transform((dati: any) => ({
   ...dati,
   quote: (dati.quote ?? []).map(({ chiave, ...resto }: any) => resto),
+  ...(confermatoIlTerminato.value ? { conferma_terminato: true } : {}),
 }));
 
 const { generatePath, generateRoute, hasPermission } = usePermission();
@@ -340,7 +347,7 @@ const urlAnagraficaUnita = computed(() =>
  * **è il collegamento nuovo ad aver reso raggiungibile la perdita**. È esattamente ciò che la
  * Fase 1-bis prescrive di chiedersi prima di aggiungere un comando dove non ce n'era uno.
  *
- * La guardia è quella già in uso nel progetto (`GirocontoNew.vue:251`), e la navigazione passa da
+ * La guardia è quella già in uso nel progetto (`GirocontoNew.vue:253`), e la navigazione passa da
  * Inertia invece che dal browser.
  */
 const vaiAlleUnita = () => {
@@ -396,6 +403,21 @@ const addImmobile = () => {
   }
 
   form.quote = [...form.quote, nuovoImmobile];
+  portaAllaRiga(nuovoImmobile.chiave);
+};
+
+/**
+ * La riga nuova sta in fondo all'elenco (1.13.0-beta.2, decisione 1241). Con venti unità o più, dal pulsante in cima
+ * la riga nasceva un paio di schermate più giù e la pagina restava ferma: il clic sembrava non fare niente, e chi
+ * riprovava aggiungeva altre righe vuote. Adesso la pagina scorre fino alla riga e apre il suo «Seleziona immobile».
+ * Vale anche per il «+» dell'ultima riga, che chiama la stessa funzione.
+ */
+const portaAllaRiga = async (chiave: string) => {
+  await nextTick();
+  const riga = document.querySelector<HTMLElement>(`[data-chiave="${chiave}"]`);
+  if (!riga) return;
+  riga.scrollIntoView?.({ block: "center" });
+  riga.querySelector<HTMLInputElement>(".vs__search")?.focus();
 };
 
 const removeImmobile = (index: number | string) => {
@@ -846,13 +868,29 @@ const submit = () => {
   // Una virgola battuta per abitudine viene normalizzata all'uscita dal campo, quindi non
   // arriva fin qui; e se il campo non viene mai lasciato, `numeric` la rifiuta con il suo
   // messaggio invece di far passare un valore ambiguo.
+  confermatoIlTerminato.value = false;
+  invia();
+};
+
+const invia = () => {
   form.put(
     route("admin.gestionale.tabelle.quote.update", {
       condominio: props.condominio.id,
       tabella: props.tabella.id,
     }),
-    { preserveScroll: true }
+    {
+      preserveScroll: true,
+      onError: (errori: Record<string, string>) => {
+        if (errori.conferma_terminato) fraseDelTerminato.value = errori.conferma_terminato;
+      },
+    }
   );
+};
+
+const salvaLoStesso = () => {
+  fraseDelTerminato.value = null;
+  confermatoIlTerminato.value = true;
+  invia();
 };
 
 </script>
@@ -1026,7 +1064,7 @@ const submit = () => {
                   type="button"
                   @click="modaleIncolla = true"
                   data-test="apri-incolla"
-                  class="h-8 px-4 text-[10px] font-bold uppercase tracking-widest gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 shadow-sm"
+                  class="h-8 px-4 text-[11px] font-bold uppercase tracking-widest gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 shadow-sm"
                 >
                   <ClipboardPaste class="w-3.5 h-3.5" />
                   Incolla da un foglio
@@ -1097,7 +1135,7 @@ const submit = () => {
                     È quell'array a partire con il `put`, e a server il salvataggio comincia
                     cancellando le righe non presenti nella richiesta.
                   -->
-                  <TableRow v-for="{ q, idx } in righeVisibili" :key="q.chiave" class="border-b border-dashed last:border-0">
+                  <TableRow v-for="{ q, idx } in righeVisibili" :key="q.chiave" :data-chiave="q.chiave" class="border-b border-dashed last:border-0">
 
                     <!-- Immobile -->
                     <TableCell>
@@ -1499,6 +1537,16 @@ const submit = () => {
   </Dialog>
 
   <QuoteMillesimiGuide v-model:open="showGuide" />
+
+  <ConfirmDialog
+    :model-value="fraseDelTerminato !== null"
+    title="Cambia anche il conguaglio dell'esercizio terminato"
+    :description="(fraseDelTerminato ?? '').replace(/€ /g, '€\u00a0')"
+    confirm-text="Salva lo stesso"
+    variant="warning"
+    @update:model-value="(aperta: boolean) => { if (!aperta) fraseDelTerminato = null }"
+    @confirm="salvaLoStesso"
+  />
 
   <AlertDialog v-model:open="showNoImmobiliDialog">
     <AlertDialogContent>

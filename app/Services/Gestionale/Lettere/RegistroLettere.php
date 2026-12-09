@@ -699,7 +699,7 @@ final class RegistroLettere
 
         return ! DB::table('esercizi')->where('condominio_id', $riga->condominio_id)
             ->where('data_inizio', '<=', $giorno)->where('data_fine', '>=', $giorno)
-            ->where('stato', 'chiuso')->exists();
+            ->whereNotIn('stato', \App\Models\Esercizio::SCRIVIBILI)->exists();
     }
 
     /** L'impronta del file conservato, letta dal disco: null se il file non c'è. */

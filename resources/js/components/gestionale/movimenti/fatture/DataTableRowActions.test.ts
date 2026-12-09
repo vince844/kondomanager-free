@@ -170,6 +170,36 @@ describe('DataTableRowActions — lo storno e i piani rate (1.11.0-beta.35, R1 d
 
         expect(wrapper.find('section[data-titolo="Storno contabile"]').text()).toContain(AVVISO);
     });
+
+    // Coda 981 (decisione 1190): la nota della fattura del 01/03/2026, con il 2026 bloccato, va nel 2027, che l'«Ascensore» non ha. La conferma lo dice
+    // prima: alla conferma lo storno aggancia la gestione al 2027.
+    const montaLoStorno = (fattura: Record<string, unknown>) => mount(DataTableRowActions, {
+        props: { fattura: { ...FATTURA_BASE, netto_a_pagare: 122000, ...fattura }, condominioId: 18 },
+        global: {
+            stubs: {
+                DropdownMenu: { template: '<div><slot /></div>' }, DropdownMenuContent: { template: '<div><slot /></div>' },
+                DropdownMenuTrigger: { template: '<div><slot /></div>' }, DropdownMenuLabel: { template: '<div><slot /></div>' },
+                DropdownMenuItem: { template: '<div><slot /></div>' }, DropdownMenuSeparator: true,
+                teleport: true,
+                ConfirmDialog: { props: ['title'], template: '<section :data-titolo="title"><slot /></section>' },
+                Button: { template: '<button><slot /></button>' },
+            },
+            mocks: { route: (n: string) => `/${n}` },
+        },
+    });
+
+    test('la conferma dello storno dice che la gestione si aggancia all\'esercizio in corso', () => {
+        const FRASE = 'La gestione «Ascensore» non è del 2027: lo storno la aggancia al 2027.';
+        const finestra = montaLoStorno({ aggancio_storno: FRASE }).find('section[data-titolo="Storno contabile"]');
+
+        expect(finestra.find('[data-testid="aggancio-storno"]').text()).toBe(FRASE);
+    });
+
+    test('senza aggancio la conferma non dice niente in più — il controesempio', () => {
+        const finestra = montaLoStorno({ aggancio_storno: null }).find('section[data-titolo="Storno contabile"]');
+
+        expect(finestra.find('[data-testid="aggancio-storno"]').exists()).toBe(false);
+    });
 });
 
 

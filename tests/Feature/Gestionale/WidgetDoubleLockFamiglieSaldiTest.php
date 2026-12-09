@@ -24,7 +24,7 @@
  *   condominio deve a un condòmino, presentati come soldi che deve a un'impresa.
  *
  * Oggi a database non esiste alcun saldo solidale, quindi nessuno l'ha ancora visto. Ma nella
- * modale di inserimento **«solidale» è l'opzione preselezionata** (`SaldiDetailPanel.vue:186`
+ * modale di inserimento **«solidale» è l'opzione preselezionata** (`SaldiDetailPanel.vue:199`
  * e `:196`): è ciò che si ottiene senza toccare niente, quindi non è un caso di frontiera.
  *
  * La stessa lettura sbagliata viveva in un secondo posto — il calcolo del «buco» in

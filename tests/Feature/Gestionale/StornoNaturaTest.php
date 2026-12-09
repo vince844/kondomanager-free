@@ -14,6 +14,8 @@
  *   pivot hanno la data dello storno, il giorno dell'amministratore.
  * - La natura sta sull'incasso stornato (`natura_storno`); la rettifica dice chi ha stornato (`created_by`). Per un incasso il server
  *   rifiuta lo storno senza la natura; lo storno di un rimborso non la chiede e resta com'è.
+ * - Con l'incasso in un esercizio approvato o bloccato, che non cambia, la rettifica va nell'in corso, al più presto al suo primo giorno; l'incasso
+ *   resta «registrata» e la natura sta sulla rettifica (decisioni 1081 e 1096; tabella stato × azione, righe G13 e X07).
  */
 
 use App\Models\Esercizio;
@@ -71,7 +73,8 @@ function snRettifica(int $incasso): array
         'data'     => substr((string) $r->data_competenza, 0, 10),
         'pivot'    => DB::table('quota_scrittura')->where('scrittura_contabile_id', $r->id)->pluck('data_pagamento')->map(fn ($d) => substr((string) $d, 0, 10))->unique()->values()->all(),
         'chi'      => $r->created_by === null ? null : (int) $r->created_by,
-        'natura'   => DB::table('scritture_contabili')->where('id', $incasso)->value('natura_storno'),
+        // Sull'incasso; con l'incasso in un esercizio approvato o bloccato, sulla rettifica (decisione 1081).
+        'natura'   => DB::table('scritture_contabili')->where('id', $incasso)->value('natura_storno') ?? $r->natura_storno,
     ];
 }
 
@@ -87,6 +90,9 @@ it('errore di registrazione: la rettifica e la riga negativa della pivot hanno l
 
 it('versamento tornato indietro: la rettifica e anche la riga negativa della pivot hanno la data dello storno', function () {
     $s = snBianca($this);
+    // Il 15/01/2027 chiede il 2027 (decisione 1095): senza, lo storno si rifiuta con «apri il 2027».
+    snEsercizio2027($s);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'terminato']);
     $this->travelTo('2027-01-15 11:00:00');
 
     lcdStorna($this, $s, $s['incasso'], ['natura_storno' => 'versamento_tornato']);
@@ -116,20 +122,30 @@ it('l\'azione dello storno, l\'unica porta, non storna un incasso senza la natur
         ->and(DB::table('scritture_contabili')->where('scrittura_padre_id', $s['incasso'])->count())->toBe(0);
 });
 
-it('un errore in un esercizio chiuso (quello che contiene la data) vale da oggi, la natura resta scritta, e la conferma lo dice prima', function () {
+it('un errore in un esercizio chiuso (quello che contiene la data) vale dal primo giorno dell\'in corso, la natura resta scritta, e la conferma lo dice prima', function () {
     $s = snBianca($this);
-    snEsercizio2027($s);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    $e2027 = snEsercizio2027($s);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $this->travelTo('2027-01-15 11:00:00');
 
     $anteprima = $this->actingAs($this->user)->getJson(route('admin.gestionale.movimenti-rate.storno.anteprima', [$s['c'], $s['incasso']]))->assertOk()->json('natura');
     lcdStorna($this, $s, $s['incasso'], ['natura_storno' => 'errore_registrazione']);
 
     expect($anteprima)->toBe([
-        'errore_registrazione' => ['vale_dal' => '2027-01-15', 'esercizio_chiuso' => true],
+        // L'errore di un anno bloccato va nell'in corso al suo primo giorno (decisione 1096), non più a oggi.
+        'errore_registrazione' => ['vale_dal' => '2027-01-01', 'esercizio_chiuso' => true],
         'versamento_tornato'   => ['vale_dal' => '2027-01-15'],
     ])
-        ->and(snRettifica($s['incasso']))->toMatchArray(['data' => '2027-01-15', 'pivot' => ['2027-01-15'], 'natura' => 'errore_registrazione']);
+        ->and(snRettifica($s['incasso']))->toMatchArray(['data' => '2027-01-01', 'pivot' => ['2027-01-01'], 'natura' => 'errore_registrazione']);
+
+    // Il 2026 bloccato non cambia: la rettifica sta nel 2027, l'incasso resta «registrata» e senza la natura, che sta sulla rettifica (decisioni 1081, 1096).
+    $rettifica = DB::table('scritture_contabili')->where('scrittura_padre_id', $s['incasso'])->where('tipo_movimento', 'rettifica')->first();
+    expect((int) $rettifica->esercizio_id)->toBe((int) $e2027->id)->and($rettifica->natura_storno)->toBe('errore_registrazione')
+        ->and(DB::table('scritture_contabili')->where('id', $s['incasso'])->first(['stato', 'natura_storno']))->toEqual((object) ['stato' => 'registrata', 'natura_storno' => null]);
+
+    // Il secondo storno non scrive niente: lo storno si riconosce dalla rettifica.
+    lcdStorna($this, $s, $s['incasso'], ['natura_storno' => 'versamento_tornato']);
+    expect(DB::table('scritture_contabili')->where('scrittura_padre_id', $s['incasso'])->count())->toBe(1);
 });
 
 it('la conferma dice da quando vale ogni natura: l\'errore dalla data del versamento, il versamento tornato da oggi', function () {
@@ -142,7 +158,7 @@ it('la conferma dice da quando vale ogni natura: l\'errore dalla data del versam
     ]);
 });
 
-it('un errore con la data fuori da ogni esercizio del condominio vale da oggi, e la conferma lo dice', function () {
+it('un errore con la data prima del primo esercizio del condominio vale dal primo giorno dell\'in corso, e la conferma lo dice', function () {
     $s = snBianca($this, false);
     $this->travelTo('2026-12-10 10:00:00');
     // Un versamento con la data del 20/12/2025: il condominio ha solo l'esercizio 2026.
@@ -152,14 +168,15 @@ it('un errore con la data fuori da ogni esercizio del condominio vale da oggi, e
     $anteprima = $this->actingAs($this->user)->getJson(route('admin.gestionale.movimenti-rate.storno.anteprima', [$s['c'], $incasso]))->assertOk()->json('natura.errore_registrazione');
     lcdStorna($this, $s, $incasso, ['natura_storno' => 'errore_registrazione']);
 
-    expect($anteprima)->toBe(['vale_dal' => '2026-12-15', 'esercizio_chiuso' => true])
-        ->and(snRettifica($incasso))->toMatchArray(['data' => '2026-12-15', 'natura' => 'errore_registrazione']);
+    // Prima del primo esercizio: l'in corso, al suo primo giorno (decisione 1111), come l'incasso stesso; non più oggi.
+    expect($anteprima)->toBe(['vale_dal' => '2026-01-01', 'esercizio_chiuso' => false])
+        ->and(snRettifica($incasso))->toMatchArray(['data' => '2026-01-01', 'natura' => 'errore_registrazione']);
 });
 
-it('un versamento di dicembre registrato a gennaio sta nell\'esercizio nuovo, ma la sua data è nel 2026 chiuso: l\'errore vale da oggi', function () {
+it('un versamento di dicembre registrato a gennaio sta nell\'esercizio nuovo, ma la sua data è nel 2026 chiuso: l\'errore vale dal primo giorno dell\'in corso', function () {
     $s = snBianca($this, false);
     $nuovo = snEsercizio2027($s);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $this->travelTo('2027-01-10 11:00:00');
     $incasso = lcdIncassa($this, $s, 'bianca', [lcdQuota($s, 'bianca', 1) => 30000], '2026-12-20');
     expect((int) DB::table('scritture_contabili')->where('id', $incasso)->value('esercizio_id'))->toBe((int) $nuovo->id);
@@ -167,17 +184,22 @@ it('un versamento di dicembre registrato a gennaio sta nell\'esercizio nuovo, ma
 
     lcdStorna($this, $s, $incasso, ['natura_storno' => 'errore_registrazione']);
 
-    expect(snRettifica($incasso))->toMatchArray(['data' => '2027-01-15', 'natura' => 'errore_registrazione']);
+    // Decisione 1096: nell'in corso al suo primo giorno, non più a oggi.
+    expect(snRettifica($incasso))->toMatchArray(['data' => '2027-01-01', 'natura' => 'errore_registrazione']);
 });
 
 it('un versamento del 03/01/2027 registrato con il 2026 ancora aperto, stornato dopo la chiusura del 2026: la sua data è nel 2027 aperto, l\'errore si retrodata', function () {
     $s = snBianca($this, false);
     $this->travelTo('2027-01-10 11:00:00');
+    // Come lo scriveva la versione di prima: dalla 1.13.0-beta.2 il 03/01/2027 senza il 2027 si rifiuta (decisione 1095). Il 2026 allungato per la
+    // registrazione, poi rimesso com'era.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     $incasso = lcdIncassa($this, $s, 'bianca', [lcdQuota($s, 'bianca', 1) => 30000], '2027-01-03');
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
     expect((int) DB::table('scritture_contabili')->where('id', $incasso)->value('esercizio_id'))->toBe((int) $s['e']->id);
     // Il 2027 si apre dopo il versamento: con due esercizi aperti l'incasso andrebbe nel più recente (Coda 646, decisione 707 (4)).
     snEsercizio2027($s);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $this->travelTo('2027-01-15 11:00:00');
 
     lcdStorna($this, $s, $incasso, ['natura_storno' => 'errore_registrazione']);
@@ -228,7 +250,8 @@ it('con l\'errore anche la figlia che porta a giornale la quota rimasta fuori pr
 
 it('con l\'errore in un esercizio chiuso la figlia dell\'emissione segue la data da cui vale la rettifica: la lettura a una data di mezzo non conta il credito due volte', function () {
     // Il versamento del 20/12/2025, registrato a gennaio, pagato con il credito riportato della rata 0 in bozza; la rata 0 emessa il
-    // 15/01/2026; il 2025 chiuso dopo. Lo storno come errore vale da oggi (21/03/2026): anche la figlia che restituisce il credito.
+    // 15/01/2026; il 2025 chiuso dopo. Lo storno come errore vale dal primo giorno dell'in corso (01/01/2026, decisione 1096): la figlia che
+    // restituisce il credito non sta prima della sua emissione, il 15/01/2026.
     $this->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'rata_zero', [['ugo', 'A', -20000]]);
     $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'aperto']);
@@ -239,7 +262,7 @@ it('con l\'errore in un esercizio chiuso la figlia dell\'emissione segue la data
     $this->travelTo('2026-01-16 10:00:00');
     lcdEmetti($this, $s, [0], '2026-01-15');
     $emissione = (int) DB::table('rate_quote')->where('id', lcdQuota($s, 'ugo', 0))->value('scrittura_contabile_id');
-    DB::table('esercizi')->where('id', $e2025->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $e2025->id)->update(['stato' => 'bloccato']);
     $this->travelTo('2026-03-21 10:00:00');
     $prima = lcdLeggi($s, 'ugo', '2026-02-01')['totali'];
 
@@ -247,8 +270,9 @@ it('con l\'errore in un esercizio chiuso la figlia dell\'emissione segue la data
 
     $figlia = DB::table('scritture_contabili')->where('scrittura_padre_id', $emissione)->where('tipo_movimento', 'emissione_rata')->value('data_competenza');
     $dopo = lcdLeggi($s, 'ugo', '2026-02-01')['totali'];
-    expect(substr((string) $figlia, 0, 10))->toBe('2026-03-21')
-        ->and($dopo['crediti'])->toBe($prima['crediti'])
+    expect(substr((string) $figlia, 0, 10))->toBe('2026-01-15')
+        // Al 01/02/2026 la rettifica (dal 01/01) e la figlia (dal 15/01) ci sono tutte e due: il credito di € 50,00 torna una volta sola, il netto non cambia.
+        ->and($dopo['crediti'])->toBe($prima['crediti'] + 5000)
         ->and($dopo['netto'])->toBe($prima['netto']);
 });
 
@@ -271,7 +295,7 @@ it('con il versamento tornato la figlia dell\'emissione non sta prima dell\'emis
     expect(substr((string) $figlia, 0, 10))->toBe('2026-06-01');
 });
 
-it('lo storno di un rimborso non chiede la natura e resta com\'è: la riga negativa della pivot ha la data del rimborso, la natura non c\'è', function () {
+it('lo storno di un rimborso non chiede la natura: la rettifica e la riga negativa della pivot hanno la data del rimborso, la natura non c\'è', function () {
     $this->travelTo('2026-03-01 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'rata_zero', [['ugo', 'A', -20000]]);
     $this->travelTo('2026-03-06 10:00:00');
@@ -282,6 +306,7 @@ it('lo storno di un rimborso non chiede la natura e resta com\'è: la riga negat
 
     $this->actingAs($this->user)->from('/estratto')->post(route('admin.gestionale.movimenti-rate.storno', [$s['c'], $rimborso]))->assertSessionHasNoErrors();
 
-    expect(snRettifica($rimborso))->toBe(['data' => '2026-03-21', 'pivot' => ['2026-03-05'], 'chi' => (int) $this->user->id, 'natura' => null])
+    // Dalla 1.13.0-beta.2 (B10 della tappa 2) lo storno senza natura va come l'errore: la rettifica ha la data del rimborso, non quella di oggi.
+    expect(snRettifica($rimborso))->toBe(['data' => '2026-03-05', 'pivot' => ['2026-03-05'], 'chi' => (int) $this->user->id, 'natura' => null])
         ->and(DB::table('scritture_contabili')->where('id', $rimborso)->value('stato'))->toBe('annullata');
 });

@@ -6,8 +6,8 @@
 /**
  * La scheda di una delega F24 che appartiene a un esercizio diverso dal corrente (Coda 314).
  *
- * Lo scadenzario raccoglie le deleghe di tutti gli esercizi e la scrittura del versamento sta nell'esercizio della delega
- * (`ConfermaVersamentoF24Action`, e la scrittura di storno `StornaVersamentoF24Action`), anche se quell'esercizio è chiuso.
+ * Lo scadenzario raccoglie le deleghe di tutti gli esercizi; dalla 1.13.0-beta.2 la scrittura del versamento sta nell'esercizio della sua
+ * data (`ConfermaVersamentoF24Action`, e la scrittura di storno `StornaVersamentoF24Action`), non per forza in quello della delega.
  * La frase lo dice dove c'è ancora qualcosa da registrare, cioè su una delega in bozza o confermata (il versamento) e su una
  * versata (lo storno); su una stornata o annullata dice solo di che esercizio è.
  */
@@ -76,21 +76,21 @@ const testo = (w: ReturnType<typeof montaScheda>) => w.text().replace(/\s+/g, ' 
 
 describe('F24Show — la delega di un esercizio che non è il corrente', () => {
     test.each(['bozza', 'confermata'])(
-        'Coda 314 — su una delega %s dice che la scrittura del versamento va in quell\'esercizio, anche se è chiuso',
+        'Coda 314 — su una delega %s dice che la scrittura del versamento va nell\'esercizio della sua data',
         (stato) => {
             expect(testo(montaScheda(stato, 'Esercizio 2026'))).toContain(
-                'Delega dell\'esercizio «Esercizio 2026», che non è quello corrente: la scrittura del versamento va in quell\'esercizio, anche se è chiuso.',
+                'Delega dell\'esercizio «Esercizio 2026», che non è quello corrente: la scrittura del versamento va nell\'esercizio della data del versamento, non per forza in questo.',
             );
         },
     );
 
-    test('Coda 314 — su una delega versata dice che lo storno del versamento scrive in quell\'esercizio, e non parla di un versamento da registrare', () => {
+    test('Coda 314 — su una delega versata dice che lo storno del versamento scrive nell\'esercizio della sua data, e non parla di un versamento da registrare', () => {
         const pagina = testo(montaScheda('versata', 'Esercizio 2026'));
 
         expect(pagina).toContain(
-            'Delega dell\'esercizio «Esercizio 2026», che non è quello corrente: se ne storni il versamento, la scrittura di storno va in quell\'esercizio, anche se è chiuso.',
+            'Delega dell\'esercizio «Esercizio 2026», che non è quello corrente: se ne storni il versamento, la scrittura di storno va nell\'esercizio della data dello storno, non per forza in questo.',
         );
-        expect(pagina).not.toContain('la scrittura del versamento va in quell\'esercizio');
+        expect(pagina).not.toContain('la scrittura del versamento va');
     });
 
     test.each(['stornata', 'annullata'])(
@@ -246,5 +246,40 @@ describe('F24Show — «Annulla la segnatura» su un esercizio chiuso o col rend
         await w.find('[data-testid="apri-storno"]').trigger('click');
 
         expect(w.find('[data-testid="avviso-annulla-segnatura"]').exists()).toBe(false);
+    });
+});
+
+describe('F24Show — il rifiuto «apri il 2027» (decisione 1125) arriva sotto la sua chiave, nel riquadro comune con il pulsante', () => {
+    const frase = 'Il 04/01/2027 non cade in nessun esercizio: il 2026 è finito il 31/12/2026. Apri il 2027 e registra di nuovo.';
+    const volte = (w: ReturnType<typeof montaScheda>) => testo(w).split(frase).length - 1;
+    // La scheda si monta in superficie: il riquadro comune è un segnaposto, e la frase si legge nella sua prop. Nessun'altra riga della pagina la scrive.
+    // In testa alla pagina c'è anche il riquadro del ritorno dopo l'apertura, senza errore: quello del rifiuto è nel modulo, con `solo-rifiuto`.
+    const nelRiquadro = (w: ReturnType<typeof montaScheda>) => w.findAllComponents({ name: 'RifiutoEsercizioDaAprire' }).find((r) => r.props('soloRifiuto'))!;
+    const delRitorno = (w: ReturnType<typeof montaScheda>) => w.findAllComponents({ name: 'RifiutoEsercizioDaAprire' }).filter((r) => !r.props('soloRifiuto'));
+
+    test('il versamento con una data oltre l\'esercizio in corso: la frase nel riquadro, e solo lì', async () => {
+        const w = montaScheda('confermata', null);
+        (w.vm as any).mostraVersamento = true;
+        (w.vm as any).formVersamento.errors = { esercizio_da_aprire: frase };
+        await w.vm.$nextTick();
+
+        expect(volte(w)).toBe(0);
+        expect(nelRiquadro(w).props('errore')).toBe(frase);
+    });
+
+    test('lo storno del versamento con una data oltre l\'esercizio in corso: la frase nel riquadro, e solo lì', async () => {
+        const w = montaScheda('versata', null, { scrittura: 12 });
+        await w.find('[data-testid="apri-storno"]').trigger('click');
+        (w.vm as any).formStorno.errors = { esercizio_da_aprire: frase };
+        await w.vm.$nextTick();
+
+        expect(volte(w)).toBe(0);
+        expect(nelRiquadro(w).props('errore')).toBe(frase);
+    });
+
+    test('in testa alla pagina un riquadro solo, senza errore: dice il ritorno dopo l\'apertura', () => {
+        const w = montaScheda('confermata', null);
+        expect(delRitorno(w)).toHaveLength(1);
+        expect(delRitorno(w)[0].props('errore') ?? null).toBeNull();
     });
 });

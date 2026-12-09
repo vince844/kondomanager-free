@@ -388,6 +388,14 @@ class FornitoreController extends Controller
                     .' nel giornale: non si può eliminare, perché il registro di contabilità lo nomina.'));
             }
 
+            // B6 della 1.13.0-beta.2 (M6, K84): `saldi.fornitore_id` si mette a null con il fornitore, e un debito iniziale senza fornitore diventa il
+            // saldo di un condòmino. In un esercizio approvato o bloccato non si cambia.
+            if (($chiuso = \App\Services\Gestionale\Esercizi\RigheNegliAnniChiusi::rifiuto('saldi', 'fornitore_id', (int) $fornitore->id,
+                'Il fornitore «' . $fornitore->ragione_sociale . '»', 'un debito iniziale',
+                'eliminato, quel debito resterebbe senza fornitore e passerebbe fra i saldi dei condòmini. Lascialo in elenco.')) !== null) {
+                return back()->with($this->flashError($chiuso));
+            }
+
             // Iniziamo la transazione per essere sicuri che la pulizia sia completa
             DB::beginTransaction();
 

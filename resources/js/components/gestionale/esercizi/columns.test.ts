@@ -58,3 +58,55 @@ describe('l\'avviso delle date sovrapposte', () => {
         expect(w.text()).toBe('2025');
     });
 });
+
+describe('il badge dei quattro momenti (decisione 1081, bozza approvata, decisione 1145)', () => {
+    const cellaDelloStato = (stato: string) => {
+        const colonna = getColumns({ id: 3, nome: 'Via Verdi' } as any).find((c: any) => c.accessorKey === 'stato')!;
+        const Cella = defineComponent({ render: () => h('div', [(colonna.cell as any)({ row: { original: { id: 1, stato }, getValue: () => stato } })]) });
+
+        return mount(Cella).find('[data-momento]');
+    };
+
+    test('in corso verde, terminato, approvato e bloccato grigi: badge rounded-md, mai pillole', () => {
+        expect(cellaDelloStato('aperto').text()).toBe('In corso');
+        expect(cellaDelloStato('aperto').classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-emerald-50']));
+        expect(cellaDelloStato('terminato').text()).toBe('Terminato');
+        expect(cellaDelloStato('approvato').text()).toBe('Approvato');
+        expect(cellaDelloStato('bloccato').text()).toBe('Bloccato');
+        for (const stato of ['terminato', 'approvato', 'bloccato']) {
+            expect(cellaDelloStato(stato).classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-slate-100']));
+            expect(cellaDelloStato(stato).classes()).not.toContain('rounded-full');
+        }
+    });
+
+    test('nessun «Aperto» né «Chiuso» con l\'icona di prima; uno stato rimasto da una versione di prima si legge com\'è', () => {
+        expect(cellaDelloStato('aperto').text()).not.toBe('Aperto');
+        expect(cellaDelloStato('chiuso').text()).toBe('Chiuso');
+        expect(cellaDelloStato('chiuso').find('svg').exists()).toBe(false);
+    });
+});
+
+describe('il riepilogo dell\'apertura sotto il nome (decisione 1154)', () => {
+    const cellaDelNome = (riepiloghi: Record<number, string>, id: number) => {
+        const colonna = getColumns({ id: 3, nome: 'Via Verdi' } as any, {}, {}, riepiloghi).find((c: any) => c.accessorKey === 'nome')!;
+        const Cella = defineComponent({ render: () => h('div', [(colonna.cell as any)({ row: { original: { id }, getValue: () => 'Esercizio 2027' } })]) });
+
+        return mount(Cella);
+    };
+
+    test('l\'esercizio aperto con il clic ha «Riepilogo dell\'apertura», che apre il PDF in un\'altra scheda', () => {
+        const link = cellaDelNome({ 9: '/admin/gestionale/3/esercizi/9/riepilogo-apertura' }, 9).get('[data-riepilogo]');
+        expect(link.element.tagName).toBe('A');
+        expect(link.text()).toBe('Riepilogo dell\'apertura');
+        expect(link.attributes('href')).toBe('/admin/gestionale/3/esercizi/9/riepilogo-apertura');
+        expect(link.attributes('target')).toBe('_blank');
+        expect(link.attributes('rel')).toBe('noopener');
+        expect(link.classes()).toContain('text-xs');
+    });
+
+    test('un esercizio senza riepilogo ha solo il nome', () => {
+        const w = cellaDelNome({ 9: '/x' }, 8);
+        expect(w.find('[data-riepilogo]').exists()).toBe(false);
+        expect(w.text()).toBe('Esercizio 2027');
+    });
+});

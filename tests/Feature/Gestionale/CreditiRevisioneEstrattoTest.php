@@ -18,8 +18,8 @@
  *   descrizione libera e per un rimborso contiene il nome dell'anagrafica: lo storno con quella stringa sparisce.
  *
  * Il criterio di ogni test è il giornale: il saldo dell'estratto, a video e nel PDF, è il saldo della persona su «Crediti verso
- * condomini» più il pregresso non ancora a giornale. Gli esercizi si chiudono, si aprono e si riaprono dalle rotte della pagina
- * degli esercizi; il saldo scritto dopo il piano viene dalla pagina dei saldi, la voce di entrata dal modale della nuova voce,
+ * condomini» più il pregresso non ancora a giornale. Gli esercizi si chiudono e si riaprono nel database (lo stato non si cambia dalla pagina), il nuovo
+ * nasce dalla funzione unica degli esercizi; il saldo scritto dopo il piano viene dalla pagina dei saldi, la voce di entrata dal modale della nuova voce,
  * l'emissione, l'incasso, il rimborso e lo storno dalle loro rotte. I piani si generano con `GeneratePianoRateAction`, come negli
  * altri test dei crediti.
  *
@@ -148,23 +148,28 @@ function rveSaldoDallaPagina($test, array $s, string $chi, string $sigla, Gestio
     return Saldo::where('condominio_id', $s['c']->id)->where('anagrafica_id', $s['persone'][$chi]->id)->latest('id')->firstOrFail();
 }
 
-/** Chiude o riapre un esercizio dalla pagina degli esercizi. */
+/**
+ * Mette l'esercizio nel momento dato. Dalla 1.13.0-beta.2 la pagina degli esercizi non cambia più lo stato (il campo è andato via, decisione 1082): lo si
+ * scrive nel database, come lo scriverà il wizard di chiusura.
+ */
 function rveStatoEsercizio($test, array $s, Esercizio $e, string $stato): void
 {
-    $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.update', [$s['c'], $e]), [
-        'nome' => $e->nome, 'descrizione' => $e->nome, 'data_inizio' => $e->data_inizio->format('Y-m-d'), 'data_fine' => $e->data_fine->format('Y-m-d'), 'stato' => $stato,
-    ])->assertSessionHasNoErrors();
+    DB::table('esercizi')->where('id', $e->id)->update(['stato' => $stato]);
     expect($e->fresh()->stato)->toBe($stato);
 }
 
-/** Apre l'esercizio dell'anno dalla pagina degli esercizi (la rotta rifiuta un secondo esercizio aperto). */
+/**
+ * L'esercizio dell'anno dalla funzione unica degli esercizi (`CreazioneDellEsercizio`), come lo creava la pagina «Nuovo esercizio» che non c'è più
+ * (decisione 1216): lo stato lo sceglie la funzione (con l'anno prima bloccato nasce in corso), e un secondo esercizio in corso non nasce.
+ */
 function rveApriAnno($test, array $s, int $anno): Esercizio
 {
-    $test->actingAs($test->user)->post(route('admin.gestionale.esercizi.store', [$s['c']]), [
-        'nome' => "Esercizio {$anno}", 'descrizione' => "Anno {$anno}", 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31", 'stato' => 'aperto',
-    ])->assertSessionHasNoErrors();
+    $nato = app(\App\Services\Gestionale\Esercizi\CreazioneDellEsercizio::class)->crea($s['c'], [
+        'nome' => "Esercizio {$anno}", 'descrizione' => "Anno {$anno}", 'data_inizio' => "{$anno}-01-01", 'data_fine' => "{$anno}-12-31",
+    ], rifiutaSovrapposizioni: true)->esercizio;
+    expect($nato->stato)->toBe(Esercizio::IN_CORSO);
 
-    return Esercizio::where('condominio_id', $s['c']->id)->where('nome', "Esercizio {$anno}")->firstOrFail();
+    return $nato;
 }
 
 /** Ciò che la pagina dell'estratto conto mostra della persona. */
@@ -233,7 +238,7 @@ it('K1 — riaperto il 2026 dopo il piano 2027 che ne ha assorbito il saldo, il 
 
     // Si chiude il 2026, si apre il 2027 e si aggancia la gestione dalla pagina della gestione del 2026 (dalla URL del 2027 la
     // gestione non si raggiunge); il preventivo 2027 assorbe il saldo del 2026: rata 1 del 2027 = 20000 + 5000 = 25000.
-    rveStatoEsercizio($this, $s, $e26, 'chiuso');
+    rveStatoEsercizio($this, $s, $e26, 'bloccato');
     $e27 = rveApriAnno($this, $s, 2027);
     $this->actingAs($this->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $e26, $g]), [
         'nome' => $g->nome, 'descrizione' => 'Gestione ordinaria', 'data_inizio' => '2026-01-01', 'data_fine' => '2027-12-31', 'tipo' => 'ordinaria',
@@ -254,7 +259,7 @@ it('K1 — riaperto il 2026 dopo il piano 2027 che ne ha assorbito il saldo, il 
     // altro esercizio, e il saldo iniziale lo deve contare: 5000 (prima della .49 era 0, il saldo «applicato» e il piano 2027 fuori dalla
     // pagina, e i 5000 sparivano). Il 2026 letto da solo si ferma al suo anno: la rata del 2027 è di un esercizio dopo e non entra. Saldo
     // 5000 + 20000 = 25000; con il libro di un esercizio solo (quello del fascicolo per il legale) 45000, uguale al mastrino.
-    rveStatoEsercizio($this, $s, $e27, 'chiuso');
+    rveStatoEsercizio($this, $s, $e27, 'bloccato');
     rveStatoEsercizio($this, $s, $e26, 'aperto');
     $pagina = rveEstratto($this, $s, 'ugo');
     $pdf = rvePdf($this, $s, 'ugo');
@@ -401,10 +406,10 @@ it('K5 — chiuso il 2026 e aperto il 2027 dalle rotte, l\'estratto del 2027 tor
     $p26 = rveEstratto($this, $s, 'ugo');
     expect([$p26['esercizio'], $p26['saldo_iniziale'], $p26['saldo'], $mastrino])->toBe($pagina2026);
 
-    // Chiuso il 2026 e aperto il 2027 dalla pagina degli esercizi: la pagina mostra il 2027, senza piani e senza saldi, e le righe
+    // Chiuso il 2026 e aperto il 2027 dalla funzione unica degli esercizi: la pagina mostra il 2027, senza piani e senza saldi, e le righe
     // del 2026 restano nell'elenco. Il saldo iniziale del 2027 è 0, quindi le righe del 2026 devono pesare l'importo contabile
     // intero, riporto compreso, e il saldo della pagina è il mastrino. I totali con lo stesso conto: 0 + addebiti − 0 = saldo.
-    rveStatoEsercizio($this, $s, $e26, 'chiuso');
+    rveStatoEsercizio($this, $s, $e26, 'bloccato');
     rveApriAnno($this, $s, 2027);
     $p27 = rveEstratto($this, $s, 'ugo');
     $pdf = rvePdf($this, $s, 'ugo');

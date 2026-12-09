@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import Alert from '@/components/Alert.vue';
 import type { Flash } from '@/types/flash';
@@ -22,6 +22,7 @@ import {
     CircleCheckBig, Hash, Printer
 } from 'lucide-vue-next';
 import type { Building } from '@/types/buildings';
+import StornoPagamentoDialog from '@/components/gestionale/movimenti/pagamenti/StornoPagamentoDialog.vue';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 const props = defineProps<{
@@ -144,6 +145,11 @@ const navigaAllaScrittura = () => {
     }));
 };
 
+// Lo storno anche dal dettaglio (decisione 1099; 1.13.0-beta.2): la finestra dell'elenco, con la natura. Come l'elenco, solo per un
+// pagamento confermato che non è a sua volta uno storno.
+const stornoAperto = ref(false);
+const stornabile = computed(() => props.pagamento.stato === 'confermato' && !props.pagamento.is_storno);
+
 const scaricaDistinta = () => {
     window.open(
         route(generateRoute('gestionale.pagamenti-fornitori.distinta'), {
@@ -177,6 +183,15 @@ const scaricaDistinta = () => {
                         class="h-9 gap-2 shadow-sm font-medium"
                     >
                         <Printer class="w-4 h-4" /> Distinta PDF
+                    </Button>
+                    <Button
+                        v-if="stornabile"
+                        variant="outline"
+                        data-testid="storna-pagamento"
+                        @click="stornoAperto = true"
+                        class="h-9 gap-2 shadow-sm font-medium text-rose-600 hover:text-rose-700"
+                    >
+                        <RotateCcw class="w-4 h-4" /> Storna pagamento
                     </Button>
                     <Button
                         variant="outline"
@@ -466,5 +481,6 @@ const scaricaDistinta = () => {
 
             </div>
         </div>
+        <StornoPagamentoDialog v-if="stornabile" v-model:open="stornoAperto" :pagamento="pagamento" :condominio-id="condominio.id" />
     </GestionaleLayout>
 </template>

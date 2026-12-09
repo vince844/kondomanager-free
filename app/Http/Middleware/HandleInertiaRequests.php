@@ -84,7 +84,15 @@ class HandleInertiaRequests extends Middleware
                 // Coda 945 (decisione 991): l'esito dell'invio degli inviti, indirizzo per indirizzo; lo leggerà il cassetto dell'elenco nella grafica nuova
                 // (decisione 992). Oggi l'elenco mostra la frase del `message`.
                 'inviti_esito' => fn () => $request->session()->get('inviti_esito'),
+                // Decisione 1125: l'esercizio da aprire (l'etichetta, il dal e l'al) del rifiuto «apri il 2027», fuori dagli errori del modulo, dove la frase
+                // è una riga sola (scettico della tappa 2, B7). Lo leggerà il pulsante «Apri il 2027» della tappa 3.
+                'esercizio_da_aprire' => fn () => $request->session()->get('esercizio_da_aprire'),
+                // Il ritorno dopo «Apri il 2027» (1.13.0-beta.2, tappa 3): i nomi dell'esercizio aperto e di quello terminato, accanto alla frase del `message`.
+                'esercizio_aperto' => fn () => $request->session()->get('esercizio_aperto'),
             ],
+
+            // «Torna all'apertura del 2027» nell'intestazione delle pagine dove portano i collegamenti del passo 1 del wizard (decisione 1229 (1)).
+            'torna_all_apertura' => fn () => \App\Services\Gestionale\Esercizi\TornaAllApertura::per($request),
 
             'csrf_token' => fn () => $request->user() 
                 ? csrf_token() 

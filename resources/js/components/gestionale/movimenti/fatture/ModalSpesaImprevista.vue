@@ -357,15 +357,18 @@ const handleConfirm = () => {
                             <FileText class="w-4 h-4 text-slate-500 dark:text-slate-400" /> 2. Dati contabili e legali
                         </h4>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="space-y-4">
-                                <div class="space-y-1.5">
-                                    <Label class="text-xs font-bold text-slate-700 dark:text-slate-200">Nome voce di spesa *</Label>
-                                    <Input v-model="data.nome_voce" class="h-10 text-sm font-semibold border-slate-300 dark:border-slate-700" />
+                        <!-- Una griglia a due righe (prova insieme del 09/12): «Tabella di riparto» e la delibera partono alla stessa altezza anche quando «Nome
+                             voce di spesa» e «Origine dell'incarico» sono alti diversi; le quattro etichette sono blocchi (`flex`), perché un'etichetta in linea
+                             scende di 6 px sulla riga e quella della data, con «(raccomandata)» a destra, no. Al telefono l'ordine resta nome, tabella, origine,
+                             delibera. -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="griglia-dati-contabili">
+                                <div class="space-y-1.5 md:col-start-1 md:row-start-1">
+                                    <Label class="flex text-xs font-bold text-slate-700 dark:text-slate-200">Nome voce di spesa *</Label>
+                                    <Input v-model="data.nome_voce" class="h-9 text-sm font-semibold border-slate-300 dark:border-slate-700" />
                                 </div>
 
-                                <div class="space-y-1.5 relative">
-                                    <Label class="text-xs font-bold text-slate-700 dark:text-slate-200">Tabella di riparto *</Label>
+                                <div class="space-y-1.5 relative md:col-start-1 md:row-start-2">
+                                    <Label class="flex text-xs font-bold text-slate-700 dark:text-slate-200">Tabella di riparto *</Label>
                                     <v-select
                                         :options="tabelle"
                                         label="nome"
@@ -376,11 +379,9 @@ const handleConfirm = () => {
                                         class="bg-white dark:bg-slate-800"
                                         placeholder="Seleziona la tabella..." />
                                 </div>
-                            </div>
 
-                            <div class="space-y-4">
-                                <div class="space-y-1.5 relative">
-                                    <Label class="text-xs font-bold text-slate-700 dark:text-slate-200">Origine dell'incarico *</Label>
+                                <div class="space-y-1.5 relative md:col-start-2 md:row-start-1">
+                                    <Label class="flex text-xs font-bold text-slate-700 dark:text-slate-200">Origine dell'incarico *</Label>
                                     <v-select
                                         :options="opzioniOrigine"
                                         label="label"
@@ -388,7 +389,7 @@ const handleConfirm = () => {
                                         :reduce="(o: any) => o.id"
                                         :clearable="false"
                                         placeholder="Scegli l'origine..."
-                                        class="bg-white dark:bg-slate-800 font-semibold" />
+                                        class="bg-white dark:bg-slate-800" />
                                     <!-- Coda 754 (5): per la pregressa l'origine parte vuota, e si dice perché la voce non si conferma ancora. -->
                                     <p v-if="!data.origine_decisionale" data-test="scegli-origine" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                                         Con l'urgenza la fattura resta da ratificare in assemblea; con la delibera no.
@@ -396,12 +397,12 @@ const handleConfirm = () => {
                                 </div>
 
                                 <Transition enter-active-class="transition-all duration-300" enter-from-class="opacity-0 -translate-y-2 h-0" enter-to-class="opacity-100 translate-y-0 h-auto">
-                                    <div v-if="data.origine_decisionale === 'delibera_assembleare'" class="space-y-1.5 pt-1">
+                                    <div v-if="data.origine_decisionale === 'delibera_assembleare'" class="space-y-1.5 md:col-start-2 md:row-start-2" data-testid="cella-della-delibera">
                                         <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 flex justify-between">
                                             Data assemblea <span class="text-slate-500 dark:text-slate-400 font-normal">(raccomandata)</span>
                                         </Label>
                                         <ScegliLaDelibera v-model="delibera" :condominio-id="condominioId" :condominio-nome="condominioNome ?? ''" ruolo="origine_della_spesa"
-                                            per-questo="questa spesa" :con-memo="false" />
+                                            per-questo="questa spesa" :con-memo="false" etichetta="" />
                                         <p v-if="delibera" class="text-xs text-slate-600 dark:text-slate-300">
                                             Deliberata il <span class="font-semibold tabular-nums">{{ giornoItaliano(delibera.deliberata_il) }}</span> dalla delibera
                                         </p>
@@ -410,7 +411,6 @@ const handleConfirm = () => {
                                         </p>
                                     </div>
                                 </Transition>
-                            </div>
                         </div>
 
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-100 dark:border-slate-800 mt-2">

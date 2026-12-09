@@ -99,6 +99,18 @@ describe('una sola gestione ordinaria, a cavallo d\'anno (Coda 192)', () => {
         expect(w.text()).toContain('La data è prima dell\'inizio della gestione «Ordinaria 2025/26» (01/11/2025)');
     });
 
+    test('la (a) della prova insieme: la pregressa dice in quale esercizio si registra e con quale data, e che il documento tiene la sua', async () => {
+        const w = monta([ORDINARIA_2025_26]);
+        await conData(w, '2025-10-20');
+        expect(w.get('[data-testid="pregressa-nel-giornale"]').text()).toBe('Si registra nell\'«Esercizio 2026» al 01/01/2026; il documento tiene il 20/10/2025.');
+    });
+
+    test('la (a): una data dentro l\'esercizio non dice niente del giornale', async () => {
+        const w = monta([ORDINARIA_2025_26]);
+        await conData(w, '2025-11-15');
+        expect(w.find('[data-testid="pregressa-nel-giornale"]').exists()).toBe(false);
+    });
+
     test('tolta la spunta dall\'amministratore, la frase del programma sparisce', async () => {
         const w = monta([ORDINARIA_2025_26]);
         const vm = await conData(w, '2025-10-20');

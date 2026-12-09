@@ -11,6 +11,11 @@ export interface Incasso {
     gestione_nome: string;
     cassa_nome: string;
     stato: 'registrata' | 'annullata' | 'bozza';
+    /**
+     * Stornato con il predicato dello storno (1.13.0-beta.2): anche quando l'originale resta «registrata» in un esercizio approvato o bloccato
+     * (decisione 1081). La riga dice «Stornato» e non offre «Storna».
+     */
+    stornato?: boolean;
     
     // 🔥 CAMPI IMPORTI AGGIORNATI
     importo_totale_raw: number;       // Float per calcoli/colori

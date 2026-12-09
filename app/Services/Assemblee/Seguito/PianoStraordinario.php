@@ -122,6 +122,10 @@ final class PianoStraordinario
             }
             $esercizio = Esercizio::query()->where('condominio_id', $condominio->id)->whereKey($dati['esercizio_id'])->first()
                 ?? throw ValidationException::withMessages(['esercizio_id' => 'Scegli un esercizio del condominio.']);
+            // Decisione 1117: il piano straordinario dal seguito nasce solo nell'esercizio in corso, come ogni piano nuovo (riga P01); la finestra propone solo quello.
+            if (! $esercizio->inCorso()) {
+                throw ValidationException::withMessages(['esercizio_id' => \App\Http\Controllers\Gestionale\PianiRate\PianoRateController::fraseDelPianoNuovo($esercizio)]);
+            }
             $tabella = Tabella::query()->where('condominio_id', $condominio->id)->whereKey($dati['tabella_id'])->first()
                 ?? throw ValidationException::withMessages(['tabella_id' => 'Scegli una tabella del condominio.']);
             if ((int) $dati['importo'] <= 0) {

@@ -926,7 +926,8 @@ class CondominioDemoSeeder extends Seeder
         $service->stornaPagamento(
             $pagamento,
             'Bonifico disposto due volte per errore: il secondo è stato revocato dalla banca.',
-            $this->esercizio->id,
+            // Il denaro è tornato: lo storno vale da oggi (decisione 1099); l'esercizio lo dà la data, non chi chiama.
+            \App\Enums\NaturaStorno::VERSAMENTO_TORNATO,
         );
     }
 

@@ -334,7 +334,7 @@ it('S2 — una spogliata di un esercizio chiuso si elenca ma non si corregge: il
     $s = $r['s'];
     $f = snpFattura($this, $r, ['conto_id' => null, 'is_sopravvenienza' => true], snpLogLegale($r), true, null, 'FT-CHIUSA');
     fttSpoglia($f);
-    DB::table('esercizi')->where('id', $s->e->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s->e->id)->update(['stato' => 'bloccato']);
 
     $voceElenco = app(FattureToccateDallaModifica::class)->perCondominio((int) $s->c->id)['spogliate'][0];
     expect($voceElenco['id'])->toBe($f->id)->and($voceElenco['correggibile'])->toBeFalse()->and($voceElenco['motivo'])->toContain('chiuso');
@@ -372,7 +372,7 @@ it('P3 (M-F3) — una spostata di un esercizio chiuso non si corregge: la contab
     $voce = snpVoce($this, $r, '1.220,00');
     $f = snpFattura($this, $r, ['conto_id' => $voce->id, 'is_sopravvenienza' => false], [], false, null, 'FT-CHIUSO');
     fttSpostaSullOrdinaria($r, $f);
-    DB::table('esercizi')->where('id', $r['s']->e->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $r['s']->e->id)->update(['stato' => 'bloccato']);
 
     $voceElenco = app(FattureToccateDallaModifica::class)->perCondominio((int) $r['s']->c->id)['spostate'][0];
     expect($voceElenco['correggibile'])->toBeFalse()->and($voceElenco['motivo'])->toContain('chiuso');

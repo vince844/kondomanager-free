@@ -10,6 +10,7 @@ use App\Exceptions\Gestionale\ContoPassateGestioniMancanteException;
 use App\Helpers\MoneyHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\RataQuote;
@@ -70,11 +71,17 @@ final class RimborsaCreditoAction
     /**
      * @param int $importoCents già in centesimi (la conversione avviene al confine, nella Request)
      */
-    public function execute(Condominio $condominio, Esercizio $esercizio, RataQuote $quota, Cassa $cassa, CarbonImmutable $data, int $importoCents, ?string $nota, ?int $utenteId = null): ScritturaContabile
+    public function execute(Condominio $condominio, ?Esercizio $esercizioDelChiamante, RataQuote $quota, Cassa $cassa, CarbonImmutable $data, int $importoCents, ?string $nota, ?int $utenteId = null): ScritturaContabile
     {
+        // L'esercizio e il giorno del giornale li dice la data del rimborso, non chi chiama (1.13.0-beta.2, G16): il terminato se cade lì (1081), l'in
+        // corso al suo primo giorno se cade in un anno approvato o bloccato (1096), il rifiuto oltre la fine dell'in corso (1095).
+        $dove = EsercizioDellaData::per((int) $condominio->id, $data->toDateString());
+        $esercizio = $dove->esercizio;
+        $giornoNelGiornale = $dove->dataNelGiornale;
+
         // Tre tentativi: un incasso della stessa persona nello stesso momento blocca le stesse quote in un altro ordine, e in uno stallo il database ne
         // ferma uno, che riparte da capo.
-        return DB::transaction(function () use ($condominio, $esercizio, $quota, $cassa, $data, $importoCents, $nota, $utenteId) {
+        return DB::transaction(function () use ($condominio, $esercizio, $giornoNelGiornale, $quota, $cassa, $data, $importoCents, $nota, $utenteId) {
             // Le quote della persona, bloccate prima di ogni altra lettura: il tetto del rimborso si legge su tutte (`CreditoService::tettoDelRimborso`),
             // e due rimborsi concorrenti su due quote diverse della stessa gestione non devono passare entrambi.
             RataQuote::where('anagrafica_id', $quota->anagrafica_id)->orderBy('id')->lockForUpdate()->pluck('id');
@@ -154,7 +161,7 @@ final class RimborsaCreditoAction
                 'esercizio_id'       => $esercizio->id,
                 'gestione_id'        => $piano->gestione_id,
                 'data_registrazione' => DateHelper::oggiUtente(),
-                'data_competenza'    => $data->toDateString(),
+                'data_competenza'    => $giornoNelGiornale,
                 'causale'            => 'Rimborso credito a ' . $nome,
                 'descrizione'        => $nota ?: null,
                 'tipo_movimento'     => 'rimborso_condomino',

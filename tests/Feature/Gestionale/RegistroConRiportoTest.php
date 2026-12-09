@@ -85,7 +85,7 @@ it('l\'anno a cavallo, per esercizio: il registro 2026 finisce a € 6.960,00, i
     vrmGiorno($this, '2027-02-01');
     $s = be52Condominio();
     $s['cassa']->update(['saldo_iniziale' => 0]);
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $banca = (int) $s['cassa']->conto_contabile_id;
     $cassa = (int) $s['cassa']->id;
@@ -169,7 +169,7 @@ it('nel primo esercizio la riga del riporto si chiama «Saldo di apertura»; dal
 
 it('i versamenti dei condòmini si sommano sul perimetro del registro senza costruirne le righe: lo stesso numero dei totali per tipo', function () {
     $s = vrmScenario($this);
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     // Uno storno di un incasso e un accantonamento verso un fondo non sono versamenti; un versamento dell'anno prima non è di questo registro.
     vrmGiorno($this, '2026-12-20');
     lcdStorna($this, ['c' => $s['c']], $s['incasso_bice']);
@@ -209,7 +209,7 @@ it('la nota di credito compensata non conta come fattura: «Pag. FT-A (nota NC-1
 it('i totali per tipo di Via Roma, che sommano ai totali del registro; i pagamenti di fatture di esercizi precedenti a parte', function () {
     $s = vrmScenario($this);
     // Una fattura del 2025 pagata il 20/12/2026: € 300,00 di pagamenti di fatture di esercizi precedenti.
-    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     vrmGiorno($this, '2026-12-20');
     $vecchia = vrmFattura($this, $s, $s['fornitore'], 'FT-2025', [[$s['pulizie']->id, 300.00]], '2026-12-20');
     DB::table('fatture_passive')->where('id', $vecchia->id)->update(['esercizio_id' => $e2025->id]);

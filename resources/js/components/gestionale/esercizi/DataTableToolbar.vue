@@ -7,9 +7,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 import { ref } from 'vue';
 import { watchDebounced } from '@vueuse/core';
-import { usePage, Link } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 import { Input } from '@/components/ui/input';
-import { Plus } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 import { useTabellaServer } from '@/composables/useTabellaServer';
 import type { Table } from '@tanstack/vue-table';
@@ -61,15 +60,6 @@ watchDebounced(
 
       </div>
     </div>
-
-<!--     <Link
-      :href="route(generateRoute('gestionale.esercizi.create'), { condominio: page.props.condominio.id })"
-      class="hidden h-8 lg:flex ml-auto items-center gap-2 rounded-md shadow px-3 bg-primary text-primary-foreground hover:bg-primary/90 transition"
-      prefetch
-    >
-      <Plus class="w-4 h-4" />
-      <span>Crea</span>
-    </Link> -->
 
   </div>
 </template>

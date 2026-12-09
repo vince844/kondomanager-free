@@ -54,6 +54,12 @@ class UpdateSaldoRequest extends FormRequest
                     return;
                 }
 
+                // Decisione 1105: l'esercizio del saldo prima di tutto (approvato o bloccato non cambia; nel terminato, preso da un piano, dal piano).
+                if (($frase = $saldo->fraseDellEsercizio('modifica')) !== null) {
+                    $validator->errors()->add('saldo', $frase);
+                    return;
+                }
+
                 // Decisione 529 (1.12.0-beta.12): la coppia del versamento di un erede sul debito ereditato si toglie solo stornando l'incasso.
                 if (\App\Services\Gestionale\Accessori\VersamentoDegliEredi::rigaDellaCoppia($saldo)) {
                     $validator->errors()->add('saldo', \App\Services\Gestionale\Accessori\VersamentoDegliEredi::FRASE_COPPIA_NEL_WALLET);

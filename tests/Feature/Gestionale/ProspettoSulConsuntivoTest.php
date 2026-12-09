@@ -126,7 +126,7 @@ it('«Due importi»: a Nora € 100,00, il resto (€ 90,55) a Bianchi: −€ 3
 
 it('la proposta: l\'ultima scelta salvata nel condominio per un esercizio uguale o precedente; «Due importi» non si propone', function () {
     $s = t5m_nora($this);
-    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $e2027 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     expect(SceltaInquilinoSenzaRate::proposta($s['e']))->toBe(SceltaInquilinoSenzaRate::RIMBORSA);
 
@@ -175,9 +175,15 @@ it('la finestra salva la scelta con il perché, e il registro ne ha una riga; «
     // Un inquilino che la lettura non dice senza rate: 404.
     $this->actingAs($this->user)->post($rotta, ['anagrafica_id' => $s['persone']['Bianchi']->id, 'scelta' => 'inquilino'] + $dati)->assertNotFound();
 
-    $s['e']->update(['stato' => 'chiuso']);
-    $this->actingAs($this->user)->post($rotta, $dati + ['scelta' => 'inquilino'])->assertSessionHasErrors('scelta');
+    // Decisione 1139: la frase dice l'esercizio e il suo stato; la stessa la mostra la finestra della riga.
+    $s['e']->update(['stato' => 'bloccato']);
+    $frase = 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: la scelta per l\'inquilino senza rate si legge e non si cambia.';
+    $this->actingAs($this->user)->post($rotta, $dati + ['scelta' => 'inquilino'])->assertSessionHasErrors(['scelta' => $frase]);
     expect(SceltaInquilinoSenzaRate::sole()->scelta)->toBe('due_importi');
+    $letto = app(ConguaglioDelRendiconto::class)->leggi($s['e']->fresh(), [], true);
+    $riga = collect(app(ConguaglioDelRendiconto::class)->righe($s['c'], $s['e']->fresh(), $letto)['gestioni'][0]['righe'])
+        ->firstWhere('anagrafica_id', $s['persone']['Bianchi']->id)['senza_rate'][0];
+    expect($riga['chiuso'])->toBeTrue()->and($riga['frase_chiusa'])->toBe($frase);
 });
 
 /** Il prospetto di U2 dalla rotta della stampa: i dati passati alla vista. */
@@ -292,7 +298,7 @@ it('il menu del prospetto sa quali esercizi hanno spese: senza, mette per primo 
 /** Il 2025, chiuso, con la scelta salvata per l'inquilino di U2: è la proposta del 2026. */
 function t5f_salvataNel2025(array $s, int $anagraficaId, string $scelta): void
 {
-    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $e2025 = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     SceltaInquilinoSenzaRate::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $e2025->id, 'gestione_id' => $s['g']->id, 'immobile_id' => $s['unita']['U2']->id,
         'anagrafica_id' => $anagraficaId, 'scelta' => $scelta]);
 }

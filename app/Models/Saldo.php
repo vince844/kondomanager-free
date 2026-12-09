@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use App\Traits\RegistraLeModifiche;
+use App\Traits\SottoLaGuardiaDegliEsercizi;
 
 /**
  * Modello Saldo
@@ -20,6 +21,9 @@ use App\Traits\RegistraLeModifiche;
 class Saldo extends Model
 {
     use RegistraLeModifiche;
+
+    // 1.13.0-beta.2: in un esercizio approvato o bloccato non si crea, non si modifica e non si cancella (la guardia comune degli esercizi).
+    use SottoLaGuardiaDegliEsercizi;
 
     protected $table = 'saldi';
 
@@ -132,7 +136,8 @@ class Saldo extends Model
         // Rilievo GC12 del giro sulle correzioni: le righe degli eredi possono essere un credito; la correzione che resta è la differenza;
         // e una fonte che è la riga di un conguaglio si toglie annullando quel conguaglio.
         return sprintf('Questo saldo è fra le cifre da cui è calcolato l\'arretrato di %s, passato agli eredi con la successione del %s: cambiarlo qui lascerebbe sbagliate le righe degli eredi. Per correggerlo annulla la successione dallo storico dell\'unità («Passaggi registrati»), correggi il saldo (se è una riga di conguaglio, annulla quel conguaglio) e registra di nuovo la successione; se la successione non si può più annullare, scrivi agli eredi un saldo manuale per la differenza, ogni erede per la sua quota.',
-            $defunto, \Carbon\CarbonImmutable::parse($successione->decorrenza)->locale('it')->translatedFormat('j F Y'));
+            // Il giorno della successione è quello del decesso (`dataDellAtto`: nella successione tardiva la decorrenza è il primo giorno dell'in corso, 1143).
+            $defunto, \Carbon\CarbonImmutable::parse($successione->dataDellAtto())->locale('it')->translatedFormat('j F Y'));
     }
 
     /**
@@ -185,6 +190,60 @@ class Saldo extends Model
         }
 
         return (bool) $this->is_applicato;
+    }
+
+    /**
+     * Dove scrive i suoi saldi un passaggio (coppie del conguaglio, arretrato agli eredi, coppie del versamento degli eredi): i saldi stanno solo
+     * nell'esercizio in corso (decisione 1081; tabella stato × azione, righe S04, S05, S06). Una riga che verrebbe in un altro esercizio (il piano del
+     * 2026 terminato, approvato o bloccato) va nell'in corso, con quell'esercizio come origine dichiarata: le colonne dell'origine si scrivono in coppia,
+     * come fa l'importatore (`LivelloSaldi`), perché `LetturaDebiti` le legge insieme (scettico della tappa 1, B9; laboratorio, K87). Senza un esercizio
+     * della riga, l'in corso senza origine. Senza un in corso, la riga resta dove la voleva il piano solo se quell'esercizio riceve registrazioni.
+     *
+     * @return array{0: ?int, 1: array<string, mixed>} l'esercizio, e le colonne dell'origine da aggiungere alla riga
+     */
+    public static function doveScriveIlPassaggio(int $condominioId, int|string|null $esercizioDellaRiga): array
+    {
+        $inCorso = Esercizio::apertoPiuRecente($condominioId)?->id;
+        if ($esercizioDellaRiga === null || $esercizioDellaRiga === '') {
+            return [$inCorso, ['esercizio_origine_id' => null]];
+        }
+        $esercizioDellaRiga = (int) $esercizioDellaRiga;
+        if ($inCorso === null || (int) $inCorso === $esercizioDellaRiga) {
+            $stato = Esercizio::whereKey($esercizioDellaRiga)->value('stato');
+
+            return [$inCorso ?? (Esercizio::statoScrivibile($stato) ? $esercizioDellaRiga : null), ['esercizio_origine_id' => null]];
+        }
+
+        return [(int) $inCorso, ['esercizio_origine_id' => $esercizioDellaRiga, 'origine_dichiarata' => \App\Services\Gestionale\Debiti\OriginePregresso::ESERCIZIO,
+            'origine_dichiarata_da' => auth()->id(), 'origine_dichiarata_il' => now()]];
+    }
+
+    /**
+     * Perché la correzione di questo saldo (modifica, sblocco, eliminazione) non si fa per il suo esercizio, o null (decisione 1105; tabella stato ×
+     * azione, riga S02): in un esercizio approvato o bloccato il saldo non cambia più; in un terminato si corregge finché nessun piano l'ha preso, e preso
+     * da un piano si corregge dal piano. Nell'in corso valgono le regole di prima (il muro del piano emesso, `eBloccato`). Lo chiedono la pagina dei saldi e
+     * la situazione debitoria del fornitore, prima delle altre regole.
+     *
+     * @param string $verbo «modifica», «sblocca», «elimina»
+     */
+    public function fraseDellEsercizio(string $verbo): ?string
+    {
+        $esercizio = $this->esercizio_id === null ? null : Esercizio::find($this->esercizio_id);
+        if ($esercizio === null) {
+            return null;
+        }
+        if ($esercizio->chiusoAllaScrittura()) {
+            return sprintf('Il saldo è nell\'esercizio %s, che non cambia più: non si %s. Una differenza si registra dal Wallet dell\'esercizio in corso.',
+                $esercizio->nomeEStato(), $verbo);
+        }
+        if ($esercizio->terminato() && $this->fornitore_id === null && ($this->piano_rate_id !== null || $this->is_applicato) && ! $this->eBloccato()) {
+            $piano = $this->pianoRate?->nome;
+
+            return sprintf('Il saldo è dell\'esercizio %s, e %s l\'ha già preso: si corregge dal piano, non da qui.', $esercizio->nomeEStato(),
+                $piano === null ? 'un piano rate' : "il piano rate «{$piano}»");
+        }
+
+        return null;
     }
 
     /**

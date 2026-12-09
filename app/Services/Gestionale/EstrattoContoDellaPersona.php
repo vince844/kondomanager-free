@@ -284,7 +284,7 @@ final class EstrattoContoDellaPersona
             foreach ($registro as $r) {
                 $parti = ($nuove[(int) ($r['scrittura_id'] ?? 0)] ?? collect())
                     ->map(fn (RataQuote $q) => MoneyHelper::format((int) $q->importo) . ' ' . \App\Services\Subentro\FrasiObbligati::a($q->anagrafica?->nome ?? '?'))->all();
-                $esito[(int) ($r['scrittura_id'] ?? 0)] = sprintf('Passato agli eredi con la successione del %s', $s->decorrenza?->format('d/m/Y') ?? '?')
+                $esito[(int) ($r['scrittura_id'] ?? 0)] = sprintf('Passato agli eredi con la successione del %s', $s->dataDellAtto()?->format('d/m/Y') ?? '?')
                     . ($parti !== [] ? ': ' . implode(', ', $parti) : '');
             }
         }
@@ -467,7 +467,7 @@ final class EstrattoContoDellaPersona
             $dellaRiga = $this->esercizioDellaRiga($condominio);
             $movimenti = $movimenti->each(fn ($riga) => $riga->esercizioDelLibro = $dellaRiga($riga))
                 ->filter(fn ($riga) => $riga->esercizioDelLibro !== null && isset($dentro[$riga->esercizioDelLibro]))->values();
-            if ($esercizio->stato === 'chiuso') {
+            if (Esercizio::statoChiusoAllaScrittura($esercizio->stato)) {
                 $this->statiAllaFine($movimenti, array_keys($dentro));
             }
         }
@@ -562,7 +562,10 @@ final class EstrattoContoDellaPersona
     {
         // Un addebito a una persona sola si chiama con la sua causale: «Rata n.1» si confonderebbe con la rata 1 del preventivo.
         $addebiti = \App\Models\Gestionale\PianoRate::causaliDegliAddebiti($movimenti->map(fn ($riga) => $riga->rata?->id));
-        return $movimenti->map(function ($riga) use (&$runningBalance, $addebiti, $conEsercizio) {
+        // B9 (1.13.0-beta.2): le scritture stornate, anche quelle che restano «registrata» in un anno approvato o bloccato (decisione 1081), per
+        // l'etichetta e per «stornabile». I totali leggono ancora lo stato: in quell'anno l'originale conta, e la rettifica conta nell'in corso.
+        $stornate = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornateFra($movimenti->pluck('scrittura_id'));
+        return $movimenti->map(function ($riga) use (&$runningBalance, $addebiti, $conEsercizio, $stornate) {
             
             $importoContabile = $riga->importoNelLedger ?? $riga->importo;
             $quotaPura        = $riga->quotaPura;
@@ -652,7 +655,7 @@ final class EstrattoContoDellaPersona
                     elseif ($tipoMovimento === 'rimborso_condomino') {
                         $dettagli[] = [
                             'type'   => 'info',
-                            'text'   => 'Rimborso del credito' . ($riga->scrittura->stato === 'annullata' ? ' (stornato)' : '') . ' — ' . $labelBase,
+                            'text'   => 'Rimborso del credito' . (isset($stornate[(int) $riga->scrittura_id]) ? ' (stornato)' : '') . ' — ' . $labelBase,
                             'status' => null,
                         ];
                         $breakdown = [
@@ -732,7 +735,7 @@ final class EstrattoContoDellaPersona
                             'type'   => 'rata',
                             'text'   => "Pagamento tramite credito su " . $labelBase,
                             // Decisione 75.5 (1.11.0-beta.49): la compensazione stornata resta nell'elenco, con il bollino, ma non nei totali.
-                            'status' => $riga->scrittura->stato === 'annullata' ? 'stornata' : null
+                            'status' => isset($stornate[(int) $riga->scrittura_id]) ? 'stornata' : null
                         ];
                     } elseif ($tipoMovimento === 'emissione_rata' && isset($riga->agliEredi)) {
                         // Il debito del defunto passato agli eredi con la successione: a chi è andato, e quanto.
@@ -754,7 +757,7 @@ final class EstrattoContoDellaPersona
                             'type'   => 'rata',
                             'text'   => "A copertura " . $labelBase,
                             // Decisione 75.5 (1.11.0-beta.49): l'incasso stornato resta nell'elenco, con il bollino, ma non nei totali.
-                            'status' => $riga->scrittura->stato === 'annullata' ? 'stornata' : null
+                            'status' => isset($stornate[(int) $riga->scrittura_id]) ? 'stornata' : null
                         ];
                     }
 
@@ -801,7 +804,7 @@ final class EstrattoContoDellaPersona
                 'scrittura_id'    => $riga->scrittura_id,
                 'tipo_movimento'  => $tipoMovimento,
                 'stato_scrittura' => $riga->scrittura->stato,
-                'stornabile'      => ($tipoMovimento === 'rimborso_condomino') && $riga->scrittura->stato !== 'annullata',
+                'stornabile'      => ($tipoMovimento === 'rimborso_condomino') && ! isset($stornate[(int) $riga->scrittura_id]),
                 // La rettifica di uno storno (la scrittura madre è annullata): fuori dai totali, come la madre (decisione 75.5).
                 'storna_annullata' => $tipoMovimento === 'rettifica' && $riga->scrittura->padre?->stato === 'annullata',
             ];
@@ -866,6 +869,7 @@ final class EstrattoContoDellaPersona
             // Quanto del netto viene dal conguaglio di un passaggio non ancora assorbito da un piano, con il segno dei saldi: la scheda lo dice
             // in una riga («compreso il conguaglio del passaggio: − € 90,14»).
             'credito_conguaglio_raw'  => (int) $credito['conguaglio_cents'],
+            'credito_conguaglio_origine' => $credito['conguaglio_origine'] ?? null,
             'credito_conguaglio'      => $credito['conguaglio_cents'] === 0 ? null : ($credito['conguaglio_cents'] < 0 ? '− ' : '+ ') . MoneyHelper::format(abs((int) $credito['conguaglio_cents'])),
             // Il versato su una rata ancora in bozza: il saldo lo conta, la rata no (una bozza non pesa finché non è emessa). Sotto il saldo
             // finale, in pagina e nel PDF, la riga che lo dice.
@@ -1030,7 +1034,7 @@ final class EstrattoContoDellaPersona
         // L'esercizio chiuso in testa: si legge com'era alla sua fine. La fascia dice anche la cifra di oggi, quando oggi si legge un altro esercizio.
         $fascia = null;
         $inTesta = $scelti[0];
-        if ($inTesta->stato === 'chiuso') {
+        if (Esercizio::statoChiusoAllaScrittura($inTesta->stato)) {
             $altro = (int) $inTesta->id !== (int) $diOggi->id;
             $oggi = $altro ? $this->bloccoDaSolo($condominio, $diOggi, $anagrafica, $tutti, $posizione)['chiusura'] : $piuRecente['chiusura_raw'];
             $fascia = [

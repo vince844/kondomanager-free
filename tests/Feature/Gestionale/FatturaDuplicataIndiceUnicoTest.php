@@ -103,6 +103,8 @@ test('in modifica, una collisione sull\'indice unico fra esercizi diversi (fuori
         'condominio_id' => $condominio->id,
         'stato'         => 'aperto',
     ]);
+    // Coda 981: la regola «la gestione non è dell'esercizio» è anche nel servizio, e la gestione ordinaria è di tutti e due gli esercizi.
+    $esercizioAltro->gestioni()->attach($gestione->id, ['attiva' => true]);
     $ctxAltro = $ctx;
     $ctxAltro[1] = $esercizioAltro;
 

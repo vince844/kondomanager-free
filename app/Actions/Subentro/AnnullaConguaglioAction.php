@@ -5,9 +5,11 @@
 
 namespace App\Actions\Subentro;
 
+use App\Models\Esercizio;
 use App\Models\Gestionale\Subentro;
 use App\Models\Saldo;
 use App\Services\Subentro\FermataDopoScrivi;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,6 +30,24 @@ use Illuminate\Validation\ValidationException;
  */
 final class AnnullaConguaglioAction
 {
+    /**
+     * Le righe del conguaglio in un esercizio approvato o bloccato non si tolgono (tabella stato × azione, riga S09, colonne c e d; decisione 1096): la
+     * frase dice dove sono e che cosa resta da fare. Nel terminato si annulla come nell'in corso. La legge anche lo storico, che non offre il comando.
+     *
+     * @param Collection<int, Saldo>|null $righe le righe del conguaglio; senza, quelle del passaggio e delle sue pertinenze
+     */
+    public static function fraseDellEsercizioChiuso(Collection|Subentro $righe): ?string
+    {
+        if ($righe instanceof Subentro) {
+            $righe = Saldo::whereIn('subentro_id', $righe->pertinenze()->pluck('id')->push($righe->id)->all())->get(['id', 'esercizio_id']);
+        }
+        $chiuso = Esercizio::query()->whereIn('id', $righe->pluck('esercizio_id')->filter()->unique()->all() ?: [0])->whereNotIn('stato', Esercizio::SCRIVIBILI)
+            ->orderBy('data_inizio')->orderBy('id')->first();
+
+        return $chiuso === null ? null : sprintf('Il conguaglio non si annulla: le sue righe sono nell\'esercizio %s, che non cambia più. Una differenza si '
+            . 'registra dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.', $chiuso->nomeEStato());
+    }
+
     public function execute(Subentro $subentro, string $nota): int
     {
         $nota = trim($nota);
@@ -53,9 +73,15 @@ final class AnnullaConguaglioAction
             }
 
             $ids = $padre->pertinenze()->pluck('id')->push($padre->id)->all();
-            $righe = Saldo::whereIn('subentro_id', $ids)->with('pianoRate')->lockForUpdate()->get();
+            // Decisione 1146: le righe delle spese dopo il decesso della successione tardiva non sono del conguaglio, e restano: si tolgono con il passaggio.
+            $righe = Saldo::whereIn('subentro_id', $ids)->whereNotIn('id', array_map('intval', (array) ($padre->registro['spese_dopo_il_decesso']['saldi'] ?? [])) ?: [0])
+                ->with('pianoRate')->lockForUpdate()->get();
             if ($righe->isEmpty()) {
                 throw ValidationException::withMessages(['conguaglio' => 'Questo passaggio non ha righe di conguaglio da annullare.']);
+            }
+
+            if (($frase = self::fraseDellEsercizioChiuso($righe)) !== null) {
+                throw ValidationException::withMessages(['conguaglio' => $frase]);
             }
 
             // Decisione 67 (3), rilievo X6 della Fase 1-bis: le righe di questo conguaglio sono fra le fonti dell'arretrato agli eredi di una
@@ -107,6 +133,8 @@ final class AnnullaConguaglioAction
                     - (int) $righe->filter(fn (Saldo $r) => (int) $r->anagrafica_id === $uscenteId)->sum('saldo_iniziale');
             }
 
+            // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4); la frase per la pagina è della parte B (S09).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaISaldi($righe->pluck('id'), 'i saldi del conguaglio annullato');
             $tolte = Saldo::whereIn('id', $righe->pluck('id'))->delete();
             $padre->update(['conguaglio_annullato_il' => now(), 'nota_annullamento_conguaglio' => $nota, 'registro' => $registro]);
 
@@ -139,7 +167,7 @@ final class AnnullaConguaglioAction
 
         // Le righe degli eredi possono essere un credito, e conta la riga del defunto, non tutte e due.
         return sprintf('Una riga di questo conguaglio è fra le cifre da cui è calcolato l\'arretrato di %s, passato agli eredi con la successione del %s: annullarlo lascerebbe sbagliate le righe degli eredi. %s; se la successione non si può più annullare, il conguaglio resta, e un accordo diverso fra le parti si scrive con un saldo manuale legato al passaggio di questo conguaglio, dal Wallet.',
-            $successione->uscente?->nome ?? 'questa persona', \Carbon\CarbonImmutable::parse($successione->decorrenza)->locale('it')->translatedFormat('j F Y'), $strada);
+            $successione->uscente?->nome ?? 'questa persona', \Carbon\CarbonImmutable::instance($successione->dataDellAtto())->locale('it')->translatedFormat('j F Y'), $strada);
     }
 
     /**

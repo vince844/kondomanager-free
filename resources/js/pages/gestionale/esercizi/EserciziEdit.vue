@@ -4,233 +4,235 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
-import { computed } from 'vue';
-import { Link, Head, useForm } from '@inertiajs/vue3';
+/**
+ * «Modifica esercizio» nella grafica delle pagine vicine (decisione 1218): la testata con il percorso, il condominio, «Storia», «Guida» e le tre schede,
+ * come «Modifica gestione»; i campi in due riquadri; «Annulla» e «Salva» nella barra in fondo, che resta visibile mentre si scorre.
+ *
+ * - Nome, descrizione e note si cambiano sempre; le date solo dell'esercizio in corso (decisioni 1123, 1217). Il server le rifiuta comunque; la pagina le
+ *   tiene ferme e dice perché.
+ * - Le date dell'in corso che lasciano fuori dal suo periodo delle registrazioni (1123 (1)): la prima volta il server non salva e risponde sotto
+ *   `conferma_registrazioni_fuori` con la frase e la cifra; la pagina la mostra in una finestra e, con «Salva lo stesso», manda di nuovo con la conferma.
+ * - La prima ordinaria con le stesse date dell'esercizio le segue (Coda 986): lo dice il messaggio dopo il salvataggio.
+ */
+import { computed, ref } from 'vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
-import { usePermission } from "@/composables/permissions";
-import { Button } from '@/components/ui/button';
-import { List, Plus, LoaderCircle} from 'lucide-vue-next';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import CondominioDropdown from '@/components/CondominioDropdown.vue';
+import CampoGiorno from '@/components/CampoGiorno.vue';
+import EserciziGuide from '@/components/guides/EserciziGuide.vue';
 import InputError from '@/components/InputError.vue';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Separator } from '@/components/ui/separator';
-import { useDateConverter } from '@/composables/useDateConverter';
-import vSelect from "vue-select";
-import VueDatePicker from '@vuepic/vue-datepicker';
-import '@vuepic/vue-datepicker/dist/main.css';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { usePermission } from '@/composables/permissions';
+import { AVVISO, BARRA_IN_FONDO, PULSANTE_CHIARO, PULSANTE_NERO, RIQUADRO } from '@/lib/gestionale/esercizi/graficaNuova';
+import { CalendarRange, Check, FileText, GitBranch, LoaderCircle } from 'lucide-vue-next';
 import type { Building } from '@/types/buildings';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 import type { BreadcrumbItem } from '@/types';
 
 const props = defineProps<{
   condominio: Building;
+  condomini?: Building[];
   esercizio: Esercizio;
   /** Lo stato del rendiconto dell'esercizio: in bozza, fermato per l'assemblea, approvato. */
   stato_rendiconto?: { stato: 'bozza' | 'presentata' | 'approvata'; frase: string };
-}>()
+}>();
 
 const { generatePath, generateRoute } = usePermission();
-const { toBackend } = useDateConverter();
+const mostraGuida = ref(false);
+const elenco = computed(() => generatePath('gestionale/:condominio/esercizi', { condominio: props.condominio.id }));
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
   { title: 'Gestionale', href: generatePath('gestionale/:condominio', { condominio: props.condominio.id }) },
-  { title: props.condominio.nome, href: '#' },
-  { title: 'esercizi', href: generatePath('gestionale/:condominio/esercizi', { condominio: props.condominio.id }) },
+  { title: props.condominio.nome, component: 'condominio-dropdown' } as any,
+  { title: 'Esercizi', href: elenco.value },
   { title: props.esercizio.nome, href: '#' },
-  { title: 'modifica esercizio', href: '#' },
+  { title: 'Modifica', href: '#' },
 ]);
 
-type DocumentType = {
-  label: string;
-  id: string;
-};
+/** Le date di un esercizio che non è in corso non si cambiano (1123): le registrazioni stanno nell'esercizio della loro data. */
+const dateFerme = computed(() => props.esercizio.stato !== 'aperto');
+const giorno = (d: unknown) => (typeof d === 'string' ? d.slice(0, 10) : '');
 
-const stati = [
+const pageGuides = computed(() => [
   {
-      label: 'Aperto',
-      id: 'aperto',
+    title: 'Le date',
+    description: dateFerme.value
+      ? `L'esercizio è ${props.esercizio.stato}: le date sono ferme. Le registrazioni stanno nell'esercizio della loro data.`
+      : 'Si cambiano solo nell\'esercizio in corso. Se lasciano fuori delle registrazioni, il programma te lo dice prima di salvare.',
+    icon: CalendarRange,
+    colorVariant: 'blue' as const,
   },
   {
-      label: "Chiuso",
-      id: 'chiuso',
-  }
-];
+    title: 'L\'ordinaria',
+    description: 'L\'ordinaria con le stesse date dell\'esercizio segue le date nuove; le altre gestioni restano come sono.',
+    icon: GitBranch,
+    colorVariant: 'emerald' as const,
+  },
+  {
+    title: 'Il rendiconto',
+    description: props.stato_rendiconto ? props.stato_rendiconto.frase : 'Il rendiconto dell\'esercizio non c\'è ancora.',
+    icon: FileText,
+    colorVariant: 'amber' as const,
+  },
+]);
 
+// Il campo «Stato» non c'è più (decisioni 1082, 1123): lo stato lo cambiano l'apertura e, poi, approvazione e blocco, non la modifica.
 const form = useForm({
   nome: props.esercizio.nome,
   descrizione: props.esercizio.descrizione,
   note: props.esercizio.note,
-  data_inizio: props.esercizio.data_inizio,
-  data_fine: props.esercizio.data_fine,
-  stato: props.esercizio.stato,
+  data_inizio: giorno(props.esercizio.data_inizio),
+  data_fine: giorno(props.esercizio.data_fine),
 });
 
-const submit = () => {
+const fraseFuori = ref<string | null>(null);
+const confermatoFuori = ref(false);
 
-    form.data_inizio = toBackend(form.data_inizio);
-    form.data_fine   = toBackend(form.data_fine);
+form.transform((dati) => ({
+  ...dati,
+  ...(confermatoFuori.value ? { conferma_registrazioni_fuori: true } : {}),
+}));
 
-    form.put(route(...generateRoute('gestionale.esercizi.update', { condominio: props.condominio.id, esercizio: props.esercizio.id })), {
-        preserveScroll: true,
-        onSuccess: () => {
-            form.reset()
-        }
-    });
+const invia = () => {
+  form.put(route(...generateRoute('gestionale.esercizi.update', { condominio: props.condominio.id, esercizio: props.esercizio.id })), {
+    preserveScroll: true,
+    onError: (errori: Record<string, string>) => {
+      if (errori.conferma_registrazioni_fuori) fraseFuori.value = errori.conferma_registrazioni_fuori;
+    },
+  });
 };
 
+const submit = () => {
+  confermatoFuori.value = false;
+  invia();
+};
+
+const salvaLoStesso = () => {
+  fraseFuori.value = null;
+  confermatoFuori.value = true;
+  invia();
+};
 </script>
 
 <template>
+  <Head title="Modifica esercizio" />
 
-    <Head title="Modifica esercizio" />
+  <GestionaleLayout>
+    <template #breadcrumb-condominio>
+      <CondominioDropdown :condominio="props.condominio" :condomini="props.condomini ?? []" />
+    </template>
 
-    <GestionaleLayout :breadcrumbs="breadcrumbs">
+    <div class="space-y-4 px-6 py-8">
+      <PageHeaderGuide
+        :storia="{ tipo: 'esercizio', id: props.esercizio.id }"
+        :page-title="`Modifica esercizio — ${props.esercizio.nome}`"
+        page-subtitle="Il nome, la descrizione e le note si cambiano sempre; le date solo nell'esercizio in corso."
+        :guides="pageGuides"
+        :breadcrumbs="(breadcrumbs as any)"
+        :condominio="props.condominio"
+        :condomini="props.condomini"
+        :back-url="elenco"
+        back-text="Torna agli esercizi"
+        una-fila
+        una-fila-sempre
+        una-fila-col-percorso
+        has-text-guide
+        text-guide-title="Guida"
+        @open-text-guide="mostraGuida = true"
+      />
+      <EserciziGuide v-model:open="mostraGuida" />
 
-        <div class="px-4 py-6">
-
-            <div class="w-full shadow ring-1 ring-black/5 md:rounded-lg p-4">
-                <section class="w-full">
-
-                    <p v-if="props.stato_rendiconto" class="mb-3 text-[12.5px] text-slate-600 dark:text-slate-300" data-test="stato-rendiconto">
-                        Il rendiconto: {{ props.stato_rendiconto.frase }}
-                        <Link :href="generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto', { condominio: props.condominio.id, esercizio: props.esercizio.id })" class="ml-1 font-semibold underline">Apri il rendiconto</Link>
-                    </p>
-
-                    <form class="space-y-2" @submit.prevent="submit">
-
-                        <!-- Action buttons -->
-                        <div class="flex flex-col lg:flex-row lg:justify-end gap-2 w-full">
-                        <!-- La «Storia» dell'esercizio (1.12.0-beta.13, §8): la pagina non ha l'intestazione comune, il pulsante sta qui, alto come gli altri. -->
-                        <StoriaDellaScheda tipo="esercizio" :id="props.esercizio.id" />
-                        <Button :disabled="form.processing" class="h-8 w-full lg:w-auto">
-                            <Plus class="w-4 h-4" v-if="!form.processing" />
-                            <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                            Salva
-                        </Button>
-
-                        <Link
-                            as="button"
-                            :href="generatePath('gestionale/:condominio/esercizi', { condominio: props.condominio.id })"
-                            class="w-full lg:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-                        >
-                            <List class="w-4 h-4" />
-                            <span>Esercizi</span>
-                        </Link>
-                        </div>
-
-                        <Separator class="my-4" />
-
-                        <div class="bg-white dark:bg-muted rounded space-y-4 mt-3" >
-
-                        <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                            <div class="sm:col-span-3">
-                                <Label for="nome">Nome</Label>
-                                <Input 
-                                id="nome" 
-                                class="mt-1 block w-full"
-                                    v-model="form.nome" 
-                                    v-on:focus="form.clearErrors('nome')"
-                                    placeholder="Nome" 
-                                />
-                                
-                                <InputError :message="form.errors.nome" />
-                    
-                            </div>
-                        </div> 
-
-                        <div class="mt-6 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                            <div class="sm:col-span-6">
-                            <Label for="indirizzo">Descrizione</Label>
-                            <Input 
-                                id="descrizione" 
-                                class="mt-1 block w-full"
-                                v-model="form.descrizione" 
-                                v-on:focus="form.clearErrors('descrizione')"
-                                placeholder="Descrizione" 
-                            />
-                            
-                            <InputError class="mt-2" :message="form.errors.descrizione" />
-                    
-                            </div>
-                        </div>
-
-                        <div class="mt-6 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-            
-                            <div class="sm:col-span-2">
-                            <Label for="tipologia">Stato</Label>
-                            <v-select 
-                                :options="stati" 
-                                label="label" 
-                                class="block w-full"
-                                v-model="form.stato"
-                                placeholder="Stato dell'esercizio"
-                                @update:modelValue="form.clearErrors('stato')" 
-                                :reduce="(d: DocumentType) => d.id"
-                            />
-                            <InputError :message="form.errors.stato" />
-                            </div>
-
-                            <div class="sm:col-span-2">
-                                <Label for="data_inizio">Data inizio</Label>
-                                <VueDatePicker
-                                    v-model="form.data_inizio"
-                                    class="w-full"
-                                    format="dd/MM/yyyy"
-                                    locale="it"
-                                    :enable-time-picker="false"
-                                    @update:modelValue="form.clearErrors('data_inizio')" 
-                                    auto-apply
-                                    placeholder="Data inizio"
-                                />
-                                <InputError :message="form.errors.data_inizio" />
-                            </div>
-
-                            <div class="sm:col-span-2">
-                                <Label for="data_fine">Data fine</Label>
-                                <VueDatePicker
-                                    v-model="form.data_fine"
-                                    class="w-full"
-                                    format="dd/MM/yyyy"
-                                    locale="it"
-                                    :enable-time-picker="false"
-                                    @update:modelValue="form.clearErrors('data_fine')"
-                                    auto-apply
-                                    placeholder="Data fine"
-                                />
-                                <InputError :message="form.errors.data_fine" />
-                            </div>
-                        
-                        </div>
-
-                        <div class="mt-6 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                            <div class="sm:col-span-6">
-                                <Label for="note">Note</Label>
-                                <Textarea 
-                                    id="note" 
-                                    placeholder="Inserisci una nota qui" 
-                                    v-model="form.note" 
-                                    v-on:focus="form.clearErrors('note')"
-                                />
-                            </div>
-
-                            <InputError :message="form.errors.note" />
-                    
-                        </div>
-
-                        </div>
-
-                    </form>
-                    
-                </section>
+      <form class="space-y-4" @submit.prevent="submit">
+        <section :class="RIQUADRO" data-testid="riquadro-esercizio">
+          <div class="px-4 pt-3.5 pb-2.5">
+            <h2 class="text-[15px] font-semibold text-foreground">L'esercizio</h2>
+            <p class="mt-0.5 text-xs text-muted-foreground">Come lo trovi negli elenchi e nelle stampe.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-x-6 gap-y-4 border-t border-border px-4 py-4 sm:grid-cols-6">
+            <div class="sm:col-span-3">
+              <Label for="nome">Nome</Label>
+              <Input id="nome" v-model="form.nome" class="mt-1 block w-full" placeholder="Es. Esercizio 2026" @focus="form.clearErrors('nome')" />
+              <InputError :message="form.errors.nome" />
             </div>
+            <div class="sm:col-span-6">
+              <Label for="descrizione">Descrizione</Label>
+              <Input id="descrizione" v-model="form.descrizione" class="mt-1 block w-full" placeholder="Descrizione" @focus="form.clearErrors('descrizione')" />
+              <InputError :message="form.errors.descrizione" />
+            </div>
+            <div class="sm:col-span-6">
+              <Label for="note">Note</Label>
+              <Textarea id="note" v-model="form.note" class="mt-1 resize-none" rows="3" placeholder="Annotazioni per lo studio" @focus="form.clearErrors('note')" />
+              <InputError :message="form.errors.note" />
+            </div>
+          </div>
+        </section>
 
-        </div>
+        <section :class="RIQUADRO" data-testid="riquadro-periodo">
+          <div class="px-4 pt-3.5 pb-2.5">
+            <h2 class="text-[15px] font-semibold text-foreground">Il periodo</h2>
+            <p class="mt-0.5 text-xs text-muted-foreground">Le registrazioni stanno nell'esercizio della loro data.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-x-6 gap-y-4 border-t border-border px-4 py-4 sm:grid-cols-6">
+            <div class="sm:col-span-2">
+              <Label for="data_inizio">Dal</Label>
+              <CampoGiorno id="data_inizio" v-model="form.data_inizio" class="mt-1 h-9 text-sm" :disabled="dateFerme" aria-label="Dal"
+                @update:model-value="form.clearErrors('data_inizio')" />
+              <InputError :message="form.errors.data_inizio" />
+            </div>
+            <div class="sm:col-span-2">
+              <Label for="data_fine">Al</Label>
+              <CampoGiorno id="data_fine" v-model="form.data_fine" class="mt-1 h-9 text-sm" :disabled="dateFerme" aria-label="Al"
+                @update:model-value="form.clearErrors('data_fine')" />
+              <InputError :message="form.errors.data_fine" />
+            </div>
+            <p v-if="dateFerme" :class="[AVVISO, 'sm:col-span-6']" data-testid="date-ferme">
+              L'esercizio è {{ props.esercizio.stato }}: le date non si cambiano più. Le registrazioni stanno nell'esercizio della loro data, e cambiarle le
+              sposterebbe da un anno all'altro. Il nome, la descrizione e le note sì.
+            </p>
+            <p v-else :class="[AVVISO, 'sm:col-span-6']" data-testid="date-in-corso">
+              Se le date nuove lasciano fuori delle registrazioni, prima di salvare il programma ti dice quante sono. L'ordinaria con le stesse date le segue.
+            </p>
+          </div>
+          <div :class="BARRA_IN_FONDO" data-testid="barra-in-fondo">
+            <Link v-if="props.stato_rendiconto" :href="generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto', { condominio: props.condominio.id, esercizio: props.esercizio.id })"
+              class="text-xs font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground" data-test="stato-rendiconto">Apri il rendiconto</Link>
+            <span v-else />
+            <div class="flex items-center gap-2">
+              <Link :href="elenco" :class="PULSANTE_CHIARO" data-azione="annulla">Annulla</Link>
+              <button type="submit" :class="PULSANTE_NERO" :disabled="form.processing" data-azione="salva">
+                <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />Salva
+              </button>
+            </div>
+          </div>
+        </section>
+      </form>
+    </div>
 
-    </GestionaleLayout>
-
-  </template>
-
-  <style src="vue-select/dist/vue-select.css"></style>
+    <AlertDialog :open="fraseFuori !== null" @update:open="(aperta: boolean) => { if (!aperta) fraseFuori = null }">
+      <AlertDialogContent class="max-w-lg">
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-base">Alcune registrazioni restano fuori dal periodo</AlertDialogTitle>
+          <AlertDialogDescription class="text-sm text-slate-600 dark:text-slate-300">{{ fraseFuori }}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel class="h-[30px] px-2.5 text-xs" @click="fraseFuori = null">Annulla</AlertDialogCancel>
+          <AlertDialogAction class="h-[30px] px-2.5 text-xs" :disabled="form.processing" @click="salvaLoStesso">Salva lo stesso</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </GestionaleLayout>
+</template>

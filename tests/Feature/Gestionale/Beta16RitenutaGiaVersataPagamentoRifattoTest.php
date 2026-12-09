@@ -99,7 +99,8 @@ function rgvStorna($test, array $ctx, PagamentoFornitore $pagamento)
 {
     return $test->actingAs($test->admin)
         ->from(route('admin.gestionale.pagamenti-fornitori.index', $ctx[0]->id))
-        ->post(route('admin.gestionale.pagamenti-fornitori.storno', [$ctx[0]->id, $pagamento->id]), ['motivo' => 'Bonifico respinto dalla banca'])
+        // Il bonifico respinto è un versamento tornato: vale da oggi (decisione 1099); senza la natura lo storno avrebbe la data del pagamento.
+        ->post(route('admin.gestionale.pagamenti-fornitori.storno', [$ctx[0]->id, $pagamento->id]), ['motivo' => 'Bonifico respinto dalla banca', 'natura' => 'versamento_tornato'])
         ->assertRedirect();
 }
 

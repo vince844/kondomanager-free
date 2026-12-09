@@ -33,6 +33,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire, senzaDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { blocchiMessaggio } from '@/lib/gestionale/pianiRate/blocchiMessaggio';
 import { euroSegno, giornoIntero } from '@/lib/gestionale/tesoreria/saldoPrevisto';
 import {
@@ -76,6 +78,8 @@ const inCorso = ref(false);
 const rifiuto = ref<string | null>(null);
 const avviso = ref<{ titolo: string; testo: string } | null>(null);
 const errori = ref<string[]>([]);
+/** Il rifiuto «apri il 2027» (decisione 1125): la data di emissione oltre la fine dell'esercizio in corso, nel riquadro comune con il pulsante. */
+const daAprire = ref<string | null>(null);
 
 const piano = computed(() => dati.value?.piani.find((p) => p.pianoId === pianoScelto.value) ?? null);
 const opzioni = computed(() => (dati.value?.piani ?? []).map((p) => ({ id: p.pianoId, label: etichettaDelPiano(p) })));
@@ -97,6 +101,7 @@ function azzeraMessaggi() {
     rifiuto.value = null;
     avviso.value = null;
     errori.value = [];
+    daAprire.value = null;
 }
 
 /** Il piano scelto, con le sue rate spuntate di serie. */
@@ -197,7 +202,8 @@ function emetti() {
             emit('update:open', false);
         },
         onError: (e) => {
-            errori.value = frasiDegliErrori(e as Record<string, string>);
+            daAprire.value = fraseDaAprire(e);
+            errori.value = frasiDegliErrori(senzaDaAprire(e as Record<string, string>));
             togliIlMessaggioDallaPagina();
             // Una rata che non è più del piano (ricalcolato in un'altra pagina): le rate si rileggono, così «scegli di nuovo le rate» si può fare.
             if (Object.keys(e ?? {}).some((k) => k.startsWith('rate_ids'))) leggi(p.pianoId);
@@ -356,6 +362,7 @@ function emetti() {
                     <p class="font-bold">{{ avviso.titolo }}</p>
                     <p class="mt-1">{{ avviso.testo }}</p>
                 </section>
+                <RifiutoEsercizioDaAprire solo-rifiuto :errore="daAprire" :condominio-id="condominioId" />
                 <ul v-if="errori.length" role="alert" class="list-disc space-y-0.5 pl-5 text-xs text-red-700 dark:text-red-300" data-testid="errori">
                     <li v-for="m in errori" :key="m">{{ m }}</li>
                 </ul>

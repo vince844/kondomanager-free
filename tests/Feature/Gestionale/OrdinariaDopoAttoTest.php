@@ -343,8 +343,9 @@ it('31.6 — si elencano solo le voci delle gestioni ordinarie che arrivano al g
     $s = ruScenario('prima_rata', 0);
     // Il consuntivo dell'anno prima, con l'esercizio 2025 ancora aperto: la gestione finisce prima dell'atto.
     ruConsuntivo2025($s);
-    // Una gestione ordinaria che arriva oltre l'atto, ma su un esercizio già chiuso.
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025/26', 'data_inizio' => '2025-07-01', 'data_fine' => '2026-06-30', 'stato' => 'chiuso']);
+    // Una gestione ordinaria che arriva oltre l'atto, ma su un esercizio già chiuso. Terminato e non bloccato dalla 1.13.0-beta.2: l'atto del 01/05/2026
+    // cade nel suo periodo, e in un esercizio bloccato la titolarità non cambia più (1113).
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025/26', 'data_inizio' => '2025-07-01', 'data_fine' => '2026-06-30', 'stato' => 'terminato']);
     $g = Gestione::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Ordinaria 2025/26', 'tipo' => 'ordinaria', 'data_inizio' => '2025-07-01', 'data_fine' => '2026-06-30']);
     legaAEsercizio($chiuso, $g->id);
     odaVoce($g, 'Spese generali 2025/26', DB::table('tabelle')->where('condominio_id', $s['c']->id)->value('id'));

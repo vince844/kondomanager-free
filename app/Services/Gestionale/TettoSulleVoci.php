@@ -123,6 +123,8 @@ class TettoSulleVoci
     private function primoSforoSulleVoci(PianoRate $piano, Esercizio $esercizio, array $mie, array $altri): ?array
     {
         $conti = Conto::query()->whereIn('id', array_values(array_unique([...array_keys($mie), ...array_column($mie, 1)])))->withCount('sottoconti')->get()->keyBy('id');
+        // Il tetto legge l'importo della voce nell'esercizio del piano (decisione 1122).
+        ImportoDellaVoce::sovrapponi($conti, $esercizio);
         $conGiaVersato = ContributoVersato::query()->where('target_type', Conto::class)->whereIn('target_id', array_keys($mie))
             ->distinct()->pluck('target_id')->map(fn ($id) => (int) $id)->all();
         $righe = DB::table('piano_rate_capitoli')->where('piano_rate_id', $piano->id)->get(['conto_id', 'importo', 'note'])->keyBy('conto_id');
@@ -264,6 +266,7 @@ class TettoSulleVoci
             return [];
         }
         $voci = Conto::query()->where('piano_conto_id', $pianoConto->id)->get(['id', 'parent_id', 'nome', 'tipo', 'importo'])->keyBy('id');
+        ImportoDellaVoce::sovrapponi($voci, $esercizio);
         $figli = $voci->groupBy(fn (Conto $c) => (int) $c->parent_id);
         $capitoli = [];
         foreach ([...array_keys($daGuardare), ...array_column($daGuardare, 1)] as $id) {

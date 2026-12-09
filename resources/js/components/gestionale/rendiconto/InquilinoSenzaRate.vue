@@ -106,7 +106,7 @@ const salva = () => {
                 <div :class="GRUPPO">
                     <label :class="TITOLO_GRUPPO" for="perche-senza-rate">Perché (resta nel registro)</label>
                     <Textarea id="perche-senza-rate" v-model="nota" maxlength="1000" rows="2" class="text-sm" :disabled="riga.chiuso" data-testid="perche" />
-                    <p v-if="riga.chiuso" :class="AIUTO">L'esercizio è chiuso: la scelta non si cambia.</p>
+                    <p v-if="riga.chiuso && riga.frase_chiusa" :class="AIUTO">{{ riga.frase_chiusa }}</p>
                     <span v-if="errori.scelta" class="block text-xs text-rose-600">{{ errori.scelta }}</span>
                 </div>
             </div>

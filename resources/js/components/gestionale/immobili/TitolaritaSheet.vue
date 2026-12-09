@@ -247,6 +247,7 @@ function tratto(r: RigaStorico): string {
                   </p>
                   <span class="text-[11px] text-slate-400">registrato il {{ p.registrato_il }}</span>
                 </div>
+                <p v-if="p.frase_atto" data-testid="frase-atto" class="text-[12px] text-slate-600 dark:text-slate-400">{{ p.frase_atto }}</p>
                 <p class="text-[13px] text-slate-700 dark:text-slate-300">
                   {{ partiPassaggio(p) }}<template v-if="p.estremi_titolo"> · {{ p.estremi_titolo }}</template>
                   <template v-if="p.documento_url"> · <a :href="p.documento_url" class="text-indigo-600 dark:text-indigo-400 hover:underline">titolo (PDF)</a></template>

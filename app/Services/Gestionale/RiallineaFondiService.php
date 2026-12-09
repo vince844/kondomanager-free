@@ -5,7 +5,8 @@
 
 namespace App\Services\Gestionale;
 
-use App\Helpers\DateHelper;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
+use Illuminate\Validation\ValidationException;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Enums\TipoMovimentoContabile;
@@ -118,11 +119,17 @@ class RiallineaFondiService
             return ['rettificate' => 0, 'protocolli' => []];
         }
 
-        $esercizio = $esercizioId
-            ? $condominio->esercizi()->where('esercizi.id', $esercizioId)->where('stato', 'aperto')->firstOrFail()
-            // Con due esercizi aperti, il più recente (Coda 646, decisione 707 (4), `HasEsercizio`).
-            : (\App\Models\Esercizio::apertoPiuRecente((int) $condominio->id)
-                ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(\App\Models\Esercizio::class));
+        // La rettifica ha la data di oggi: l'esercizio lo dice la data (tabella stato × azione, riga G26; regola della tappa 2). Senza un in corso, o con oggi
+        // oltre la sua fine, il rifiuto del servizio arriva alla pagina con la sua frase (1095, 1121 (e)), non più un 404. Un esercizio chiesto che non è
+        // quello della data si rifiuta con la frase che lo dice.
+        $esito = EsercizioDellaData::oggi((int) $condominio->id);
+        $esercizio = $esito->esercizio;
+        if ($esercizioId !== null && (int) $esercizioId !== (int) $esercizio->id) {
+            $chiesto = \App\Models\Esercizio::query()->where('condominio_id', $condominio->id)->find($esercizioId);
+            throw ValidationException::withMessages(['esercizio_id' => 'La rettifica dei fondi ha la data di oggi e va nell\'esercizio ' . $esercizio->nomeEStato()
+                . ($chiesto === null ? ': l\'esercizio scelto non è di questo condominio.' : ', non in ' . $chiesto->nomeEStato() . '.')]);
+        }
+        $oggi = $esito->dataNelGiornale;
 
         $contiFondo = Cassa::where('condominio_id', $condominio->id)
             ->where('tipo', 'fondo')
@@ -144,7 +151,7 @@ class RiallineaFondiService
         foreach ($daRiallineare as $item) {
             $originale = ScritturaContabile::with('righe')->findOrFail($item['scrittura_id']);
 
-            DB::transaction(function () use ($originale, $condominio, $esercizio, $contiFondo, $contoSopravvenienze, $contoPassateGestioni, &$protocolli) {
+            DB::transaction(function () use ($originale, $condominio, $esercizio, $oggi, $contiFondo, $contoSopravvenienze, $contoPassateGestioni, &$protocolli) {
 
                 // Anti doppia esecuzione (card web + artisan simultanei, doppio POST):
                 // lock sull'originale e ricontrollo del marker DENTRO la transazione.
@@ -190,8 +197,8 @@ class RiallineaFondiService
                     'esercizio_id' => $esercizio->id,
                     'gestione_id' => $originale->gestione_id,
                     'scrittura_padre_id' => $originale->id,
-                    'data_registrazione' => DateHelper::oggiUtente(),
-                    'data_competenza' => DateHelper::oggiUtente(),
+                    'data_registrazione' => $oggi,
+                    'data_competenza' => $oggi,
                     'causale' => mb_substr(
                         self::CAUSALE_MARKER." — rettifica {$originale->numero_protocollo}",
                         0, 255

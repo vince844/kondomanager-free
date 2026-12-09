@@ -35,11 +35,6 @@ class RimborsoCreditoController extends Controller
     {
         $this->assicuraAnagraficaDelCondominio($condominio, $anagrafica);
 
-        $esercizio = $this->getEsercizioCorrente($condominio);
-        if (! $esercizio) {
-            return back()->with($this->flashError('Nessun esercizio aperto: il rimborso non ha dove essere registrato.'));
-        }
-
         $quota = RataQuote::with('rata.pianoRate')->findOrFail($request->integer('rata_quote_id'));
         if ((int) $quota->anagrafica_id !== (int) $anagrafica->id || (int) ($quota->rata?->pianoRate?->condominio_id ?? 0) !== (int) $condominio->id) {
             throw ValidationException::withMessages(['rata_quote_id' => 'Il credito scelto non è di questa persona in questo condominio.']);
@@ -48,7 +43,8 @@ class RimborsoCreditoController extends Controller
         $cassa = Cassa::findOrFail($request->integer('cassa_id'));
 
         $scrittura = $action->execute(
-            $condominio, $esercizio, $quota, $cassa,
+            // L'esercizio lo dice la data del rimborso, dentro l'azione; i rifiuti del servizio tornano al modulo con la frase (1125).
+            $condominio, null, $quota, $cassa,
             CarbonImmutable::parse($request->input('data_rimborso')),
             $request->importoCents(),
             $request->input('nota') ? trim((string) $request->input('nota')) : null,

@@ -68,6 +68,8 @@ final class RigeneraRateTenendoILegami
         $rataNuova = DB::table('rate')->where('piano_rate_id', $piano->id)->pluck('id', 'numero_rata')->map(fn ($id) => (int) $id);
         foreach ($righe->groupBy('rata_id') as $vecchia => $gruppo) {
             if (($nuova = $rataNuova[$numeroDi[$vecchia]] ?? null) !== null) {
+                // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+                \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeRighe($gruppo->pluck('id'), 'le righe degli incassi riagganciate alle rate rigenerate');
                 DB::table('righe_scritture')->whereIn('id', $gruppo->pluck('id'))->update(['rata_id' => $nuova]);
             }
         }

@@ -451,7 +451,7 @@ function condominioConDueEsercizi(): array
 {
     [$condominio] = setupContabile();
     $e2026 = Esercizio::where('condominio_id', $condominio->id)->first();
-    $e2026->update(['stato' => 'chiuso']);
+    $e2026->update(['stato' => 'bloccato']);
     $e2027 = Esercizio::create([
         'condominio_id' => $condominio->id, 'nome' => 'Esercizio 2027', 'stato' => 'aperto',
         'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31',
@@ -516,7 +516,8 @@ test('«Saldo al» fuori da ogni esercizio si rifiuta con la frase sul campo', f
         app(UpdateCassaAction::class)->execute($cassa, datiModificaCassa($cassa, '1.000,00') + ['saldo_al' => '2030-03-01']);
         $this->fail('Doveva rifiutare una data fuori da ogni esercizio.');
     } catch (ValidationException $e) {
-        expect($e->errors())->toHaveKey('saldo_al');
+        // La data in gg/mm/aaaa e l'esercizio in corso, non «aperto» (1.13.0-beta.2).
+        expect($e->errors()['saldo_al'][0] ?? null)->toBe('Il 01/03/2030 non cade in nessun esercizio di questo condominio: scegli un giorno dell\'esercizio in corso.');
     }
     expect(apertureDi($cassa))->toBe(0);
 });
@@ -551,7 +552,8 @@ test('dalla pagina: «Saldo al» dentro l\'esercizio chiuso torna con l\'errore 
 
     $this->post(route('admin.gestionale.casse.store', $condominio->id), [
         'nome' => 'Cassa contanti', 'tipo' => 'contanti', 'saldo_iniziale' => '1.000,00', 'saldo_al' => '2026-06-01',
-    ])->assertSessionHasErrors('saldo_al');
+    ])->assertSessionHasErrors(['saldo_al' => 'Questa data cade nell\'esercizio «Esercizio 2026», bloccato: scegli un giorno dell\'anno in corso.']);
+    // La frase dice lo stato in parole, come le altre della 1.13 (scettico della tappa 2, B5): prima diceva «che è chiuso» e «l'esercizio aperto».
 
     expect(Cassa::where('condominio_id', $condominio->id)->where('nome', 'Cassa contanti')->exists())->toBeFalse();
 });

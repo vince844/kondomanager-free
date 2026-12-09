@@ -178,7 +178,8 @@ const pulsante = 'inline-flex h-8 items-center justify-center rounded-md border 
 
 <template>
     <div class="space-y-1.5" data-testid="scegli-la-delibera">
-        <span class="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+        <!-- Senza etichetta (`etichetta=""`) quando il campo ha già la sua sopra, come nella finestra della voce di spesa: due etichette lo spingevano giù. -->
+        <span v-if="etichetta" class="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400">
             {{ etichetta }}
             <SuggerimentoDellaI v-if="info" :testo="info" testid="i-delibera" />
         </span>

@@ -127,7 +127,7 @@ it('la nota dice che gli interessi e le spese vengono prima solo se l\'esercizio
     expect(\App\Services\Gestionale\FattiDellaNota::k4($s['e']->fresh())['frase'])->toStartWith(\App\Services\Gestionale\FattiDellaNota::K4_ACCESSORI);
 
     // Il 2027, con il 2026 chiuso: un versamento sulla rata 1, e nessun interesse o spesa addebitati nel 2027.
-    [$e27] = adbAnnoDopo($s, 'chiuso');
+    [$e27] = adbAnnoDopo($s, 'bloccato');
     $this->travelTo('2027-01-20 10:00:00');
     lcdIncassa($this, $s, 'Bianchi', [lcdQuota($s, 'Bianchi', 1) => 18000], '2027-01-20');
     expect(\App\Services\Gestionale\FattiDellaNota::k4($e27->fresh())['frase'])->toStartWith(\App\Services\Gestionale\FattiDellaNota::K4)

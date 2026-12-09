@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Gestionale\Movimenti;
 
+use App\Models\Esercizio;
 use App\Traits\OrdinaElenco;
 
 use App\Actions\Gestionale\Movimenti\ConfermaVersamentoF24Action;
@@ -241,7 +242,7 @@ class DelegaF24Controller extends Controller
             // Per la finestra «Versata fuori dal programma»: con la data in un esercizio chiuso, o fuori da ogni esercizio, l'uscita dalla banca non
             // si registra (`SegnaVersataFuoriF24Action::motivoUscitaNonRegistrabile`). La pagina lo dice prima; il server lo rifiuta comunque.
             'esercizi' => $condominio->esercizi()->orderBy('data_inizio')->get(['id', 'nome', 'stato', 'data_inizio', 'data_fine'])
-                ->map(fn ($e) => ['nome' => $e->nome, 'aperto' => $e->stato === 'aperto',
+                ->map(fn ($e) => ['nome' => $e->nome, 'aperto' => in_array($e->stato, Esercizio::SCRIVIBILI, true), 'stato' => $e->stato,
                     'dal' => $e->data_inizio?->toDateString(), 'al' => $e->data_fine?->toDateString()])
                 ->values()->all(),
             // La guida della scheda, con le soglie di legge come nello scadenzario.
@@ -270,10 +271,11 @@ class DelegaF24Controller extends Controller
      */
     public function genera(Condominio $condominio): RedirectResponse
     {
-        $esercizio = $this->esercizioCorrente($condominio);
+        // F01 (1.13.0-beta.2): le deleghe nascono nell'in corso; senza, si rifiuta, invece di ricadere sull'ultimo esercizio scritto, anche chiuso.
+        $esercizio = \App\Models\Esercizio::apertoPiuRecente((int) $condominio->id);
 
         if (! $esercizio) {
-            return back()->with($this->flashError('Nessun esercizio aperto: non si può calcolare lo scadenzario.'));
+            return back()->with($this->flashError((new \App\Exceptions\Gestionale\NessunEsercizioInCorsoException())->getMessage()));
         }
 
         try {
@@ -297,6 +299,11 @@ class DelegaF24Controller extends Controller
                 $deleghe->count() === 1 ? 'delega' : 'deleghe',
                 number_format($totale / 100, 2, ',', '.')
             )));
+
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // nel flash senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
 
         } catch (\Exception $e) {
             Log::error("Errore calcolo deleghe F24 per condominio {$condominio->id}: ".$e->getMessage());
@@ -355,6 +362,11 @@ class DelegaF24Controller extends Controller
 
         } catch (\DomainException $e) {
             return back()->withErrors(['versamento' => $e->getMessage()]);
+
+        } catch (\App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData $e) {
+            // Il rifiuto della data (1095, 1121 (e)) torna alla pagina sotto il suo codice (1125), prima del catch generico che lo farebbe una frase
+            // sotto «versamento» senza il codice (scettico della tappa 2, M2).
+            throw $e->perLaPagina();
 
         } catch (\Exception $e) {
             Log::error("Errore versamento delega F24 #{$delega->id}: ".$e->getMessage());
@@ -714,8 +726,8 @@ class DelegaF24Controller extends Controller
      * ritardo. Il terzo è quello che conta — una scadenza fiscale mancata costa sanzioni.
      *
      * «Da versare», «Scadute» e la prossima scadenza guardano le deleghe aperte di tutti gli esercizi. Il «Versato» è
-     * quello delle deleghe versate **dell'esercizio corrente**: la scrittura del versamento sta nell'esercizio della
-     * delega (`ConfermaVersamentoF24Action`), e le versate dei vecchi esercizi si vedono nello storico senza sommarsi.
+     * quello delle deleghe versate **dell'esercizio corrente**, per l'esercizio della delega: le versate dei vecchi esercizi si vedono nello
+     * storico senza sommarsi. Dalla 1.13.0-beta.2 la scrittura del versamento sta invece nell'esercizio della sua data (`ConfermaVersamentoF24Action`).
      */
     private function riepilogo($deleghe, $esercizio): array
     {

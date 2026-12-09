@@ -268,7 +268,7 @@ const isMobileItemExpanded = (title: string) => expandedMobileItems.value.has(ti
                                     :href="indirizzoEsercizi"
                                     class="self-start rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
                                 >
-                                    Nessun esercizio aperto
+                                    Nessun esercizio in corso
                                 </Link>
 
                                 <!-- MOBILE RIGHT NAV -->
@@ -358,7 +358,7 @@ const isMobileItemExpanded = (title: string) => expandedMobileItems.value.has(ti
                             title="Vai agli esercizi"
                             class="ml-1 flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-amber-200 bg-amber-50 px-2 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
                         >
-                            Nessun esercizio aperto
+                            Nessun esercizio in corso
                         </Link>
                     </nav>
                 </div>

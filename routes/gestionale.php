@@ -6,6 +6,7 @@
 use App\Http\Controllers\Gestionale\Controlli\ControlliPostImportController;
 use App\Http\Controllers\Gestionale\Casse\CassaController;
 use App\Http\Controllers\Gestionale\Dashboard\DashboardController;
+use App\Http\Controllers\Gestionale\Esercizi\AperturaEsercizioController;
 use App\Http\Controllers\Gestionale\Esercizi\EsercizioController;
 use App\Http\Controllers\Gestionale\Gestioni\GestioneController;
 use App\Http\Controllers\Gestionale\Immobili\Anagrafiche\ImmobileAnagraficaController;
@@ -284,8 +285,17 @@ Route::prefix('/gestionale/{condominio}')
         Route::put('/quote', [TabellaQuotaController::class, 'update'])->name('tabelle.quote.update');
     });
 
+    // «Apri il 2027» (1.13.0-beta.2, tappa 3): la pagina a passi e il clic. Prima della risorsa, perché `esercizi/apertura` non sia letto come un
+    // `{esercizio}`; il permesso è quello delle altre pagine degli esercizi.
+    Route::get('esercizi/apertura', [AperturaEsercizioController::class, 'show'])->name('esercizi.apertura');
+    Route::post('esercizi/apertura', [AperturaEsercizioController::class, 'store'])->name('esercizi.apertura.store');
+    // Il riepilogo dell'apertura in PDF (1154), conservato con l'esercizio aperto: dall'elenco degli esercizi e dalla riga verde dopo il clic.
+    Route::get('esercizi/{esercizio}/riepilogo-apertura', [AperturaEsercizioController::class, 'riepilogo'])->name('esercizi.apertura.riepilogo');
+
+    // «Nuovo esercizio» non c'è più (decisione 1216): il primo esercizio nasce con il condominio, l'anno dopo dal wizard, un anno passato solo
+    // dall'importazione. `create` resta con il suo nome e porta al wizard del condominio; `store` non c'è.
     Route::resource('esercizi', EsercizioController::class)
-        ->except(['show'])   // metodo mai scritto: vedi la nota su `palazzine`
+        ->except(['show', 'store'])   // `show`: metodo mai scritto, vedi la nota su `palazzine`
         ->parameters(['esercizi' => 'esercizio']);
     
     Route::resource('esercizi.gestioni', GestioneController::class)
@@ -294,6 +304,8 @@ Route::prefix('/gestionale/{condominio}')
             'esercizi' => 'esercizio',
             'gestioni' => 'gestione'
         ]);
+    // «Aggancia al 2027» (decisione 1161): dall'elenco delle gestioni di un esercizio che non è in corso, la gestione entra anche nell'esercizio in corso.
+    Route::post('esercizi/{esercizio}/gestioni/{gestione}/aggancio', [GestioneController::class, 'aggancio'])->name('esercizi.gestioni.aggancio');
     
     Route::resource('esercizi.piani-conti', PianoContiController::class)
         ->parameters([

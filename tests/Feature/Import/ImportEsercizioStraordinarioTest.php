@@ -162,7 +162,7 @@ it('preferisce l\'esercizio aperto quando più d\'uno copre quel periodo', funct
         'nome' => '2024/2025',
         'data_inizio' => '2024-11-01',
         'data_fine' => '2026-12-31',
-        'stato' => 'chiuso',
+        'stato' => 'bloccato',
     ]);
 
     [, $ctx] = importaEsercizio($c, straordinario('2026-01-01', '2026-12-31'));

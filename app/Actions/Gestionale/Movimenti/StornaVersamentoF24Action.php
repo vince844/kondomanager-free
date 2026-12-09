@@ -5,6 +5,7 @@
 
 namespace App\Actions\Gestionale\Movimenti;
 
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Enums\Fiscale\StatoDelegaF24;
 use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
@@ -90,9 +91,13 @@ class StornaVersamentoF24Action
             $data = $dataStorno ?? DateHelper::oggiUtente();
             $totale = (int) $delega->totale_debito;
 
+            // G12 (1.13.0-beta.2): lo storno va nell'esercizio della sua data, come il versamento (il terminato se cade lì, l'in corso al suo primo
+            // giorno se cade in un anno approvato o bloccato, 1096), non in quello della delega.
+            $dove = EsercizioDellaData::per((int) $delega->condominio_id, (string) $data);
+
             $storno = ScritturaContabile::create([
                 'condominio_id' => $delega->condominio_id,
-                'esercizio_id' => $delega->esercizio_id,
+                'esercizio_id' => $dove->esercizio->id,
                 // Come ogni altro storno del progetto (StornoIncassoRateAction,
                 // PagamentoFornitoreService::stornaPagamento): scrittura inversa collegata
                 // all'originale, mai soft-delete — è il contratto già scritto nel docblock di
@@ -102,7 +107,7 @@ class StornaVersamentoF24Action
                 'scrittura_padre_id' => $originale->id,
                 // Annotato oggi; la data dello storno è la data del fatto.
                 'data_registrazione' => DateHelper::oggiUtente(),
-                'data_competenza' => $data,
+                'data_competenza' => $dove->dataNelGiornale,
                 'causale' => "Storno versamento F24 — {$motivo}",
                 'tipo_movimento' => TipoMovimentoContabile::STORNO_PAGAMENTO_F24,
                 'stato' => 'registrata',
@@ -163,12 +168,13 @@ class StornaVersamentoF24Action
         }
         $approvata = \App\Models\Gestionale\RendicontoVersione::query()->where('esercizio_id', $esercizio->id)
             ->where('stato', \App\Models\Gestionale\RendicontoVersione::APPROVATA)->whereNotNull('data_delibera')->orderByDesc('numero')->first(['id', 'data_delibera']);
-        $chiuso = $esercizio->stato !== 'aperto';
+        // Gruppo D della tabella (1.13.0-beta.2): il terminato si corregge ancora; «chiuso» è l'approvato o il bloccato.
+        $chiuso = $esercizio->chiusoAllaScrittura();
         if (! $chiuso && $approvata === null) {
             return null;
         }
         $come = implode(', ', array_filter([
-            $chiuso ? 'che è chiuso' : null,
+            $chiuso ? 'che è '.$esercizio->stato : null,
             $approvata !== null ? 'con il rendiconto approvato il '.\Carbon\Carbon::parse($approvata->data_delibera)->format('d/m/Y') : null,
         ]));
 

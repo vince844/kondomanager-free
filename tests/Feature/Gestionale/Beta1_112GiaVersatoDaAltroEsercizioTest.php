@@ -214,6 +214,8 @@ it('Coda 438 — la voce con una riga del 2026 e una senza esercizio (scritta fu
 /**
  * Un fondo da € 2.000,00 su una gestione con il solo 2026 al momento dell'aggiornamento; il già versato di Ugo (€ 300,00) salvato prima della beta, senza
  * esercizio. La migrazione gira, poi la gestione si porta nel 2027 da «Modifica gestione» e si chiedono l'acconto del 2026 e il saldo del 2027.
+ * Dalla pagina del 2026 bloccato «Modifica gestione» si rifiuta (1.13.0-beta.2, decisione 1240): prima portava la gestione nel 2027. Adesso «Aggancia al
+ * 2027» dalla pagina del 2026, poi la scheda dalla pagina del 2027 con le date nuove.
  */
 function g112eFondoSuDueAnni($test, string $tipoGestione): array
 {
@@ -225,9 +227,10 @@ function g112eFondoSuDueAnni($test, string $tipoGestione): array
     $migration->up();
     $s['esercizio_dopo_la_migrazione'] = DB::table('contributi_versati')->where('target_id', $s['spesa']->id)->value('esercizio_id');
 
-    $s['es']['2026']->update(['stato' => 'chiuso']);
+    $s['es']['2026']->update(['stato' => 'bloccato']);
     $s['es']['2027'] = Esercizio::create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
-    $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $s['es']['2026'], $s['g']]), [
+    $test->actingAs($test->user)->post(route('admin.gestionale.esercizi.gestioni.aggancio', [$s['c'], $s['es']['2026'], $s['g']]))->assertSessionHasNoErrors();
+    $test->actingAs($test->user)->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $s['es']['2027'], $s['g']]), [
         'nome' => $s['g']->nome, 'descrizione' => 'Fondo', 'data_inizio' => '2026-01-01', 'data_fine' => '2027-12-31', 'tipo' => $tipoGestione,
     ])->assertSessionHasNoErrors();
     $s['es']['2026']->update(['stato' => 'aperto']);

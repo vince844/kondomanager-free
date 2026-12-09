@@ -138,6 +138,8 @@ class StorePagamentoFornitoreRequest extends FormRequest
     public function messages(): array
     {
         return [
+            // La data dopo oggi, con oggi in gg/mm/aaaa, non la frase generica (1.13.0-beta.2).
+            'data_pagamento.before_or_equal'             => 'La data del pagamento non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
             'allocazioni.required'                       => 'Seleziona almeno una fattura da pagare.',
             'allocazioni.min'                            => 'Seleziona almeno una fattura da pagare.',
             'allocazioni.*.importo_allocato_cents.min'   => 'L\'importo allocato deve essere almeno 1 centesimo.',

@@ -40,6 +40,8 @@ class PianoContiPrintController extends Controller
             ->where('piano_conto_id', $pianoConto->id)
             ->whereNull('parent_id')
             ->get();
+        // Decisione 1122: la distinta di un esercizio fotografato stampa il suo preventivo.
+        \App\Services\Gestionale\ImportoDellaVoce::sovrapponi($conti, $esercizio);
 
         // Ordinamento in PHP e non in SQL: il criterio "codice" deve confrontare in
         // modo naturale (A.2 prima di A.10) e spingere in fondo le voci senza codice,

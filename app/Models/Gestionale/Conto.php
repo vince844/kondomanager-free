@@ -65,7 +65,16 @@ class Conto extends Model
         'is_capitolo' => 'boolean',
         'richiede_gia_versato' => 'boolean',
     ];
-    
+
+    /**
+     * Decisione 1138: una voce nata dopo la fotografia del preventivo vale € 0,00 negli esercizi già fotografati, qualunque strada la crei (la scheda,
+     * le sopravvenienze, l'importazione, la gemella degli accessori). Un evento solo, perché una strada nuova non se ne dimentichi.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (Conto $voce) => \App\Services\Gestionale\ImportoDellaVoce::aZeroNegliEserciziFotografati($voce));
+    }
+
     /** * =========================================================================
      * I BINARI DI ROUTING (La Matrice Decisionale Ordinario vs Straordinario)
      * =========================================================================

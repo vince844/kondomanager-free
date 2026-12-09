@@ -5,6 +5,7 @@
 
 namespace App\Actions\Gestionale\Movimenti;
 
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Enums\Fiscale\StatoDelegaF24;
 use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
@@ -92,13 +93,17 @@ class ConfermaVersamentoF24Action
         }
         $cassaId = $cassaDelConto === null ? $cassaId : (int) $cassaDelConto;
 
+        // G03 (1.13.0-beta.2): il versamento va nell'esercizio della sua data, non in quello della delega: il terminato se cade lì, l'in corso al suo
+        // primo giorno se cade in un anno approvato o bloccato (1096), il rifiuto oltre la fine dell'in corso (1095).
+        $dove = EsercizioDellaData::per((int) $delega->condominio_id, (string) $dataVersamento);
+
         $scrittura = ScritturaContabile::create([
             'condominio_id' => $delega->condominio_id,
             'gestione_id' => $this->gestioneDeiPagamenti($delega),
-            'esercizio_id' => $delega->esercizio_id,
+            'esercizio_id' => $dove->esercizio->id,
             // Annotata oggi, con la data del versamento come data del fatto: il registro confronta le due (i trenta giorni).
             'data_registrazione' => DateHelper::oggiUtente(),
-            'data_competenza' => $dataVersamento,
+            'data_competenza' => $dove->dataNelGiornale,
             'causale' => $this->causale($delega),
             'tipo_movimento' => TipoMovimentoContabile::PAGAMENTO_F24,
             'stato' => 'registrata',

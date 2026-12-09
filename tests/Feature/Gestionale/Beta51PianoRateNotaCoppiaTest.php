@@ -393,3 +393,27 @@ it('O-172-12b — coppia assorbita e credito di Ugo usato in compensazione: la c
         ->and($nota['testo'])->not->toContain('già a debito di')
         ->and($nota['testo'])->not->toContain('nulla di non pagato');
 });
+
+it('1.13.0-beta.2, decisione 1232 (2): la stessa nota a schema per l\'estratto conto, con il residuo in evidenza e la coppia accanto; il testo resta per la stampa', function () {
+    [$s, $nota] = b51nNotaOrdinaria($this);
+    $unita = \App\Models\Immobile::find(DB::table('subentri')->where('id', $nota['subentro_id'])->value('immobile_id'));
+
+    expect($nota['schema'])->toBe([
+        'titolo'    => $unita->nome . ': chi risponde anche per chi ha venduto',
+        'riga'      => 'Per il ' . explode(' e ', $nota['esercizi'])[1] . ' e il ' . explode(' e ', $nota['esercizi'])[0]
+            . ' il condominio può chiedere a Acquirente Elsa ciò che Venditore Ugo non ha pagato su questa unità (art. 63, co. 4, disp. att. c.c.)',
+        'oggi'      => 'Oggi: € 394,52 non pagati',
+        'dettaglio' => '€ 1.200,00 nelle rate, di cui € 805,48 già a debito di Acquirente Elsa con il conguaglio del 1 maggio 2026',
+        'note'      => null,
+        'regresso'  => 'Chi paga per l\'altro se lo fa rendere, salvo accordi diversi nell\'atto.',
+    ])->and($nota['testo'])->toContain('risponde in solido');
+});
+
+it('1.13.0-beta.2, decisione 1232 (1): la scheda del credito sa di quale passaggio è il conguaglio, e in quale esercizio stanno i saldi', function () {
+    [$s] = b51nNotaOrdinaria($this);
+    $netto = app(\App\Services\Gestionale\CreditoService::class)->nettoDellaPersona((int) $s['c']->id, (int) $s['a']->id);
+
+    expect($netto['conguaglio_cents'])->not->toBe(0)
+        ->and($netto['conguaglio_origine']['frase'])->toBe('Conguaglio della vendita del 01/05/2026')
+        ->and($netto['conguaglio_origine']['nei_saldi'])->toBeString();
+});

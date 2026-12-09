@@ -223,7 +223,9 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
     header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Stato' }),
     size: 110,
     cell: ({ row }) => {
-      const stato = row.getValue('stato') as string
+      // Stornato con il predicato del server (1.13.0-beta.2): l'originale che resta «registrata» in un anno approvato o bloccato si
+      // legge «Stornato» come quello «annullata».
+      const stato = row.original.stornato ? 'annullata' : row.getValue('stato') as string
 
       const config: Record<string, { label: string; class: string; icon: any }> = {
         registrata: {

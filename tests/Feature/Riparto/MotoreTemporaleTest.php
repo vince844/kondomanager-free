@@ -647,7 +647,7 @@ it('critico S4 — una gestione riusata su un esercizio successivo senza spostar
         'b' => ['unita' => 1, 'ruolo' => 'proprietario', 'quota' => 100, 'dal' => '2026-03-01'],
     ], [1 => 1000.0], ['gestione_dal' => '2025-01-01', 'gestione_al' => '2025-12-31']);
     // Anche il 2025 è agganciato alla stessa gestione: senza l'indirizzo l'esercizio del piano va dedotto.
-    $e2025 = Esercizio::create(['condominio_id' => $s['condominio']->id, 'nome' => 'Esercizio 2025', 'stato' => 'chiuso', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
+    $e2025 = Esercizio::create(['condominio_id' => $s['condominio']->id, 'nome' => 'Esercizio 2025', 'stato' => 'bloccato', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31']);
     legaAEsercizio($e2025, $s['gestione']->id);
 
     // Con l'esercizio dall'indirizzo: gradino «esercizio» 2026, non «gestione» 2025.

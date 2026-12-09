@@ -5,6 +5,8 @@
 
 namespace App\Services\Gestionale;
 
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
+use App\Services\Gestionale\ImportoDellaVoce;
 use App\Helpers\DateHelper;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
@@ -33,8 +35,44 @@ use Illuminate\Support\Facades\Log;
 
 class FatturaPassivaService
 {
+    /**
+     * Il giorno della scrittura della fattura (1.13.0-beta.2, G18 e FP01). L'esercizio lo sceglie l'amministratore fra l'in corso e il terminato (1097);
+     * la data è quella del documento portata dentro il periodo dell'esercizio scelto:
+     * - la data cade nell'esercizio scelto: la data, o il giorno che dice il servizio (`EsercizioDellaData`), cioè il primo giorno dell'in corso se cade
+     *   in un anno approvato o bloccato (1096) o prima del primo esercizio, come la pregressa (1111);
+     * - la fattura tardiva, con la data dopo la fine dell'esercizio scelto: la fine del «Costo maturato» se cade nel periodo, altrimenti l'ultimo giorno
+     *   dell'esercizio (1103);
+     * - la data prima dell'inizio dell'esercizio scelto: il suo primo giorno (1096).
+     * Il servizio rifiuta la data oltre la fine dell'in corso (1095) e il condominio senza in corso (1121 (e)), prima di ogni scelta.
+     */
+    public static function giornoNelGiornale(int $condominioId, int $esercizioId, string|\DateTimeInterface $dataDocumento, ?string $competenzaAl): string
+    {
+        $esito = EsercizioDellaData::per($condominioId, $dataDocumento);
+        if ((int) $esito->esercizio->id === $esercizioId) {
+            return $esito->dataNelGiornale;
+        }
+
+        $scelto = \App\Models\Esercizio::query()->where('condominio_id', $condominioId)->findOrFail($esercizioId);
+        $dal = $scelto->data_inizio->toDateString();
+        $al = $scelto->data_fine->toDateString();
+        $giorno = $esito->dataDelDocumento;
+        if ($giorno > $al) {
+            $maturato = $competenzaAl !== null ? substr($competenzaAl, 0, 10) : null;
+
+            return $maturato !== null && $maturato >= $dal && $maturato <= $al ? $maturato : $al;
+        }
+
+        return max($giorno, $dal);
+    }
+
     public function registraFattura(array $data, int $condominioId, ?UploadedFile $file = null, ?int $stornoDellaFatturaId = null): FatturaPassiva
     {
+        // La nota di uno storno che resta nell'esercizio della sua fattura (un anno terminato o in corso) ne è lo specchio: la gestione è quella su cui la
+        // fattura è già scritta lì, e la regola non la ferma, anche nei dati di prima dove l'esercizio non ha la gestione.
+        if (! self::eLoSpecchioDellaFattura($stornoDellaFatturaId, $data['esercizio_id'] ?? null)) {
+            self::rifiutaGestioneFuoriDallEsercizio($data['gestione_id'] ?? null, $data['esercizio_id'] ?? null);
+        }
+
         return DB::transaction(function () use ($data, $condominioId, $file, $stornoDellaFatturaId) {
 
             $fornitore = Fornitore::with('referenti')->findOrFail($data['fornitore_id']);
@@ -453,23 +491,31 @@ class FatturaPassivaService
                         continue;
                     }
 
-                    $importoPrecedente = (int) $contoDaAggiornare->importo;
+                    // Decisione 1122: per una fattura di un esercizio fotografato la rata integrativa alza la fotografia di quell'esercizio, con le sole
+                    // sue fatture, e `conti.importo` (il preventivo dell'esercizio dopo) resta com'è. Lo storno la riporta indietro.
+                    $fotografia = $fattura->esercizio_id !== null ? ImportoDellaVoce::fotografia((int) $fattura->esercizio_id, [(int) $contoId]) : [];
+                    $nellaFotografia = array_key_exists((int) $contoId, $fotografia);
+                    $importoPrecedente = $nellaFotografia ? $fotografia[(int) $contoId] : (int) $contoDaAggiornare->importo;
 
                     $spesoRealeTotale = (int) DB::table('righe_fattura')
                         ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
                         ->where('righe_fattura.conto_id', $contoId)
                         ->where('fatture_passive.is_pregresso', false)
-                        ->when($ambito === ContributoVersato::AMBITO_ESERCIZIO, fn ($q) => $q->where('fatture_passive.esercizio_id', $fattura->esercizio_id))
+                        ->when($ambito === ContributoVersato::AMBITO_ESERCIZIO || $nellaFotografia, fn ($q) => $q->where('fatture_passive.esercizio_id', $fattura->esercizio_id))
                         ->selectRaw('COALESCE(SUM(righe_fattura.importo_imponibile + righe_fattura.importo_iva), 0) as tot')
                         ->value('tot');
 
                     if ($spesoRealeTotale > abs($importoPrecedente)) {
-                        $contoDaAggiornare->importo = $spesoRealeTotale;
-                        $contoDaAggiornare->save();
+                        if ($nellaFotografia) {
+                            ImportoDellaVoce::scriviNellaFotografia((int) $fattura->esercizio_id, (int) $contoId, $spesoRealeTotale);
+                        } else {
+                            $contoDaAggiornare->importo = $spesoRealeTotale;
+                            $contoDaAggiornare->save();
+                        }
                         $bumpRegistrati[] = [
                             'conto_id' => $contoId,
                             'importo_precedente_cents' => $importoPrecedente,
-                        ];
+                        ] + ($nellaFotografia ? ['fotografia_esercizio_id' => (int) $fattura->esercizio_id] : []);
                     }
                 }
 
@@ -565,7 +611,8 @@ class FatturaPassivaService
                     $data['gestione_id'],
                     $fornitore->id,
                     $logLegale,
-                    $coperturaDalFondo ? 0 : $eccedenzaCents
+                    $coperturaDalFondo ? 0 : $eccedenzaCents,
+                    $fattura->esercizio_id !== null ? (int) $fattura->esercizio_id : null
                 );
 
                 if ($coperturaDalFondo) {
@@ -612,7 +659,9 @@ class FatturaPassivaService
                 'esercizio_id' => $data['esercizio_id'],
                 'gestione_id' => $data['gestione_id'] ?? null,
                 'data_registrazione' => DateHelper::oggiUtente(),
-                'data_competenza' => $fattura->data_documento,
+                // La nota dello storno porta il giorno che il suo storno ha già chiesto al servizio (G19).
+                'data_competenza' => $data['giorno_nel_giornale']
+                    ?? self::giornoNelGiornale($condominioId, (int) $data['esercizio_id'], $fattura->data_documento, $data['competenza_al'] ?? null),
                 'numero_protocollo' => $fattura->numero_protocollo,
                 'causale' => ($isPregresso ? '[PREGRESSO] ' : '')."Ft. {$data['numero_documento']} - {$fornitore->ragione_sociale}",
                 'tipo_movimento' => 'fattura_acquisto',
@@ -1023,8 +1072,10 @@ class FatturaPassivaService
             }
         }
         // Una voce della riga presa resta «a € 0» per il piano anche se ha preso una cifra in un altro piano: la riga resta presa finché il piano c'è.
+        // L'importo delle voci è quello dell'esercizio della fattura, come per le righe già scritte (decisione 1138).
         $vociPrese = $righePrima->whereIn('id', $prese)->pluck('conto_id')->map(fn ($id) => (int) $id)->all();
-        $aZeroDopo = $mistaDopo ? [] : array_values(array_unique(array_merge(VoceFuoriDalPreventivo::vociAZero($sulleVociDopo),
+        $aZeroDopo = $mistaDopo ? [] : array_values(array_unique(array_merge(VoceFuoriDalPreventivo::vociAZero($sulleVociDopo,
+            $fattura->esercizio_id === null ? null : (int) $fattura->esercizio_id),
             array_intersect($sulleVociDopo, $vociPrese))));
         if (($prese !== []) === ($aZeroDopo !== [])) {
             return null;
@@ -1048,6 +1099,38 @@ class FatturaPassivaService
 
         return $dove . $cosa . '. Il programma non sa quali righe il piano chiedeva: togli prima la fattura dal piano (in un piano delle fatture una fattura sola '
             . 'non si stacca: elimina il piano dalla sua pagina), ' . $dopo . '; le altre fatture del piano, se ce ne sono, tornano disponibili per un piano nuovo.';
+    }
+
+    /**
+     * Coda 981 (decisione 1190): la regola «la gestione non è dell'esercizio» sta anche qui, non solo nelle richieste (`PerimetroFattura`). Lo storno, e
+     * ogni altra strada che chiama il servizio direttamente, non scrive su una gestione che l'esercizio non ha; una gestione senza esercizi resta ammessa,
+     * come nel modulo. La frase è quella delle pagine (`VoceDellaGestione::fraseFuoriDallEsercizio`, Coda 982), sotto `gestione_id`.
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    private static function rifiutaGestioneFuoriDallEsercizio(mixed $gestioneId, mixed $esercizioId): void
+    {
+        $gestione = filter_var($gestioneId, FILTER_VALIDATE_INT);
+        $esercizio = filter_var($esercizioId, FILTER_VALIDATE_INT);
+        if ($gestione === false || $esercizio === false) {
+            return;
+        }
+        if (($rifiuto = VoceDellaGestione::rifiutoPerLaFattura($gestione, $esercizio)) !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['gestione_id' => $rifiuto]);
+        }
+    }
+
+    /** La nota di uno storno nello stesso esercizio della scrittura della sua fattura (Coda 981). */
+    private static function eLoSpecchioDellaFattura(?int $stornoDellaFatturaId, mixed $esercizioId): bool
+    {
+        $esercizio = filter_var($esercizioId, FILTER_VALIDATE_INT);
+        if ($stornoDellaFatturaId === null || $esercizio === false) {
+            return false;
+        }
+        $dellaFattura = DB::table('fattura_scrittura as fs')->join('scritture_contabili as sc', 'sc.id', '=', 'fs.scrittura_contabile_id')
+            ->where('fs.fattura_passiva_id', $stornoDellaFatturaId)->where('sc.tipo_movimento', 'fattura_acquisto')->orderBy('sc.id')->value('sc.esercizio_id');
+
+        return $dellaFattura !== null && (int) $dellaFattura === $esercizio;
     }
 
     /**
@@ -1119,8 +1202,9 @@ class FatturaPassivaService
         }
 
         $statoEsercizio = DB::table('esercizi')->where('id', $fattura->esercizio_id)->value('stato');
-        if ($statoEsercizio === 'chiuso') {
-            return $viaStorno('La fattura appartiene a un esercizio chiuso');
+        if (\App\Models\Esercizio::statoChiusoAllaScrittura($statoEsercizio)) {
+            // G20, X03: nel terminato si modifica ancora; in un anno approvato o bloccato si storna (tabella stato × azione).
+            return $viaStorno("La fattura appartiene a un esercizio {$statoEsercizio}");
         }
 
         if ($fattura->is_pregresso) {
@@ -1174,6 +1258,34 @@ class FatturaPassivaService
     }
 
     /**
+     * Perché la fattura non cambia esercizio nella modifica (1.13.0-beta.2, decisione 1097): si sposta solo una fattura
+     * senza pagamenti registrati e non messa in un piano rate, nemmeno in bozza. Il pagamento sta nell'esercizio della sua data e il piano nel suo: con la
+     * fattura in un altro anno, il pagamento chiuderebbe un debito che quell'anno non ha più, e il piano chiederebbe una spesa di un altro rendiconto. Il
+     * pagamento stornato non conta più: dopo lo storno la fattura è di nuovo aperta. Null quando si sposta.
+     */
+    public static function motivoBloccoSpostamento(FatturaPassiva $fattura): ?string
+    {
+        $documento = $fattura->tipo_documento === 'nota_credito' ? 'La nota di credito' : 'La fattura';
+        if ($fattura->stato_pagamento !== StatoPagamentoFattura::APERTA) {
+            return $fattura->tipo_documento === 'nota_credito'
+                ? 'La nota di credito è già usata in un pagamento: storna il pagamento, poi spostala.'
+                : 'La fattura ha già pagamenti: stornali, poi spostala.';
+        }
+
+        $piano = DB::table('piano_rate_fatture')->join('piani_rate', 'piani_rate.id', '=', 'piano_rate_fatture.piano_rate_id')
+            ->where('piano_rate_fatture.fattura_passiva_id', $fattura->id)->orderBy('piani_rate.id')->value('piani_rate.nome')
+            // La spesa di una riga già chiesta con un addebito o divisa in un piano (`righe_riparto.riga_fattura_id`): anche quella sta nel piano.
+            ?? DB::table('righe_riparto')->join('righe_fattura', 'righe_fattura.id', '=', 'righe_riparto.riga_fattura_id')
+                ->join('piani_rate', 'piani_rate.id', '=', 'righe_riparto.piano_rate_id')
+                ->where('righe_fattura.fattura_passiva_id', $fattura->id)->orderBy('piani_rate.id')->value('piani_rate.nome');
+        if ($piano !== null) {
+            return "{$documento} è nel piano rate «{$piano}»: toglila dal piano, poi spostala.";
+        }
+
+        return null;
+    }
+
+    /**
      * Aggiorna una fattura passiva aperta, ricreando le scritture contabili.
      *
      * Permessa solo per fatture ordinarie completamente aperte (nessun pagamento,
@@ -1195,6 +1307,22 @@ class FatturaPassivaService
      */
     public function aggiornaFattura(FatturaPassiva $fattura, array $data): FatturaPassiva
     {
+        // L'esercizio scelto nella modifica (decisione 1097): l'in corso o il terminato, se la fattura si sposta (`motivoBloccoSpostamento`). Senza la
+        // chiave resta il suo. Prima delle altre regole, così la frase dice che cosa fare per spostarla.
+        $esercizioScelto = isset($data['esercizio_id']) && $data['esercizio_id'] !== '' ? (int) $data['esercizio_id'] : (int) $fattura->esercizio_id;
+        if ($esercizioScelto !== (int) $fattura->esercizio_id) {
+            $motivo = self::motivoBloccoSpostamento($fattura)
+                ?? (\App\Models\Esercizio::query()->where('condominio_id', $fattura->condominio_id)->whereKey($esercizioScelto)
+                    ->whereIn('stato', \App\Models\Esercizio::SCRIVIBILI)->exists()
+                    ? null : 'La fattura si sposta solo nell\'esercizio in corso o in quello terminato del condominio.');
+            if ($motivo !== null) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['esercizio_id' => $motivo]);
+            }
+        }
+
+        // Coda 981: la gestione del modulo deve essere dell'esercizio scelto, come nella richiesta (`UpdateFatturaRequest`).
+        self::rifiutaGestioneFuoriDallEsercizio($data['gestione_id'] ?? null, $esercizioScelto);
+
         if ($motivo = $this->motivoBloccoModifica($fattura)) {
             throw new FatturaModificaVietataException($motivo);
         }
@@ -1216,7 +1344,7 @@ class FatturaPassivaService
         // Le scelte dei passaggi già in una coppia: se la modifica le toglie, la coppia nei saldi resta, e la pagina lo dice dopo il salvataggio.
         $nelleCoppie = self::scelteNelleCoppie((int) $fattura->id);
         $this->scelteDelPassaggioTolte = [];
-        $aggiornata = DB::transaction(fn () => tap(RegistroModifiche::durante(GestiDelRegistro::fatturaModificata($fattura), function () use ($fattura, $data, $dataScadenzaBefore, $importoBefore) {
+        $aggiornata = DB::transaction(fn () => tap(RegistroModifiche::durante(GestiDelRegistro::fatturaModificata($fattura), function () use ($fattura, $data, $dataScadenzaBefore, $importoBefore, $esercizioScelto) {
 
             // Il netto della fattura che questa nota rettifica, prima della modifica (Coda 165). `false`: non serve.
             // L'importo della nota prima della modifica: il tetto di una nota contestata scatta solo se cresce (W3).
@@ -1231,7 +1359,13 @@ class FatturaPassivaService
             $riduzioniPrima = $fattura->tipo_documento === 'nota_credito'
                 ? self::riduzioniPerUnita($fattura->righe->map(fn ($r) => $r->only(['immobile_id', 'importo_imponibile', 'importo_iva']))->all(), -1)
                 : [];
-            $scritture = $fattura->scritture;
+            // Solo le scritture della fattura (la competenza): quelle di un pagamento stornato restano legate, perché sono del pagamento e del suo storno.
+            // Prima si toglievano tutte, e dopo lo storno di un pagamento la modifica cadeva sulla chiave del pagamento («stornali, poi spostala»).
+            $scritture = $fattura->scritture->filter(function ($sc) {
+                $tipo = $sc->pivot->tipo ?? null;
+
+                return ($tipo instanceof \BackedEnum ? $tipo->value : $tipo) === \App\Enums\TipoAllocazioneFattura::COMPETENZA->value;
+            })->unique('id')->values();
 
             // Coda 687 (decisione 507): la gestione e il segno «Fuori preventivo» si leggono prima di cancellare scritture e righe. Fino alla 1.12.0-beta.11
             // la gestione arrivava solo dal modulo, che partiva dall'ordinaria (prova B4), e il segno si scriveva sempre spento (prova B1): una fattura della
@@ -1248,8 +1382,10 @@ class FatturaPassivaService
             $vociPresePrima = DB::table('righe_fattura')->where('fattura_passiva_id', $fattura->id)
                 ->where(fn ($q) => VoceFuoriDalPreventivo::prese($q))->pluck('conto_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 
-            $fattura->scritture()->detach();
+            $fattura->scritture()->detach($scritture->pluck('id')->all());
 
+            // Le righe si cancellano in blocco, senza gli eventi: la guardia si chiede qui, prima (1.13.0-beta.2, A4).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture($scritture->pluck('id'), 'le scritture della fattura modificata');
             foreach ($scritture as $scrittura) {
                 $scrittura->righe()->delete();
                 $scrittura->forceDelete();
@@ -1270,6 +1406,8 @@ class FatturaPassivaService
                 'modalita_pagamento' => $data['modalita_pagamento'],
                 'iban_fornitore' => $data['iban_fornitore'] ?? null,
                 'conto_corrente_id' => $data['conto_corrente_id'] ?? $fattura->conto_corrente_id,
+                // L'esercizio scelto (decisione 1097): le scritture tolte qui sopra si rifanno lì, al giorno di `giornoNelGiornale`.
+                'esercizio_id' => $esercizioScelto,
             ]);
 
             // 4. Ricalcola imponibile, IVA e ritenuta dalle nuove righe
@@ -1525,7 +1663,8 @@ class FatturaPassivaService
                 'esercizio_id' => $fattura->esercizio_id,
                 'gestione_id' => $gestioneId,
                 'data_registrazione' => DateHelper::oggiUtente(),
-                'data_competenza' => $fattura->data_documento,
+                'data_competenza' => self::giornoNelGiornale((int) $fattura->condominio_id, (int) $fattura->esercizio_id, $fattura->data_documento,
+                    $fattura->competenza_al?->toDateString()),
                 'numero_protocollo' => $fattura->numero_protocollo, // immutabile
                 'causale' => "Ft. {$fattura->numero_documento} - {$fornitore->ragione_sociale} [modifica]",
                 'tipo_movimento' => 'fattura_acquisto',
@@ -1834,9 +1973,15 @@ class FatturaPassivaService
     /**
      * Metodo Helper: Crea un Capitolo (Conto) al volo per gestire le Sopravvenienze COMUNI. Pubblico dalla Coda 743: il ripianamento del debito ereditato
      * (`RipianamentoDelDeficit`) crea la sua voce come l'eccedenza di una pregressa.
+     *
+     * `$esercizioId` è l'esercizio della fattura: se ha la fotografia del preventivo, l'importo va nella fotografia di quell'esercizio e in `conti` (il
+     * preventivo dell'esercizio dopo) la voce nasce a € 0,00 (decisioni 1122 (1) e 1138; scettico della tappa 2, B8).
      */
-    public function creaContoDinamicoSopravvenienza(int $condominioId, int $gestioneId, int $fornitoreId, array $logLegale, int $importoCent = 0): int
+    public function creaContoDinamicoSopravvenienza(int $condominioId, int $gestioneId, int $fornitoreId, array $logLegale, int $importoCent = 0, ?int $esercizioId = null): int
     {
+        $nellaFotografia = $esercizioId !== null && $importoCent !== 0 && ImportoDellaVoce::haLaFotografia($esercizioId)
+            && DB::table('esercizio_gestione')->where('esercizio_id', $esercizioId)->where('gestione_id', $gestioneId)->exists();
+
         $pianoConto = PianoConto::where('gestione_id', $gestioneId)->first();
         if (! $pianoConto) {
             throw new \Exception('Nessun Piano dei Conti trovato per la gestione ID: '.$gestioneId);
@@ -1880,7 +2025,7 @@ class FatturaPassivaService
             'default_fornitore_id' => $fornitoreId,
             'nome' => $logLegale['nome_voce'] ?? 'Spesa Imprevista',
             'tipo' => 'spesa',
-            'importo' => $importoCent,
+            'importo' => $nellaFotografia ? 0 : $importoCent,
             'tipo_ripartizione' => $logLegale['tipo_ripartizione'] ?? 'millesimale',
             'origine_decisionale' => $logLegale['origine_decisionale'] ?? 'gestione_corrente',
             'is_tecnico' => true,
@@ -1892,6 +2037,13 @@ class FatturaPassivaService
             ])),
             'conto_contabile_id' => $contoContabileSopravvenienza->id,
         ]);
+
+        // L'evento `created` della voce ha scritto € 0,00 nelle fotografie della gestione (1138): in quella dell'esercizio della fattura va l'importo.
+        if ($nellaFotografia && ! ImportoDellaVoce::scriviNellaFotografia($esercizioId, (int) $nuovoConto->id, $importoCent)) {
+            // La riga la scrive l'evento `created`; se mancasse, la si scrive qui: l'importo sta nella fotografia, non in `conti`.
+            DB::table('fotografie_del_preventivo')->insertOrIgnore(['esercizio_id' => $esercizioId, 'conto_id' => (int) $nuovoConto->id, 'importo' => $importoCent,
+                'created_at' => now(), 'updated_at' => now()]);
+        }
 
         if (($logLegale['tipo_ripartizione'] ?? 'millesimale') === 'millesimale' && ! empty($logLegale['tabella_millesimale_id'])) {
             $contoTabellaId = DB::table('conto_tabella_millesimale')->insertGetId([

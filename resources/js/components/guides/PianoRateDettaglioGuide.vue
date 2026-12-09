@@ -303,13 +303,15 @@ defineEmits(['update:open']);
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
                             <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                             <div class="space-y-1 text-xs text-amber-900 dark:text-amber-200">
-                                <p><strong>Il recupero non è automatico.</strong> La voce che ha ceduto fondi
-                                resta scoperta di quell'importo — nessun «conguaglio di fine anno» la sistema
-                                da sola, quella funzione non esiste ancora nel programma.</p>
+                                <p><strong>Il recupero non è automatico.</strong> La voce che ha ceduto fondi resta scoperta di quell'importo.</p>
+                                <!-- Decisione 1159 (c) (1.13.0-beta.2): dopo l'apertura il residuo lo recupera il conguaglio (al futuro, 1157). -->
                                 <ul class="ml-4 list-disc space-y-1">
-                                    <li>Il residuo compare come voce da finanziare la prossima volta che ricalcoli questo piano o ne crei
-                                    uno nuovo, con l'etichetta <strong>«Da Sposta Spesa»</strong> che ricorda da dove viene.</li>
-                                    <li>Se non generi mai quel piano successivo, quel denaro non verrà mai richiesto a nessuno.</li>
+                                    <li>Finché l'esercizio è in corso, il residuo compare come voce da finanziare la prossima volta che ricalcoli questo piano o ne crei
+                                    uno nuovo nello stesso esercizio, con l'etichetta <strong>«Da Sposta Spesa»</strong> che ricorda da dove viene.</li>
+                                    <li>Prima del clic, «Apri il nuovo esercizio» dice per ogni voce la parte del preventivo che nessun piano chiede.</li>
+                                    <li>Dopo l'apertura del nuovo esercizio il residuo non si mette più a rate: lo recupererà il conguaglio, quando si approverà il
+                                    rendiconto, da chi era condòmino in quell'anno.</li>
+                                    <li>Non entra nel preventivo del nuovo esercizio: lo pagherebbero i condòmini dell'anno dopo.</li>
                                 </ul>
                             </div>
                         </div>
@@ -478,8 +480,7 @@ defineEmits(['update:open']);
                                 compensazione (anche per pagare un'altra rata) o rimborsato: va prima stornato quel movimento.
                             </p>
                             <p class="mt-2">
-                                Senza un esercizio aperto l'emissione non si annulla, come non si emette: apri l'esercizio, o riaprilo da «Esercizi»,
-                                poi annulla l'emissione.
+                                Senza un esercizio in corso l'emissione non si annulla, come non si emette.
                             </p>
                             <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
                                 <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">

@@ -158,10 +158,17 @@ test('un numero documento uguale ma in un esercizio diverso non viene bloccato',
     $ctx = setupContabile();
     [$condominio, $esercizio, $gestione, $fornitore, $capitolo] = $ctx;
 
+    // Dalla 1.13.0-beta.2 due esercizi in corso non stanno insieme (scettico della tappa 1, B3; decisione 1093): l'altro è il 2025, terminato, che
+    // riceve ancora le fatture con la sua data.
     $esercizioAltro = Esercizio::factory()->create([
         'condominio_id' => $condominio->id,
-        'stato'         => 'aperto',
+        'nome'          => 'Esercizio 2025',
+        'data_inizio'   => '2025-01-01',
+        'data_fine'     => '2025-12-31',
+        'stato'         => 'terminato',
     ]);
+    // Coda 981: la regola «la gestione non è dell'esercizio» è anche nel servizio, e la gestione ordinaria è di tutti e due gli esercizi.
+    $esercizioAltro->gestioni()->attach($gestione->id, ['attiva' => true]);
 
     $ctxAltro = $ctx;
     $ctxAltro[1] = $esercizioAltro;

@@ -27,6 +27,8 @@ import {
     AIUTO, ARANCIO, CONTENUTO, CORPO, GRUPPO, menuFuoriDallaFinestra, PIEDE, PULSANTI, restaSeNelMenu, RIEPILOGO, TESTA, TITOLO_GRUPPO,
 } from '@/components/assemblee/verbale/finestra';
 import { usePermission } from '@/composables/permissions';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { oggiLocale } from '@/lib/giorno';
 import { ritenuteDellaDelega, motivoUscitaNonRegistrabile, type EsercizioDellaFinestra } from '@/lib/gestionale/f24/versataFuori';
@@ -190,6 +192,8 @@ const sceltaUscita = (attiva: boolean) => ['min-h-8 rounded-md px-3 py-1 text-sm
                 <p v-if="form.errors.stato_delega || form.errors.versata_fuori || errore" class="pb-3 text-xs text-rose-700 dark:text-rose-400" data-testid="errore-finestra">
                     {{ form.errors.stato_delega || form.errors.versata_fuori || errore }}
                 </p>
+                <!-- Il rifiuto «apri il 2027» (decisione 1125): l'uscita con una data oltre la fine dell'esercizio in corso. Il riquadro comune, con il pulsante. -->
+                <RifiutoEsercizioDaAprire solo-rifiuto class="mb-3" :errore="fraseDaAprire(form.errors)" :condominio-id="condominioId" />
             </div>
 
             <div :class="PIEDE">

@@ -9,9 +9,9 @@ use App\Helpers\DateHelper;
 use App\Enums\TipoMovimentoContabile;
 use App\Exceptions\Gestionale\RegolazioneImmediataNonAmmessaException;
 use App\Models\Condominio;
-use App\Models\Esercizio;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Gestionale\DoubleEntryValidator;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Services\Gestionale\VoceNelloStorno;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -61,23 +61,13 @@ class StornaRegolazioneImmediataAction
 
         return DB::transaction(function () use ($scrittura, $condominio, $motivo) {
 
+            // Dove va lo storno: sempre dall'esercizio della data, con la data dell'originale (non ha natura: è la correzione di un errore). Nel suo
+            // anno se è in corso o terminato; se è approvato o bloccato, nell'in corso al suo primo giorno (decisione 1096; tappa 2, la regola della
+            // data per gli storni; tabella stato × azione, righe G09 e G11). Un rifiuto del servizio arriva alla pagina con il suo codice (1125).
             $esercizioOriginale = $scrittura->esercizio;
-            $crossEsercizio = false;
-            $esercizioTarget = $esercizioOriginale;
-
-            if (! $esercizioOriginale || $esercizioOriginale->stato === 'chiuso') {
-                // L'esercizio aperto: con due aperti il più recente (Coda 646, decisione 707 (4), `HasEsercizio`), non il primo che il database restituisce.
-                $esercizioTarget = Esercizio::apertoPiuRecente((int) $condominio->id);
-
-                if (! $esercizioTarget) {
-                    throw new RegolazioneImmediataNonAmmessaException(
-                        "L'esercizio della registrazione è chiuso e non esiste un esercizio "
-                        .'aperto in cui appoggiare lo storno.'
-                    );
-                }
-
-                $crossEsercizio = true;
-            }
+            $dove = EsercizioDellaData::perLoStorno((int) $condominio->id, null, $scrittura->data_competenza?->format('Y-m-d'));
+            $esercizioTarget = $dove->esercizio;
+            $crossEsercizio = (int) $esercizioTarget->id !== (int) $scrittura->esercizio_id;
 
             $causale = $crossEsercizio
                 ? sprintf(
@@ -92,11 +82,8 @@ class StornaRegolazioneImmediataAction
                 'gestione_id' => $scrittura->gestione_id,
                 'scrittura_padre_id' => $scrittura->id,
                 'data_registrazione' => DateHelper::oggiUtente(),
-                // La regola dello storno di un incasso: un errore si annulla alla data dell'originale nello stesso esercizio; in un esercizio diverso
-                // (l'originale è chiuso), oggi. Con la data di oggi nello stesso esercizio lo storno cadrebbe fuori dal suo periodo.
-                'data_competenza' => $crossEsercizio
-                    ? DateHelper::oggiUtente()
-                    : ($scrittura->data_competenza?->format('Y-m-d') ?? DateHelper::oggiUtente()),
+                // La data che dice l'esercizio della data: quella dell'originale, o il primo giorno dell'in corso (1096).
+                'data_competenza' => $dove->dataNelGiornale,
                 'causale' => mb_substr($causale, 0, 255),
                 'tipo_movimento' => TipoMovimentoContabile::STORNO_REGOLAZIONE_IMMEDIATA,
                 // Lo storno ha il fornitore della registrazione che annulla.

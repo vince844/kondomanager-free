@@ -116,6 +116,10 @@ final class AChiVaLaSpesaVecchia
      */
     public function salva(PianoRate $piano, Esercizio $esercizio, array $dati, ?int $userId): void
     {
+        // Decisione 1117: le scelte cambiano le quote del piano, e il piano di un anno terminato, approvato o bloccato non si cambia.
+        if ($dati !== [] && ($rifiuto = $piano->fraseDellEsercizio()) !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['scelte_spese' => $rifiuto]);
+        }
         $date = [];
         foreach ($dati as $d) {
             $riga = (int) ($d['riga_fattura_id'] ?? 0);

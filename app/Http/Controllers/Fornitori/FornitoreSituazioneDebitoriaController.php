@@ -153,6 +153,13 @@ class FornitoreSituazioneDebitoriaController extends Controller
             ]);
         }
 
+        // Una pendenza di un esercizio approvato o bloccato non si elimina più (tabella stato × azione, riga S03; decisione 1096): la frase lo dice,
+        // invece del rifiuto della guardia degli esercizi.
+        if ($saldo->esercizio?->chiusoAllaScrittura()) {
+            return back()->with('message', ['type' => 'error',
+                'message' => 'La pendenza è nell\'esercizio ' . $saldo->esercizio->nomeEStato() . ', che non cambia più: non si elimina.']);
+        }
+
         // Eliminiamo il record
         $saldo->delete();
 

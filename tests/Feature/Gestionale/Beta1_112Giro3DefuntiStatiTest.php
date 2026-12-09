@@ -90,7 +90,8 @@ function g3dScenario($test, string $q = 'U', bool $applicaSaldi = true, bool $tr
     foreach ($proprieta as $chi => $quota) {
         $s->titolare('A', $chi, 'proprietario', $quota);
     }
-    $es[2026]->update(['stato' => 'chiuso']);
+    // Il piano del 2026 si genera dalla sua pagina solo se il 2026 è in corso (decisione 1117, riga P02): il 2026 resta «aperto» accanto al 2027, come nei
+    // dati di prima della 1.13.0-beta.2, e la porta del Wallet scrive nel più recente, il 2027. Le regole del cancello non guardano lo stato del 2026.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05', applicaSaldi: $applicaSaldi);
     $sub = [];

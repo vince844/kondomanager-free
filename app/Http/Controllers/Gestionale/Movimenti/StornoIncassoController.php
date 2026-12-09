@@ -60,8 +60,14 @@ class StornoIncassoController extends Controller
             abort(403, 'Questa scrittura non è un incasso rata né un rimborso di credito: lo storno non è applicabile.');
         }
 
-        if ($scrittura->stato === 'annullata') {
-            return back();
+        // Già stornata: «annullata», o con la sua rettifica quando sta in un esercizio approvato o bloccato, dove l'originale non si tocca (decisione 1081).
+        // Il secondo «Storna» dice perché non fa niente (A5, K85), invece di tornare indietro muto.
+        if (StornoIncassoRateAction::giaStornata((int) $scrittura->id)) {
+            $rettifica = ScritturaContabile::where('scrittura_padre_id', $scrittura->id)->where('tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)
+                ->orderBy('id')->first();
+            $il = $rettifica?->created_at?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y');
+
+            return back()->with($this->flashError($il !== null ? "L'incasso è già stornato il {$il}." : "L'incasso è già stornato."));
         }
 
         // La natura dello storno di un incasso la dice chi storna (decisione 217, D1), senza una risposta già scelta: senza, lo storno
@@ -87,8 +93,13 @@ class StornoIncassoController extends Controller
         $coppie = $eventiRata->coppieToccate($scrittura);
         $rateIds = $coppie->pluck(0)->unique()->values()->all();
 
-        // 4. ESEGUIAMO L'AZIONE DI STORNO (Che inverte sia padre che figlie)
-        $action->execute($scrittura, $condominio, $natura);
+        // 4. ESEGUIAMO L'AZIONE DI STORNO (Che inverte sia padre che figlie). Con l'incasso in un esercizio approvato o bloccato la rettifica va
+        // nell'in corso (decisione 1096): senza l'in corso, o con oggi oltre la sua fine, la frase che lo dice.
+        try {
+            $action->execute($scrittura, $condominio, $natura);
+        } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException|\App\Exceptions\Gestionale\NessunEsercizioInCorsoException $e) {
+            throw $e->perLaPagina();
+        }
 
         // 5. AGGIORNIAMO LO SCADENZIARIO UTENTI
         $eventiRata->allineaPagato($coppie);

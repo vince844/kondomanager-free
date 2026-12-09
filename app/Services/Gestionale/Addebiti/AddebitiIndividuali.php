@@ -72,8 +72,8 @@ final class AddebitiIndividuali
     public const FRASE_INQUILINO = 'Un addebito va a chi è o è stato proprietario, nudo proprietario o usufruttuario dell\'unità: non a un inquilino, né a chi '
         . 'con l\'unità non ha avuto niente.';
 
-    /** L'annullamento di un addebito di un esercizio chiuso: come le altre scritture di quell'esercizio, non si toglie. */
-    public const FRASE_ESERCIZIO_CHIUSO = 'L\'esercizio «%s» è chiuso: l\'addebito resta nei suoi conti.';
+    /** L'annullamento di un addebito di un esercizio approvato o bloccato: come le altre scritture di quell'esercizio, non si toglie (X05). */
+    public const FRASE_ESERCIZIO_CHIUSO = 'L\'esercizio %s, non cambia più: l\'addebito resta nei suoi conti.';
 
     /**
      * L'annullamento di un addebito che una successione ha passato agli eredi (diviso fra loro sulla stessa rata, o con le righe dell'arretrato): le quote e
@@ -113,8 +113,9 @@ final class AddebitiIndividuali
         if ($voci === []) {
             throw ValidationException::withMessages(['addebiti' => 'Scegli almeno una persona da addebitare.']);
         }
-        if (($esercizio->stato ?? 'aperto') !== 'aperto') {
-            throw ValidationException::withMessages(['addebiti' => 'L\'esercizio «' . $esercizio->nome . '» è chiuso: l\'addebito si registra nell\'esercizio aperto.']);
+        // 1.13.0-beta.2 (G30, P05, decisioni 1101, 1096): in un anno approvato o bloccato non nasce niente, l'addebito va nell'in corso.
+        if (Esercizio::statoChiusoAllaScrittura($esercizio->stato ?? null)) {
+            throw ValidationException::withMessages(['addebiti' => 'L\'esercizio ' . $esercizio->nomeEStato() . ', non cambia più: l\'addebito si registra nell\'esercizio in corso.']);
         }
         $legata = DB::table('esercizio_gestione')->where('esercizio_id', $esercizio->id)->where('gestione_id', $gestione->id)->exists();
         abort_unless($legata && (int) $gestione->condominio_id === (int) $condominio->id && (int) $esercizio->condominio_id === (int) $condominio->id, 404);
@@ -125,8 +126,23 @@ final class AddebitiIndividuali
             throw ValidationException::withMessages(['addebiti' => 'Mancano i conti contabili «Crediti verso condomini» o «Gestione rate»: l\'addebito non si scrive.']);
         }
 
-        $data = $this->dataDellAddebito($esercizio, $data);
         $pronte = array_map(fn (array $v) => $this->verifica($condominio, $v, $gestione), $voci);
+        // Nel terminato nasce solo l'addebito di una spesa fatturata nel suo periodo, nel suo piano degli addebiti (decisione 1101): il conguaglio di
+        // quell'anno la conta chiesta. La scrittura dell'emissione segue la 1100: sta nell'in corso, con una data del suo periodo.
+        $esercizioDellaScrittura = $esercizio;
+        if ($esercizio->terminato()) {
+            foreach ($pronte as $v) {
+                if (($v['fattura']['esercizio_id'] ?? null) !== (int) $esercizio->id) {
+                    throw ValidationException::withMessages(['addebiti' => 'L\'esercizio ' . $esercizio->nomeEStato() . ', riceve solo l\'addebito di una spesa '
+                        . 'fatturata nel suo periodo: «' . $v['causale'] . '» si registra nell\'esercizio in corso.']);
+                }
+            }
+            $esercizioDellaScrittura = Esercizio::apertoPiuRecente((int) $condominio->id);
+            if ($esercizioDellaScrittura === null) {
+                throw ValidationException::withMessages(['addebiti' => 'Il condominio non ha un esercizio in corso: l\'emissione dell\'addebito sta lì.']);
+            }
+        }
+        $data = $this->dataDellAddebito($esercizioDellaScrittura, $data);
         // La spesa di una sola unità già fatturata si chiede nell'esercizio della fattura, con la sua gestione: il conguaglio di quell'esercizio la
         // conta chiesta solo dai piani fino a lui.
         foreach ($pronte as $v) {
@@ -152,7 +168,7 @@ final class AddebitiIndividuali
         $gesto = \App\Services\RegistroModifiche\Gesto::su('piani_rate', 'addebiti', null, 'Addebiti individuali')->nelCondominio($condominio)
             ->riepilogo(fn ($lotto, $rate) => 'Addebiti individuali registrati: ' . count($pronte) . (count($pronte) === 1 ? ' addebito' : ' addebiti') . ', '
                 . \App\Helpers\MoneyHelper::format((int) collect($pronte)->sum('importo')));
-        $rate = \App\Services\RegistroModifiche\RegistroModifiche::durante($gesto, function () use ($condominio, $gestione, $esercizio, $pronte, $conti, $data, $utenteId) {
+        $rate = \App\Services\RegistroModifiche\RegistroModifiche::durante($gesto, function () use ($condominio, $gestione, $esercizio, $esercizioDellaScrittura, $pronte, $conti, $data, $utenteId) {
             $piano = $this->pianoPer($condominio, $gestione, $esercizio, $utenteId);
             $this->ricontrollaIlTetto($pronte);
             $categoria = CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value], ['description' => 'Auto'])->id;
@@ -162,7 +178,7 @@ final class AddebitiIndividuali
                 $conti->put(AccessoriDaIncassare::RUOLO, AccessoriDaIncassare::conto((int) $condominio->id));
             }
             foreach ($pronte as $v) {
-                $rate[] = $this->scrivi($condominio, $piano, $esercizio, $v, $conti, $data, $utenteId, $categoria);
+                $rate[] = $this->scrivi($condominio, $piano, $esercizioDellaScrittura, $v, $conti, $data, $utenteId, $categoria);
             }
             $piano->numero_rate = $piano->rate()->count();
             $piano->save();
@@ -265,6 +281,8 @@ final class AddebitiIndividuali
             $scritture = $quote->pluck('scrittura_contabile_id')->filter()->unique()->values();
             if ($scritture->isNotEmpty()) {
                 $scritture = $scritture->merge(ScritturaContabile::whereIn('scrittura_padre_id', $scritture)->where('tipo_movimento', 'emissione_rata')->pluck('id'))->unique()->values();
+                // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+                \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaLeScritture($scritture, "l'addebito annullato");
                 RataQuote::whereIn('id', $quote->pluck('id'))->update(['scrittura_contabile_id' => null]);
                 ScritturaContabile::whereIn('id', $scritture)->whereNotNull('scrittura_padre_id')->update(['scrittura_padre_id' => null]);
                 RigaScrittura::whereIn('scrittura_id', $scritture)->delete();
@@ -319,12 +337,13 @@ final class AddebitiIndividuali
             collect($pianoDi)->pluck('condominio_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all());
         foreach ($quote->groupBy('rata_id') as $rataId => $sue) {
             $esercizio = $esercizi[(int) (($pianoDi[(int) $rataId] ?? null)?->esercizio_id ?? 0)] ?? null;
-            if ($esercizio !== null && ($esercizio->stato ?? 'aperto') !== 'aperto') {
-                $esito[(int) $rataId] = sprintf(self::FRASE_ESERCIZIO_CHIUSO, $esercizio->nome);
+            // X05 (1.13.0-beta.2): nel terminato l'addebito si annulla ancora; in un anno approvato o bloccato resta.
+            if ($esercizio !== null && \App\Models\Esercizio::statoChiusoAllaScrittura($esercizio->stato ?? null)) {
+                $esito[(int) $rataId] = sprintf(self::FRASE_ESERCIZIO_CHIUSO, '«' . $esercizio->nome . '», ' . \App\Models\Esercizio::statoInParole($esercizio->stato ?? null));
             } elseif (isset($accordi[(int) $rataId])) {
                 $esito[(int) $rataId] = sprintf(self::FRASE_IN_ACCORDO, self::giorno($accordi[(int) $rataId]));
             } elseif (isset($passaggi[(int) $rataId])) {
-                $esito[(int) $rataId] = sprintf(self::FRASE_PASSATO_AGLI_EREDI, $passaggi[(int) $rataId]->decorrenza?->format('d/m/Y') ?? '?');
+                $esito[(int) $rataId] = sprintf(self::FRASE_PASSATO_AGLI_EREDI, $passaggi[(int) $rataId]->dataDellAtto()?->format('d/m/Y') ?? '?');
             } elseif ($sue->contains(fn (RataQuote $q) => (int) $q->importo_pagato !== 0)) {
                 $esito[(int) $rataId] = self::FRASE_NON_ANNULLABILE;
             }
@@ -715,12 +734,15 @@ final class AddebitiIndividuali
             ->where('rf.id', $rigaFatturaId)->where('fp.condominio_id', $condominioId)->orderByDesc('sc.id')
             ->first(['e.id as esercizio_id', 'e.nome as esercizio', 'e.stato', 'g.id as gestione_id', 'g.nome as gestione', 'fp.numero_documento']);
 
-        return $r === null ? null : ['esercizio_id' => (int) $r->esercizio_id, 'esercizio' => (string) $r->esercizio, 'aperto' => ($r->stato ?? 'aperto') === 'aperto',
+        return $r === null ? null : ['esercizio_id' => (int) $r->esercizio_id, 'esercizio' => (string) $r->esercizio, 'aperto' => Esercizio::statoScrivibile($r->stato ?? Esercizio::IN_CORSO),
             'gestione_id' => $r->gestione_id === null ? null : (int) $r->gestione_id, 'gestione' => $r->gestione === null ? null : (string) $r->gestione,
             'numero' => (string) ($r->numero_documento ?? 's/n')];
     }
 
-    /** Scrive un addebito: la rata, la quota, la riga del riparto della spesa fatturata, l'emissione con la data dell'addebito, il promemoria del portale. */
+    /**
+     * Scrive un addebito: la rata, la quota, la riga del riparto della spesa fatturata, l'emissione con la data dell'addebito, il promemoria del portale.
+     * `$esercizio` è quello della scrittura dell'emissione: l'in corso anche per il piano degli addebiti del terminato (decisioni 1100, 1101).
+     */
     private function scrivi(Condominio $condominio, PianoRate $piano, Esercizio $esercizio, array $v, Collection $conti, string $data, ?int $utenteId, int $categoria): Rata
     {
         $numero = (int) ($piano->rate()->max('numero_rata') ?? 0) + 1;

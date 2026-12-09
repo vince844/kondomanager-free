@@ -25,6 +25,28 @@ class Esercizio extends Model
 
     protected $table = 'esercizi';
 
+    /**
+     * I quattro momenti dell'esercizio (decisione 1081), i valori di `esercizi.stato`. **`aperto` è «in corso»**: il nome nel database resta quello di prima,
+     * perché lo leggono `apertoPiuRecente` e decine di file (cascata T-03); a video è «In corso». Terminato: il periodo è finito e il rendiconto non è
+     * approvato, riceve ancora ciò che è datato nel suo periodo. Approvato e bloccato: non si scrive più, una rettifica va nell'anno in corso (decisione 1096).
+     * Nella 1.13.0-beta.2 approvato e bloccato nascono solo dai dati di prima (un «chiuso» a mano diventa terminato o bloccato, decisione 1118), ma ogni
+     * guardia li tratta già tutti e due (decisione 1112). Un terminato non sta mai prima di un approvato o di un bloccato (decisione 1120): per questo
+     * «scrivibile» è in corso o terminato, senza eccezioni. Fuori da questo modello nessuno confronta lo stato con una stringa: si usano i predicati qui sotto.
+     */
+    public const IN_CORSO = 'aperto';
+
+    public const TERMINATO = 'terminato';
+
+    public const APPROVATO = 'approvato';
+
+    public const BLOCCATO = 'bloccato';
+
+    /** I momenti in cui l'esercizio riceve registrazioni: in corso e terminato. */
+    public const SCRIVIBILI = [self::IN_CORSO, self::TERMINATO];
+
+    /** I momenti in cui l'esercizio non riceve più niente: approvato e bloccato. */
+    public const CHIUSI_ALLA_SCRITTURA = [self::APPROVATO, self::BLOCCATO];
+
     protected $fillable = [
         'condominio_id',
         'nome',
@@ -111,6 +133,75 @@ class Esercizio extends Model
             ->orderByDesc('data_inizio')
             ->orderByDesc('id')
             ->first();
+    }
+
+    /** L'esercizio in corso: al più uno per condominio (decisioni 1081, 1093); rate, Wallet, saldi nuovi ed emissioni stanno solo qui. */
+    public function inCorso(): bool
+    {
+        return $this->stato === self::IN_CORSO;
+    }
+
+    /** Il periodo è finito e il rendiconto non è approvato: riceve ancora ciò che è datato nel suo periodo (decisione 1081). */
+    public function terminato(): bool
+    {
+        return $this->stato === self::TERMINATO;
+    }
+
+    /** Riceve registrazioni: in corso o terminato. */
+    public function scrivibile(): bool
+    {
+        return self::statoScrivibile($this->stato);
+    }
+
+    /** Non riceve più niente: approvato o bloccato (decisioni 1096, 1112). È la domanda delle guardie che fino alla 1.13.0-beta.1 confrontavano lo stato con «chiuso». */
+    public function chiusoAllaScrittura(): bool
+    {
+        return self::statoChiusoAllaScrittura($this->stato);
+    }
+
+    /** Lo stesso predicato per uno stato letto con una query (`DB::table('esercizi')->value('stato')`, una colonna di una join). */
+    public static function statoScrivibile(?string $stato): bool
+    {
+        return in_array($stato, self::SCRIVIBILI, true);
+    }
+
+    /**
+     * Lo stesso predicato per uno stato letto con una query; `null` (nessun esercizio) non è chiuso. Chiuso è ogni stato che non è scrivibile, non solo
+     * approvato e bloccato: un `chiuso` rimasto (il codice che gira prima della migrazione dei quattro momenti, o una migrazione fermata a metà) resta
+     * chiuso come era, invece di tornare scrivibile senza dirlo (scettico della tappa 1, M7).
+     */
+    public static function statoChiusoAllaScrittura(?string $stato): bool
+    {
+        return $stato !== null && ! in_array($stato, self::SCRIVIBILI, true);
+    }
+
+    /** Lo stato come lo dicono le frasi: «in corso», «terminato», «approvato», «bloccato» (un `chiuso` rimasto resta «chiuso»). */
+    public static function statoInParole(?string $stato): string
+    {
+        return $stato === self::IN_CORSO ? 'in corso' : (string) $stato;
+    }
+
+    /** Il nome e lo stato, per le frasi: «Esercizio 2026», bloccato. */
+    public function nomeEStato(): string
+    {
+        return '«' . $this->nome . '», ' . self::statoInParole($this->stato);
+    }
+
+    /**
+     * L'esercizio approvato o bloccato del condominio che contiene il giorno, estremi compresi, se c'è (1.13.0-beta.2, tappa 2, parte B): la domanda dei
+     * punti che riscrivono qualcosa di un periodo che non cambia più (la titolarità, decisione 1130; i saldi e i piani, 1105 e 1117). Le date si
+     * confrontano in PHP, come in `EsercizioDellaData`: su SQLite una data scritta con l'ora confrontata come testo sarebbe dopo.
+     */
+    public static function chiusoAllaData(int $condominioId, string|\DateTimeInterface|null $giorno): ?self
+    {
+        if ($giorno === null || $giorno === '') {
+            return null;
+        }
+        $g = $giorno instanceof \DateTimeInterface ? $giorno->format('Y-m-d') : substr((string) $giorno, 0, 10);
+
+        return self::query()->where('condominio_id', $condominioId)->whereNotIn('stato', self::SCRIVIBILI)->get()
+            ->filter(fn (self $e) => $e->data_inizio->toDateString() <= $g && $g <= $e->data_fine->toDateString())
+            ->sortBy(fn (self $e) => $e->data_inizio->toDateString())->first();
     }
 
     /**

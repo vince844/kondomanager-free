@@ -10,6 +10,7 @@ use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Enums\EventoTipo;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Models\Anagrafica;
+use App\Models\Esercizio;
 use App\Models\Evento;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\Subentro;
@@ -164,6 +165,10 @@ final class AnnullaPassaggioAction
                 . 'scriveva: non si annulla dal programma. Si corregge a mano, da «Modifica associazione» e «Associa soggetto», come prima.';
         }
 
+        if ($motivo = self::motivoDellEsercizioChiuso($padre, $famiglia)) {
+            return $motivo;
+        }
+
         $salta = $dopo->flatMap(fn (Subentro $m) => $this->famiglia($m)->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
         if ($motivo = $this->passaggioDopo($famiglia, $salta)) {
             return $motivo;
@@ -190,6 +195,65 @@ final class AnnullaPassaggioAction
         }
 
         return $this->motivoDelleQuoteEDelleRighe($padre, $famiglia, $dopo);
+    }
+
+    /**
+     * Un passaggio che ha scritto in un esercizio approvato o bloccato non si annulla (tabella stato × azione, righe S09 e X06, colonne c e d; decisioni
+     * 1096 e 1130): annullarlo cambierebbe chi era titolare in quell'anno, o ne toglierebbe i saldi del conguaglio, quelli legati e le scritture degli
+     * interessi passati agli eredi. Prima di ogni altra regola, perché nessuna strada lo rende annullabile; la frase dice che cosa sta nell'anno chiuso.
+     * Nel terminato si annulla come nell'in corso. Lo legge anche lo storico, con `motivoBlocco`.
+     *
+     * @param Collection<int, Subentro> $famiglia
+     */
+    public static function motivoDellEsercizioChiuso(Subentro $padre, Collection $famiglia): ?string
+    {
+        $condominioId = (int) $padre->condominio_id;
+        /** @var list<array{0: Esercizio, 1: string}> $trovate */
+        $trovate = [];
+        $segna = function (?Esercizio $e, string $cosa) use (&$trovate) {
+            if ($e !== null) {
+                $trovate[] = [$e, $cosa];
+            }
+        };
+        $chiusoDiUnId = fn ($esercizioId) => $esercizioId === null ? null : Esercizio::query()->whereKey((int) $esercizioId)->whereNotIn('stato', Esercizio::SCRIVIBILI)->first();
+
+        $segna(Esercizio::chiusoAllaData($condominioId, $padre->decorrenza), 'la sua data');
+        foreach (Saldo::whereIn('subentro_id', $famiglia->pluck('id'))->distinct()->pluck('esercizio_id') as $id) {
+            $segna($chiusoDiUnId($id), 'i saldi del suo conguaglio');
+        }
+        foreach (Saldo::where('passaggio_id', $padre->id)->distinct()->pluck('esercizio_id') as $id) {
+            $segna($chiusoDiUnId($id), 'i saldi del Wallet legati al passaggio');
+        }
+        // Le quote in bozza passate a chi entra (riga P06) tornano com'erano: il piano di un anno approvato o bloccato non si cambia più (decisione 1117);
+        // quello di un anno terminato sì, come alla registrazione (P06 vale in ogni colonna).
+        $quote = collect($famiglia)->flatMap(fn (Subentro $m) => collect((array) ($m->registro['quote'] ?? []))->flatMap(fn ($v) => [(int) ($v['id'] ?? 0), (int) ($v['gemella_id'] ?? 0)]))
+            ->filter()->unique()->values()->all();
+        if ($quote !== []) {
+            $piani = DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
+                ->whereIn('rate_quote.id', $quote)->whereNotNull('piani_rate.esercizio_id')->distinct()->get(['piani_rate.nome', 'piani_rate.esercizio_id']);
+            foreach ($piani as $piano) {
+                $segna($chiusoDiUnId($piano->esercizio_id), 'le quote del piano «' . $piano->nome . '»');
+            }
+        }
+        $scritture = array_map(fn ($r) => (int) ($r['scrittura_id'] ?? 0), (array) ($padre->registro['arretrato']['accessori'] ?? []));
+        foreach (DB::table('scritture_contabili')->whereIn('id', $scritture ?: [0])->get(['esercizio_id', 'data_competenza']) as $s) {
+            $segna($chiusoDiUnId($s->esercizio_id) ?? Esercizio::chiusoAllaData($condominioId, (string) $s->data_competenza), 'gli interessi e le spese passati agli eredi');
+        }
+        if ($trovate === []) {
+            return null;
+        }
+        // Il più vecchio degli esercizi chiusi toccati, con ciò che il passaggio ha scritto lì.
+        usort($trovate, fn (array $a, array $b) => [$a[0]->data_inizio->toDateString(), $a[0]->id] <=> [$b[0]->data_inizio->toDateString(), $b[0]->id]);
+        $chiuso = $trovate[0][0];
+        $cose = array_map(fn (array $t) => $t[1], array_filter($trovate, fn (array $t) => (int) $t[0]->id === (int) $chiuso->id));
+        $cose = array_values(array_unique($cose));
+        $elenco = count($cose) > 1 ? implode(', ', array_slice($cose, 0, -1)) . ' e ' . end($cose) : $cose[0];
+        $rimedio = in_array('la sua data', $cose, true)
+            ? 'Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal primo giorno dell\'esercizio in corso.'
+            : 'Una differenza si registra dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.';
+
+        return sprintf('Il passaggio del %s non si annulla: %s %s nell\'esercizio %s, che non cambia più. %s', $padre->decorrenza?->format('d/m/Y') ?? '?',
+            $elenco, count($cose) > 1 || $cose[0] !== 'la sua data' ? 'sono' : 'è', $chiuso->nomeEStato(), $rimedio);
     }
 
     /**
@@ -983,6 +1047,8 @@ final class AnnullaPassaggioAction
             if ((int) $saldi->sum('saldo_iniziale') !== 0) {
                 throw ValidationException::withMessages(['passaggio' => 'Le righe del conguaglio di questo passaggio non sommano zero: qualcosa è stato modificato a mano. Controlla i saldi della gestione prima di annullare.']);
             }
+            // In blocco, senza gli eventi: la guardia si chiede qui (1.13.0-beta.2, A4).
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaISaldi($saldi->pluck('id'), 'i saldi del conguaglio del passaggio annullato');
             Saldo::whereIn('id', $saldi->pluck('id'))->delete();
 
             //    Gli interessi e le spese senza fattura passati agli eredi tornano al defunto, finché nessun erede li ha versati.
@@ -1006,6 +1072,7 @@ final class AnnullaPassaggioAction
             $legateInParole = self::legateInParole($legate);
             $legateTolte = $legate->map(fn (Saldo $x) => ['id' => (int) $x->id, 'anagrafica_id' => $x->anagrafica_id === null ? null : (int) $x->anagrafica_id, 'gestione_id' => (int) $x->gestione_id,
                 'immobile_id' => (int) $x->immobile_id, 'esercizio_id' => (int) $x->esercizio_id, 'saldo_iniziale' => (int) $x->saldo_iniziale])->values()->all();
+            \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controllaISaldi($legate->pluck('id'), 'i saldi legati al passaggio annullato');
             Saldo::whereIn('id', $legate->pluck('id'))->delete();
 
             // 2. Le bozze passate a chi è entrato tornano com'erano; la quota del pregresso rimasta a chi esce si riunisce.

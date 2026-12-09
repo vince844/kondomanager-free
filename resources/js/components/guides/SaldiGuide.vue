@@ -198,11 +198,36 @@ defineEmits(['update:open']);
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                <span><strong>Altri esercizi</strong>: il totale conta anche i saldi di altri esercizi della gestione, perché il piano li prende: la riga sotto li dice.</span>
+                <span><strong>Altri esercizi</strong>: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.</span>
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                 <span><strong>Stato patrimoniale</strong>: i saldi entrano quando la rata si emette.</span>
+              </li>
+            </ul>
+          </section>
+
+          <!-- 4 bis — L'esercizio terminato (decisione 1105) -->
+          <section data-testid="guida-saldi-del-terminato">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">I saldi dell'esercizio terminato</h3>
+            <p class="mb-3"><!-- prova: app/Http/Controllers/Gestionale/Saldi/SaldoInizialeController.php:111 «si correggono finché nessun piano li ha presi» -->Dopo
+              l'apertura del nuovo esercizio, in alto ci sono i due esercizi: quello in corso e quello terminato. Nel terminato i saldi si leggono e si correggono.</p>
+            <ul class="space-y-2">
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Si corregge</strong>: il saldo che nessun piano ha preso, con la matita. Il saldo iniziale 2026 di Rossi era € 320,00 e doveva essere € 230,00: si corregge dalla pagina del 2026.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Si corregge dal piano</strong>: il saldo che un piano ha già preso. Ha il lucchetto, che dice quale piano.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Non si aggiunge</strong>: un saldo nuovo si scrive nell'esercizio in corso.</span>
+              </li>
+              <li class="flex gap-2">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Approvato o bloccato</strong>: non si sceglie, e i suoi saldi non cambiano più.</span>
               </li>
             </ul>
           </section>
@@ -454,6 +479,22 @@ defineEmits(['update:open']);
                   <span>Resta chi ha dichiarato l'origine e quando, perché l'origine cambia la fascia e le date dei sei mesi anche di rate già emesse. Il messaggio dopo la conferma dice che l'importo non cambia.</span>
                 </li>
               </ul>
+            </div>
+          </section>
+
+          <!-- 11 — Un errore in un anno chiuso (1.13.0-beta.2, decisione 1231 (2)) -->
+          <section data-testid="guida-errore-anno-chiuso">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Un errore in un anno chiuso</h3>
+            <p class="mb-3">
+              In un esercizio approvato o bloccato la quota di un'unità non cambia più: il rendiconto è quello. Se era sbagliata, i conti si pareggiano
+              <strong>nell'anno in corso</strong>, con due saldi da qui; la quota giusta si scrive dal primo giorno dell'anno in corso.
+            </p>
+            <div class="p-4 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-[13px] mb-3">
+              <p class="font-semibold">Un esempio.</p>
+              <p class="mt-1">Nel 2026, bloccato, Rossi risultava al 100 % dell'unità invece del 50 % con Verdi: ha pagato € 1.200,00 invece di € 600,00.</p>
+              <p class="mt-2">Nel 2027, in corso, da qui apri «Aggiungi credito», scegli «Soggetto specifico», Rossi, € 600,00, e nella «Nota (facoltativa)» scrivi perché, per esempio «quota del 2026 al 50 %».</p>
+              <p class="mt-2">Poi «Aggiungi debito»: Verdi, € 600,00, con la stessa nota.</p>
+              <p class="mt-2">Il prossimo piano rate della gestione li prende: a Rossi toglie € 600,00, a Verdi li chiede. Dal 01/01/2027 la quota è al 50 % per tutti e due.</p>
             </div>
           </section>
 

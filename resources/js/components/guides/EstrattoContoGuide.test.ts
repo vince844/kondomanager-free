@@ -35,7 +35,7 @@ const sorgentiPagina = [
     'resources/js/components/gestionale/addebiti/NuovoAddebitoDialog.vue',
     'resources/js/components/gestionale/addebiti/AddebitaSpesaDialog.vue',
     'resources/js/lib/gestionale/addebiti/addebiti.ts', 'resources/js/lib/gestionale/addebiti/accessori.ts',
-    'resources/js/components/gestionale/pianiRate/FinestraStampaEstratto.vue',
+    'resources/js/components/gestionale/pianiRate/FinestraStampaEstratto.vue', 'resources/js/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue',
     'resources/js/components/gestionale/accordi/AccordiDellaPersona.vue',
     'resources/js/components/gestionale/fascicolo/FascicoliDellaPersona.vue',
     'resources/js/components/gestionale/fascicolo/FascicoloLegaleDialog.vue',

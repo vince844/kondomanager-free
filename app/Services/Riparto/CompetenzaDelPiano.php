@@ -41,8 +41,42 @@ use App\Support\PeriodoCompetenza;
  */
 class CompetenzaDelPiano
 {
+    /**
+     * Le eccezioni temporanee di `comeSeFosseIn`, per id di piano: ogni valore è una lista di un esercizio solo (un esercizio non ancora
+     * salvato ha l'`id` nullo). Vuota fuori dalle funzioni che la riempiono.
+     *
+     * @var array<int, array{0: Esercizio}>
+     */
+    private static array $comeSeFosse = [];
+
     public function __construct(private readonly RisolutoreCompetenza $risolutore = new RisolutoreCompetenza())
     {
+    }
+
+    /**
+     * Esegue `$fai` leggendo il piano come se fosse dell'esercizio dato, senza salvare niente (decisione 1126: il ricalcolo in prova dei piani che
+     * passano al nuovo esercizio). Vale solo dentro la funzione, per quel piano: `esercizioDelPiano` la guarda per prima, e con lei il già versato e le
+     * voci impegnate dagli altri piani dello stesso esercizio (`CalcoloQuoteService`). Con un esercizio non salvato (`id` nullo) il piano non ha un
+     * esercizio suo: conta solo il già versato «di tutti i piani». Alla fine, anche se la funzione lancia, il piano torna al suo esercizio.
+     *
+     * @template T
+     * @param  callable(): T  $fai
+     * @return T
+     */
+    public static function comeSeFosseIn(PianoRate $piano, Esercizio $esercizio, callable $fai): mixed
+    {
+        $id = (int) $piano->id;
+        $prima = self::$comeSeFosse[$id] ?? null;
+        self::$comeSeFosse[$id] = [$esercizio];
+        try {
+            return $fai();
+        } finally {
+            if ($prima === null) {
+                unset(self::$comeSeFosse[$id]);
+            } else {
+                self::$comeSeFosse[$id] = $prima;
+            }
+        }
     }
 
     public function perPiano(PianoRate $pianoRate, ?Esercizio $esercizio = null): ?EsitoCompetenza
@@ -78,6 +112,23 @@ class CompetenzaDelPiano
     }
 
     /**
+     * La competenza del piano per il passaggio (Coda 983, decisione 1189): come `perPiano`, ma il piano di un'ordinaria a cavallo di due esercizi (una
+     * stagione, `StagioneDelPiano`) conta il periodo intero della gestione, non solo i giorni dentro l'esercizio. Solo il passaggio la chiede: chi genera,
+     * chi stampa e il consuntivo restano su `perPiano`.
+     */
+    public function perPassaggio(PianoRate $pianoRate, ?Esercizio $esercizio = null): ?EsitoCompetenza
+    {
+        $esercizio ??= $this->esercizioDelPiano($pianoRate);
+        $stagione = StagioneDelPiano::di($pianoRate, $esercizio);
+        if ($stagione === null) {
+            return $this->perPiano($pianoRate, $esercizio);
+        }
+        $divergenza = $pianoRate->tipo === 'straordinario';
+
+        return $this->risolutore->perOrdinaria(null, $stagione['stagione'], PeriodoCompetenza::daEsercizio($esercizio), null, $divergenza);
+    }
+
+    /**
      * L'esercizio del piano, senza l'indirizzo: **quello con cui è stato generato** (`piani_rate.esercizio_id`,
      * migrazione 9, scritto da `GeneratePianoRateAction`); per i piani vecchi senza colonna, la deduzione —
      * quello della gestione che contiene la data di creazione del piano, altrimenti il più recente fra gli
@@ -86,6 +137,9 @@ class CompetenzaDelPiano
      */
     public function esercizioDelPiano(PianoRate $pianoRate): ?Esercizio
     {
+        if (isset(self::$comeSeFosse[(int) $pianoRate->id])) {
+            return self::$comeSeFosse[(int) $pianoRate->id][0];
+        }
         if ($pianoRate->esercizio_id !== null) {
             $persistito = Esercizio::find($pianoRate->esercizio_id);
             if ($persistito !== null) {
@@ -115,6 +169,9 @@ class CompetenzaDelPiano
     /** Vero se il piano non ricorda il suo esercizio e la competenza è stata dedotta (piani generati prima della migrazione 9). */
     public function esercizioDedotto(PianoRate $pianoRate): bool
     {
+        if (isset(self::$comeSeFosse[(int) $pianoRate->id])) {
+            return false;
+        }
         return $pianoRate->esercizio_id === null || Esercizio::find($pianoRate->esercizio_id) === null;
     }
 }

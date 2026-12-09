@@ -226,8 +226,8 @@ it('ogni codice di avviso che il motore produce è nel catalogo', function () {
     // ultimi tre — «foglio non riconosciuto», «righe fuse su una posizione» e «tabelle omonime» —
     // vengono dalle due revisioni avversariali che hanno chiuso la beta.5. Il trentottesimo, della
     // 1.12.0-beta.4: l'esercizio d'origine scritto nel modello manuale che fra gli esercizi del
-    // condominio non c'è. Il trentanovesimo, della 1.12.0-beta.14 (Coda 599): le quote scritte che fanno già 100 accanto a persone senza quota. I sei in più, della 1.12.0-beta.14 (Coda 769): i campi dell'anagrafica del modello Excel (recapito non valido o ripetuto, mezzo, data, documento, contatti diversi). I due della 1.12.0-beta.16: le unità con lo stesso interno nella stessa palazzina, e le colonne omonime del file dei millesimi di Danea.
-    expect(array_unique($sorgente))->toHaveCount(47);
+    // condominio non c'è. Il trentanovesimo, della 1.12.0-beta.14 (Coda 599): le quote scritte che fanno già 100 accanto a persone senza quota. I sei in più, della 1.12.0-beta.14 (Coda 769): i campi dell'anagrafica del modello Excel (recapito non valido o ripetuto, mezzo, data, documento, contatti diversi). I due della 1.12.0-beta.16: le unità con lo stesso interno nella stessa palazzina, e le colonne omonime del file dei millesimi di Danea. I due della 1.13.0-beta.2 (tappa 4a): l'anno passato che nasce terminato con i saldi nell'in corso, e le voci nuove nel piano dei conti dell'esercizio in corso, e il posto già occupato nell'in corso.
+    expect(array_unique($sorgente))->toHaveCount(50);
 
     $catalogo = array_keys(CatalogoControlli::voci());
     $fuori = array_values(array_diff(array_unique($sorgente), $catalogo));

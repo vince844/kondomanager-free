@@ -10,7 +10,9 @@
  *   quaranta giorni no (prima `Math.abs` lo accendeva anche sulle date future);
  * - la finestra delle allocazioni dice il perché vero del rifiuto del server (una gestione sola per pagamento), quella dell'esercizio chiuso dice di
  *   ricaricare la pagina, quella del pagamento oltre il residuo non parla di anticipo;
- * - il dettaglio del pagamento mostra il motivo scritto confermando lo scoperto o il pagamento in più.
+ * - il dettaglio del pagamento mostra il motivo scritto confermando lo scoperto o il pagamento in più;
+ * - il rifiuto «apri il 2027» (decisione 1125) compare una volta sola, nella finestra del rifiuto, nel riquadro comune con il pulsante e non fra i
+ *   motivi.
  */
 
 import { readFileSync } from 'node:fs';
@@ -111,6 +113,29 @@ describe.each([['registrazione', apriNuovo], ['modifica', apriModifica]])('l\'av
         await nextTick();
         expect(stato.isDataPagamentoVecchia).toBe(false);
         expect(document.body.textContent).not.toContain('Attenzione (Art. 1130 c.c.)');
+    });
+});
+
+describe.each([['registrazione', apriNuovo], ['modifica', apriModifica]])('il rifiuto «apri il 2027» nella %s', (_nome, apri) => {
+    // Il server manda sotto `esercizio_da_aprire` la sola frase, e i dati del pulsante nel flash (decisione 1125, scettico della tappa 2, B7):
+    // la pagina la mostra nella finestra del rifiuto, una volta sola, nel riquadro comune con il pulsante «Apri…» e non fra i motivi.
+    test('la frase compare una volta sola, nella finestra del rifiuto, con il pulsante', async () => {
+        const stato = apri();
+        const frase = 'Il 04/01/2027 non cade in nessun esercizio: il 2026 è finito il 31/12/2026. Apri il 2027 e registra di nuovo.';
+        const rifiuta = (_url: string, opzioni: { onError?: (errori: Record<string, string>) => void }) => opzioni.onError?.({ esercizio_da_aprire: frase });
+        stato.form.transform = () => stato.form;
+        stato.form.post = rifiuta;
+        stato.form.put = rifiuta;
+        stato.handleSubmit();
+        await nextTick();
+
+        expect(stato.rifiutoMotivi).toEqual([]);
+        expect(stato.rifiutoDaAprire).toBe(frase);
+        expect(stato.showRifiutoModal).toBe(true);
+        expect(document.body.textContent!.split(frase).length - 1).toBe(1);
+        const riquadro = document.body.querySelector('[data-testid="rifiuto-esercizio-da-aprire"]');
+        expect(riquadro?.textContent).toContain(frase);
+        expect(riquadro?.querySelector('[data-testid="apri-esercizio"]')?.textContent?.trim()).toBe('Apri il nuovo esercizio');
     });
 });
 

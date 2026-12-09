@@ -66,7 +66,9 @@ watchDebounced(
       </div>
     </div>
 
+    <!-- Un esercizio approvato o bloccato non cambia le sue gestioni (decisione 1235 (1)): niente «Nuova gestione»; il server rifiuta comunque. -->
     <Link
+      v-if="!['approvato', 'bloccato', 'chiuso'].includes(page.props.esercizio?.stato ?? '')"
       :href="route(generateRoute('gestionale.esercizi.gestioni.create'), { condominio: page.props.condominio.id, esercizio: page.props.esercizio.id})"
       class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 border border-slate-800 shadow-sm text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
       prefetch

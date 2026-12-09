@@ -193,7 +193,7 @@ it('con il 2026 chiuso il sollecito fatturato nel 2026 non si addebita nel 2027:
     cpcRateEIncassi($this, $s);
     cpcSpese($s);
     $riga = cpcSpesaPersonale($s, 'U1', 2500, '2026-12-10');
-    [$e27, $g27] = adbAnnoDopo($s, 'chiuso');
+    [$e27, $g27] = adbAnnoDopo($s, 'bloccato');
 
     $this->travelTo('2027-02-10 10:00:00');
     $p = $this->actingAs($this->user)->getJson(route('admin.gestionale.addebiti.proposta', [$s['c']]) . '?anagrafica_id=' . $s['persone']['Neri']->id)->assertOk()->json();

@@ -18,6 +18,7 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestione;
 use App\Traits\ContaNelGesto;
+use App\Traits\SottoLaGuardiaDegliEsercizi;
 
 /**
  * Rappresenta un movimento in Prima Nota (Libro Giornale) del gestionale.
@@ -37,6 +38,9 @@ class ScritturaContabile extends Model
     use ContaNelGesto;
 
     use SoftDeletes, HasProtocolNumber;
+
+    // 1.13.0-beta.2: in un esercizio approvato o bloccato non si crea, non si modifica e non si cancella (la guardia comune degli esercizi).
+    use SottoLaGuardiaDegliEsercizi;
 
     protected $table = 'scritture_contabili';
 
@@ -61,7 +65,7 @@ class ScritturaContabile extends Model
         // Su duplicato: QueryException su UNIQUE → IdempotencyKeyDuplicateException.
         'idempotency_key',
         // 1.12.0-beta.3 (decisioni 217 e 218): a che cosa va un incasso e chi l'ha dichiarato (`OrdineImputazione`), e perché un incasso
-        // è stato stornato (`StornoIncassoRateAction`), sull'incasso stornato.
+        // è stato stornato (`StornoIncassoRateAction`), sull'incasso stornato; in un esercizio approvato o bloccato sulla rettifica (decisione 1081).
         'imputazione',
         'imputazione_nota',
         'natura_storno',

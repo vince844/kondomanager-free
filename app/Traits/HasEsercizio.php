@@ -59,10 +59,10 @@ trait HasEsercizio
      *
      * Prima qui c'era `->first()` senza ordine, cioè il primo che il database restituiva: con il 2025 ancora aperto e il 2026
      * importato (l'esercizio importato nasce aperto) incassi, pagamenti, saldi ed emissioni andavano nel 2025, mentre l'importazione
-     * (`ImportVerificaService::esercizioApertoDi()`) annunciava già il più recente. Le pagine non lasciano aprire un secondo esercizio
-     * (`CreateEsercizioRequest`), l'importazione sì. Le rate di un piano non passano da qui: vanno nell'esercizio del piano
-     * (`EmissioneRateController`). La regola «l'esercizio che contiene la data della registrazione» è del modulo di apertura e chiusura
-     * dell'esercizio.
+     * (`ImportVerificaService::esercizioApertoDi()`) annunciava già il più recente. Dalla 1.13.0-beta.2 un secondo esercizio in corso non nasce da
+     * nessuna strada: lo stato lo sceglie la funzione unica (`CreazioneDellEsercizio`, con `StatoDellEsercizioNuovo`); prima l'importazione ne apriva
+     * due. Le rate di un piano non passano da qui: vanno nell'esercizio del piano (`EmissioneRateController`). La regola «l'esercizio che contiene la
+     * data della registrazione» è del modulo di apertura e chiusura dell'esercizio.
      *
      * Statico perché la usano anche i servizi che non hanno un condominio in mano (`FermataDopoScrivi`, l'importazione).
      */

@@ -189,7 +189,7 @@ it('con 0 righe la stampa non parte e torna indietro con la frase: «Nessuna rig
 
 it('la pagina del condominio dà alla finestra gli esercizi di quel condominio soltanto, dal più recente, con nome, date e stato', function () {
     \App\Models\Esercizio::where('condominio_id', $this->c->id)->delete();
-    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    \App\Models\Esercizio::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     \App\Models\Esercizio::factory()->create(['condominio_id' => $this->c->id, 'nome' => 'Esercizio 2026', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     \App\Models\Esercizio::factory()->create(['condominio_id' => $this->altro->id, 'nome' => 'Esercizio dell\'altro', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31']);
 
@@ -198,7 +198,7 @@ it('la pagina del condominio dà alla finestra gli esercizi di quel condominio s
     expect(array_column($esercizi, 'nome'))->toBe(['Esercizio 2026', 'Esercizio 2025'])
         ->and(array_keys($esercizi[0]))->toBe(['id', 'nome', 'dal', 'al', 'stato'])
         ->and($esercizi[0]['dal'])->toBe('2026-01-01')->and($esercizi[0]['al'])->toBe('2026-12-31')
-        ->and(array_column($esercizi, 'stato'))->toBe(['aperto', 'chiuso']);
+        ->and(array_column($esercizi, 'stato'))->toBe(['aperto', 'bloccato']);
 });
 
 it('il conto con gli stessi permessi della stampa: 403 a chi non vede il registro', function () {

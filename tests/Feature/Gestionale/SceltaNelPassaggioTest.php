@@ -356,7 +356,7 @@ it('niente riquadro per un periodo finito prima dell\'atto, né in un esercizio 
         // Il piano è del 2026: una vendita del 15/02/2027 non riapre la spesa, resta com'è.
         ->and($servizio->elenco($bianchi, $u2, \Carbon\CarbonImmutable::parse('2027-02-15'), 'vendita', null, (int) $s['persone']['Rossi']->id, 'Rossi'))->toBe([]);
 
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     expect($servizio->elenco($bianchi, $u2, \Carbon\CarbonImmutable::parse('2026-10-01'), 'vendita', null, (int) $s['persone']['Rossi']->id, 'Rossi'))->toBe([]);
 });
 

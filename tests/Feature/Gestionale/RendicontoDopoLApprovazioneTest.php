@@ -309,7 +309,11 @@ it('una versione fermata senza l\'impronta del giornale (la forma di prima): la 
     $cifre['forma'] = 1;
     DB::table('rendiconto_versioni')->where('id', $v->id)->update(['cifre' => json_encode($cifre), 'forma' => 1]);
     rdaGiorno($this, '2027-03-20');
+    // Come lo scriveva la versione di prima: dalla 1.13.0-beta.2 il 20/03/2027 senza il 2027 si rifiuta (decisione 1095). Il 2026 allungato per
+    // l'incasso, poi rimesso com'era.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     lcdIncassa($this, $s, 'Neri', [lcdQuota($s, 'Neri', 4) => 10000], '2027-03-20');
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
 
     $p = rdaPagina($this, 'admin.gestionale.esercizi.rendiconto.sintesi', $s);
     expect(ConfrontoDelRendiconto::giornaleCambiato($v))->toBeNull()
@@ -323,7 +327,10 @@ it('un incasso del 20/03/2027 scritto nel 2026 aperto: l\'avviso lo dice, letto 
     rdaApprovata($this, $s);
     rdaGiorno($this, '2027-03-20');
     $quota = lcdQuota($s, 'Neri', 4);
+    // Come lo scriveva la versione di prima (decisione 1095): il 2026 allungato per l'incasso, poi rimesso com'era.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     $incasso = lcdIncassa($this, $s, 'Neri', [$quota => 10000], '2027-03-20');
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
     expect((int) DB::table('scritture_contabili')->where('id', $incasso)->value('esercizio_id'))->toBe($s['e']->id);
 
     $a = rdaPagina($this, 'admin.gestionale.esercizi.rendiconto.sintesi', $s)['confronto']['approvata'];
@@ -379,7 +386,7 @@ it('un passaggio registrato dopo, senza scritture: la testa delle schede tace, i
 it('con il 2026 chiuso, la stessa fattura scritta nel 2027 con la data del 2027: l\'avviso del 2026 tace; con la data del 2026 parla', function () {
     $s = rdaViaVerdi($this);
     rdaApprovata($this, $s);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     rdaGiorno($this, '2027-03-20');
     $scrivi = function (string $data) use ($s, $e27) {
@@ -496,9 +503,10 @@ it('il contratto con la chiusura: dalla versione approvata il conguaglio per per
 
 it('i testi: «già rendicontato» non c\'è più; le tre frasi del conguaglio non promettono che cosa farà il programma o l\'amministratore', function () {
     $s = rdaViaVerdi($this);
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     $fattura = \App\Models\Gestionale\FatturaPassiva::where('esercizio_id', $s['e']->id)->firstOrFail();
-    expect($fattura->motivoBloccoEliminazione())->toStartWith('La fattura appartiene a un esercizio chiuso: le sue registrazioni non si riscrivono. Usa lo Storno');
+    // 1.13.0-beta.2 (X02, G19): la frase dice l'anno vero e il suo stato, non «chiuso» né «l'esercizio corrente».
+    expect($fattura->motivoBloccoEliminazione())->toStartWith("La fattura appartiene all'esercizio «{$s['e']->nome}», bloccato: le sue registrazioni non si riscrivono. Usa lo Storno");
 
     // In nessun file del prodotto: le parole del blocco e le promesse del conguaglio.
     $vietate = ['già rendicontato', 'diventa una richiesta', 'che il conguaglio chiede', 'l\'amministratore completerà', 'l\'amministratore le completerà',

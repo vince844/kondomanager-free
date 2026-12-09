@@ -88,7 +88,8 @@ function g3fScenario($test, array $unita, array $titolari, array $morti, int $sp
     foreach ($titolari as [$u, $chi, $quota]) {
         $s->titolare($u, $chi, 'proprietario', $quota);
     }
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05', applicaSaldi: $applicaSaldi);
     $sub = [];
@@ -575,7 +576,8 @@ it('Fase 1-bis — Ada morta il 01/12/2025 con la successione solo su B: la voce
     $s->voce('Ordinaria', 'Spese generali', 365000, ['Proprietà' => 100]);
     $s->titolare('A', 'ada', 'proprietario', 100);
     $s->titolare('B', 'ada', 'proprietario', 100);
-    $es[2026]->update(['stato' => 'chiuso']);
+    // 1.13.0-beta.2: il 2026 resta aperto accanto al 2027, come nei dati di prima della beta.2. Bloccato, il suo piano non si genera più dalla
+    // pagina (1117, riga P02) e un atto del 2026 cambierebbe la titolarità dal 01/01/2027 (1113): il caso della prova non ci sarebbe.
     $s->e = $es[2026];
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', primaScadenza: '2026-01-05', applicaSaldi: true);
     $s->passaggio('successione', 'B', 'ada', null, '2025-12-01', ['eredi' => ['anna' => 50, 'bruno' => 50], 'arretrato' => 'eredi', 'riferimento' => 'anna']);

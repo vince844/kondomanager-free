@@ -175,6 +175,8 @@ class StoreIncassoRateRequest extends FormRequest
     public function messages(): array
     {
         return [
+            // La data dopo oggi, con oggi in gg/mm/aaaa e il nome del campo della pagina («Data versamento»), non la frase generica (1.13.0-beta.2).
+            'data_pagamento.before_or_equal' => 'La data del versamento non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
             'credito_prima.required' => 'Il pagante ha un credito e il versamento è di un\'altra persona: scegli se il credito si usa adesso o resta suo.',
             'quota_parte_in_piu_id.exists' => 'La rata scelta per la parte in più deve essere di chi ha versato, emessa e di questo condominio.',
             'imputazione_nota.max' => 'La nota sull\'imputazione sta in 255 caratteri.',

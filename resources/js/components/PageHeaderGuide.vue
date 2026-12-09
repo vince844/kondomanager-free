@@ -66,7 +66,7 @@ const props = defineProps<{
   esercizioBreve?: boolean;
 
   /**
-   * Con `unaFila`, la fila comprende anche il percorso, per la pagina del piano rate: da `xl` non va a capo, nel percorso un nome lungo (oltre 20 caratteri)
+   * Con `unaFila`, la fila comprende anche il percorso, per la pagina del piano rate e per la modifica dell'esercizio: da `xl` non va a capo, nel percorso un nome lungo (oltre 20 caratteri)
    * si accorcia, ma non sotto 9rem, con il nome intero nel `title`, e «indietro» ha il testo solo se la fila ci sta per intero (si misura: il contenitore
    * delle pagine è largo al massimo 80rem, quindi la larghezza dello schermo non basta a saperlo); altrimenti è la sola freccia, con il testo nel `title`.
    * Sotto `xl` i pulsanti vanno a capo. Le altre pagine, la dashboard del condominio compresa, non la chiedono e restano come sono.
@@ -105,12 +105,13 @@ const classiDelNome = computed(() => {
 
   return props.unaFilaSempre ? 'max-w-[11rem] xl:max-w-[16rem] truncate' : 'max-w-[16rem] truncate';
 });
-/** Con `unaFilaColPercorso`, le classi di una voce del percorso: un nome lungo si accorcia ma non sotto 9rem, le altre non si stringono. */
-const classiNelPercorso = (voce: Breadcrumb, conLink: boolean): string => {
+/** Con `unaFilaColPercorso`, le classi di una voce del percorso: un nome lungo che non è l'ultima voce (collegamento o no: nella modifica dell'esercizio il
+ * condominio non lo è) si accorcia ma non sotto 9rem, le altre non si stringono. */
+const classiNelPercorso = (voce: Breadcrumb, nonUltima: boolean): string => {
   if (!props.unaFilaColPercorso) return '';
 
   // Oltre 20 caratteri il nome è più largo di 9rem: il minimo non lo allarga mai.
-  return conLink && voce.title.length > 20 ? 'min-w-[9rem] truncate' : 'shrink-0';
+  return nonUltima && voce.title.length > 20 ? 'min-w-[9rem] truncate' : 'shrink-0';
 };
 
 // --- «Indietro» col testo solo se la fila ci sta per intero (con `unaFilaColPercorso`) ---
@@ -179,7 +180,15 @@ onBeforeUnmount(() => {
   osservatore?.disconnect();
   cancelAnimationFrame(attesa);
 });
-watch(() => [props.condominio?.nome, props.esercizio?.nome, props.backText, props.breadcrumbs?.map((b) => b.title).join('/')], () => {
+/**
+ * «Torna all'apertura del 2027» (decisione 1229 (1)): arrivati da un collegamento del passo 1 del wizard, il pulsante per tornarci prende il posto di
+ * «Indietro» (`torna_all_apertura`, condiviso dal server quando l'indirizzo ha `dall_apertura=1`).
+ */
+const paginaPerIlRitorno = usePage();
+const tornaAllApertura = computed(() => (paginaPerIlRitorno?.props as { torna_all_apertura?: { href: string; etichetta: string } | null } | undefined)?.torna_all_apertura ?? null);
+const indietro = computed(() => tornaAllApertura.value?.href ?? props.backUrl ?? null);
+const testoIndietroScritto = computed(() => tornaAllApertura.value?.etichetta ?? props.backText);
+watch(() => [props.condominio?.nome, props.esercizio?.nome, testoIndietroScritto.value, props.breadcrumbs?.map((b) => b.title).join('/')], () => {
   if (props.unaFilaColPercorso) nextTick(rimisura);
 });
 /** Il nome dell'esercizio come si legge nell'intestazione: con `esercizioBreve` senza «anno». */
@@ -232,14 +241,15 @@ function selectEsercizio(esercizioId: number | string) {
           <nav
             v-if="hasBreadcrumbs"
             ref="navDelPercorso"
-            class="flex flex-nowrap items-center py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm max-w-full overflow-x-auto"
+            class="flex flex-wrap gap-y-1 sm:flex-nowrap items-center py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm max-w-full sm:overflow-x-auto"
+            data-testid="percorso"
             :class="unaFilaColPercorso ? 'px-2 gap-1' : 'px-4 gap-2'"
           >
             <template v-for="(item, index) in breadcrumbs" :key="index">
               <Link v-if="item.href && index < breadcrumbs!.length - 1" :href="item.href" :title="unaFilaColPercorso ? item.title : undefined" :class="classiNelPercorso(item, true)" class="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500 hover:text-primary transition-colors whitespace-nowrap">
                 {{ item.title }}
               </Link>
-              <span v-else :class="classiNelPercorso(item, false)" class="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500 whitespace-nowrap">
+              <span v-else :title="unaFilaColPercorso ? item.title : undefined" :class="classiNelPercorso(item, index < breadcrumbs!.length - 1)" class="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400 dark:text-slate-500 whitespace-nowrap">
                 {{ item.title }}
               </span>
               <ChevronRight v-if="index < breadcrumbs!.length - 1" class="w-3 h-3 shrink-0 text-slate-300 dark:text-slate-700" />
@@ -284,13 +294,14 @@ function selectEsercizio(esercizioId: number | string) {
         ]">
 
         <Link
-            v-if="backUrl"
-            :href="backUrl"
-            :title="unaFilaColPercorso ? (backText || 'Indietro') : undefined"
+            v-if="indietro"
+            :href="indietro"
+            :data-testid="tornaAllApertura ? 'torna-all-apertura' : undefined"
+            :title="unaFilaColPercorso ? (testoIndietroScritto || 'Indietro') : undefined"
             class="inline-flex h-8 items-center justify-center gap-2 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
             <ArrowLeft class="w-3.5 h-3.5 text-slate-500" />
-            <span ref="testoIndietro" :class="unaFilaColPercorso && !indietroColTesto ? 'md:sr-only' : ''">{{ backText || 'Indietro' }}</span>
+            <span ref="testoIndietro" :class="unaFilaColPercorso && !indietroColTesto ? 'md:sr-only' : ''">{{ testoIndietroScritto || 'Indietro' }}</span>
         </Link>
 
         <template v-if="condominio">
@@ -319,7 +330,7 @@ function selectEsercizio(esercizioId: number | string) {
                 class="inline-flex h-8 items-center justify-center gap-2 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 <Calendar class="w-3.5 h-3.5 text-slate-400" />
-                <span data-testid="nome-esercizio">{{ nomeDellEsercizio(selectedEsercizio?.nome, selectedEsercizio?.nome.toLowerCase() ?? 'Seleziona esercizio') }}</span>
+                <span data-testid="nome-esercizio">{{ nomeDellEsercizio(selectedEsercizio?.nome, selectedEsercizio?.nome ?? 'Seleziona esercizio') }}</span>
                 <ChevronDown class="w-3.5 h-3.5 text-slate-400" />
               </DropdownMenuTrigger>
               <DropdownMenuPortal>

@@ -12,6 +12,7 @@ use App\Helpers\MoneyHelper;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\PianoConto;
@@ -82,9 +83,14 @@ class RegistraIncassoDaTerziAction
             throw new IncassoDaTerziNonAmmessoException("L'importo di un incasso da terzi deve essere maggiore di zero.");
         }
 
-        if ((int) $esercizio->condominio_id !== (int) $condominio->id || $esercizio->stato !== 'aperto') {
-            throw new IncassoDaTerziNonAmmessoException("L'esercizio scelto non è un esercizio aperto di questo condominio.");
+        if ((int) $esercizio->condominio_id !== (int) $condominio->id) {
+            throw new IncassoDaTerziNonAmmessoException("L'esercizio scelto non è un esercizio di questo condominio.");
         }
+        // L'esercizio e il giorno del giornale li dice la data dell'operazione (1.13.0-beta.2, G05): il terminato se cade lì, l'in corso al suo primo giorno
+        // se cade in un anno approvato o bloccato (1096), il rifiuto oltre la fine dell'in corso (1095). L'esercizio del modulo è solo la proposta.
+        $dove = EsercizioDellaData::per((int) $condominio->id, (string) $validated['data_operazione']);
+        $esercizio = $dove->esercizio;
+        $validated['data_operazione'] = $dove->dataNelGiornale;
 
         return DB::transaction(function () use ($validated, $condominio, $esercizio, $importoCents) {
             $voce = Conto::with('pianoConto')->findOrFail($validated['conto_id']);

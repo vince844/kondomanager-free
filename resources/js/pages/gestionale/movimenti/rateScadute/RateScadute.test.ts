@@ -97,10 +97,11 @@ describe('le righe che dicono che cosa manca', () => {
         expect(passata.findAll('th').map((t) => t.text())).not.toContain('Credito');
     });
 
-    test('aperta la riga, l\'esercizio che manca dice che la data non si calcola: niente da chiudere, niente collegamento all\'elenco degli esercizi', async () => {
+    test('aperta la riga, l\'esercizio che manca dice che la data si calcola dopo l\'apertura del nuovo: niente da chiudere, la cella resta testo', async () => {
         const w = monta();
         await w.get('button[aria-label="Apri le rate"]').trigger('click');
-        expect(w.text()).toContain('L\'esercizio che contiene il 05/01/2027 non c\'è, e il programma non apre l\'esercizio successivo: questa data non si calcola.');
+        expect(w.text()).toContain('L\'esercizio che contiene il 05/01/2027 non c\'è: la data si calcola dopo l\'apertura del nuovo esercizio, dall\'elenco degli esercizi.');
+        expect(w.text()).not.toContain('non apre l\'esercizio');
         expect(w.text()).not.toContain('chiudi l\'esercizio');
         expect(w.find('[data-testid="collegamento-esercizi"]').exists()).toBe(false);
         expect(w.text()).not.toContain('Vai all\'elenco degli esercizi');

@@ -7,6 +7,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
+import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import MovimentiLayout from '@/layouts/gestionale/MovimentiLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import PagamentiGuide from '@/components/guides/PagamentiGuide.vue';
@@ -119,6 +120,8 @@ const pageGuides = [
                         <div v-if="flashMessage" class="mb-3">
                             <Alert :message="flashMessage.message" :type="flashMessage.type" />
                         </div>
+                        <!-- Il ritorno dopo l'apertura, da uno storno di questo elenco: la riga verde del riquadro comune (il flash `esercizio_aperto`). -->
+                        <RifiutoEsercizioDaAprire class="mb-3" :condominio-id="props.condominio.id" />
 
                         <!-- Le commissioni scritte prima senza voce restano fuori dal consuntivo delle voci: la voce si assegna a mano, negli esercizi aperti. -->
                         <div v-if="(props.commissioni_senza_voce?.numero ?? 0) > 0" data-blocco="commissioni-senza-voce"

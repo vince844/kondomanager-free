@@ -49,6 +49,20 @@ describe('PianoRateDettaglioGuide — «Sposta spesa», lo storno, il cestino e 
         expect(testo).toContain('Lo storno — non rimette budget su una voce che nel frattempo è scritta con il meno');
     });
 
+    // 1159 (c) (1.13.0-beta.2): dopo l'apertura del nuovo esercizio il residuo non si mette più a rate sull'anno che termina; lo recupererà il
+    // conguaglio all'approvazione del rendiconto (al futuro, 1157), non il preventivo del nuovo. Prima la guida diceva che il conguaglio «non esiste ancora».
+    test('il recupero dopo l\'apertura: niente rate sull\'anno terminato, il conguaglio all\'approvazione, non il preventivo del nuovo', () => {
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('Il recupero non è automatico. La voce che ha ceduto fondi resta scoperta di quell\'importo.');
+        expect(testo).toContain('Finché l\'esercizio è in corso, il residuo compare come voce da finanziare la prossima volta che ricalcoli questo piano o ne crei uno nuovo nello stesso esercizio');
+        expect(testo).toContain('Dopo l\'apertura del nuovo esercizio il residuo non si mette più a rate: lo recupererà il conguaglio, quando si approverà il rendiconto, da chi era condòmino in quell\'anno.');
+        expect(testo).toContain('Non entra nel preventivo del nuovo esercizio: lo pagherebbero i condòmini dell\'anno dopo.');
+        expect(testo).toContain('Prima del clic, «Apri il nuovo esercizio» dice per ogni voce la parte del preventivo che nessun piano chiede.');
+        expect(testo).not.toContain('non esiste ancora');
+        expect(testo).not.toContain('non verrà mai richiesto a nessuno');
+    });
+
     // Le card sono in un'altra scheda della guida, che il montaggio non apre: si legge il sorgente.
     test('la card dello scaduto: il credito di un\'altra persona non toglie mai', () => {
         const sorgente = readFileSync('resources/js/components/guides/PianoRateDettaglioGuide.vue', 'utf8').replace(/\s+/g, ' ');

@@ -150,7 +150,7 @@ function lda49Emetti($test, array $s, array $numeri, string $data)
 }
 
 /**
- * L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-268, come `rlcEmettiComeLa110`): salta le
+ * L'emissione della 1.10.0, riga per riga (v1.10.0 EmissioneRateController.php:121-283, come `rlcEmettiComeLa110`): salta le
  * quote ≤ 0, scrive in DARE l'importo intero delle altre, chiude su «Gestione rate» e «Passate gestioni», cancella la testata
  * rimasta senza righe e segna «emessa» ogni rata richiesta.
  */
@@ -496,14 +496,15 @@ it('LDA-8 — esercizio chiuso: il riallineamento non scrive in un bilancio chiu
     $s = lda49Scenario(['A' => ['ugo', 500], 'B' => ['bice', 500]], 12, 'prima_rata', [['ugo', 'A', -20000]]);
     lda49EmettiComeLa110($s, [1, 2], '2026-02-28');
     lda49CompensaComeLa110($s, 'ugo', 1, [2 => 5000], '2026-03-10');
-    $s['e']->update(['stato' => 'chiuso']);
+    $s['e']->update(['stato' => 'bloccato']);
     Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo('2027-02-01 10:00:00');
 
     $card = lda49Card($this, $s);
     expect($card)->not->toBeNull()
         ->and(count(lda49Motivi($card)))->toBe(2)
-        ->and(collect(lda49Motivi($card))->every(fn ($m) => str_contains($m, 'chiuso')))->toBeTrue()
+        // Dalla 1.13.0-beta.2 (G23–G25) i motivi dicono lo stato vero dell'esercizio, non «chiuso».
+        ->and(collect(lda49Motivi($card))->every(fn ($m) => str_contains($m, 'bloccato')))->toBeTrue()
         // Sola lettura: niente da scrivere (il pulsante «Scrivi…» della pagina compare solo con qualcosa da scrivere) e niente da emettere.
         ->and($card['compensazioni'])->toBe([])
         ->and(collect($card['rate'])->where('azione', 'scrivi')->all())->toBe([])

@@ -232,11 +232,15 @@ describe('LettureDiFineAnno', () => {
     expect(testo(w)).toContain('Da scrivere prima del rendiconto')
   })
 
+  const CHIUSO = 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: le letture di fine anno si leggono, e non si scrivono né si tolgono.'
+
   test('in un esercizio chiuso niente campi evidenziati, niente riepilogo di quelli che mancano, niente invito a scrivere, e niente pulsanti', async () => {
-    const w = await monta({ ...VUOTE, esercizio_chiuso: true })
+    // Decisione 1139: la frase la scrive il server, con l'esercizio e il suo stato.
+    const w = await monta({ ...VUOTE, esercizio_chiuso: true, frase_chiusa: CHIUSO })
 
     const t = testo(w)
-    expect(t).toContain('L\'esercizio è chiuso: le letture si leggono e non si cambiano.')
+    expect(t).toContain(CHIUSO)
+    expect(t).not.toContain('L\'esercizio è chiuso')
     expect(t).toContain('Non scritte')
     expect(t).not.toContain('Da scrivere prima del rendiconto')
     expect(t).toContain('Le letture di fine anno di questa voce non sono state scritte: la spesa si divide con le percentuali del preventivo.')

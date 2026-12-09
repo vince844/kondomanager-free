@@ -227,7 +227,7 @@ it('Coda 564 — la situazione patrimoniale decide «finito» come la Sintesi, p
 function b9aDueEsercizi(): array
 {
     $condominio = Condominio::factory()->create();
-    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $es2025 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $es2026 = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => 'aperto']);
     $gestione = Gestione::factory()->create(['condominio_id' => $condominio->id]);
     foreach ([['conto_bancario', '1010', 'attivo', 'liquidita'], ['crediti_condomini', '1101', 'attivo', 'crediti'], ['debiti_fornitori', '2201', 'passivo', 'debiti'],
@@ -254,10 +254,13 @@ function b9aDueEsercizi(): array
 
 function b9aScrittura(Condominio $condominio, Esercizio $esercizio, string $data, int $dare, int $avere, int $importo, string $causale, ?int $gestioneId = null, string $tipo = 'regolazione_immediata'): void
 {
-    $sc = ScritturaContabile::create(['condominio_id' => $condominio->id, 'esercizio_id' => $esercizio->id, 'gestione_id' => $gestioneId ?? Gestione::where('condominio_id', $condominio->id)->value('id'),
-        'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $causale, 'tipo_movimento' => $tipo, 'stato' => 'registrata']);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $dare, 'tipo_riga' => 'dare', 'importo' => $importo]);
-    RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $avere, 'tipo_riga' => 'avere', 'importo' => $importo]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($esercizio->id, function () use ($condominio, $esercizio, $data, $dare, $avere, $importo, $causale, $gestioneId, $tipo): void {
+        $sc = ScritturaContabile::create(['condominio_id' => $condominio->id, 'esercizio_id' => $esercizio->id, 'gestione_id' => $gestioneId ?? Gestione::where('condominio_id', $condominio->id)->value('id'),
+            'data_registrazione' => $data, 'data_competenza' => $data, 'causale' => $causale, 'tipo_movimento' => $tipo, 'stato' => 'registrata']);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $dare, 'tipo_riga' => 'dare', 'importo' => $importo]);
+        RigaScrittura::create(['scrittura_id' => $sc->id, 'conto_contabile_id' => $avere, 'tipo_riga' => 'avere', 'importo' => $importo]);
+    });
 }
 
 it('Coda 565 — su due esercizi le righe del raccordo sono variazioni dell\'esercizio, non residui: nel secondo il credito di prima, incassato, le fa scendere', function () {
@@ -295,7 +298,8 @@ it('Coda 566 — nessun testo del rendiconto, dell\'elenco degli esercizi o dell
 
     // Le frasi che il servizio dà alle pagine e alle stampe.
     expect(AnnoACavallo::FRASE_NORMA)->not->toContain('in arrivo')->not->toContain('arriva con la chiusura')->not->toContain('sposterà')
-        ->toContain('Il programma non ha una chiusura guidata dell\'esercizio e non sposta le registrazioni da un esercizio all\'altro')
+        // Dalla 1.13.0-beta.2 la norma è la data (decisione 1095): le registrazioni di prima restano dove sono.
+        ->toContain('Una registrazione va nell\'esercizio della sua data.')->toContain('il programma non sposta le registrazioni scritte allora')
         ->and(StatoPatrimonialePaginaService::NOTA_VINCOLI_A_OGGI)->not->toContain('in arrivo')
         ->toContain('Il programma non dà il residuo vincolato di un fondo alla data di fine, perché i vincoli dichiarati non hanno una data: '
             .'il saldo di ogni cassa fondo a quella data è nella situazione patrimoniale, e i suoi movimenti nel mastrino del suo conto.');
@@ -454,11 +458,14 @@ it('Coda 566, SA4 — il rimedio dei vincoli non manda dove la cosa non c\'è: n
     expect(ParoleDellaStampa::frase($nota))->not->toContain('registro di contabilità')->not->toContain('contributi versati');
 });
 
-it('Coda 566, SA5 e SA12 — la pagina degli esercizi non invita a chiuderli per consolidare i saldi, né ad aprirne di nuovi; la card dice «Fine anno»', function () {
+it('Coda 566, SA5 e SA12 — la pagina degli esercizi non invita a chiuderli per consolidare i saldi; la card dice «Fine anno»; il sottotitolo non promette niente (1.13.0-beta.2)', function () {
     expect(b9aCerca('/consolidare i saldi|Apri nuovi esercizi/'))->toBe([])
         ->and(b9aCerca("/title: 'Fine Anno'/"))->toBe([])
         ->and(b9aCerca("/title: 'Fine anno'/"))->toHaveCount(1)
-        ->and(b9aCerca('/Il programma non ha il passaggio all.anno nuovo: non mettere lo stato su «Chiuso», tieni aperto l.esercizio in corso\./'))->toHaveCount(1);
+        // Dalla 1.13.0-beta.2 il passaggio all'anno nuovo c'è: «Apri il 2027» dall'elenco, e lo spiega la scheda «Fine anno». Il sottotitolo non promette
+        // niente: dice solo che cosa c'è nella pagina (bozza della 1194, prova a video dell'08/12).
+        ->and(b9aCerca('/Il programma non ha il passaggio all.anno nuovo/'))->toBe([])
+        ->and(b9aCerca('/page-subtitle="Gli anni contabili del condominio\."/'))->toHaveCount(1);
 });
 
 it('Coda 566, SA6 — i sei rimedi dell\'anno a cavallo dicono che cosa succede oggi: nessuna chiusura guidata che riporterà, nessun «chiudi questo e apri il successivo»; sul foglio dei condòmini lo stesso', function () {
@@ -476,12 +483,15 @@ it('Coda 566, SA6 — i sei rimedi dell\'anno a cavallo dicono che cosa succede 
     }
     expect($conPromesse)->toBe([]);
 
-    // Quello che dicono oggi: il programma non sposta; con l'esercizio aperto, non apre il successivo e le nuove con la data dell'anno dopo restano in questo.
+    // Quello che dicono oggi: il programma non sposta; le nuove con la data dopo la fine vanno nell'esercizio della loro data.
     expect(AnnoACavallo::RIMEDIO_QUI)->toEndWith('il programma non le sposta, e restano qui.')
         ->and(AnnoACavallo::RIMEDIO_ALTRO)->toEndWith('il programma non le sposta, e restano lì.')
-        ->and(AnnoACavallo::RIMEDIO_QUI_APERTO)->toBe('Questo esercizio è ancora aperto e il programma non apre il successivo: le nuove registrazioni con la data dopo la sua fine restano in questo, e l\'elenco le mostra.')
-        ->and(AnnoACavallo::RIMEDIO_F24)->toBe('I versamenti F24 stanno nell\'esercizio della loro delega, anche con la data di un altro.')
-        ->and(AnnoACavallo::RIMEDIO_STORNO_INCASSO)->toEndWith('che storna, anche con la data di un altro.')
+        // Dalla 1.13.0-beta.2 (decisione 1095, tabella stato × azione, sezione 5): le nuove con la data dopo la fine non restano in questo; F24 e storni di
+        // prima restano dove sono, i nuovi vanno nell'esercizio della loro data.
+        ->and(AnnoACavallo::RIMEDIO_QUI_APERTO)->toBe('Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
+        ->and(AnnoACavallo::RIMEDIO_F24)->toBe('Con le versioni precedenti del programma un versamento F24 andava nell\'esercizio della sua delega, anche con la data di un altro: '
+            .'quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.')
+        ->and(AnnoACavallo::RIMEDIO_STORNO_INCASSO)->toEndWith('che storna, anche con la data di un altro: quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.')
         ->and(AnnoACavallo::RIMEDIO_FUORI)->toEndWith('Se sono registrazioni di un esercizio che nel programma non c\'è, il programma non le sposta e restano qui.')
         ->and(ParoleDellaStampa::frase(AnnoACavallo::RIMEDIO_FUORI))->toEndWith('Se sono registrazioni di un esercizio che nella contabilità non c\'è, restano qui.');
 });

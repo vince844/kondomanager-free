@@ -144,7 +144,7 @@ final class AnnullamentoImportazione
                 aiuto: 'L\'annullamento automatico sa disfare solo le importazioni che hanno creato '
                     .'il condominio: qui cancellare il condominio vorrebbe dire cancellare anche '
                     .'tutto quello che ci avevi già dentro. Le voci importate si tolgono una per una '
-                    .'dalle schermate del condominio.',
+                    .'dalle schermate del condominio.'.$this->fraseDeiSaldiRimasti($lotto),
             );
         }
 
@@ -264,6 +264,28 @@ final class AnnullamentoImportazione
 
             return $verdetto;
         });
+    }
+
+    /**
+     * I saldi che l'importazione ha scritto e che restano (1.13.0-beta.2, tappa 4a): quanti, per quanto e in quale esercizio, di solito quello in corso
+     * con l'anno importato come origine. Vuota se non ce ne sono.
+     */
+    private function fraseDeiSaldiRimasti(ImportBatch $lotto): string
+    {
+        $ids = $lotto->items()->where('livello', 'saldi')->where('azione', ImportBatchItem::AZIONE_CREATO)->where('importabile_type', \App\Models\Saldo::class)
+            ->pluck('importabile_id');
+        if ($ids->isEmpty()) {
+            return '';
+        }
+        $per = \App\Models\Saldo::query()->whereIn('id', $ids)->get(['esercizio_id', 'saldo_iniziale'])->groupBy('esercizio_id');
+        $frasi = [];
+        foreach ($per as $esercizioId => $saldi) {
+            $nome = \App\Models\Esercizio::whereKey($esercizioId)->value('nome');
+            $frasi[] = sprintf('%d %s (%s) nell\'esercizio «%s»', $saldi->count(), $saldi->count() === 1 ? 'saldo' : 'saldi',
+                \App\Helpers\MoneyHelper::format((int) $saldi->sum('saldo_iniziale')), $nome ?? '—');
+        }
+
+        return $frasi === [] ? '' : ' I saldi di questa importazione restano dove sono: '.implode('; ', $frasi).'.';
     }
 
     /**

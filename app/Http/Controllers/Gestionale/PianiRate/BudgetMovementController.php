@@ -41,6 +41,10 @@ class BudgetMovementController extends Controller
         if (($rifiuto = $pianoRate->rifiutoDegliAddebiti()) !== null) {
             return back()->withErrors(['piano' => $rifiuto]);
         }
+        // Decisione 1117: le righe del piano di un anno terminato, approvato o bloccato non cambiano.
+        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+            return back()->withErrors(['piano' => $rifiuto]);
+        }
         // Nel piano straordinario le voci del piano sono le fatture, che non hanno una riga in `piano_rate_capitoli`: lo spostamento non ha su che cosa lavorare.
         if ($pianoRate->tipo === 'straordinario') {
             return back()->withErrors(['piano' => self::RIFIUTO_STRAORDINARIO]);
@@ -61,14 +65,24 @@ class BudgetMovementController extends Controller
 
         // `integer` prima di `exists`: `exists` accetta anche un elenco di id, e `findOrFail` di un elenco rende una collezione, non una voce.
         // Un elenco al posto dell'id è un errore sul campo, con la scelta da rifare, e non il testo di un'eccezione.
+        // L'importo (1.13.0-beta.2): con la virgola, come lo manda la finestra («200,00», «1.000,50»), o il numero con il punto e l'intero di
+        // prima («200.00», «200»). «1.200» senza i decimali si legge in due modi e si rifiuta. Il campo si chiama «importo» nei messaggi.
         $validated = $request->validate([
             'source_id' => ['bail', 'required', 'integer', $contiDelCondominio],
             'destination_id' => ['bail', 'required', 'integer', 'different:source_id', $contiDelCondominio],
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => ['bail', 'required', 'regex:/^(\d+([.,]\d{1,2})?|\d{1,3}(\.\d{3})+,\d{1,2})$/',
+                fn (string $campo, mixed $valore, \Closure $rifiuta) => MoneyHelper::toCents((string) $valore) > 0
+                    ? null : $rifiuta('L\'importo da spostare deve essere maggiore di zero.')],
             'reason' => 'required|string|max:255',
         ], [
             'source_id.integer' => 'La voce da cui spostare il budget non è valida: scegli una voce dal menu «Preleva da».',
             'destination_id.integer' => 'La voce su cui spostare il budget non è valida: scegli una voce dal menu «Sposta su».',
+            'amount.regex' => 'L\'importo non è valido: scrivilo come 200,00.',
+        ], [
+            'amount' => 'importo',
+            'reason' => 'motivazione',
+            'source_id' => 'voce da cui spostare',
+            'destination_id' => 'voce su cui spostare',
         ]);
 
         try {
@@ -119,6 +133,10 @@ class BudgetMovementController extends Controller
         // fra loro, quindi vanno controllati a mano — vedi la coda ㊷ in docs/roadmap.md.
         abort_unless($pianoRate->condominio_id === $condominio->id, 404);
         abort_unless($budgetMovement->piano_rate_id === $pianoRate->id, 404);
+        // Decisione 1117: anche lo storno di uno spostamento cambia le righe del piano.
+        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+            return back()->withErrors(['piano' => $rifiuto]);
+        }
 
         try {
             $this->budgetService->reverseMovement($budgetMovement, Auth::id());

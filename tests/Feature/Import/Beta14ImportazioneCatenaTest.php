@@ -91,20 +91,20 @@ beforeEach(function () {
     $this->travelTo('2024-11-20 10:00:00');
 });
 
-it('l\'anteprima dice che resteranno aperti due esercizi, dove andranno incassi e rate, e quale chiudere', function () {
+it('l\'anno dopo quello in corso non lascia più due esercizi aperti: la verifica lo rifiuta, e dice quale esercizio aprire (1.13.0-beta.2, decisione 1123)', function () {
     $utente = b14catUtente();
     b14catCondominioConIlVecchioAperto();
     $batch = b14catCarica($utente, [b14catFixture('elenco_unita.xls'), b14catFixture('riparto_consuntivo.xls'), b14catFixture('millesimi_tabelle_miste.xls')]);
 
     $props = $this->actingAs($utente)->get(route('import.anteprima', $batch->uuid))->assertOk()->viewData('page')['props'];
+    expect($props['esercizi_aperti'])->toBeNull()
+        ->and($props['confermabile'])->toBeFalse()
+        ->and($props['anteprima']['condominio']['esercizio']['stato'])->toBe('rifiutato');
 
-    expect($props['esercizi_aperti'])->toBe([
-        'nomi' => ['2023/2024', '2024/2025'],
-        'piu_recente' => '2024/2025',
-        'titolo' => 'Resteranno aperti due esercizi: «2023/2024» e «2024/2025».',
-        'testo' => 'Incassi, pagamenti e saldi che registri da qui in poi vanno nel «2024/2025»; le rate di ogni piano vanno nell\'esercizio del suo '
-            .'piano. Quando hai finito con il «2023/2024», chiudilo.',
-    ]);
+    $letto = app(ImportVerificaService::class)->verifica($batch);
+    $errore = collect($letto['esiti'])->flatMap(fn ($e) => $e->rilievi)->first(fn ($r) => $r->codice === 'esercizi.da_aprire');
+    expect($errore->messaggio)->toContain('«2024/2025»')->toContain('«2023/2024»')
+        ->and($errore->rimedio)->toContain('Apri il 2024/2025');
 });
 
 it('un condominio nuovo nasce con l\'esercizio del file e basta: nessun avviso', function () {
@@ -118,6 +118,8 @@ it('la catena: l\'importazione del 2024/2025 accanto al 2023/2024 aperto, le quo
     Event::fake([\App\Events\Gestionale\FatturaRegistrata::class]);
     $this->user = b14catUtente();
     [$c, $vecchio] = b14catCondominioConIlVecchioAperto();
+    // Dalla 1.13.0-beta.2 (decisione 1123) l'anno dopo quello in corso non si importa: l'esercizio di prima è già terminato, e il 2024/2025 nasce in corso.
+    $vecchio->update(['stato' => Esercizio::TERMINATO]);
 
     // 1. L'importazione, dalle rotte.
     $batch = b14catCarica($this->user, [b14catElencoConDueProprietari(), b14catFixture('riparto_consuntivo.xls'),
@@ -125,7 +127,7 @@ it('la catena: l\'importazione del 2024/2025 accanto al 2023/2024 aperto, le quo
     $this->actingAs($this->user)->get(route('import.riconoscimento', $batch->uuid))->assertOk();
     $this->actingAs($this->user)->get(route('import.verifica', $batch->uuid))->assertOk();
     $props = $this->actingAs($this->user)->get(route('import.anteprima', $batch->uuid))->assertOk()->viewData('page')['props'];
-    expect($props['esercizi_aperti']['piu_recente'])->toBe('2024/2025');
+    expect($props['esercizi_aperti'])->toBeNull();
 
     foreach ($props['anteprima']['persone']['da_dividere'] as $d) {
         $this->actingAs($this->user)->put(route('import.decisione', $batch->uuid), ['chiave' => 'soggetto:'.$d['chiave'], 'scelta' => 'lascia'])->assertRedirect();
@@ -140,10 +142,10 @@ it('la catena: l\'importazione del 2024/2025 accanto al 2023/2024 aperto, le quo
         ->and(Condominio::count())->toBe(1);
     $this->actingAs($this->user)->get(route('import.esito', $batch->uuid))->assertOk();
 
-    // 2. Due esercizi aperti: la regola sola dà il più recente, quello importato.
+    // 2. Un solo esercizio in corso, quello importato; il vecchio è terminato.
     $nuovo = Esercizio::where('condominio_id', $c->id)->where('nome', '2024/2025')->sole();
     expect($nuovo->stato)->toBe('aperto')
-        ->and($vecchio->fresh()->stato)->toBe('aperto')
+        ->and($vecchio->fresh()->stato)->toBe('terminato')
         ->and(ImportVerificaService::esercizioApertoDi($c->id)?->id)->toBe($nuovo->id);
 
     // 3. L'interno 3: due proprietari senza quota, 50 e 50; dalla scheda Verdi passa a 50 (era già 50) e Bianchi a 50.

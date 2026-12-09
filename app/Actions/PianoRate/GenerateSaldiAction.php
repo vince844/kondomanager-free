@@ -18,11 +18,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use App\Services\Gestionale\SaldiDelPiano;
 use App\Services\Riparto\RisolutoreTitolari;
 use App\Services\Riparto\UnitaMista;
 
 class GenerateSaldiAction
 {
+    /** L'esercizio del piano che si genera: un saldo di un altro esercizio entra con il suo (decisione 1106), e la quota lo dice. */
+    private ?int $esercizioDelPiano = null;
+
     /**
      * @return array Formato: [ anagrafica_id => [ immobile_id => [ 'importo' => X, 'meta_storico' => [...] ] ] ]
      */
@@ -39,12 +43,11 @@ class GenerateSaldiAction
             // nascono già bloccati: è un'invariante non scritta nello schema, e
             // quindi non è una difesa.
             ->whereNull('fornitore_id')
-            ->where(function ($q) use ($pianoRate) {
-                $q->where('is_applicato', false)
-                  ->orWhere('piano_rate_id', $pianoRate->id);
-            })
+            // Decisione 1106: i liberi solo dell'esercizio del piano e degli esercizi spuntati nella creazione (`SaldiDelPiano`).
+            ->tap(fn ($q) => SaldiDelPiano::filtra($q, $pianoRate))
             ->where('saldo_iniziale', '!=', 0)
             ->get();
+        $this->esercizioDelPiano = $pianoRate->esercizio_id !== null ? (int) $pianoRate->esercizio_id : null;
 
         if ($saldiDaApplicare->isEmpty()) {
             return [];
@@ -75,7 +78,7 @@ class GenerateSaldiAction
 
                 // Il verso lo detta la FONTE, non quello che è arrivato dal form. La casella
                 // del riparto manuale ha `disableNegative: true` e mostra il totale da
-                // distribuire in valore assoluto (`PianiRateNew.vue:186` e `:2490`): il meno
+                // distribuire in valore assoluto (`PianiRateNew.vue:191` e `:2525`): il meno
                 // l'utente non può digitarlo, ed è giusto così. Ma nessuno lo rimetteva —
                 // `CreatePianoRateRequest` valida l'importo come stringa senza vincoli di
                 // segno, `MoneyHelper::toCents()` di una stringa positiva fa un intero
@@ -1064,7 +1067,10 @@ class GenerateSaldiAction
             // l'amministratore ha letto nell'anteprima è quello che è stato addebitato.
             'ruolo_risolto' => $ruoloRisolto,
         ] + ($scelta !== null ? ['riferito_al' => $riferitoAl, 'scelta' => $scelta] : [])
-          + ($sceltaDiPrima !== null ? ['scelta_di_prima' => $sceltaDiPrima] : []);
+          + ($sceltaDiPrima !== null ? ['scelta_di_prima' => $sceltaDiPrima] : [])
+          // Decisione 1106: il saldo di un altro esercizio, spuntato nella creazione, entra con il suo esercizio («dal 2026» nella rata).
+          + ($this->esercizioDelPiano !== null && $saldo->esercizio_id !== null && (int) $saldo->esercizio_id !== $this->esercizioDelPiano
+              ? ['esercizio_origine_id' => (int) $saldo->esercizio_id] : []);
     }
 
     /** «del 15 dicembre 2025», «dell'1 aprile 2026», «dell'8 marzo 2026»: come `delGiorno()` della finestra. */

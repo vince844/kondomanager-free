@@ -11,6 +11,9 @@ use App\Models\Esercizio;
 use App\Models\Gestione;
 use App\Models\ImportBatchItem;
 use App\Models\Saldo;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
+use App\Support\ImportoInParole;
+use App\Services\Import\AnnoImportato;
 use App\Services\Import\Canonical\CanonicalSaldiApertura;
 use App\Services\Import\Canonical\CanonicalSaldo;
 use App\Services\Import\Canonical\CanonicalSoggetto;
@@ -92,7 +95,15 @@ final class LivelloSaldi implements LivelloImport
         // il wallet non saprebbe a quale gestione riferire il pregresso. La crea il livello
         // «Esercizi» riusando il servizio dell'applicazione — ma si verifica **a database**,
         // non si dà per fatto.
-        if ($esercizio instanceof Esercizio && $this->gestione($esercizio, $ctx) === null) {
+        // L'esercizio che riceve i saldi: l'in corso, se l'anno importato è terminato (1081, 1104). Se non si scrive più (approvato o bloccato, senza un
+        // esercizio in corso che lo sostituisca) i saldi non hanno dove andare.
+        $destinazione = $this->destinazione($ctx);
+        if ($destinazione instanceof Esercizio && ! $destinazione->inCorso()) {
+            $anno = AnnoImportato::perEsercizio($destinazione);
+            $mancanti[] = new PrerequisitoMancante('saldi.esercizio_chiuso', $anno->fraseDeiSaldiSenzaDestinazione(), $anno->rimedioDeiSaldiSenzaDestinazione());
+        }
+
+        if ($destinazione instanceof Esercizio && $this->gestione($destinazione, $ctx) === null) {
             $mancanti[] = new PrerequisitoMancante(
                 'saldi.gestione_mancante',
                 'L\'esercizio non ha nessuna gestione a cui agganciare i saldi.',
@@ -122,9 +133,13 @@ final class LivelloSaldi implements LivelloImport
         $dati = $ctx->canonico(self::CHIAVE);
         /** @var Condominio $condominio */
         $condominio = $ctx->risolto(LivelloCondominio::CHIAVE);
+        /** @var Esercizio $annoImportato */
+        $annoImportato = $ctx->risolto(LivelloEsercizi::CHIAVE);
+        // L'anno importato non è in corso e il condominio ne ha uno: i saldi vanno lì, ognuno con l'anno importato come esercizio d'origine (1104).
         /** @var Esercizio $esercizio */
-        $esercizio = $ctx->risolto(LivelloEsercizi::CHIAVE);
+        $esercizio = $this->destinazione($ctx);
         $gestione = $this->gestione($esercizio, $ctx);
+        $origineDelFile = (int) $esercizio->id !== (int) $annoImportato->id ? $annoImportato : null;
 
         $unita = $ctx->risoltiMolti(LivelloUnita::CHIAVE);
         $soggetti = $ctx->risoltiMolti(LivelloSoggetti::CHIAVE);
@@ -213,6 +228,9 @@ final class LivelloSaldi implements LivelloImport
 
         $creati = 0;
         $saltati = 0;
+        /** @var list<string> $occupati */
+        $occupati = [];
+        $uguali = 0;
         /** @var list<string> $incoerenti */
         $incoerenti = [];
 
@@ -223,14 +241,29 @@ final class LivelloSaldi implements LivelloImport
 
             if ($esistente !== null) {
                 $saltati++;
+                // Nell'esercizio in corso la posizione c'è già (il suo saldo d'apertura): il saldo del file non si scrive, e si dice con le due cifre.
+                if ((int) $esercizio->id !== (int) $annoImportato->id) {
+                    // Solo le cifre diverse si elencano: dove le due cifre sono uguali non c'è niente da confrontare. Un credito si dice con la parola.
+                    if ((int) $esistente->saldo_iniziale !== (int) $saldo->importoCents) {
+                        $occupati[] = sprintf('%s su %s: %s già nell\'esercizio in corso, %s nel file', $anagrafica?->nome ?? 'saldo solidale', $immobile->descrizione ?? $immobile->nome,
+                            ImportoInParole::soldi((int) $esistente->saldo_iniziale), ImportoInParole::soldi((int) $saldo->importoCents));
+                    } else {
+                        $uguali++;
+                    }
+                }
 
                 continue;
             }
 
             // L'esercizio d'origine del pregresso, se il foglio lo scrive e il condominio lo ha; altrimenti «origine non dichiarata», mai un rifiuto.
+            // Se il foglio non scrive un'origine e l'anno importato è terminato, l'origine è l'anno importato; un'origine scritta dal foglio vale più di questa,
+            // perché è più precisa.
             $origine = $this->esercizioOrigine($saldo->esercizioOrigine);
             if ($saldo->esercizioOrigine !== null && $origine === null) {
                 $this->nonTrovati[] = $saldo->esercizioOrigine;
+            }
+            if ($saldo->esercizioOrigine === null) {
+                $origine = $origineDelFile;
             }
 
             $riga = Saldo::create([
@@ -303,6 +336,16 @@ final class LivelloSaldi implements LivelloImport
                 'Di solito significa che il riparto e l\'elenco unità sono di due momenti diversi, '
                 .'con una compravendita in mezzo. Il saldo è entrato lo stesso e resta legato '
                 .'all\'unità: controlla chi deve pagarlo prima di emettere il primo piano rate.',
+            );
+        }
+
+        if ($occupati !== []) {
+            $avvisi[] = Rilievo::avviso(
+                'saldi.posto_occupato_nell_in_corso',
+                sprintf('%d %s con una cifra diversa già nell\'esercizio in corso, e il saldo del file non è entrato: %s.', count($occupati), count($occupati) === 1 ? 'posizione' : 'posizioni',
+                    implode('; ', array_slice($occupati, 0, 5)).(count($occupati) > 5 ? '; …' : '')).($uguali > 0 ? sprintf(' Le altre %d hanno la stessa cifra.', $uguali) : ''),
+                'Il saldo finale di un anno passato è già dentro il saldo d\'apertura dell\'esercizio in corso: confronta le due cifre, e se quella del file è la giusta '
+                .'correggila dalla pagina dei saldi.',
             );
         }
 
@@ -866,6 +909,14 @@ final class LivelloSaldi implements LivelloImport
         return mb_strtolower(trim(preg_replace('/\s+/', ' ', $nome) ?? ''));
     }
 
+    /** L'esercizio che riceve i saldi: l'in corso se l'anno importato è terminato (`LivelloEsercizi::SALDI_IN`), altrimenti l'anno importato. */
+    private function destinazione(ImportContext $ctx): ?Esercizio
+    {
+        $esercizio = $ctx->risolto(LivelloEsercizi::SALDI_IN) ?? $ctx->risolto(LivelloEsercizi::CHIAVE);
+
+        return $esercizio instanceof Esercizio ? $esercizio : null;
+    }
+
     /**
      * La gestione su cui appoggiare il pregresso.
      *
@@ -879,6 +930,12 @@ final class LivelloSaldi implements LivelloImport
      */
     private function gestione(Esercizio $esercizio, ?ImportContext $ctx = null): ?Gestione
     {
+        // Saldi nell'esercizio in corso: la sua ordinaria, quella che `LivelloEsercizi` ha dichiarato (1104).
+        $dellInCorso = $ctx?->risolto(LivelloEsercizi::GESTIONE_SALDI);
+        if ($dellInCorso instanceof Gestione && $ctx?->risolto(LivelloEsercizi::SALDI_IN)?->getKey() === $esercizio->getKey()) {
+            return $dellInCorso;
+        }
+
         $dichiarata = $ctx?->risolto(LivelloEsercizi::GESTIONE);
 
         if ($dichiarata instanceof Gestione

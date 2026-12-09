@@ -34,7 +34,7 @@ it('con il campo di confronto mandato come elenco il validatore dice l\'errore e
     'date_format e after' => ['required|date_format:Y-m-d|after:data_inizio'],
 ]);
 
-it('l\'agenda e il nuovo esercizio con la data a elenco rispondono con l\'errore sul campo, mai 500', function () {
+it('l\'agenda e la modifica dell\'esercizio con la data a elenco rispondono con l\'errore sul campo, mai 500', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole(Role::AMMINISTRATORE->value);
@@ -43,13 +43,16 @@ it('l\'agenda e il nuovo esercizio con la data a elenco rispondono con l\'errore
         ->assertStatus(422)
         ->assertJsonValidationErrors('date_from');
 
+    // Fino alla decisione 1216 qui c'era «Nuovo esercizio», che non c'è più: le stesse due date le ha la modifica dell'esercizio.
     $condominio = Condominio::factory()->create();
+    $esercizio = Esercizio::factory()->create(['condominio_id' => $condominio->id, 'nome' => 'Esercizio 2026', 'descrizione' => 'Anno 2026',
+        'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31', 'stato' => Esercizio::IN_CORSO]);
 
-    $this->actingAs($admin)->postJson(route('admin.gestionale.esercizi.store', [$condominio]), [
-        'nome' => 'Esercizio 2027', 'descrizione' => 'Anno 2027', 'data_inizio' => ['2027-01-01'], 'data_fine' => '2027-12-31',
-        'stato' => 'aperto', 'condominio_id' => $condominio->id,
+    $this->actingAs($admin)->putJson(route('admin.gestionale.esercizi.update', [$condominio, $esercizio]), [
+        'nome' => 'Esercizio 2026 bis', 'descrizione' => 'Anno 2026', 'data_inizio' => ['2026-01-01'], 'data_fine' => '2026-12-31',
     ])->assertStatus(422)->assertJsonValidationErrors('data_inizio');
 
-    // Niente di scritto con quel nome (l'esercizio dell'anno in corso lo crea da sé il gestionale, e non è quello mandato).
-    expect(Esercizio::query()->where('nome', 'Esercizio 2027')->exists())->toBeFalse();
+    // Niente di scritto: il nome e le date sono quelli di prima.
+    expect($esercizio->fresh()->nome)->toBe('Esercizio 2026')
+        ->and($esercizio->fresh()->data_inizio->toDateString())->toBe('2026-01-01');
 });

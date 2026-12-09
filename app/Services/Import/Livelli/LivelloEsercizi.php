@@ -9,6 +9,11 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\ImportBatchItem;
 use App\Services\CondominioService;
+use App\Exceptions\Gestionale\EsercizioDaAprireException;
+use App\Services\Gestionale\Esercizi\CreazioneDellEsercizio;
+use App\Services\Import\AnnoImportato;
+use App\Services\Gestionale\CreazioneDellaGestione;
+use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Services\Import\Canonical\CanonicalEsercizio;
 use App\Services\Import\EsitoCommit;
 use App\Services\Import\ImportContext;
@@ -37,6 +42,15 @@ final class LivelloEsercizi implements LivelloImport
      * altrimenti sceglie da sé la gestione più vecchia agganciata all'esercizio.
      */
     public const GESTIONE = 'esercizi:gestione';
+
+    /**
+     * L'esercizio che riceve i saldi quando l'anno importato non è in corso (1.13.0-beta.2, tappa 4a; decisioni 1081, 1104): l'esercizio in corso del
+     * condominio. Non c'è se l'anno importato è l'esercizio in corso, o se il condominio non ne ha uno.
+     */
+    public const SALDI_IN = 'esercizi:saldi_in';
+
+    /** La gestione ordinaria dell'esercizio in corso, su cui poggiano i saldi di {@see self::SALDI_IN}. */
+    public const GESTIONE_SALDI = 'esercizi:gestione_saldi';
 
     public function chiave(): string
     {
@@ -135,27 +149,45 @@ final class LivelloEsercizi implements LivelloImport
             ));
         }
 
+        // Che cosa diventa l'anno del file (1123): terminato, o bloccato, se viene prima dell'esercizio in corso; rifiutato se viene dopo, perché un
+        // esercizio dopo quello in corso nasce solo dall'apertura (1125). Un anno che si accavalla a un esercizio approvato o bloccato si rifiuta (1121).
+        $anno = AnnoImportato::per($condominio, $dati);
+        if ($anno->rifiuto !== null) {
+            return EsitoCommit::bloccato(Rilievo::errore('esercizi.da_aprire', (string) $anno->fraseDelRifiuto(), $anno->rimedioDelRifiuto()));
+        }
+        if (($inCorsoToccato = $anno->sovrappostoAllInCorso()) !== null) {
+            return EsitoCommit::bloccato(Rilievo::errore('esercizi.sovrapposto_in_corso', $anno->fraseDellaSovrapposizioneInCorso($inCorsoToccato),
+$anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
+        }
+        if (($chiuso = $anno->sovrappostoAChiuso()) !== null) {
+            return EsitoCommit::bloccato(Rilievo::errore('esercizi.sovrapposto_chiuso', $anno->fraseDellaSovrapposizione($chiuso),
+                'Su quei giorni non si scrive più: controlla il periodo del file, o l\'esercizio già in archivio.'));
+        }
+
         // Calcolate **prima** della creazione: dopo, l'esercizio appena scritto combacerebbe
         // con sé stesso e ogni import segnalerebbe una sovrapposizione inesistente.
         $avvisi = $this->sovrapposizioni($condominio, $dati);
+        if ($anno->nasceNonInCorso() && ($frase = $anno->frase()) !== null) {
+            $avvisi[] = Rilievo::avviso('esercizi.nasce_terminato', $frase);
+        }
 
-        $esercizio = Esercizio::create([
-            'condominio_id' => $condominio->id,
-            'nome' => $dati->etichetta,
-            'descrizione' => $dati->tipo ? ucfirst($dati->tipo) : null,
-            'data_inizio' => $dati->dataInizio->toDateString(),
-            'data_fine' => $dati->dataFine->toDateString(),
-            // L'esercizio importato nasce **aperto**: è quello su cui l'amministratore
-            // lavorerà. Chiuderlo qui vorrebbe dire decidere al posto suo che la migrazione
-            // riguarda solo il passato.
-            'stato' => 'aperto',
-        ]);
+        // La porta sola degli esercizi (tappa 4a): lo stato lo sceglie la funzione dalle date, e un secondo esercizio in corso non nasce mai. Nasce
+        // insieme alla gestione ordinaria e glielo aggancia: un esercizio senza gestione non ha dove appoggiare i saldi, e i saldi sono il livello
+        // subito dopo.
+        try {
+            $nato = app(CreazioneDellEsercizio::class)->crea($condominio, [
+                'nome' => $dati->etichetta,
+                'descrizione' => $dati->tipo ? ucfirst($dati->tipo) : null,
+                'data_inizio' => $dati->dataInizio->toDateString(),
+                'data_fine' => $dati->dataFine->toDateString(),
+            ], annoPassato: true);
+        } catch (EsercizioDaAprireException $e) {
+            return EsitoCommit::bloccato(Rilievo::errore('esercizi.da_aprire', $e->getMessage()));
+        }
+        $esercizio = $nato->esercizio;
+        $gestione = $nato->gestione;
 
-        // Come sopra, e per lo stesso motivo: l'applicazione crea l'esercizio **insieme** alla
-        // gestione ordinaria e glielo aggancia. Un esercizio senza gestione non ha dove
-        // appoggiare i saldi, e i saldi sono il livello subito dopo.
-        $gestione = app(CondominioService::class)->createDefaultGestione($condominio, $esercizio);
-
+        $this->destinazioneDeiSaldi($ctx, $condominio, $esercizio);
         $ctx->risolvi(self::CHIAVE, $esercizio);
         // Quale gestione: `LivelloSaldi` prendeva la più vecchia agganciata all'esercizio
         // (`orderBy('id')`), che con due gestioni è quasi sempre quella sbagliata.
@@ -223,6 +255,18 @@ final class LivelloEsercizi implements LivelloImport
         $ctx->risolvi(self::GESTIONE, $gestione);
         $ctx->registra(self::CHIAVE, ImportBatchItem::AZIONE_SALTATO, $ospite);
 
+        // L'ospite non è in corso (terminato o bloccato) e il condominio ha un esercizio in corso: i saldi dello straordinario entrano lì (1081, 1104), e la
+        // gestione straordinaria si aggancia anche all'in corso, come fa il clic dell'apertura (1161).
+        $inCorso = $ospite->inCorso() ? null : Esercizio::apertoPiuRecente((int) $condominio->id);
+        if ($inCorso !== null && (int) $inCorso->id !== (int) $ospite->id) {
+            $periodo = ['attiva' => true] + CreazioneDellaGestione::periodoNellEsercizio($gestione, $inCorso);
+            RegistroModifiche::legame($gestione, 'esercizi', 'Esercizi', function () use ($gestione, $inCorso, $periodo) {
+                $gestione->esercizi()->syncWithoutDetaching([$inCorso->id => $periodo]);
+            });
+            $ctx->risolvi(self::SALDI_IN, $inCorso);
+            $ctx->risolvi(self::GESTIONE_SALDI, $gestione);
+        }
+
         return new EsitoCommit(saltati: 1, avvisi: [Rilievo::avviso(
             'esercizio.straordinario_in_gestione_dedicata',
             sprintf(
@@ -281,7 +325,43 @@ final class LivelloEsercizi implements LivelloImport
         $ctx->risolvi(self::GESTIONE, $gestione);
         $ctx->registra(self::CHIAVE, ImportBatchItem::AZIONE_SALTATO, $esistente);
 
-        return new EsitoCommit(saltati: 1);
+        $this->destinazioneDeiSaldi($ctx, $esistente->condominio, $esistente);
+
+        // Anno già in archivio e non in corso: la verifica lo ha detto, e il rapporto lo ricorda (dove vanno i saldi).
+        $frase = AnnoImportato::per($esistente->condominio, $dati)->frase();
+
+        return new EsitoCommit(saltati: 1, avvisi: $frase === null ? [] : [Rilievo::avviso('esercizi.nasce_terminato', $frase)]);
+    }
+
+    /**
+     * Dove vanno i saldi del foglio (1081, 1104): un anno che non è in corso non riceve saldi nuovi, quindi entrano nell'esercizio in corso del
+     * condominio, sulla sua gestione ordinaria; `LivelloSaldi` scrive su quello l'anno importato come esercizio d'origine. Con l'anno importato in
+     * corso, o senza un esercizio in corso, non cambia niente.
+     */
+    private function destinazioneDeiSaldi(ImportContext $ctx, Condominio $condominio, Esercizio $esercizio): void
+    {
+        if ($esercizio->inCorso()) {
+            return;
+        }
+        $inCorso = Esercizio::apertoPiuRecente((int) $condominio->id);
+        if ($inCorso === null || (int) $inCorso->id === (int) $esercizio->id) {
+            return;
+        }
+        // N2: i saldi entrano nell'in corso solo se comincia il giorno dopo la fine dell'anno e l'anno non ha già i suoi saldi; altrimenti si contano due volte.
+        if (AnnoImportato::ostacoloAiSaldi((int) $condominio->id, $esercizio->data_fine->toDateString(), $esercizio, $inCorso) !== null) {
+            return;
+        }
+
+        // La gestione ordinaria dell'in corso: quella che sceglierebbe il clic dell'apertura (la prima attiva del condominio, `gestioneDaAgganciare`) se è
+        // agganciata all'in corso; altrimenti la prima ordinaria agganciata, attive prima; altrimenti ne nasce una.
+        $servizio = app(CondominioService::class);
+        $scelta = $servizio->gestioneDaAgganciare($condominio);
+        $gestione = $scelta !== null && $scelta->esercizi()->whereKey($inCorso->id)->exists() ? $scelta
+            : ($inCorso->gestioni()->where('tipo', 'ordinaria')->orderByDesc('gestioni.attiva')->orderBy('gestioni.id')->first()
+                ?? $servizio->createDefaultGestione($condominio, $inCorso));
+
+        $ctx->risolvi(self::SALDI_IN, $inCorso);
+        $ctx->risolvi(self::GESTIONE_SALDI, $gestione);
     }
 
     /**

@@ -45,6 +45,12 @@ const stubs = {
     GiaVersatoGuide: true,
     ModalLiquiditaGiaVersato: true,
     MoneyInput: { name: 'MoneyInput', props: ['modelValue'], template: '<input :value="modelValue" />' },
+    // La finestra di «Vale per» con righe non salvate: aperta, i suoi due pulsanti.
+    AlertDialog: { props: ['open'], template: '<div v-if="open" data-testid="finestra"><slot /></div>' },
+    AlertDialogContent: { template: '<div><slot /></div>' }, AlertDialogHeader: { template: '<div><slot /></div>' }, AlertDialogFooter: { template: '<div><slot /></div>' },
+    AlertDialogTitle: { template: '<div><slot /></div>' }, AlertDialogDescription: { template: '<div><slot /></div>' },
+    AlertDialogCancel: { template: '<button type="button"><slot /></button>' },
+    AlertDialogAction: { template: '<button type="button"><slot /></button>' },
 };
 
 const ESERCIZI = [{ id: 26, nome: 'Esercizio 2026', stato: 'aperto' }, { id: 27, nome: 'Esercizio 2027', stato: 'aperto' }];
@@ -100,6 +106,7 @@ afterEach(() => {
     pagina?.unmount();
     pagina = null;
     router.put.mockClear();
+    router.get.mockClear();
     toast.mockReset();
 });
 
@@ -149,10 +156,10 @@ describe('Coda 438 — «Vale per» nella pagina del già versato', () => {
         expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Scegli per quale esercizio vale il già versato.' }));
     });
 
-    test('le righe di esercizi diversi: la pagina dice quali sono, e che salvando varranno per quello scelto', async () => {
-        monta({ vale_per: null, vale_per_diversi: ['Esercizio 2026', 'Tutti gli esercizi'] });
+    test('le righe di esercizi diversi (decisione 1115): la pagina nomina gli altri esercizi, e dice che salvando si sostituiscono solo quelle mostrate', async () => {
+        monta({ vale_per: 26, vale_per_diversi: ['Esercizio 2027', 'Tutti gli esercizi'] });
 
-        expect(document.body.textContent).toContain('Le righe di questa voce valgono per esercizi diversi: Esercizio 2026, Tutti gli esercizi. Salvando, varranno tutte per l\'esercizio che scegli qui.');
+        expect(document.body.textContent).toContain('Questa voce ha già versato anche in: Esercizio 2027, Tutti gli esercizi. Qui ci sono le righe dell\'esercizio scelto in «Vale per»: salvando si sostituiscono solo quelle.');
     });
 
     test('il riquadro dell\'effetto dice per quali piani vale il già versato: quelli dell\'esercizio scelto, o tutti i piani della voce', async () => {
@@ -225,7 +232,7 @@ describe('«Versato da» offre anche chi ha venduto', () => {
 
         await scegli(menuDiRiga(), 0);
         expect(scelto(menuDiRiga())).toBe('L\'unità (senza persona)');
-        expect(menuDiRiga().element.parentElement!.classList.contains('w-64')).toBe(true);
+        expect(menuDiRiga().element.parentElement!.classList.contains('w-72')).toBe(true);
         await salva();
 
         expect(router.put.mock.calls[0][1].righe).toEqual([{ immobile_id: 1, anagrafica_id: null, gia_versato: 500, data_versamento: null, a_chi: null, nota: null }]);
@@ -394,5 +401,181 @@ describe('Il giorno del versamento', () => {
         pagina!.unmount();
         monta({ righe: [{ ...riga('1:7', 1, 7, 30000), data_versamento: '2026-03-10' }] as never, titolari_nel_tempo: NEL_TEMPO });
         expect(pagina!.find('[data-testid="frase-del-giorno"]').exists()).toBe(false);
+    });
+});
+
+describe('Il contributo con l\'accredito in cassa fuori da ogni esercizio', () => {
+    const FRASE = 'Il 04/01/2027 non cade in nessun esercizio: il 2026 è finito il 31/12/2026. Apri il 2027 e registra di nuovo.';
+
+    test('il rifiuto si legge nel riquadro sotto «Salva», una volta, e la cassa scelta resta', async () => {
+        router.put.mockImplementationOnce((_u: string, _d: unknown, o?: { onError?: (e: Record<string, string>) => void; onFinish?: () => void }) => {
+            o?.onError?.({ esercizio_da_aprire: FRASE });
+            o?.onFinish?.();
+        });
+        monta();
+        await salva();
+
+        const riquadro = pagina!.find('[data-testid="rifiuto-esercizio-da-aprire"]');
+        expect(riquadro.exists()).toBe(true);
+        expect(riquadro.text()).toContain(FRASE);
+        expect(toast).not.toHaveBeenCalled();
+        expect(pagina!.text().split(FRASE).length - 1).toBe(1);
+
+        // La dichiarazione della cassa era completa: il secondo invio la rimanda uguale, senza riaprire la finestra.
+        await salva();
+        expect(router.put).toHaveBeenCalledTimes(2);
+        expect(router.put.mock.calls[1][1]).toMatchObject({ liquidita_stato: 'registrata_in_cassa', cassa_id: 9 });
+        expect(pagina!.find('[data-testid="rifiuto-esercizio-da-aprire"]').exists()).toBe(false);
+    });
+
+    test('un altro errore resta nel messaggio di sempre, senza riquadro', async () => {
+        router.put.mockImplementationOnce((_u: string, _d: unknown, o?: { onError?: (e: Record<string, string>) => void; onFinish?: () => void }) => {
+            o?.onError?.({ cassa_id: 'La cassa scelta non è di questo condominio.' });
+            o?.onFinish?.();
+        });
+        monta();
+        await salva();
+
+        expect(pagina!.find('[data-testid="rifiuto-esercizio-da-aprire"]').exists()).toBe(false);
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'La cassa scelta non è di questo condominio.' }));
+    });
+});
+
+/**
+ * 1.13.0-beta.2, il caso: voce «Lavori tetto», «Già versato» con «Vale per» 2027 e righe anche nel 2026; Verdi
+ * € 500,00 scritto e non salvato, «Vale per» cambiato in 2026. Prima la pagina si riapriva e i € 500,00 si perdevano senza avviso; ora con righe non
+ * salvate il cambio chiede prima, e senza righe non salvate riapre come prima.
+ */
+/**
+ * Prova insieme del 09/12 (decisione 1225): «Rifacimento facciata», € 2.000,00 salvati per il 2025 e nessuna riga negli altri esercizi. «Vale per» 2026
+ * teneva a video le righe del 2025 e «Salva» le scriveva anche nel 2026: € 4.000,00 di già versato per una raccolta sola. Ora la pagina si riapre con le
+ * righe del 2026; da «Tutti gli esercizi» a un esercizio resta com'era (le righe si restringono, 1139).
+ */
+describe('«Vale per» verso un altro esercizio, con le righe salvate in uno solo', () => {
+    test('righe salvate per il 2027 e nessun altro esercizio: «Vale per» 2026 riapre la pagina con il 2026, e «Salva» non manda le righe del 2027 per il 2026', async () => {
+        monta({ vale_per: 27, vale_per_diversi: [] });
+
+        await scegli(menuValePer(), 26);
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get.mock.calls[0][1]).toEqual({ vale_per: 26 });
+        expect(router.put).not.toHaveBeenCalled();
+    });
+
+    test('con una riga cambiata e non salvata chiede prima, con la finestra del programma', async () => {
+        monta({ vale_per: 27, vale_per_diversi: [] });
+        await pagina!.findAllComponents({ name: 'MoneyInput' }).at(-1)!.vm.$emit('update:modelValue', '9.99');
+        await flushPromises();
+
+        await scegli(menuValePer(), 26);
+        expect(router.get).not.toHaveBeenCalled();
+        expect(document.body.querySelector('[data-testid="finestra"]')!.textContent!.replace(/\s+/g, ' ')).toContain('Cambiare esercizio senza salvare?');
+        expect(scelto(menuValePer())).toBe('Esercizio 2027');
+    });
+
+    test('da «Tutti gli esercizi» a un esercizio non si riapre: salvando le righe si restringono a quello', async () => {
+        monta({ vale_per: 'tutti', vale_per_diversi: [] });
+
+        await scegli(menuValePer(), 26);
+        expect(router.get).not.toHaveBeenCalled();
+        await salva();
+        expect(router.put.mock.calls[0][1].vale_per).toBe(26);
+    });
+
+    test('una voce senza già versato salvato: il menu cambia e basta, non c\'è niente da riaprire', async () => {
+        monta({ vale_per: 27, vale_per_diversi: [], righe: RIGHE.map(r => ({ ...r, gia_versato: 0 })) });
+
+        await scegli(menuValePer(), 26);
+        expect(router.get).not.toHaveBeenCalled();
+    });
+});
+
+describe('«Vale per» con righe non salvate chiede prima di riaprire la pagina', () => {
+    const VERDI = [riga('4:8', 4, 8, 0)];
+    const TITOLARI = { 4: [{ id: 8, nome: 'Verdi', tipologia: 'proprietario', quota: 100 }] };
+    const finestra = () => document.body.querySelector('[data-testid="finestra"]');
+    const pulsante = (testo: string) => [...document.body.querySelectorAll('[data-testid="finestra"] button')].find(b => b.textContent?.includes(testo)) as HTMLElement;
+    async function scriviVerdi() {
+        await pagina!.findAllComponents({ name: 'MoneyInput' }).at(-1)!.vm.$emit('update:modelValue', '500.00');
+        await flushPromises();
+    }
+
+    test('Verdi € 500,00 non salvato e «Vale per» 2026: la finestra lo dice, il menu resta sul 2027; «Cambia senza salvare» riapre con il 2026', async () => {
+        monta({ vale_per: 27, vale_per_diversi: ['Esercizio 2026'], righe: VERDI, titolari: TITOLARI });
+        await scriviVerdi();
+
+        await scegli(menuValePer(), 26);
+        expect(router.get).not.toHaveBeenCalled();
+        expect(finestra()).not.toBeNull();
+        expect(finestra()!.textContent!.replace(/\s+/g, ' ')).toContain('Cambiare esercizio senza salvare?');
+        expect(finestra()!.textContent!.replace(/\s+/g, ' ')).toContain('Con «Vale per» su «Esercizio 2026» la pagina si riapre con le righe di quell\'esercizio, e queste si perdono.');
+        expect(scelto(menuValePer())).toBe('Esercizio 2027');
+
+        pulsante('Cambia senza salvare').click();
+        await flushPromises();
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get.mock.calls[0][1]).toEqual({ vale_per: 26 });
+        expect(finestra()).toBeNull();
+    });
+
+    test('«Annulla» chiude la finestra: niente si riapre, i € 500,00 restano e «Salva» li manda per il 2027', async () => {
+        monta({ vale_per: 27, vale_per_diversi: ['Esercizio 2026'], righe: VERDI, titolari: TITOLARI });
+        await scriviVerdi();
+        await scegli(menuValePer(), 26);
+
+        pulsante('Annulla').click();
+        await flushPromises();
+        expect(finestra()).toBeNull();
+        expect(router.get).not.toHaveBeenCalled();
+
+        await salva();
+        const corpo = router.put.mock.calls[0][1] as { vale_per: number; righe: { gia_versato: number }[] };
+        expect(corpo.vale_per).toBe(27);
+        expect(corpo.righe[0].gia_versato).toBe(50000);
+    });
+
+    test('senza righe non salvate «Vale per» riapre la pagina come prima; dopo un salvataggio riuscito anche', async () => {
+        monta({ vale_per: 27, vale_per_diversi: ['Esercizio 2026'], righe: VERDI, titolari: TITOLARI });
+        await scegli(menuValePer(), 26);
+        expect(finestra()).toBeNull();
+        expect(router.get).toHaveBeenCalledTimes(1);
+        expect(router.get.mock.calls[0][1]).toEqual({ vale_per: 26 });
+        pagina!.unmount();
+        router.get.mockClear();
+
+        // Scritto e salvato: le righe a video sono quelle salvate.
+        monta({ vale_per: 27, vale_per_diversi: ['Esercizio 2026'], righe: VERDI, titolari: TITOLARI });
+        await scriviVerdi();
+        router.put.mockImplementationOnce((_u: string, _d: unknown, o?: { onSuccess?: () => void; onFinish?: () => void }) => { o?.onSuccess?.(); o?.onFinish?.(); });
+        await salva();
+        await scegli(menuValePer(), 26);
+        expect(finestra()).toBeNull();
+        expect(router.get).toHaveBeenCalledTimes(1);
+    });
+
+    test('senza righe di altri esercizi «Vale per» non riapre niente, e non chiede', async () => {
+        monta({ vale_per: 27, vale_per_diversi: [], righe: VERDI, titolari: TITOLARI });
+        await scriviVerdi();
+        await scegli(menuValePer(), 26);
+        expect(finestra()).toBeNull();
+        expect(router.get).not.toHaveBeenCalled();
+    });
+});
+
+describe('«Vale per» con un esercizio che non cambia più (la (h) della prova insieme della 1.13.0-beta.2)', () => {
+    test('il 2025 bloccato si legge con il suo stato e non si sceglie, e nemmeno «Tutti gli esercizi» che lo comprende; il 2026 sì', () => {
+        monta({ vale_per: 26, esercizi: [{ id: 25, nome: 'Esercizio 2025', stato: 'bloccato' }, { id: 26, nome: 'Esercizio 2026', stato: 'aperto' }] });
+        const m = menuValePer();
+        expect(vociDi(m).map(o => o.etichetta))
+            .toEqual(['Esercizio 2025 · bloccato, non cambia più', 'Esercizio 2026', 'Tutti gli esercizi · comprende l\'«Esercizio 2025», bloccato']);
+        const selezionabile = m.props('selectable') as (o: unknown) => boolean;
+        expect(vociDi(m).map(o => selezionabile(o))).toEqual([false, true, false]);
+    });
+
+    test('un terminato si sceglie come prima', () => {
+        monta({ vale_per: 26, esercizi: [{ id: 25, nome: 'Esercizio 2025', stato: 'terminato' }, { id: 26, nome: 'Esercizio 2026', stato: 'aperto' }] });
+        const m = menuValePer();
+        const selezionabile = m.props('selectable') as (o: unknown) => boolean;
+        expect(vociDi(m).map(o => selezionabile(o))).toEqual([true, true, true]);
+        expect(vociDi(m).map(o => o.etichetta)).toEqual(['Esercizio 2025', 'Esercizio 2026', 'Tutti gli esercizi']);
     });
 });

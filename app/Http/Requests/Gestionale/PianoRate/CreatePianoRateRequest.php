@@ -618,6 +618,9 @@ class CreatePianoRateRequest extends FormRequest
                 ->orWhereIn('id', fn ($sub) => $sub->select('anagrafica_immobile.anagrafica_id')->from('anagrafica_immobile')
                     ->join('immobili', 'immobili.id', '=', 'anagrafica_immobile.immobile_id')->where('immobili.condominio_id', $condominioId)))],
             'saldi_config.*.ripartizioni.*.importo'    => ['required', 'string'],
+            // Decisione 1106: gli esercizi dei saldi liberi che il piano prende oltre al suo («includili»); assente = tutti, come la pagina propone.
+            'esercizi_dei_saldi'                       => ['nullable', 'array'],
+            'esercizi_dei_saldi.*'                     => ['integer', Rule::exists('esercizi', 'id')->where('condominio_id', $condominioId)],
         ];
     }
 
@@ -678,7 +681,7 @@ class CreatePianoRateRequest extends FormRequest
      * nessuno, e nessun avviso la nomina più. È il quarto modo in cui un pregresso poteva
      * sparire in silenzio, dopo i tre chiusi da questa stessa beta.
      *
-     * L'avviso c'era già — `PianiRateNew.vue:2504` colora di giallo la somma che non combacia —
+     * L'avviso c'era già — `PianiRateNew.vue:2539` colora di giallo la somma che non combacia —
      * ma non legava, e un avviso che si può ignorare non è una guardia. Il controllo sta qui e
      * non nell'azione di generazione perché il riparto manuale entra **solo** da questo modulo,
      * alla creazione del piano, ed è il momento in cui l'amministratore ha ancora i suoi numeri

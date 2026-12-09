@@ -54,6 +54,16 @@ describe('la finestra dell\'inquilino senza rate', () => {
         expect(p.find('[data-testid="cambia-la-proposta"]').exists()).toBe(false);
     });
 
+    test('decisione 1139 — in un esercizio chiuso la finestra dice l\'esercizio e il suo stato, con la frase del server, e non salva', async () => {
+        const frase = 'L\'esercizio «Esercizio 2026», bloccato, non cambia più: la scelta per l\'inquilino senza rate si legge e non si cambia.';
+        const slot = { template: '<div><slot /></div>' };
+        w = mount(Finestra, { props: { riga: { ...nora, chiuso: true, frase_chiusa: frase } as any, unita: 'Int. U2', url: '/x' },
+            global: { stubs: { Dialog: slot, DialogContent: slot, DialogHeader: slot, DialogTitle: slot, DialogDescription: slot } } });
+        expect(testo(w.html())).toContain(frase);
+        expect(testo(w.html())).not.toContain('L\'esercizio è chiuso');
+        expect((w.find('[data-testid="salva-senza-rate"]').element as HTMLButtonElement).disabled).toBe(true);
+    });
+
     test('con la parte a credito la frase e il secondo campo dicono del credito (Coda 865)', async () => {
         const slot = { template: '<div><slot /></div>' };
         w = mount(Finestra, { props: { riga: { ...nora, parte: -19055 } as any, unita: 'Int. U2', url: '/x' },

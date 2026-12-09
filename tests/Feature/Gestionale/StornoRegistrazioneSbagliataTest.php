@@ -58,6 +58,8 @@ function srsImputazioneSbagliata($test, string $natura): array
     $test->travelTo('2026-12-10 10:00:00');
     $sbagliato = lcdIncassa($test, $s, 'ugo', [lcdQuota($s, 'ugo', 2) => 10000], '2026-12-10');
 
+    // A gennaio il 2027 è in corso e il 2026 terminato: il versamento tornato del 15/01/2027 chiede il suo esercizio (decisione 1095).
+    apriIl2027($s['c']->id, $s['g']->id, $s['e']->id);
     $test->travelTo('2027-01-15 11:00:00');
     lcdStorna($test, $s, $sbagliato, ['natura_storno' => $natura]);
     lcdIncassa($test, $s, 'ugo', [lcdQuota($s, 'ugo', 1) => 10000], '2026-12-10');

@@ -237,7 +237,7 @@ class GirocontoController extends Controller
             // costruire i link a Gestioni, Piani conti e Piani rate. Senza, il setup
             // del componente va in errore e l'intera barra di navigazione sparisce.
             'esercizio' => $this->getEsercizioCorrente($condominio),
-            'esercizi' => $condominio->esercizi()->where('stato', 'aperto')->get(['esercizi.id', 'esercizi.nome']),
+            'esercizi' => $condominio->esercizi()->whereIn('stato', Esercizio::SCRIVIBILI)->get(['esercizi.id', 'esercizi.nome']),
             'gestioni' => $condominio->gestioni()
                 ->where('gestioni.attiva', true)
                 ->with('esercizi:id')

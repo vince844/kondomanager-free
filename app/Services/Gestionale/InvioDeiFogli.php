@@ -177,7 +177,11 @@ final class InvioDeiFogli
             'persone'            => $righe,
             // Le righe dell'inquilino senza rate non ancora scelte che entrano nei fogli: si confermano prima di mandare (decisione 874).
             'proposte'           => $this->proposteNonScelte($letto, $persone),
-            'si_salvano'         => $esercizio->stato !== 'chiuso',
+            'si_salvano'         => ! $esercizio->chiusoAllaScrittura(),
+            // Decisione 1139: in un esercizio approvato o bloccato la frase dice l'esercizio e il suo stato, e che i fogli partono con la proposta.
+            'frase_chiusa'       => $esercizio->chiusoAllaScrittura()
+                ? 'L\'esercizio ' . $esercizio->nomeEStato() . ', non cambia più: la scelta per l\'inquilino senza rate non si salva, e i fogli partono con la proposta.'
+                : null,
             'messaggi'           => array_sum(array_map(fn ($g) => count($g['destinazioni']), $gruppi)),
             'senza_indirizzo'    => $senza,
             'non_disponibili'    => count(array_filter($righe, fn ($r) => $r['non_disponibile'])),
@@ -310,7 +314,7 @@ final class InvioDeiFogli
         $fatte = [];
         if ($dentro !== []) {
             $letto = $this->conguaglio->leggi($esercizio, [], true);
-            if ($esercizio->stato !== 'chiuso' && $this->proposteNonScelte($letto, array_column(array_column($dentro, 'persona'), null, 'id')) !== []) {
+            if (! $esercizio->chiusoAllaScrittura() && $this->proposteNonScelte($letto, array_column(array_column($dentro, 'persona'), null, 'id')) !== []) {
                 throw new FogliNonInviatiException(self::SCEGLI_NEL_CONGUAGLIO);
             }
             $data = ConguaglioDelRendiconto::data($esercizio, $letto);
@@ -547,7 +551,7 @@ final class InvioDeiFogli
         if (array_diff(array_column($proposte, 'chiave'), $confermate) !== []) {
             throw new FogliNonInviatiException(self::CONFERMA_LE_SCELTE);
         }
-        if ($esercizio->stato === 'chiuso') {
+        if ($esercizio->chiusoAllaScrittura()) {
             return;
         }
         foreach ($proposte as $p) {

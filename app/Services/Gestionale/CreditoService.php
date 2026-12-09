@@ -167,7 +167,8 @@ class CreditoService
         // (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`), con il loro segno: positivo è un debito, negativo un credito. Tutte,
         // anche quelle dell'arretrato di una successione: pareggiano la quota che il piano calcola ancora per il defunto, come nel saldo.
         $conguaglio = 0;
-        foreach ($this->saldiDelPassaggio($condominioId, $anagraficaId) as $saldo) {
+        $saldiDelPassaggio = $this->saldiDelPassaggio($condominioId, $anagraficaId);
+        foreach ($saldiDelPassaggio as $saldo) {
             $id = (int) ($saldo->gestione_id ?? 0);
             $gestioni[$id] ??= ['nome' => $saldo->gestione?->nome, 'credito' => 0, 'debito' => 0];
             $importo = (int) $saldo->saldo_iniziale;
@@ -204,6 +205,7 @@ class CreditoService
             'netto_per_gestione' => $perGestione,
             // Quanto del netto viene dal conguaglio dei passaggi, con il segno dei saldi (negativo: a credito della persona).
             'conguaglio_cents'   => $conguaglio,
+            'conguaglio_origine' => $conguaglio === 0 ? null : $this->origineDelConguaglio($saldiDelPassaggio),
         ];
     }
 
@@ -241,7 +243,35 @@ class CreditoService
         return \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
             ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
             ->with('gestione:id,nome')
-            ->get(['id', 'gestione_id', 'saldo_iniziale']);
+            ->get(['id', 'gestione_id', 'saldo_iniziale', 'subentro_id', 'passaggio_id', 'esercizio_id']);
+    }
+
+    /**
+     * Da dove viene il conguaglio, per la scheda dell'estratto conto (1.13.0-beta.2, decisione 1232 (1)): «Conguaglio della vendita del 15/06/2025» con un
+     * passaggio solo, «Conguaglio di 2 passaggi» con più; e l'esercizio dei saldi in cui sta, «del 2025», quando è uno.
+     *
+     * @return array{frase: string, nei_saldi: ?string}
+     */
+    private function origineDelConguaglio(Collection $saldi): array
+    {
+        $ids = $saldi->map(fn ($s) => $s->subentro_id ?? $s->passaggio_id)->filter()->unique()->values();
+        $passaggi = \App\Models\Gestionale\Subentro::whereIn('id', $ids)->get(['id', 'tipo_passaggio', 'data_atto', 'decorrenza']);
+        $nome = [
+            'vendita' => 'della vendita', 'successione' => 'della successione', 'usufrutto' => 'dell\'usufrutto',
+            'inizio_locazione' => 'dell\'inizio della locazione', 'fine_locazione' => 'della fine della locazione',
+        ];
+        if ($passaggi->count() === 1) {
+            $p = $passaggi->first();
+            $tipo = $p->tipo_passaggio instanceof \BackedEnum ? $p->tipo_passaggio->value : (string) $p->tipo_passaggio;
+            $data = $p->data_atto ?? $p->decorrenza;
+            $frase = 'Conguaglio ' . ($nome[$tipo] ?? 'del passaggio') . ($data ? ' del ' . Carbon::parse($data)->format('d/m/Y') : '');
+        } else {
+            $frase = 'Conguaglio di ' . max(2, $passaggi->count()) . ' passaggi';
+        }
+        $esercizi = $saldi->pluck('esercizio_id')->filter()->unique();
+        $esercizio = $esercizi->count() === 1 ? \App\Models\Esercizio::find($esercizi->first()) : null;
+
+        return ['frase' => $frase, 'nei_saldi' => $esercizio ? \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($esercizio, 'del') : null];
     }
 
     /**

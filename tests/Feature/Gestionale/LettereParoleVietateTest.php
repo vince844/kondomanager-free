@@ -247,6 +247,8 @@ it('i file del rendiconto non hanno le sei parole, nemmeno nei commenti', functi
         'resources/views/pdf/gestionale/foglio_conguaglio.blade.php', 'resources/views/pdf/gestionale/_rendiconto_stile.blade.php',
         'resources/views/pdf/gestionale/_rendiconto_testa.blade.php',
         'resources/views/pdf/gestionale/stato_patrimoniale.blade.php', 'resources/views/pdf/gestionale/registro_contabilita.blade.php',
+        // Il riepilogo dell'apertura (1.13.0-beta.2; 1154), sulla carta del rendiconto.
+        'app/Services/Gestionale/Esercizi/RiepilogoDellApertura.php', 'resources/views/pdf/gestionale/riepilogo_apertura.blade.php',
         'resources/js/pages/gestionale/movimenti/rendiconto/Sintesi.vue', 'resources/js/pages/gestionale/movimenti/rendiconto/Cassa.vue',
         'resources/js/pages/gestionale/movimenti/rendiconto/Controlli.vue', 'resources/js/pages/gestionale/movimenti/rendiconto/Condomini.vue',
         'resources/js/pages/gestionale/movimenti/rendiconto/RiepilogoFinanziario.vue', 'resources/js/pages/gestionale/movimenti/statoPatrimoniale/Show.vue',

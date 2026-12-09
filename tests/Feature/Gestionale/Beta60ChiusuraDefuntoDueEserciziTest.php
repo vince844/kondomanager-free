@@ -91,7 +91,7 @@ function b60dSoloIl2027Aperto(array $es): void
 {
     foreach ($es as $anno => $e) {
         // Le chiavi «2026», «2027» per PHP sono numeri: il confronto è sul numero.
-        $e->update(['stato' => (int) $anno === 2027 ? 'aperto' : 'chiuso']);
+        $e->update(['stato' => (int) $anno === 2027 ? 'aperto' : 'bloccato']);
     }
 }
 
@@ -114,14 +114,28 @@ function b60dParte($test, Beta51Scenario $s, ?Subentro $passaggio = null): void
 /** Un saldo libero, non legato, scritto in un esercizio dato come lo scrive l'importatore dei saldi (`LivelloSaldi`, nell'esercizio del file). */
 function b60dSaldoImportato(Beta51Scenario $s, Esercizio $e, string $chi, int $cents): Saldo
 {
-    return Saldo::create(['esercizio_id' => $e->id, 'condominio_id' => $s->c->id, 'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id,
-        'gestione_id' => $s->gestioni['Ordinaria']['g']->id, 'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    // I dati di prima della chiusura: l'esercizio della prova può essere già bloccato (1.13.0-beta.2, la guardia degli esercizi).
+    return \Tests\Support\Gestionale\PrimaDellaChiusura::scrivi($e->id, function () use ($s, $e, $chi, $cents) {
+        return Saldo::create(['esercizio_id' => $e->id, 'condominio_id' => $s->c->id, 'anagrafica_id' => $s->persona($chi)->id, 'immobile_id' => $s->unita['A']->id,
+            'gestione_id' => $s->gestioni['Ordinaria']['g']->id, 'saldo_iniziale' => $cents, 'origine' => 'importato', 'is_applicato' => false]);
+    });
 }
 
-/** La successione di Ugo con l'arretrato agli eredi (Anna 60 %, Bruno 40 %), dalla rotta. */
+/**
+ * La successione di Ugo con l'arretrato agli eredi (Anna 60 %, Bruno 40 %), dalla rotta.
+ *
+ * 1.13.0-beta.2, M4 della tappa 2 (1113 (3)): la successione con il decesso in un esercizio bloccato si rifiuta finché non si sceglie la sua data. Qui
+ * il soggetto è il cancello del defunto, non l'anno chiuso: con il 2026 già bloccato la successione si registra con il 2026 terminato, al giorno del
+ * decesso, e l'esercizio torna com'era.
+ */
 function b60dSuccessione(Beta51Scenario $s, string $il): Subentro
 {
-    return $s->passaggio('successione', 'A', 'ugo', null, $il, ['eredi' => ['anna' => 60, 'bruno' => 40], 'arretrato' => 'eredi', 'riferimento' => 'anna']);
+    $bloccato = Esercizio::query()->where('condominio_id', $s->c->id)->where('stato', 'bloccato')->whereDate('data_inizio', '<=', $il)->whereDate('data_fine', '>=', $il)->first();
+    $bloccato?->update(['stato' => 'terminato']);
+    $sub = $s->passaggio('successione', 'A', 'ugo', null, $il, ['eredi' => ['anna' => 60, 'bruno' => 40], 'arretrato' => 'eredi', 'riferimento' => 'anna']);
+    $bloccato?->update(['stato' => 'bloccato']);
+
+    return $sub;
 }
 
 /** Il piano ordinario dell'anno sulla gestione riusata, che applica i saldi se non si dice altro (non ancora generato): `$s->e` diventa il suo esercizio. */
@@ -190,7 +204,10 @@ it('Coda 332 — la parte nel 2027 con tutti e due gli esercizi aperti: il Walle
 });
 
 it('Coda 332 — la rotta del ricalcolo porta la stessa voce, con i saldi del 2027 già nel piano del 2026', function () {
-    [$s, , $piano] = b60dConsuntivoConLaParteNel2027($this);
+    [$s, $es, $piano] = b60dConsuntivoConLaParteNel2027($this);
+    // 1.13.0-beta.2: il piano di un esercizio bloccato non si genera né si ricalcola più (1117, riga P02): il 2026 resta aperto accanto al 2027,
+    // come nei dati di prima della beta.2, e la rotta del ricalcolo si prova lì.
+    $es['2026']->update(['stato' => 'aperto']);
     $s->genera($piano, null);
 
     $r = $s->ricalcola($piano, accetta: false);
@@ -203,7 +220,7 @@ it('Coda 332 — la parte registrata nel 2026 quando era l\'esercizio aperto, po
     $this->travelTo(now()->setDate(2026, 6, 15));
     [$s, $es] = b60dScenario($this);
     // Giugno 2026: il 2027 non è ancora aperto. Con due esercizi aperti il Wallet scriverebbe nel più recente (Coda 646, decisione 707 (4)).
-    $es['2027']->update(['stato' => 'chiuso']);
+    $es['2027']->update(['stato' => 'bloccato']);
     $piano = b60dPiano($s, $es['2026'], '2026');
     b60dSuccessione($s, '2026-05-01');
     b60dParte($this, $s);
@@ -221,7 +238,7 @@ it('Coda 332 — le righe legate alla successione scritte nel 2026, poi chiuso: 
     $this->travelTo(now()->setDate(2026, 6, 15));
     [$s, $es] = b60dScenario($this);
     // Giugno 2026: il 2027 non è ancora aperto. Con due esercizi aperti il Wallet scriverebbe nel più recente (Coda 646, decisione 707 (4)).
-    $es['2027']->update(['stato' => 'chiuso']);
+    $es['2027']->update(['stato' => 'bloccato']);
     $piano = b60dPiano($s, $es['2026'], '2026');
     $sub = b60dSuccessione($s, '2026-05-01');
     b60dParte($this, $s, $sub);
@@ -268,7 +285,7 @@ it('Coda 332 — solo Ugo ha la sua riga legata, nel 2026 chiuso: il cancello ch
     $this->travelTo(now()->setDate(2026, 6, 15));
     [$s, $es] = b60dScenario($this);
     // Giugno 2026: il 2027 non è ancora aperto. Con due esercizi aperti il Wallet scriverebbe nel più recente (Coda 646, decisione 707 (4)).
-    $es['2027']->update(['stato' => 'chiuso']);
+    $es['2027']->update(['stato' => 'bloccato']);
     $piano = b60dPiano($s, $es['2026'], '2026');
     $sub = b60dSuccessione($s, '2026-05-01');
     b60dWallet($this, $s, 'ugo', -39452, $sub);

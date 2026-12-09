@@ -1051,3 +1051,42 @@ describe('la soglia della ricerca è un numero che anche la guida dichiara', () 
         expect(haLaRicerca(montaN(9))).toBe(true);
     });
 });
+
+describe('«Aggiungi immobile» porta alla riga nuova (decisione 1241)', () => {
+    test('la pagina scorre fino alla riga nuova, in fondo all\'elenco, e il suo «Seleziona immobile» prende il cursore', async () => {
+        const scorri = vi.fn();
+        const originale = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = scorri;
+        const w = mount(QuoteList, {
+            attachTo: document.body,
+            props: {
+                condominio: CONDOMINIO as never,
+                tabella: { id: 74, condominio_id: 28, nome: 'Millesimi generali', tipo: 'standard', quota: 'millesimi', attiva: true, numero_decimali: 2 } as never,
+                millesimi: Array.from({ length: 21 }, (_, i) => ({ id: i + 1, immobile: immobile(i + 1), valore: '40', coefficienti: null })) as never,
+                immobili: Array.from({ length: 30 }, (_, i) => immobile(i + 1)) as never,
+            },
+            global: {
+                mocks: { route: (name: string) => `/${name}` },
+                stubs: {
+                    GestionaleLayout: { template: '<div><slot /></div>' },
+                    PageHeaderGuide: { template: '<div />' },
+                    Link: { template: '<a><slot /></a>' },
+                    'v-select': { template: '<div><input class="vs__search" /></div>' },
+                },
+            },
+        });
+
+        await bottoneAggiungi(w)!.trigger('click');
+        await new Promise((r) => setTimeout(r, 0));
+
+        const righe = w.findAll('tr[data-chiave]');
+        const nuova = righe[righe.length - 1];
+        expect(righe).toHaveLength(22);
+        expect(scorri).toHaveBeenCalledTimes(1);
+        expect(scorri.mock.contexts[0]).toBe(nuova.element);
+        expect(document.activeElement).toBe(nuova.find('.vs__search').element);
+
+        w.unmount();
+        Element.prototype.scrollIntoView = originale;
+    });
+});

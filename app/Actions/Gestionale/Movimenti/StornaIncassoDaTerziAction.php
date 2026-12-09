@@ -10,9 +10,10 @@ use App\Enums\TipoMovimentoContabile;
 use App\Exceptions\Gestionale\IncassoDaTerziNonAmmessoException;
 use App\Helpers\DateHelper;
 use App\Models\Condominio;
-use App\Models\Esercizio;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Gestionale\DoubleEntryValidator;
+use App\Services\Gestionale\Esercizi\EsercizioDellaData;
+use App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi;
 use App\Services\Gestionale\VoceNelloStorno;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,11 +24,12 @@ use Illuminate\Support\Facades\DB;
  * storni di scrittura, `TipoMovimentoContabile::isStornoDiScrittura()`).
  *
  * **La natura la dice chi storna**, come per lo storno di un incasso delle rate, e decide la data dello storno con la stessa regola
- * (`StornoIncassoRateAction::valeDal`): una registrazione sbagliata (il denaro non è mai entrato, o va registrato di nuovo in un altro modo)
- * vale dal giorno dell'incasso, se l'esercizio che contiene quella data è aperto; un incasso tornato indietro (bonifico richiamato, accredito
- * respinto) vale da oggi, il giorno dell'amministratore. La natura si scrive sull'incasso stornato.
+ * (`EsercizioDellaData::perLoStorno`): una registrazione sbagliata (il denaro non è mai entrato, o va registrato di nuovo in un altro modo)
+ * vale dal giorno dell'incasso, nel suo esercizio se è in corso o terminato; un incasso tornato indietro (bonifico richiamato, accredito
+ * respinto) vale da oggi, il giorno dell'amministratore, nell'esercizio di oggi. La natura si scrive sull'incasso stornato.
  *
- * L'esercizio dello storno è quello dell'originale se è aperto; se è chiuso, l'esercizio aperto del condominio, con la provenienza in causale. Lì una
+ * L'esercizio dello storno è quello della sua data (1.13.0-beta.2): se l'anno dell'incasso è approvato o bloccato, l'esercizio in corso al suo primo
+ * giorno (decisione 1096), con la provenienza in causale. Lì una
  * voce di una gestione che l'esercizio dello storno non ha (o ha con il legame spento) non si ricopia: la riga va senza voce, sullo stesso conto, con la
  * voce di allora nella nota ({@see VoceNelloStorno}).
  */
@@ -56,30 +58,17 @@ class StornaIncassoDaTerziAction
                 throw new IncassoDaTerziNonAmmessoException("L'incasso {$scrittura->numero_protocollo} è già stato stornato.");
             }
 
+            // Dove va lo storno: sempre dall'esercizio della data, con la data della natura (tappa 2, scettico della tappa 1, M1; tabella stato × azione,
+            // riga G10): la registrazione sbagliata alla data dell'incasso, nel suo anno se è in corso o terminato, altrimenti nell'in corso al suo primo
+            // giorno (1096); l'incasso tornato indietro da oggi, nell'anno di oggi. Un rifiuto del servizio arriva alla pagina con il suo codice (1125).
             $oggi = DateHelper::oggiUtente();
-            $valeDal = StornoIncassoRateAction::valeDal(
-                (int) $condominio->id,
-                $natura,
-                $scrittura->data_competenza?->format('Y-m-d') ?? $oggi,
-                $oggi
-            )['vale_dal'];
-
             $esercizioOriginale = $scrittura->esercizio;
-            $esercizioTarget = $esercizioOriginale;
-            $altroEsercizio = false;
-
-            if (! $esercizioOriginale || $esercizioOriginale->stato === 'chiuso') {
-                // L'esercizio aperto: con due aperti il più recente (Coda 646, decisione 707 (4), `HasEsercizio`), non il primo che il database restituisce.
-                $esercizioTarget = Esercizio::apertoPiuRecente((int) $condominio->id);
-
-                if (! $esercizioTarget) {
-                    throw new IncassoDaTerziNonAmmessoException(
-                        "L'esercizio dell'incasso è chiuso e non c'è un esercizio aperto in cui registrare lo storno."
-                    );
-                }
-
-                $altroEsercizio = true;
-            }
+            $dove = EsercizioDellaData::perLoStorno((int) $condominio->id, $natura, $scrittura->data_competenza?->format('Y-m-d') ?? $oggi, $oggi);
+            $esercizioTarget = $dove->esercizio;
+            $valeDal = $dove->dataNelGiornale;
+            $altroEsercizio = (int) $esercizioTarget->id !== (int) $scrittura->esercizio_id;
+            // L'incasso si segna con la natura solo se si può ancora cambiare (decisioni 1081, 1129; riga X07).
+            $originaleFermo = ! GuardiaDegliEsercizi::siCambia($scrittura);
 
             $causale = $altroEsercizio
                 ? sprintf('Storno %s: %s. Originale nell\'esercizio «%s».', $scrittura->numero_protocollo, $motivo, $esercizioOriginale?->nome ?? '—')
@@ -114,7 +103,13 @@ class StornaIncassoDaTerziAction
 
             DoubleEntryValidator::validateOrFail($storno->id);
 
-            $scrittura->update(['natura_storno' => $natura->value]);
+            // La natura sta sull'incasso stornato; se il suo esercizio è approvato o bloccato l'incasso non si tocca, e la natura va sullo
+            // storno, che lo lega con `scrittura_padre_id` (decisione 1081: l'anno chiuso non cambia; tabella stato × azione, riga X07).
+            if ($originaleFermo) {
+                $storno->update(['natura_storno' => $natura->value]);
+            } else {
+                $scrittura->update(['natura_storno' => $natura->value]);
+            }
 
             return $storno;
         });

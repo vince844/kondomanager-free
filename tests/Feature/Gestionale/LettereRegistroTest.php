@@ -107,7 +107,7 @@ it('la prova: PDF, immagine, .eml e .p7m fino a 10 MB; si toglie finché l\'eser
     $togli($gennaio, $ultimaProva($gennaio))->assertSessionHasNoErrors();
 
     // Con l'esercizio 2027 chiuso, no: la prova resta.
-    Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'chiuso']);
+    Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'bloccato']);
     $carica($gennaio, UploadedFile::fake()->image('avviso.png'))->assertSessionHasNoErrors();
     $togli($gennaio, $ultimaProva($gennaio))->assertSessionHasErrors('prova');
     expect(DB::table('documenti')->where('documentable_type', RegistroInvio::class)->where('documentable_id', $gennaio->id)->count())->toBe(1);

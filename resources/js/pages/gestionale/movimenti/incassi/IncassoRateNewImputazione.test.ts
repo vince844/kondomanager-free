@@ -108,7 +108,10 @@ describe('la scelta quando la distribuzione si discosta', () => {
 
         expect(server.chiamate.at(-1).dettaglio_pagamenti).toEqual([{ rata_id: 602, importo: 100 }]);
         expect(blocco(w).exists()).toBe(true);
-        expect(blocco(w).text().replace(/\u00a0/g, ' ')).toContain('resta aperta Rata n.1 (scadenza 05/01/2026, Int. 3, Ordinaria 2026) per € 100,00.');
+        // La D della 1230: il titolo, la riga e la rata in una scheda.
+        expect(blocco(w).find('[data-testid="titolo-ordine"]').text()).toBe('Non segue l\'ordine delle scadenze');
+        expect(blocco(w).find('[data-testid="rata-ordine"]').text()).toBe('Rata 1');
+        expect(blocco(w).find('[data-testid="scheda-ordine"]').text().replace(/\u00a0/g, ' ').replace(/\s+/g, ' ')).toContain('scade il 05/01/2026 · Int. 3 · Ordinaria 2026€ 100,00');
         expect(vm(w).form.imputazione_scelta).toBeNull();
         expect(conferma(w).attributes('disabled')).toBeDefined();
 

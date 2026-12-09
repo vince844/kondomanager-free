@@ -334,7 +334,7 @@ it('l\'approvazione: la data, il verbale come documento, «anche lo stato di rip
 
 it('un esercizio con un rendiconto conservato non si elimina, e il messaggio lo dice', function () {
     $s = cpcViaVerdi($this);
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $v = RendicontoVersione::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $chiuso->id, 'numero' => 1, 'stato' => 'approvata', 'forma' => 1, 'cifre' => [],
         'calcolato_il' => '2026-03-01 09:00:00', 'data_delibera' => '2026-03-15']);
 
@@ -347,7 +347,7 @@ it('un esercizio con un rendiconto conservato non si elimina, e il messaggio lo 
 
 it('la nota sintetica scritta trattiene l\'esercizio come il rendiconto conservato: la cascata la porterebbe via', function () {
     $s = cpcViaVerdi($this);
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $nota = NotaSintetica::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $chiuso->id, 'contenuto' => ['altre' => ['testo' => 'I contratti in essere.']]]);
 
     $this->actingAs($this->user)->delete(route('admin.gestionale.esercizi.destroy', [$s['c'], $chiuso]))->assertRedirect();
@@ -554,7 +554,7 @@ it('dopo la prima parte conservata la versione dice ancora che il PDF non è int
 
 it('«Elimina la versione»: la fermata e mai approvata se ne va con i suoi documenti e i file, e l\'esercizio dopo si elimina; l\'approvata resta', function () {
     $s = cpcViaVerdi($this);
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     $fermata = RendicontoVersione::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $chiuso->id, 'numero' => 1, 'stato' => 'presentata', 'forma' => 1, 'cifre' => [],
         'calcolato_il' => '2026-03-01 09:00:00']);
     Storage::disk('local')->put('documenti/'.$s['c']->id.'/rendiconto/v1.pdf', '%PDF-1.4 versione 1');
@@ -574,7 +574,7 @@ it('«Elimina la versione»: la fermata e mai approvata se ne va con i suoi docu
     expect(Esercizio::find($chiuso->id))->toBeNull();
 
     // L'approvata non si elimina: la frase dice perché, e la versione resta.
-    $altro = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'chiuso']);
+    $altro = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2024', 'data_inizio' => '2024-01-01', 'data_fine' => '2024-12-31', 'stato' => 'bloccato']);
     $approvata = RendicontoVersione::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $altro->id, 'numero' => 1, 'stato' => 'approvata', 'forma' => 1, 'cifre' => [],
         'calcolato_il' => '2025-03-01 09:00:00', 'data_delibera' => '2025-03-15']);
     $this->actingAs($this->user)->delete(route('admin.gestionale.esercizi.rendiconto.versioni.destroy', [$s['c'], $altro, $approvata->id]));
@@ -584,7 +584,7 @@ it('«Elimina la versione»: la fermata e mai approvata se ne va con i suoi docu
 
 it('una bozza della nota salvata senza niente dentro non trattiene l\'esercizio', function () {
     $s = cpcViaVerdi($this);
-    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $chiuso = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     NotaSintetica::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $chiuso->id,
         'contenuto' => \App\Services\Gestionale\NotaSinteticaDelRendiconto::normalizza([])]);
 
@@ -633,7 +633,7 @@ it('le cifre del conguaglio copiano dalla lettura le voci ferme, il già versato
 it('lo stato del rendiconto anche nell\'elenco degli esercizi e nella scheda dell\'esercizio', function () {
     $s = rvsViaVerdi($this);
     rvsGiorno($this, '2027-03-01');
-    $vecchio = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'chiuso']);
+    $vecchio = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2025', 'data_inizio' => '2025-01-01', 'data_fine' => '2025-12-31', 'stato' => 'bloccato']);
     RendicontoVersione::create(['condominio_id' => $s['c']->id, 'esercizio_id' => $vecchio->id, 'numero' => 1, 'stato' => 'approvata', 'forma' => 1, 'cifre' => [],
         'calcolato_il' => '2026-03-01 09:00:00', 'data_delibera' => '2026-03-15', 'numero_verbale' => '4']);
     rvsFerma($this, $s, ['parti' => ['riepilogo']]);

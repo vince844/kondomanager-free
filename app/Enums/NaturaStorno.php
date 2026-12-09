@@ -7,8 +7,9 @@ namespace App\Enums;
 
 /**
  * Perché un incasso è stato stornato (decisione 217, D1): solo chi storna lo sa, e lo dice. Persistito su
- * `scritture_contabili.natura_storno`, sull'incasso stornato; nullo per gli storni di prima della 1.12.0-beta.3, per lo storno di un
- * rimborso (che non la chiede) e per ogni altra scrittura.
+ * `scritture_contabili.natura_storno`, sull'incasso stornato; se l'incasso sta in un esercizio approvato o bloccato, che non cambia, sulla
+ * rettifica o sullo storno che lo lega con `scrittura_padre_id` (decisione 1081; tabella stato × azione, riga X07). Nullo per gli storni di prima
+ * della 1.12.0-beta.3, per lo storno di un rimborso (che non la chiede) e per ogni altra scrittura.
  *
  * - `ERRORE_REGISTRAZIONE`: la registrazione è sbagliata, perché il versamento non c'è mai stato o va registrato di nuovo in un altro modo
  *   (persona, importo, rata, a che cosa va). La rettifica vale dalla data del versamento (dentro un esercizio aperto).

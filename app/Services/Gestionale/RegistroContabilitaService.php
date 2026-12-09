@@ -781,7 +781,11 @@ class RegistroContabilitaService
         // `registrata`: sul registro non si vedeva, perché una fattura non ha righe di cassa; sul
         // mastrino dei fornitori e dei costi la fattura stornata usciva senza marca. Il segnale
         // che il documento lascia è `stato_pagamento = 'stornata'` sulla fattura collegata.
-        return "CASE WHEN sc.stato = 'annullata' OR EXISTS (
+        // Quarto ramo (1.13.0-beta.2, A5): con l'incasso in un esercizio approvato o bloccato lo storno non lo segna «annullata» (decisione 1081), e
+        // l'incasso stornato si riconosce dalla rettifica figlia con la causale dello storno, come in `StornoIncassoRateAction::giaStornata`. Le altre
+        // rettifiche (i riallineamenti) non hanno quella causale e restano fuori.
+        // Il predicato è quello di `StornoIncassoRateAction::stornataSql` (B9): uno solo per il PHP e per l'SQL.
+        return "CASE WHEN ".\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('sc.id', 'sc.stato')." OR EXISTS (
                     SELECT 1 FROM scritture_contabili f
                     WHERE f.scrittura_padre_id = sc.id
                       AND f.tipo_movimento IN (".$storni.")

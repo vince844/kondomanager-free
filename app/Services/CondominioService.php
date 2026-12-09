@@ -13,6 +13,7 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestione;
+use App\Services\Gestionale\Esercizi\CreazioneDellEsercizio;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -121,15 +122,26 @@ class CondominioService
             return $giaAperto;
         }
 
-        return Esercizio::create([
-            'condominio_id' => $condominio->id,
-            'nome' => "Esercizio anno {$currentYear}",
-            'descrizione' => "Esercizio anno {$currentYear}",
-            'data_inizio' => $oggi->copy()->startOfYear(),
-            'data_fine' => $oggi->copy()->endOfYear(),
-            'stato' => 'aperto',
-            'note' => 'Esercizio creato automaticamente.',
-        ]);
+        // La porta sola degli esercizi (tappa 4a, G2-02): lo stato lo sceglie la funzione, e questo percorso non crea mai un secondo in corso. Qui
+        // non c'è un esercizio in corso (il controllo è sopra): l'esercizio dell'anno nasce in corso, o terminato se i suoi giorni sono già passati
+        // rispetto a uno più recente. La gestione ordinaria la aggancia `createDefaultGestione`, chiamata da chi crea il condominio.
+        // Due prime visite insieme: la seconda trova sotto il lucchetto l'esercizio che la prima ha scritto, e usa quello.
+        try {
+            return app(CreazioneDellEsercizio::class)->crea($condominio, [
+                'nome' => "Esercizio anno {$currentYear}",
+                'descrizione' => "Esercizio anno {$currentYear}",
+                'data_inizio' => $oggi->copy()->startOfYear(),
+                'data_fine' => $oggi->copy()->endOfYear(),
+                'note' => 'Esercizio creato automaticamente.',
+            ], creaLOrdinaria: false, rifiutaSovrapposizioni: true)->esercizio;
+        } catch (\App\Exceptions\Gestionale\EsercizioSovrappostoException $e) {
+            return $e->esercizio;
+        } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
+            return $e->inCorso;
+        } catch (\App\Exceptions\Gestionale\AnnoPassatoNonSiCreaException $e) {
+            // Senza un in corso e con un esercizio dopo l'anno di oggi: l'anno passato non si crea, e il percorso usa l'esercizio che c'è.
+            return $e->dopo;
+        }
     }
 
     /**

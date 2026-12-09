@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\Movimenti;
 
+use App\Models\Esercizio;
 use App\Actions\Gestionale\Movimenti\RegistraRegolazioneImmediataAction;
 use App\Helpers\DateHelper;
 use App\Models\Gestionale\Conto;
@@ -50,7 +51,7 @@ class StoreRegolazioneImmediataRequest extends FormRequest
                 'integer',
                 Rule::exists('esercizi', 'id')
                     ->where('condominio_id', $condominioId)
-                    ->where('stato', 'aperto'),
+                    ->whereIn('stato', Esercizio::SCRIVIBILI),
             ],
             // Capitolo di spesa: deve appartenere a un piano dei conti del condominio.
             'conto_id' => [
@@ -164,7 +165,7 @@ class StoreRegolazioneImmediataRequest extends FormRequest
             'importo.gt' => "L'importo deve essere maggiore di zero.",
             'idempotency_key.uuid' => 'Il modulo non è valido: ricaricalo e registra di nuovo.',
             'causale.required' => 'La causale è obbligatoria: è ciò che rende leggibile il libro giornale.',
-            'data_operazione.before_or_equal' => 'Non è possibile registrare un movimento con data futura.',
+            'data_operazione.before_or_equal' => 'La data della regolazione non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
             'data_operazione.required' => 'La data operazione è obbligatoria.',
         ];
     }

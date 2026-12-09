@@ -71,6 +71,8 @@ const props = defineProps<{
   vociDiEntrataNeiCosti?: Array<{ id: number, nome: string, mastro: string, frase: string, totale: number, scritture: Array<{ id: number, data: string, causale: string, importo: number, verso: string }> }>
   /** I codici che nel piano stanno su più voci (`CodiceDellaVoce::ripetuti`), con le voci di ciascuno. */
   codiciRipetuti?: Array<{ codice: string, voci: Array<{ id: number, nome: string }> }>
+  /** Decisioni 1138 e 1140: la pagina di un esercizio terminato, dove l'importo delle voci è fermo; la frase va ai due modali. Null nell'in corso. */
+  importoFermo?: string | null
 }>()
 
 const { generatePath } = usePermission()
@@ -411,8 +413,27 @@ const annullaEliminazione     = () => { contoDaEliminare.value = null; showModal
 const annullaRimozioneTabella = () => { tabellaDaRimuovere.value = null; showModalRimuoviTabella.value = false }
 const onModificaSuccess       = () => { showModalEdit.value = false }
 
-const gestisciTabella = (dati: any) => {
+// Decisione 1116: con un esercizio terminato, se il cambio delle tabelle della voce cambia il suo conguaglio, il server non salva e lo dice con le
+// cifre; la pagina lo mostra e, con «Salva lo stesso», rifà la stessa richiesta con la conferma.
+const fraseDelTerminato = ref<string | null>(null)
+let rifaiConLaConferma: (() => void) | null = null
+const chiediIlTerminato = (rifai: () => void) => (errori: Record<string, string>) => {
+  if (errori.conferma_terminato) {
+    fraseDelTerminato.value = errori.conferma_terminato
+    rifaiConLaConferma = rifai
+  }
+}
+const salvaLoStesso = () => {
+  fraseDelTerminato.value = null
+  const rifai = rifaiConLaConferma
+  rifaiConLaConferma = null
+  rifai?.()
+}
+
+const gestisciTabella = (dati: any, conferma = false) => {
   if (!contoSelezionato.value) return
+  const conLaConferma = conferma ? { conferma_terminato: true } : {}
+  const rifai = () => gestisciTabella(dati, true)
 
   if (dati._isEdit && dati._tabellaId) {
     router.put(
@@ -428,10 +449,12 @@ const gestisciTabella = (dati: any) => {
         percentuale_proprietario:  dati.percentuale_proprietario,
         percentuale_inquilino:     dati.percentuale_inquilino,
         percentuale_usufruttuario: dati.percentuale_usufruttuario,
+        ...conLaConferma,
       },
       {
         preserveScroll: true,
         onSuccess: () => { showModalAssociaTabella.value = false; tabellaDaModificare.value = null },
+        onError: chiediIlTerminato(rifai),
       }
     )
   } else {
@@ -448,16 +471,18 @@ const gestisciTabella = (dati: any) => {
         percentuale_proprietario:  dati.percentuale_proprietario,
         percentuale_inquilino:     dati.percentuale_inquilino,
         percentuale_usufruttuario: dati.percentuale_usufruttuario,
+        ...conLaConferma,
       },
       {
         preserveScroll: true,
         onSuccess: () => { showModalAssociaTabella.value = false },
+        onError: chiediIlTerminato(rifai),
       }
     )
   }
 }
 
-const rimuoviTabella = () => {
+const rimuoviTabella = (conferma = false) => {
   if (!contoSelezionato.value || !tabellaDaRimuovere.value) return
   router.delete(route('admin.gestionale.esercizi.piani-conti.conti.dissocia-tabella', {
     condominio: props.condominio.id,
@@ -467,7 +492,9 @@ const rimuoviTabella = () => {
     tabella:    tabellaDaRimuovere.value
   }), {
     preserveScroll: true,
-    onSuccess: () => { showModalRimuoviTabella.value = false; tabellaDaRimuovere.value = null }
+    data: conferma ? { conferma_terminato: true } : {},
+    onSuccess: () => { showModalRimuoviTabella.value = false; tabellaDaRimuovere.value = null },
+    onError: chiediIlTerminato(() => rimuoviTabella(true)),
   })
 }
 const printDistinta = () => {
@@ -715,7 +742,7 @@ const printRiparto = () => {
                 <DettaglioConto
                   :conto="contoSelezionato"
                   :condominio-id="props.condominio.id"
-                  :esercizio-id="props.esercizio.id"
+                  :esercizio-id="props.esercizio.id" :esercizio="props.esercizio"
                   :gestione-id="props.pianoConti.gestione?.id ?? null"
                   @elimina="confermaEliminazione"
                   @modifica="modificaConto"
@@ -737,6 +764,7 @@ const printRiparto = () => {
       :esercizio-id="props.esercizio.id"
       :piano-conto-id="props.pianoConti.id"
       :fornitori="props.fornitori"
+      :importo-fermo="props.importoFermo ?? null"
       @update:show="showModalNew = $event"
     />
 
@@ -748,7 +776,7 @@ const printRiparto = () => {
       :residuo-disponibile="residuoDisponibile"
       :tabelle-gia-associate-ids="tabelleGiaAssociateIds"
       @update:show="onChiudiModalAssociaTabella"
-      @success="gestisciTabella"
+      @success="(dati: any) => gestisciTabella(dati)"
     />
 
     <ModalModificaConto
@@ -759,6 +787,7 @@ const printRiparto = () => {
       :piano-conto-id="props.pianoConti.id"
       :tabelle="props.tabelle"
       :fornitori="props.fornitori"
+      :importo-fermo="props.importoFermo ?? null"
       @update:show="showModalEdit = $event"
       @success="onModificaSuccess"
     />
@@ -770,8 +799,18 @@ const printRiparto = () => {
       confirm-text="Rimuovi"
       cancel-text="Annulla"
       variant="destructive"
-      @confirm="rimuoviTabella"
+      @confirm="rimuoviTabella()"
       @cancel="annullaRimozioneTabella"
+    />
+
+    <ConfirmDialog
+      :model-value="fraseDelTerminato !== null"
+      title="Cambia anche il conguaglio dell'esercizio terminato"
+      :description="fraseDelTerminato ?? ''"
+      confirm-text="Salva lo stesso"
+      variant="warning"
+      @update:model-value="(aperta: boolean) => { if (!aperta) fraseDelTerminato = null }"
+      @confirm="salvaLoStesso"
     />
 
     <ConfirmDialog

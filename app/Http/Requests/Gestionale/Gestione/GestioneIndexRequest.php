@@ -44,8 +44,9 @@ class GestioneIndexRequest extends FormRequest
         return [
         'nome'        => 'nome',
         'descrizione' => 'descrizione',
-        'data_inizio' => 'data_inizio',
-        'data_fine'   => 'data_fine',
+        // Le due date dicono il periodo nell'esercizio della pagina (Coda 967), senza date nella riga quelle dell'esercizio per un'ordinaria e quelle della gestione per le altre: l'ordine segue ciò che si vede.
+        'data_inizio' => fn () => \Illuminate\Support\Facades\DB::raw("COALESCE(esercizio_gestione.data_inizio, CASE WHEN gestioni.tipo = 'ordinaria' THEN (SELECT esercizi.data_inizio FROM esercizi WHERE esercizi.id = esercizio_gestione.esercizio_id) ELSE gestioni.data_inizio END)"),
+        'data_fine'   => fn () => \Illuminate\Support\Facades\DB::raw("COALESCE(esercizio_gestione.data_fine, CASE WHEN gestioni.tipo = 'ordinaria' THEN (SELECT esercizi.data_fine FROM esercizi WHERE esercizi.id = esercizio_gestione.esercizio_id) ELSE gestioni.data_fine END)"),
         'tipo'        => 'tipo',
         ];
     }

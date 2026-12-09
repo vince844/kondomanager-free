@@ -155,7 +155,7 @@ it('senza la voce, con una voce di entrata o di un\'altra gestione, l\'assegnazi
 it('in un esercizio chiuso le commissioni si vedono ma non si toccano, e la frase lo dice', function () {
     $s = csvScenario($this, 2);
     $ids = collect(csvElenco($this, $s)['commissioni'])->pluck('id')->all();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $p = csvElenco($this, $s);
 
     expect($p['commissioni'])->toHaveCount(2)
@@ -210,7 +210,7 @@ it('il messaggio dopo «Assegna la voce» e la riga del registro contano le comm
 it('lo storno nel 2027 di un pagamento del 2026 chiuso non si offre: l\'originale resta senza voce, e la riga dice perché', function () {
     $s = csvScenario($this, 1);
     $p = PagamentoFornitore::where('condominio_id', $s['c']->id)->whereNull('pagamento_padre_id')->firstOrFail();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
     $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $p]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();
@@ -269,7 +269,7 @@ function csvRiquadro($test, array $s): ?array
 it('il riquadro dei pagamenti conta solo quelle che si possono assegnare: il solo storno di un anno chiuso non lo accende', function () {
     $s = csvScenario($this, 1);
     $p = PagamentoFornitore::where('condominio_id', $s['c']->id)->whereNull('pagamento_padre_id')->firstOrFail();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
     $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $p]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();
@@ -294,12 +294,12 @@ it('con dodici commissioni assegnabili il riquadro dice 12 e € 30,00', functio
 it('una commissione e il suo storno in due esercizi (riaperto il primo): nessuno dei due elenchi la offre, e ognuno dice perché', function () {
     $s = csvScenario($this, 1);
     $p = PagamentoFornitore::where('condominio_id', $s['c']->id)->whereNull('pagamento_padre_id')->firstOrFail();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
     $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $p]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();
     // Il 2027 si chiude e il 2026 si riapre: un esercizio chiuso si riapre, se nessun altro è aperto.
-    DB::table('esercizi')->where('id', $e27->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $e27->id)->update(['stato' => 'bloccato']);
     DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'aperto']);
     $del2026 = csvElenco($this, $s)['commissioni'];
     $del2027 = csvElenco($this, $s, $e27)['commissioni'];
@@ -352,7 +352,7 @@ it('commissioni di due gestioni insieme: la richiesta è rifiutata, con la frase
 it('anche con due esercizi aperti insieme (dati che la pagina degli esercizi oggi non permette), lo storno di un originale dell\'altro non si offre', function () {
     $s = csvScenario($this, 1);
     $p = PagamentoFornitore::where('condominio_id', $s['c']->id)->whereNull('pagamento_padre_id')->firstOrFail();
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     $this->travelTo(Carbon::parse('2027-02-10 10:00', 'Europe/Rome'));
     $this->actingAs($this->user)->post(route('admin.gestionale.pagamenti-fornitori.storno', [$s['c'], $p]), ['motivo' => 'Bonifico respinto dalla banca'])->assertSessionHasNoErrors();

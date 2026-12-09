@@ -392,7 +392,7 @@ it('lo storno di un pagamento nell\'esercizio dopo: il 2026 ha il pagamento, il 
     vrmGiorno($this, '2026-12-20');
     $ft = vrmFattura($this, $s, $s['fornitore'], 'FT-DOPO', [[$s['manutenzioni']->id, 80.00]], '2026-12-20');
     $pag = vrmPaga($this, $s, $s['fornitore'], [[$ft, 'pagamento', 8000]], '2026-12-20');
-    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'chiuso']);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['stato' => 'bloccato']);
     $e2027 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     DB::table('esercizio_gestione')->insertOrIgnore(['esercizio_id' => $e2027->id, 'gestione_id' => $s['g']->id, 'created_at' => now(), 'updated_at' => now()]);
     vrmGiorno($this, '2027-01-10');
@@ -642,7 +642,11 @@ it('lo storno di un incasso fatto l\'anno dopo: la scheda e il registro del 2026
     $bice = vrmQuote($s, 'bice');
     $incasso = vrmIncassa($this, $s, 'bice', [$bice[10] => 6750], '2026-12-20');
     vrmGiorno($this, '2027-01-10');
+    // Come lo scriveva la versione di prima: dalla 1.13.0-beta.2 il versamento tornato del 10/01/2027 senza il 2027 si rifiuta (decisione 1095). Il
+    // 2026 allungato per lo storno, poi rimesso com'era: le pagine leggono le registrazioni di prima così come sono.
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2027-12-31']);
     lcdStorna($this, $s, $incasso);
+    DB::table('esercizi')->where('id', $s['e']->id)->update(['data_fine' => '2026-12-31']);
     $storno = DB::table('scritture_contabili')->where('scrittura_padre_id', $incasso)->where('tipo_movimento', 'rettifica')->first();
     vrmGiorno($this, '2027-02-01');
     $v = bocViste($this, $s, $s['e'], $s['cassa']);

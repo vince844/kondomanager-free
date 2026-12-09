@@ -35,6 +35,7 @@ use App\Http\Controllers\Segnalazioni\SegnalazioneApprovalController;
 use App\Http\Controllers\Segnalazioni\SegnalazioneAssegnazioneController;
 use App\Http\Controllers\Segnalazioni\SegnalazioneController;
 use App\Http\Controllers\Segnalazioni\SegnalazioneRendiPubblicaController;
+use App\Http\Controllers\Gestionale\Esercizi\AperturaInBloccoController;
 use App\Http\Middleware\CheckForPendingUpdates;
 use Illuminate\Support\Facades\Route;
 
@@ -389,6 +390,11 @@ Route::prefix('admin')->as('admin.')
     require __DIR__.'/assemblee_sala.php';
     require __DIR__.'/assemblee_verbale.php';
     require __DIR__.'/assemblee_seguito.php';
+
+    // «Apri gli esercizi» (1.13.0-beta.2, tappa 4b, decisione 1109; Coda 990, decisione 1195): la fila dei condomini con l'esercizio in corso già finito,
+    // da aprire uno alla volta con il wizard. La pagina è dello studio, non di un condominio, e non apre niente. Il permesso è quello di `esercizi.apertura`:
+    // questo gruppo (`AperturaInBlocco::puoAprire` lo ripete per chi vede l'elenco dei condomini).
+    Route::get('/apri-gli-esercizi', [AperturaInBloccoController::class, 'show'])->name('esercizi.apertura-in-blocco');
 
     require __DIR__.'/gestionale.php';
 });
