@@ -433,6 +433,10 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // 1.12.0-beta.14 (Coda 734, il condominio parziale): il segno «tabella di un gruppo», falso di serie; nessuna tabella lo prende dalla migrazione. Una
     // colonna, una guardia; il suo uso lo prova `tests/Feature/Assemblee/Sala/CondominioParzialeTest.php`.
     '2026_11_22_130000_add_di_un_gruppo_to_tabelle',
+    // Issue #75, la tabella in due passaggi: `tabelle.formazione` (a mano di serie: nessuna tabella cambia) e `tabelle_primo_passaggio`, le righe degli
+    // edifici, con un indice unico e tre chiavi esterne; una guardia per la colonna, una per la tabella e una per ogni chiave. Il suo uso lo prova
+    // `tests/Feature/Gestionale/Tabelle/TabellaInDuePassaggiTest.php`.
+    '2026_11_29_100000_add_formazione_to_tabelle_e_righe_del_primo_passaggio',
     // 1.12.0-beta.14 (Coda 755 (1), decisione 698): il registro degli errori nel database, l'errore per impronta e le sue volte, con due indici unici o no e
     // due chiavi esterne, una guardia per ognuno; ha anche un `it()` che la interrompe dopo le tabelle (in fondo al file). Il suo uso lo provano
     // `tests/Feature/System/RegistroDegliErroriTest.php` e `PaginaDiErroreSenzaDettagliTest.php`.

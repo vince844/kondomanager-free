@@ -283,6 +283,10 @@ Route::prefix('/gestionale/{condominio}')
     Route::prefix('tabelle/{tabella}')->group(function () {
         Route::get('/quote', [TabellaQuotaController::class, 'index'])->name('tabelle.quote.index');
         Route::put('/quote', [TabellaQuotaController::class, 'update'])->name('tabelle.quote.update');
+        // La tabella in due passaggi (issue #75): gli edifici del primo passaggio.
+        Route::get('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'index'])->name('tabelle.edifici.index');
+        Route::put('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'update'])->name('tabelle.edifici.update');
+        Route::delete('/edifici', [\App\Http\Controllers\Gestionale\Tabelle\Edifici\TabellaEdificiController::class, 'destroy'])->name('tabelle.edifici.destroy');
     });
 
     // «Apri il 2027» (1.13.0-beta.2, tappa 3): la pagina a passi e il clic. Prima della risorsa, perché `esercizi/apertura` non sia letto come un

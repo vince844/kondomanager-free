@@ -34,6 +34,10 @@ class Tabella extends Model
         'data_fine',
         // Il segno della tabella di un gruppo (Coda 734): lo mette l'amministratore, dalla pagina della tabella o dalla finestra del punto.
         'di_un_gruppo',
+        // Come si forma la tabella (issue #75): a mano, o in due passaggi. La cambia solo la pagina degli edifici.
+        'formazione',
+        // La tabella interna messa in via provvisoria (issue #75): la segna «Usa parti uguali» nella pagina degli edifici.
+        'provvisoria',
         'created_by',
         'updated_by',
     ];
@@ -42,6 +46,7 @@ class Tabella extends Model
         'regole_calcolo' => 'array',
         'attiva' => 'boolean',
         'di_un_gruppo' => 'boolean',
+        'provvisoria' => 'boolean',
         'data_inizio' => 'date',
         'data_fine' => 'date'
     ];
@@ -55,6 +60,22 @@ class Tabella extends Model
     public function condominio()
     {
         return $this->belongsTo(Condominio::class);
+    }
+
+    /** Le due forme di `formazione`. */
+    public const A_MANO = 'a_mano';
+    public const DUE_PASSAGGI = 'due_passaggi';
+
+    /** La tabella si forma in due passaggi: i valori delle unità li scrive il programma, e la pagina delle quote è in sola lettura. */
+    public function inDuePassaggi(): bool
+    {
+        return $this->formazione === self::DUE_PASSAGGI;
+    }
+
+    /** Le righe del primo passaggio: una per edificio. */
+    public function righePrimoPassaggio()
+    {
+        return $this->hasMany(RigaPrimoPassaggio::class, 'tabella_id');
     }
 
     public function quote()
