@@ -59,6 +59,7 @@ class TabellaController extends Controller
         // Le tabelle segnate «di un gruppo» (Coda 734), per il badge «Di un gruppo» accanto al nome. Si leggono **prima** delle risorse:
         // `TabellaResource::collection()` sostituisce le righe della pagina con le risorse, e dopo il filtro riceveva una risorsa (l'elenco rispondeva
         // 500 su ogni condominio con una tabella; trovato nella prova a video della Fase 1-bis della 1.12.0-beta.14).
+        $righeDellaPagina = $tabelle->getCollection()->all(); // una copia dell'elenco, prima che le risorse prendano il posto delle righe
         $gruppi = $tabelle->getCollection()->filter(fn (Tabella $t) => (bool) $t->di_un_gruppo)->map(fn (Tabella $t) => (int) $t->id)->values()->all();
 
         // Get a list of all the registered condomini this is important to populate dropdown condomini in the dropdown breadcummb
@@ -71,7 +72,8 @@ class TabellaController extends Controller
             'condominio' => $condominio,
             'esercizio'  => $esercizio,
             'condomini'  => $condomini,
-            'tabelle'    => TabellaResource::collection($tabelle)->resolve(),
+            // Il nome che la finestra «Duplica» propone per ogni riga (Coda 1015): «… (copia)», o «(copia 2)» se c'è già.
+            'tabelle'    => $this->conNomeDellaCopia($condominio, $righeDellaPagina, TabellaResource::collection($tabelle)->resolve()),
             'gruppi'     => $gruppi,
             'sort'       => $validated['sort'] ?? null,
             'direction'  => $validated['direction'] ?? null,
@@ -83,6 +85,14 @@ class TabellaController extends Controller
             ],
             'filters' => $request->only(['nome']), 
         ]);
+    }
+
+    /** @param list<Tabella> $righe @param array<int, array<string, mixed>> $risorse */
+    private function conNomeDellaCopia(Condominio $condominio, array $righe, array $risorse): array
+    {
+        $nomi = \App\Services\Gestionale\Tabelle\DuplicaTabella::nomiProposti($condominio, $righe);
+
+        return array_map(fn (array $r) => $r + ['nome_copia' => $nomi[(int) $r['id']] ?? null], $risorse);
     }
 
     /**
@@ -289,7 +299,16 @@ class TabellaController extends Controller
                 return back()->with($this->flashError($usata));
             }
 
-            $tabella->delete();
+            // Coda 956: la tabella che una voce ha ancora nella fotografia di un esercizio non in corso non si elimina.
+            $fotografata = \App\Services\Gestionale\MillesimiDellEsercizio::rifiutoDellEliminazioneDellaTabella($tabella);
+            if ($fotografata !== null) {
+                return back()->with($this->flashError($fotografata));
+            }
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($tabella) {
+                \App\Services\Gestionale\MillesimiDellEsercizio::togli(\App\Services\Gestionale\MillesimiDellEsercizio::TABELLA, (int) $tabella->id);
+                $tabella->delete();
+            });
 
             return to_route('admin.gestionale.tabelle.index', $condominio)->with(
                     $this->flashSuccess(__('gestionale.success_delete_tabella'))

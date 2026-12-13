@@ -14,6 +14,7 @@ use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\RigaRiparto;
 use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
+use App\Services\Gestionale\Esercizi\VociOltreIlPreventivo;
 use App\Services\Gestionale\Debiti\LetturaDebiti;
 use App\Services\Gestionale\Debiti\SeiMesi;
 use App\Services\Gestionale\Incassi\OrdineImputazione;
@@ -187,6 +188,14 @@ final class FattiDellaNota
         $aggiungi($letto === null ? null : self::q6($letto), 'Q6', $letto === null ? 'Il conguaglio non è calcolato.' : 'Non ci sono somme versate in passato per un\'unità e non usate.');
         $aggiungi($letto === null ? null : self::q8($letto), 'Q8', $letto === null ? 'Il conguaglio non è calcolato.' : 'Ogni cambio di titolare dell\'esercizio ha il suo passaggio registrato.');
         $aggiungi(self::q9($p['debiti']), 'Q9', 'Nessuna ritenuta è rimasta sui debiti verso l\'Erario da una fattura compensata con una nota di credito senza ritenuta.');
+        // Decisione 1274 (2): un fatto per ogni voce ordinaria oltre il preventivo, con la strada del rendiconto; il fatto è della voce, non della fattura.
+        $oltre = self::q10((int) $esercizio->id, $r);
+        foreach ($oltre as $chiave => $fatto) {
+            $aggiungi($fatto, 'Q10:'.$chiave);
+        }
+        if ($oltre === []) {
+            $aggiungi(null, 'Q10', 'Nessuna voce ordinaria ha superato il preventivo.');
+        }
 
         // 4. Altre informazioni.
         $aggiungi(self::fatto('altre', self::N4, 'Il codice civile', 'sintesi'), 'N4');
@@ -506,7 +515,10 @@ final class FattiDellaNota
             .($nCr === 0 ? ', nessuna a credito.' : ($nDa === 0 ? '; ' : ', e ').self::quanti($nCr, 'persona è', 'persone sono').' a credito, per '.self::euro((int) array_sum($aCredito)).'.');
         foreach ($letto['gestioni'] ?? [] as $g) {
             if (isset($g['in_corso'])) {
-                $frase .= ' Per i lavori «'.$g['nome'].'», in corso, il conguaglio si propone quando l\'opera è finita.';
+                // Una stagione non ha lavori (Coda 984): il conguaglio si propone quando la stagione è finita.
+                $frase .= isset($g['stagione'])
+                    ? ' Per la stagione «'.$g['nome'].'», in corso, il conguaglio si propone quando la stagione è finita.'
+                    : ' Per i lavori «'.$g['nome'].'», in corso, il conguaglio si propone quando l\'opera è finita.';
             }
         }
         $nonDisponibili = ConguaglioDelRendiconto::fraseNonDisponibili($t, ConguaglioDelRendiconto::nonSiCalcolano($letto));
@@ -612,6 +624,13 @@ final class FattiDellaNota
             if ($i === null) {
                 continue;
             }
+            // Una stagione (Coda 984) non ha lavori, delibere né impresa: solo il periodo, lo speso e quanto chiedono le rate.
+            if (($g['stagione'] ?? null) !== null) {
+                $fine = $i['data_fine'] === null ? '' : ' fino al '.self::data((string) $i['data_fine']);
+                $frasi[] = 'Stagione «'.$g['nome'].'»: in corso'.$fine.'; spesi finora '.self::euro((int) $i['spesi']).', chiesti con le rate '.self::euro((int) $i['chiesti']).'.';
+
+                continue;
+            }
             $opera = $opere[$gid] ?? [];
             $delibere = array_map(fn (array $d) => 'dall\'assemblea del '.self::data($d['data']).($d['verbale'] ? ' (verbale n. '.$d['verbale'].')' : '')
                 .($d['importo'] === null ? '' : '; rate per '.self::euro($d['importo'])), $opera['delibere'] ?? []);
@@ -631,7 +650,7 @@ final class FattiDellaNota
                 .'; spesi finora '.self::euro((int) $i['spesi']).($giaDetto ? '' : ', previsti con le rate '.self::euro((int) $i['chiesti'])).$pagato.'.';
         }
 
-        return $frasi === [] ? null : self::fatto('rapporti', implode(' ', $frasi), 'La scheda «Conguaglio», l\'opera in corso; i piani delle rate e le fatture', 'conguaglio');
+        return $frasi === [] ? null : self::fatto('rapporti', implode(' ', $frasi), 'La scheda «Conguaglio», l\'opera o la stagione in corso; i piani delle rate e le fatture', 'conguaglio');
     }
 
     /** Di ogni opera in corso, ciò che la lettura del conguaglio non ha: le delibere e il pagato. */
@@ -639,7 +658,7 @@ final class FattiDellaNota
     {
         $opere = [];
         foreach ($letto['gestioni'] ?? [] as $gid => $g) {
-            if (($g['in_corso'] ?? null) !== null) {
+            if (($g['in_corso'] ?? null) !== null && ($g['stagione'] ?? null) === null) {
                 $opere[$gid] = ['delibere' => $this->delibereDellOpera($condominio, $esercizio, (int) $gid, $alla)]
                     + $this->pagatoDellOpera((int) $condominio->id, $esercizio, (int) $gid, $alla);
             }
@@ -978,7 +997,10 @@ final class FattiDellaNota
     /** Q5: le spese registrate oltre il preventivo della voce, con la ratifica dell'assemblea da chiedere e la motivazione scritta alla registrazione. */
     public static function q5(Esercizio $esercizio): ?array
     {
-        $fatture = \App\Models\Gestionale\FatturaPassiva::where('esercizio_id', $esercizio->id)->where('stato_approvazione', 'sforo_motivato')->orderBy('id')->get();
+        // Rilievo M2 dello scettico delle correzioni: una fattura stornata non si ratifica (la nota dello storno la annulla, e la fattura registrata di nuovo
+        // porta la sua frase): senza questo FT-20 stornata e FT-20bis davano due frasi per una sola spesa.
+        $fatture = \App\Models\Gestionale\FatturaPassiva::where('esercizio_id', $esercizio->id)->where('stato_approvazione', 'sforo_motivato')
+            ->where('stato_pagamento', '!=', \App\Enums\StatoPagamentoFattura::STORNATA->value)->orderBy('id')->get();
         if ($fatture->isEmpty()) {
             return null;
         }
@@ -994,12 +1016,65 @@ final class FattiDellaNota
                 ->distinct()->pluck('conti.nome')->all();
             $della = $voci === [] ? 'il preventivo' : 'il preventivo '.(count($voci) === 1 ? 'della voce ' : 'delle voci della fattura, ').self::elenco($voci);
             $motivo = trim((string) ($override['motivazione'] ?? ''));
+            // Decisione 1274 (1): la fattura mista ha la ratifica della sola spesa urgente fuori preventivo (`importo_sforo`); i suoi altri euro oltre il
+            // preventivo di una voce ordinaria si approvano con il rendiconto. La cifra da ratificare è quella dell'imprevisto, non il totale della fattura.
+            $parte = $f->parteConIlRendiconto();
+            if ($parte !== null) {
+                // Rilievo B2 dello scettico delle correzioni: i € 120,00 sono oltre il preventivo delle sole voci ordinarie, non della voce nata da «Fuori
+                // preventivo» (che non ha un preventivo da superare).
+                $ordinarie = DB::table('righe_fattura')->join('conti', 'conti.id', '=', 'righe_fattura.conto_id')->where('righe_fattura.fattura_passiva_id', $f->id)
+                    ->where(fn ($q) => $q->where('righe_fattura.is_sopravvenienza', false)->orWhereNull('righe_fattura.is_sopravvenienza'))
+                    ->whereNull('righe_fattura.immobile_id')->distinct()->pluck('conti.nome')->all();
+                $della = $ordinarie === [] ? 'il preventivo' : 'il preventivo '.(count($ordinarie) === 1 ? 'della voce ' : 'delle voci della fattura, ').self::elenco($ordinarie);
+                $frasi[] = 'Nella fattura di '.self::euro($totale).' la spesa urgente fuori preventivo, '.self::euro($sforo).', ha la ratifica dell\'assemblea da chiedere; '
+                    .self::euro($parte['importo']).' oltre '.$della.' si approvano con il rendiconto.'
+                    .($motivo === '' ? '' : ' La motivazione scritta alla registrazione: «'.$motivo.'».');
+                $voti[] = 'La ratifica della spesa urgente di '.self::euro($sforo).' fuori preventivo.';
+
+                continue;
+            }
             $frasi[] = 'Una spesa di '.self::euro($totale).' ha superato '.($sforo > 0 ? 'di '.self::euro($sforo).' ' : '').$della.'; la ratifica dell\'assemblea è da chiedere.'
                 .($motivo === '' ? '' : ' La motivazione scritta alla registrazione: «'.$motivo.'».');
             $voti[] = 'La ratifica della spesa di '.self::euro($totale).($sforo > 0 ? ', '.self::euro($sforo).' oltre ' : ' oltre ').$della.'.';
         }
 
         return self::fatto('questioni', implode(' ', $frasi), 'Le fatture con la spesa oltre il preventivo', 'riepilogo') + ['voto' => implode(' ', $voti)];
+    }
+
+    /**
+     * Q10 (decisione 1274 (2)): le voci di spesa ordinarie oltre il preventivo, che si approvano con il rendiconto: un fatto per voce, con la chiave della voce.
+     * Le cifre vengono dalla voce (speso contro preventivo, {@see VociOltreIlPreventivo}), comunque ci si sia arrivati; la nota è quella scritta alla
+     * registrazione delle fatture della voce con la strada del rendiconto (anche la parte con il rendiconto di una fattura mista), se c'è. Nessun voto:
+     * si approva con il rendiconto, non si vota a parte. La spesa urgente fuori preventivo si ratifica ed è in Q5.
+     *
+     * @param  array<string,mixed>  $riepilogo
+     * @return array<int, array<string,mixed>>  i fatti, per l'id della voce
+     */
+    public static function q10(int $esercizioId, array $riepilogo): array
+    {
+        $voci = VociOltreIlPreventivo::da($riepilogo);
+        if ($voci === []) {
+            return [];
+        }
+        $note = [];
+        foreach (\App\Models\Gestionale\FatturaPassiva::sforiOrdinariDellEsercizio($esercizioId) as $f) {
+            $override = (array) ($f->dati_extra['override_budget'] ?? []);
+            $nota = $f->eSforoOrdinario() ? trim((string) ($override['motivazione'] ?? '')) : ($f->parteConIlRendiconto()['nota'] ?? '');
+            if ($nota === '') {
+                continue;
+            }
+            foreach (DB::table('righe_fattura')->where('fattura_passiva_id', $f->id)->whereNotNull('conto_id')->distinct()->pluck('conto_id') as $contoId) {
+                $note[(int) $contoId][] = $nota;
+            }
+        }
+        $fatti = [];
+        foreach ($voci as $v) {
+            $nota = array_values(array_unique($note[(int) $v['voce_id']] ?? []));
+            $fatti[(int) $v['voce_id']] = self::fatto('questioni', 'La voce «'.$v['voce'].'» ha superato di '.self::euro($v['oltre']).' il preventivo; si approva con il rendiconto.'
+                .($nota === [] ? '' : ' Nota: '.implode('; ', array_map(fn ($n) => rtrim($n, '.'), $nota)).'.'), 'Il riepilogo finanziario, la voce «'.$v['voce'].'»', 'riepilogo');
+        }
+
+        return $fatti;
     }
 
     /** Q6: il già versato di un'unità non usato da nessun piano, dopo un cambio: chi lo riceve lo decide l'amministratore, e la frase non lo dice. */

@@ -29,6 +29,7 @@ class IncassoOltreLaQuotaException extends IncassoNonRegistrabileException
      * @param  list<string>  $altri  chi altro ha una quota ancora da pagare sulla stessa rata e sulla stessa unità
      * @param  int  $altriDevonoCents  quanto devono ancora, insieme
      * @param  ?string  $chiHaVersato  chi ha versato per il pagante («Versato da»), se è un'altra persona
+     * @param  ?string  $riportataNel  dove la chiusura dell'esercizio ha portato la rata del pagante («2027»; vuoto se non si legge): senza il campo la rata non è riportata
      */
     public function __construct(
         protected string $pagante,
@@ -38,7 +39,17 @@ class IncassoOltreLaQuotaException extends IncassoNonRegistrabileException
         protected array $altri = [],
         protected int $altriDevonoCents = 0,
         protected ?string $chiHaVersato = null,
+        protected ?string $riportataNel = null,
     ) {
+        // 1.13.0-beta.3: la rata del pagante è stata portata nel nuovo esercizio dalla chiusura: non «non deve più niente», ma dove va il versamento.
+        if ($this->riportataNel !== null && $this->deveCents === 0) {
+            $nel = $this->riportataNel !== '' ? 'nel ' . $this->riportataNel : 'nel nuovo esercizio';
+            $del = $this->riportataNel !== '' ? 'del ' . $this->riportataNel : 'del nuovo esercizio';
+            parent::__construct("La rata {$this->numeroRata} è stata riportata {$nel}: registra il versamento su una rata {$del}.");
+
+            return;
+        }
+
         $versante = $this->chiHaVersato ?? $this->pagante;
         $inPiuCents = max(0, $this->inseritoCents - $this->deveCents);
         $deve = MoneyHelper::format($this->deveCents);

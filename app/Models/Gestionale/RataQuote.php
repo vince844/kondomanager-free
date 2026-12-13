@@ -44,12 +44,18 @@ class RataQuote extends Model
         'riferimento_pagamento',
         'scrittura_contabile_id', 
         'note',
-        'regole_calcolo'
+        'regole_calcolo',
+        // La chiusura che ha portato la quota nel nuovo esercizio, e quanto (1.13.0-beta.3).
+        'chiusura_id',
+        'riportato',
+        'riportata_il',
     ];
 
     protected $casts = [
         'importo'        => 'integer',
         'importo_pagato' => 'integer',
+        'riportato'      => 'integer',
+        'riportata_il'   => 'date',
         'data_scadenza'  => 'date',
         'data_pagamento' => 'date',
         'regole_calcolo' => 'json'
@@ -1014,6 +1020,86 @@ class RataQuote extends Model
 
     // === LOGICA CORE (Sostituisce il vecchio registraPagamento) ===
 
+    /** La chiusura dell'esercizio che ha portato la quota nel nuovo (1.13.0-beta.3). */
+    public function chiusura(): BelongsTo
+    {
+        return $this->belongsTo(ChiusuraEsercizio::class, 'chiusura_id');
+    }
+
+    /**
+     * La chiusura dell'esercizio ha portato la quota, tutta o in parte, nel saldo del nuovo: non si emette e non si chiede più da qui, e chi la mostra dice
+     * «riportata nel 2027», non «pagata».
+     */
+    public function riportata(): bool
+    {
+        return $this->chiusura_id !== null;
+    }
+
+    /** Quanto è arrivato davvero sulla quota: `importo_pagato` comprende anche ciò che la chiusura ha portato nel nuovo esercizio. */
+    public function versato(): int
+    {
+        return (int) $this->importo_pagato - (int) $this->riportato;
+    }
+
+    /**
+     * Dove la chiusura ha portato la quota: «2027», o «2026/2027» per un esercizio a cavallo; null se la quota non è riportata. Una sola frase per
+     * tutte le schermate: dove una quota riportata si direbbe «pagata», si dice «riportata nel 2027».
+     */
+    public function riportataNel(): ?string
+    {
+        if (! $this->riportata()) {
+            return null;
+        }
+        $nuovo = $this->chiusura?->nuovoEsercizioDella((int) $this->id);
+
+        return $nuovo !== null ? \App\Services\Gestionale\Esercizi\AggancioDellaGestione::anni($nuovo) : null;
+    }
+
+    /** «riportata nel 2027», o «riportata nel nuovo esercizio» se l'esercizio non si legge; null se la quota non è riportata. */
+    public function paroleDelRiporto(): ?string
+    {
+        if (! $this->riportata()) {
+            return null;
+        }
+        $dove = $this->riportataNel();
+
+        return 'riportata ' . ($dove !== null ? 'nel ' . $dove : 'nel nuovo esercizio');
+    }
+
+    /**
+     * La riga per chi legge i dati di una quota: quanto è stato versato davvero e quanto è stato riportato. «€ 100,00 pagati, € 200,00 riportati
+     * nel 2027» per una quota in parte pagata; «riportata nel 2027» per una quota che non ha versamenti. Null se la quota non è riportata.
+     */
+    public function fraseDelVersatoERiportato(): ?string
+    {
+        return $this->riportata() ? self::fraseDelRiportoDi($this->versato(), (int) $this->riportato, $this->riportataNel()) : null;
+    }
+
+    /** La stessa riga per un gruppo di quote (la rata di una persona, o di un'unità): le cifre sommate, il giorno dove sono andate. */
+    public static function fraseDelRiportoDi(int $versato, int $riportato, ?string $dove): string
+    {
+        $nel = $dove !== null ? 'nel ' . $dove : 'nel nuovo esercizio';
+        if ($versato === 0) {
+            return 'riportata ' . $nel;
+        }
+
+        return MoneyHelper::format($versato) . ' pagati, ' . MoneyHelper::format(abs($riportato)) . ' riportati ' . $nel;
+    }
+
+    /**
+     * Carica in una volta sola la chiusura e il nuovo esercizio delle quote riportate di un elenco, per dire «nel 2027» senza una domanda per quota. Le
+     * quote non riportate non costano niente.
+     *
+     * @param  iterable<RataQuote>  $quote
+     */
+    public static function caricaIlDoveDelRiporto(iterable $quote): void
+    {
+        $riportate = collect($quote)->filter(fn (self $q) => $q->riportata() && ! $q->relationLoaded('chiusura'))->values()->all();
+        if ($riportate !== []) {
+            \Illuminate\Database\Eloquent\Collection::make($riportate)->load('chiusura.nuovoEsercizio');
+        }
+    }
+
     /**
      * Ricalcola lo stato della quota basandosi ESCLUSIVAMENTE 
      * sulla somma dei record presenti nella tabella pivot 'quota_scrittura'.
@@ -1021,10 +1107,12 @@ class RataQuote extends Model
      */
     public function ricalcolaStato(): void
     {
-        // 1. Fonte di verità: pivot
+        // 1. Fonte di verità: pivot, più ciò che la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3). Sta qui dentro, e non in una cifra a
+        // parte da togliere, perché il residuo si calcola in una ventina di interrogazioni come `importo − importo_pagato`: una dimenticata
+        // chiederebbe due volte gli stessi soldi. Il versato davvero è {@see versato()}.
         $pagatoReale = $this->pagamenti()->sum('quota_scrittura.importo_pagato');
 
-        $this->importo_pagato = $pagatoReale;
+        $this->importo_pagato = $pagatoReale + (int) $this->riportato;
 
         // 2. Stato
         if ($this->importo_pagato >= $this->importo) {

@@ -87,9 +87,16 @@ class HandleInertiaRequests extends Middleware
                 // Decisione 1125: l'esercizio da aprire (l'etichetta, il dal e l'al) del rifiuto «apri il 2027», fuori dagli errori del modulo, dove la frase
                 // è una riga sola (scettico della tappa 2, B7). Lo leggerà il pulsante «Apri il 2027» della tappa 3.
                 'esercizio_da_aprire' => fn () => $request->session()->get('esercizio_da_aprire'),
+                // Coda 956 (decisioni 1281, 1287, 1288): la finestra «Da quando valgono?» che un cambio di millesimi, di tabelle o di percentuali di una voce
+                // chiede con un esercizio non in corso; la pagina la mostra e rimanda la stessa richiesta con la scelta (`dal`).
+                'da_quando' => fn () => $request->session()->get('da_quando'),
                 // Il ritorno dopo «Apri il 2027» (1.13.0-beta.2, tappa 3): i nomi dell'esercizio aperto e di quello terminato, accanto alla frase del `message`.
                 'esercizio_aperto' => fn () => $request->session()->get('esercizio_aperto'),
             ],
+
+            // La strada della chiusura (1.13.0-beta.3, tappa 5) sopra le schede del rendiconto: solo nelle pagine del rendiconto e solo per l'esercizio che la strada
+            // segue; altrove null. Una sola lettura qui invece di una per ogni controller delle schede.
+            'strada_chiusura' => fn () => \App\Services\Gestionale\Esercizi\StradaDellaChiusura::perLaPaginaDelRendiconto($request),
 
             // «Torna all'apertura del 2027» nell'intestazione delle pagine dove portano i collegamenti del passo 1 del wizard (decisione 1229 (1)).
             'torna_all_apertura' => fn () => \App\Services\Gestionale\Esercizi\TornaAllApertura::per($request),

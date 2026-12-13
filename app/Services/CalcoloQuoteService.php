@@ -94,6 +94,21 @@ class CalcoloQuoteService
     private ?int $esercizioDegliImporti = null;
 
     /**
+     * Coda 956 (decisioni 1281–1288): i millesimi dell'esercizio che si calcola, la fotografia di ciò che l'anno terminato divideva con le tabelle di allora
+     * (`MillesimiDellEsercizio`). Il consuntivo ne ha sempre uno; il piano lo ha con l'esercizio del piano, e se quell'esercizio non ha niente fotografato
+     * non cambia nulla. Il lettore legge una volta per calcolo, non una per voce. Nullo fuori dal calcolo.
+     */
+    private ?\App\Services\Gestionale\MillesimiDellEsercizio $millesimi = null;
+
+    /**
+     * Coda 956: quante tabelle aveva una voce nell'esercizio del piano che si legge senza dividere (`chiestoDalPiano`, `comeLaDivideIlMotore`), per le
+     * sole voci fotografate: voce => numero. Le altre hanno `tabelle_millesimali_count`, quello di oggi. Vive solo dentro quelle due letture.
+     *
+     * @var array<int, int>
+     */
+    private array $tabelleDelleVociNelPiano = [];
+
+    /**
      * Il piano che si calcola, per il già versato che gli altri piani della voce hanno già tolto (`nettingGiaVersato`, con
      * `QuotaDellaChiamata::dagliAltriPiani`); nullo senza un piano, per il piano dalle fatture straordinarie e per il consuntivo.
      */
@@ -286,6 +301,14 @@ class CalcoloQuoteService
      */
     private ?array $perTabella = null;
 
+    /**
+     * La stagione che il consuntivo sta dividendo (Coda 984): il periodo intero della gestione (`dal`, `al`) e i giorni in cui finiscono gli esercizi che la
+     * stagione attraversa (`tagli`), dove un tratto di competenza scritto sul piano di un esercizio vale fino alla fine della stagione. Null: l'esercizio da solo.
+     *
+     * @var array{dal: string, al: string, tagli: list<string>}|null
+     */
+    private ?array $stagione = null;
+
     /** Il registro è spento da una lettura in corso ({@see inSilenzio}): le chiamate dentro non lo spengono di nuovo. */
     private bool $inSilenzio = false;
 
@@ -388,6 +411,7 @@ class CalcoloQuoteService
         $this->pianoRateCreatedAt = $pianoRate?->created_at;
         $this->esercizioDelGiaVersato = $pianoRate !== null ? $this->esercizioDi($pianoRate)?->id : null;
         $this->esercizioDegliImporti = $this->esercizioDelGiaVersato;
+        $this->millesimi = $this->esercizioDegliImporti === null ? null : \App\Services\Gestionale\MillesimiDellEsercizio::per($this->esercizioDegliImporti, (int) $gestione->id);
         $this->pianoDelGiaVersato = $pianoRate !== null && $pianoRate->tipo !== 'straordinario' ? $pianoRate : null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -473,6 +497,8 @@ class CalcoloQuoteService
         }
 
         $conti = $query->get();
+        // Il piano di un esercizio fotografato divide con i millesimi di quell'anno (Coda 956, scettico B1): come legge già gli importi del suo anno.
+        $this->millesimi?->sovrapponiAlPiano($conti);
 
         // [DIAG] Log se non vengono trovati conti
         if ($conti->isEmpty()) {
@@ -1092,12 +1118,14 @@ class CalcoloQuoteService
         $esito = [];
         $prima = $this->pianoRateCreatedAt;
         $esercizioDiPrima = $this->esercizioDegliImporti;
+        $tabelleDiPrima = $this->tabelleDelleVociNelPiano;
         $this->pianoRateCreatedAt = $piano->created_at;
         $this->esercizioDegliImporti = $this->esercizioDi($piano)?->id;
+        $this->tabelleDelleVociNelPiano = $this->tabelleNellEsercizioDelPiano($voci, $this->esercizioDegliImporti, (int) $piano->gestione_id);
         try {
             $scendi = function (int $id, int $cifra) use (&$scendi, $voci, &$esito): void {
                 $voce = $voci[$id] ?? null;
-                if ($voce === null || (int) $voce->tabelle_millesimali_count > 0 || $voce->sottoconti->isEmpty()) {
+                if ($voce === null || ($this->tabelleDelleVociNelPiano[$id] ?? (int) $voce->tabelle_millesimali_count) > 0 || $voce->sottoconti->isEmpty()) {
                     $esito[$id] = ($esito[$id] ?? 0) + $cifra;
 
                     return;
@@ -1116,9 +1144,30 @@ class CalcoloQuoteService
         } finally {
             $this->pianoRateCreatedAt = $prima;
             $this->esercizioDegliImporti = $esercizioDiPrima;
+            $this->tabelleDelleVociNelPiano = $tabelleDiPrima;
         }
 
         return $esito;
+    }
+
+    /**
+     * Quante tabelle aveva ogni voce nell'esercizio del piano, per le voci che quell'esercizio ha fotografato (Coda 956); vuoto se non ne ha, o senza esercizio.
+     *
+     * @param array<int, Conto> $voci `vociDellaGestione`
+     * @return array<int, int>
+     */
+    private function tabelleNellEsercizioDelPiano(array $voci, ?int $esercizioId, int $gestioneId): array
+    {
+        if ($esercizioId === null) {
+            return [];
+        }
+        $millesimi = \App\Services\Gestionale\MillesimiDellEsercizio::per($esercizioId, $gestioneId);
+        if (! $millesimi->haLaFotografia()) {
+            return [];
+        }
+        $fotografate = array_values(array_filter(array_map('intval', array_keys($voci)), fn (int $id) => $millesimi->haLaVoce($id)));
+
+        return array_map('count', $millesimi->legami($fotografate));
     }
 
     /**
@@ -1148,13 +1197,16 @@ class CalcoloQuoteService
         $fatte = [];
         $prima = $this->pianoRateCreatedAt;
         $esercizioDiPrima = $this->esercizioDegliImporti;
+        $tabelleDiPrima = $this->tabelleDelleVociNelPiano;
         $this->pianoRateCreatedAt = $piano->created_at;
         $this->esercizioDegliImporti = $this->esercizioDi($piano)?->id;
+        $this->tabelleDelleVociNelPiano = $this->tabelleNellEsercizioDelPiano($voci, $this->esercizioDegliImporti, (int) $piano->gestione_id);
         try {
             $this->scendiComeIlMotore($partenza, $importi, $righe->isEmpty() ? $impegnate : [], $fatte, $chiesto, null);
         } finally {
             $this->pianoRateCreatedAt = $prima;
             $this->esercizioDegliImporti = $esercizioDiPrima;
+            $this->tabelleDelleVociNelPiano = $tabelleDiPrima;
         }
 
         return $chiesto;
@@ -1181,7 +1233,7 @@ class CalcoloQuoteService
             $daRiga = $riga ?? $id;
 
             if (isset($importi[$id])) {
-                if ((int) $conto->tabelle_millesimali_count > 0) {
+                if (($this->tabelleDelleVociNelPiano[$id] ?? (int) $conto->tabelle_millesimali_count) > 0) {
                     $chiesto[$id] = [abs($importi[$id]), $daRiga];
                 } elseif ($conto->sottoconti->isNotEmpty()) {
                     [$figli, $quote] = $this->ripartoFraIFigli($conto, $importi[$id]);
@@ -1273,6 +1325,7 @@ class CalcoloQuoteService
         $this->destinatariCambiati = [];
         $this->esercizioDelGiaVersato = $this->esercizioDi($pianoRate)?->id;
         $this->esercizioDegliImporti = $this->esercizioDelGiaVersato;
+        $this->millesimi = $this->esercizioDegliImporti === null ? null : \App\Services\Gestionale\MillesimiDellEsercizio::per($this->esercizioDegliImporti, (int) $pianoRate->gestione_id);
         $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -1608,6 +1661,7 @@ class CalcoloQuoteService
                 ]);
                 continue;
             }
+            $this->millesimi?->sovrapponiAlPiano([$conto]);
 
             $importoConto = in_array($conto->tipo, ['spesa', 'uscita'])
                 ? $importoComp
@@ -1707,7 +1761,8 @@ class CalcoloQuoteService
 
             $lavori = $natura === NaturaGestione::Straordinaria
                 ? $this->lavoriStraordinari($cifre, $this->delibereDi($opzioni))
-                : $this->lavoriOrdinari($gestione, $cifre, $opzioni['competenze_scritte'] ?? [], PeriodoCompetenza::daEsercizio($esercizio));
+                : $this->lavoriOrdinari($gestione, $cifre, $opzioni['competenze_scritte'] ?? [],
+                    $this->stagione !== null ? new PeriodoCompetenza($this->stagione['dal'], $this->stagione['al']) : PeriodoCompetenza::daEsercizio($esercizio));
 
             if (is_string($lavori)) {
                 $esito['non_calcolabile'] = $lavori;
@@ -1723,10 +1778,15 @@ class CalcoloQuoteService
 
             $conti = Conto::with(['tabelleMillesimali.ripartizioni', 'tabelleMillesimali.tabella'])
                 ->whereIn('id', array_unique(array_column($lavori, 'conto_id')))->get()->keyBy('id');
+            // I legami e le percentuali di quell'anno (Coda 956): le voci fotografate dividono con le tabelle di allora, non con quelle di oggi.
+            $this->millesimi?->sovrapponiLeVoci($conti);
             // Le letture di fine anno: dove la voce le ha per l'esercizio, il consuntivo la divide con le loro percentuali al posto dei coefficienti
             // della voce (solo in memoria: la voce e il preventivo restano come sono).
-            foreach (\App\Services\Gestionale\LettureDiFineAnno::coefficienti($conti->keys()->map(fn ($id) => (int) $id)->all(), (int) $esercizio->id) as $cid => $perTabella) {
-                $esito['letture'][$cid] = ['voce' => (string) $conti[$cid]->nome, 'al' => substr((string) $esercizio->data_fine, 0, 10), 'nomi' => [], 'preventivo' => [], 'consuntivo' => []];
+            // La stagione finita legge le letture scritte nell'esercizio in cui finisce, anche per la parte dell'anno prima (Coda 984, M1): il contatore si
+            // legge una volta sola, dall'inizio alla fine.
+            $dellaLettura = isset($opzioni['letture_di']) ? \App\Models\Esercizio::find((int) $opzioni['letture_di']) ?? $esercizio : $esercizio;
+            foreach (\App\Services\Gestionale\LettureDiFineAnno::coefficienti($conti->keys()->map(fn ($id) => (int) $id)->all(), (int) $dellaLettura->id, $this->millesimi) as $cid => $perTabella) {
+                $esito['letture'][$cid] = ['voce' => (string) $conti[$cid]->nome, 'al' => substr((string) $dellaLettura->data_fine, 0, 10), 'nomi' => [], 'preventivo' => [], 'consuntivo' => []];
                 foreach ($conti[$cid]->tabelleMillesimali as $ctm) {
                     if (isset($perTabella[(int) $ctm->tabella_id])) {
                         $esito['letture'][$cid]['nomi'][(int) $ctm->tabella_id] = (string) ($ctm->tabella->nome ?? '');
@@ -1820,6 +1880,7 @@ class CalcoloQuoteService
         $this->consuntivo = false;
         $this->righeSoloPer = null;
         $this->perTabella = null;
+        $this->stagione = null;
         $this->giorniDiCambio = null;
         $this->firmaPeriodoRiusi = null;
         $this->firmaPesi = null;
@@ -1837,6 +1898,7 @@ class CalcoloQuoteService
         $this->pivotCapitoloIds = [];
         $this->esercizioDelGiaVersato = null;
         $this->esercizioDegliImporti = null;
+        $this->millesimi = null;
         $this->pianoDelGiaVersato = null;
         $this->scopertiAccumulati = [];
         $this->millesimiNonCompilati = [];
@@ -1878,6 +1940,11 @@ class CalcoloQuoteService
         $this->pianoRateCreatedAt = null;
         $this->esercizioDelGiaVersato = (int) $esercizio->id;
         $this->esercizioDegliImporti = (int) $esercizio->id;
+        // I millesimi di quell'anno (Coda 956): la fotografia se c'è, e la gestione di una stagione vince sulla riga di tutte.
+        // La fattura arrivata dopo la fine della stagione si divide con i millesimi dell'esercizio in cui la stagione è finita (`millesimi_di`, scettico M9).
+        $this->millesimi = \App\Services\Gestionale\MillesimiDellEsercizio::per(isset($opzioni['millesimi_di']) ? (int) $opzioni['millesimi_di'] : $esercizio, (int) $gestione->id);
+        $this->stagione = isset($opzioni['stagione']) ? ['dal' => (string) $opzioni['stagione']['dal'], 'al' => (string) $opzioni['stagione']['al'],
+            'tagli' => array_values((array) ($opzioni['stagione']['tagli'] ?? []))] : null;
         $this->competenzaNonRisolta = false;
         $this->competenzaRisoltaPerFattura = false;
         $this->nominaleMinimoPerConto = [];
@@ -1902,7 +1969,10 @@ class CalcoloQuoteService
             return;
         }
         $periodoEsercizio = PeriodoCompetenza::daEsercizio($esercizio);
-        $periodoGestione = PeriodoCompetenza::daGestione($gestione)?->intersezione($periodoEsercizio);
+        // Una stagione si divide sui giorni dell'intera stagione, non sul taglio dell'esercizio (Coda 984, decisione 1282): i giorni dei titolari si contano
+        // sul periodo intero, qualunque sia l'anno della spesa.
+        $periodoGestione = $this->stagione !== null ? new PeriodoCompetenza($this->stagione['dal'], $this->stagione['al'])
+            : PeriodoCompetenza::daGestione($gestione)?->intersezione($periodoEsercizio);
         $this->impostaCompetenzaBase($risolutore->perOrdinaria(null, $periodoGestione, $periodoEsercizio), $natura);
     }
 
@@ -1925,6 +1995,10 @@ class CalcoloQuoteService
     {
         $padri = DB::table('conti')->where('piano_conto_id', $gestione->pianoConto?->id)->pluck('parent_id', 'id')->all();
         $conTabelle = array_flip(DB::table('conto_tabella_millesimale')->whereIn('conto_id', array_keys($padri))->distinct()->pluck('conto_id')->all());
+        // Le voci fotografate hanno le tabelle di quell'anno (Coda 956): anche la voce che oggi non ne ha più, o ne ha una in più.
+        if ($this->millesimi !== null) {
+            $conTabelle = $this->millesimi->conTabelle(array_keys($padri), $conTabelle);
+        }
 
         $perScritta = [];
         $risolutore = new RisolutoreCompetenza();
@@ -2194,7 +2268,12 @@ class CalcoloQuoteService
             return;
         }
 
-        (new \Illuminate\Database\Eloquent\Collection($tabelle->all()))->load('quote');
+        // Le tabelle fotografate danno le righe di quell'anno (Coda 956); le altre si leggono come prima.
+        if ($this->millesimi !== null) {
+            $this->millesimi->caricaLeQuote($tabelle->all());
+        } else {
+            (new \Illuminate\Database\Eloquent\Collection($tabelle->all()))->load('quote');
+        }
         $mancanti = [];
         foreach ($tabelle as $tabella) {
             foreach ($tabella->quote as $quota) {
@@ -2396,10 +2475,32 @@ class CalcoloQuoteService
 
         $pivotId = $this->pivotCapitoloIds[$conto->id] ?? $this->pivotCapitoloIds[$this->radiceDi($conto)->id] ?? null;
         $tratti = $pivotId !== null ? CompetenzaCapitolo::insiemePer($pivotId) : null;
+        // Il tratto scritto sul piano di un esercizio si ferma alla fine di quell'esercizio (il modulo del piano lo chiedeva dentro l'anno): per una stagione
+        // vale fino alla fine della stagione, se si ferma esattamente al confine di un esercizio che la stagione attraversa (Coda 984, scettico M5).
+        if ($tratti !== null && $this->stagione !== null) {
+            $tratti = $this->trattiFinoAllaFineDellaStagione($tratti);
+        }
 
         $this->impostaCompetenzaCorrente($tratti !== null
             ? new EsitoCompetenza($this->competenzaBase->natura, $tratti, GradinoCompetenza::Capitolo, divergenzaTipoPiano: $this->competenzaBase->divergenzaTipoPiano)
             : $this->competenzaBase);
+    }
+
+    /**
+     * I tratti di un capitolo con l'ultimo portato fino alla fine della stagione, se finisce esattamente al confine di un esercizio che la stagione attraversa.
+     * Un tratto che si ferma dove l'amministratore l'ha fermato, dentro l'esercizio, resta com'è.
+     */
+    private function trattiFinoAllaFineDellaStagione(InsiemePeriodi $tratti): InsiemePeriodi
+    {
+        $ultimo = $tratti->periodi()[count($tratti->periodi()) - 1];
+        $fine = $ultimo->al->toDateString();
+        if ($fine >= $this->stagione['al'] || ! in_array($fine, $this->stagione['tagli'], true)) {
+            return $tratti;
+        }
+        $nuovi = array_slice($tratti->periodi(), 0, -1);
+        $nuovi[] = new PeriodoCompetenza($ultimo->dal, $this->stagione['al']);
+
+        return new InsiemePeriodi(...$nuovi);
     }
 
     /**
@@ -3067,7 +3168,8 @@ class CalcoloQuoteService
     {
         $allUsufruttuario = [RuoloAnagraficaImmobile::USUFRUTTUARIO, RuoloAnagraficaImmobile::PROPRIETARIO, RuoloAnagraficaImmobile::NUDA_PROPRIETA];
 
-        return match (RuoloDellaVoce::di($contoId)) {
+        // Il ruolo della voce com'era nell'esercizio del calcolo (Coda 956): la fotografia delle percentuali, se c'è.
+        return match (RuoloDellaVoce::di($contoId, $this->millesimi)) {
             RuoloAnagraficaImmobile::USUFRUTTUARIO => $allUsufruttuario,
             RuoloAnagraficaImmobile::PROPRIETARIO => RuoloAnagraficaImmobile::titolariDiDirittoReale(),
             default => $this->ordinariaAllUsufruttuario($occupanti, $immobileId) ? $allUsufruttuario : RuoloAnagraficaImmobile::titolariDiDirittoReale(),

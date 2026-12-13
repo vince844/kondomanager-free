@@ -12,7 +12,6 @@ use App\Models\Documento;
 use App\Models\Esercizio;
 use App\Models\Gestionale\RegistroInvio;
 use App\Services\Documenti\ArchivioDocumenti;
-use App\Services\Gestionale\FogliDelConguaglio;
 use App\Services\Gestionale\InvioDeiFogli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,7 +34,7 @@ class RendicontoConguaglioInvioController extends Controller
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
 
-        return response()->json($this->invio->opzioni($condominio, $request->user()));
+        return response()->json($this->invio->opzioni($condominio, $request->user(), $esercizio));
     }
 
     /** L'anteprima di chi riceve il foglio, a quali indirizzi, con quale messaggio. */
@@ -46,14 +45,10 @@ class RendicontoConguaglioInvioController extends Controller
         return $this->json(fn () => $this->invio->anteprima($condominio, $esercizio, $request->all()));
     }
 
-    /** L'invio dei fogli delle persone scelte e viste nell'anteprima. La scelta delle persone si ricorda, come per l'archivio. */
+    /** L'invio dei fogli delle persone scelte e viste nell'anteprima. */
     public function invia(Request $request, Condominio $condominio, Esercizio $esercizio): JsonResponse
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
-        if (in_array($request->input('chi'), FogliDelConguaglio::SCELTE, true)) {
-            $request->session()->put(FogliDelConguaglio::chiaveScelta($condominio), (string) $request->input('chi'));
-        }
-
         return $this->json(fn () => $this->invio->invia($condominio, $esercizio, $request->all(), $request->user()));
     }
 

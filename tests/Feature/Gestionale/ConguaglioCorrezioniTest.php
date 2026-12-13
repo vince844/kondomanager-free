@@ -297,9 +297,9 @@ it('il saldo con rate non ancora emesse lo dice accanto: Neri saldo +100,00, pi�
     $foglio = vrmTesto(view('pdf.gestionale.foglio_conguaglio', ['condominio' => $s['c'], 'esercizio' => $s['e'],
         'foglio' => app(FogliDelConguaglio::class)->datiDelFoglio($s['c'], $s['e'], $letto, $s['persone']['Neri']->id)])->render());
     // Chieste le rate che mancano, il saldo è 100,00 + 500,00 = 600,00.
-    expect($persona)->toContain('€ +100,00 quando saranno chieste le altre rate: € +600,00')
+    expect($persona)->toContain('da versare € 100,00 quando saranno chieste le altre rate: da versare € 600,00')
         ->and($persona)->toContain('Le quote dei piani comprendono anche le rate non ancora chieste')
-        ->and($foglio)->toContain('= Saldo se l\'assemblea approva € +100,00 Rate dei piani non ancora chieste: quando saranno chieste, il saldo se l\'assemblea approva diventa da versare € 600,00 € 500,00');
+        ->and($foglio)->toContain('= Saldo se l\'assemblea approva da versare € 100,00 Rate dei piani non ancora chieste: quando saranno chieste, il saldo se l\'assemblea approva diventa da versare € 600,00 € 500,00');
 });
 
 it('i motivi delle uscite che nessuno paga sono frasi, con che cosa fare: nessun codice del motore resta senza la sua', function () {
@@ -536,7 +536,7 @@ it('le rate non ancora emesse anche nei totali: della gestione e del condominio,
         ->and($righe['gestioni'][0]['totali']['non_emesse'])->toBe(100000)
         ->and($righe['condominio']['non_emesse'])->toBe(100000)
         // Accanto al saldo del totale della gestione e a quello del condominio: il saldo quando saranno chieste, cioè più € 1.000,00.
-        ->and(substr_count(vrmTesto($html), 'quando saranno chieste le altre rate: € '.(($q = $righe['condominio']['saldo'] + 100000) > 0 ? '+' : '').number_format($q / 100, 2, ',', '.')))->toBe(2);
+        ->and(substr_count(vrmTesto($html), 'quando saranno chieste le altre rate: '.\App\Services\Gestionale\ParoleDelConguaglio::conIlVerbo($righe['condominio']['saldo'] + 100000)))->toBe(2);
 });
 
 it('il foglio con la carta intestata: la firma non va da sola sulla pagina dopo, sta con le righe che spiegano', function () {

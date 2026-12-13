@@ -13,6 +13,7 @@ use App\Models\Condominio;
 use App\Models\Gestionale\RegistroInvio;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Models\Immobile;
+use App\Services\Gestionale\GestioniDellaScrittura;
 use App\Models\User;
 use App\Notifications\Gestionale\AvvisoCompensazioneNotification;
 use App\Services\PDF\PdfService;
@@ -84,7 +85,8 @@ final class AvvisiCompensazione
             ->whereNull('f.deleted_at')
             ->when(! empty($filtri['data_da']), fn ($w) => $w->whereDate('i.data_competenza', '>=', $filtri['data_da']))
             ->when(! empty($filtri['data_a']), fn ($w) => $w->whereDate('i.data_competenza', '<=', $filtri['data_a']))
-            ->when(! empty($filtri['gestione_id']), fn ($w) => $w->where('i.gestione_id', (int) $filtri['gestione_id']))
+            // Le gestioni delle rate coperte dalla compensazione, poi l'intestazione per le righe senza rata (`GestioniDellaScrittura`).
+            ->when(! empty($filtri['gestione_id']), fn ($w) => GestioniDellaScrittura::filtraPerGestione($w, (int) $filtri['gestione_id'], 'f'))
             ->when($soloIncassi !== null, fn ($w) => $w->whereIn('i.id', $soloIncassi === [] ? [0] : $soloIncassi))
             ->get(['i.id as incasso', 'f.id as figlia', 'q.id as quota', 'q.anagrafica_id as persona', 'q.importo as importo_quota', 'qs.importo_pagato as importo']);
         if ($pivot->isEmpty()) {

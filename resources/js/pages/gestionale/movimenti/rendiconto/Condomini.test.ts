@@ -34,13 +34,14 @@ const pagine = (total: number, nome: string, extra: Record<string, unknown> = {}
 const posizioni = (extra: Record<string, unknown> = {}) => ({
     alla: '2026-12-31', finito: true,
     righe: [
-        { anagrafica_id: 7, nome: 'Bice', immobile_id: 3, unita: 'Int. C', ordinarie: 41000, straordinarie: 0, precedenti: 0, successivi: 0, non_emesse: 0, crediti: 0, totale: 41000, anticipi: 0, pregresso_nella_rata: false },
-        { anagrafica_id: 8, nome: 'Ugo', immobile_id: null, unita: null, ordinarie: 0, straordinarie: 0, precedenti: 0, successivi: 0, non_emesse: 0, crediti: -3000, totale: -3000, anticipi: -5000, pregresso_nella_rata: false },
+        { anagrafica_id: 7, nome: 'Bice', immobile_id: 3, unita: 'Int. C', ordinarie: 41000, straordinarie: 0, precedenti: 0, conguagli: 0, successivi: 0, non_emesse: 0, crediti: 0, totale: 41000, anticipi: 0, pregresso_nella_rata: false },
+        { anagrafica_id: 8, nome: 'Ugo', immobile_id: null, unita: null, ordinarie: 0, straordinarie: 0, precedenti: 0, conguagli: 0, successivi: 0, non_emesse: 0, crediti: -3000, totale: -3000, anticipi: -5000, pregresso_nella_rata: false },
     ],
     pagine: pagine(2, 'pagina_posizioni'),
-    totali: { ordinarie: 41000, straordinarie: 0, precedenti: 0, successivi: 0, non_emesse: 0, crediti: -3000, totale: 38000, anticipi: -5000 },
-    mostra: { successivi: false, non_emesse: false, anticipi: true },
+    totali: { ordinarie: 41000, straordinarie: 0, precedenti: 0, conguagli: 0, successivi: 0, non_emesse: 0, crediti: -3000, totale: 38000, anticipi: -5000 },
+    mostra: { conguagli: false, successivi: false, non_emesse: false, anticipi: true },
     riga_crediti: { crediti: 38000, posizioni: 38000, spese_anticipate: 0, differenza: 0 },
+    conguagli_a_credito: 0,
     riga_anticipi: { anticipi: 5000, conto: 5000, differenza: 0 },
     avvertenze: { data: 'alla data del 31/12/2026', segno: 'Gli importi dei condòmini: positivo vuol dire che devono, negativo che hanno un credito.', ordine: 'In ordine di persona.', esercizio_della_rata: 'L\'esercizio di una rata è quello del suo piano.', anticipi: 'Il totale è senza gli anticipi.', riservato: 'Non va esposto in bacheca.' },
     ...extra,
@@ -74,6 +75,22 @@ const monta = (p: Record<string, unknown> = {}, c: Record<string, unknown> = {},
 };
 afterEach(() => { w?.unmount(); w = null; });
 
+describe('il conguaglio dell\'anno prima, approvato e non ancora in una rata', () => {
+    test('ha la sua colonna, con il totale; senza un importo la colonna non c\'è', () => {
+        const righe = [{ anagrafica_id: 7, nome: 'Bice', immobile_id: 3, unita: 'Int. C', ordinarie: 0, straordinarie: 0, precedenti: 20000, conguagli: 10000, successivi: 0, non_emesse: 0, crediti: 0, totale: 30000, anticipi: 0, pregresso_nella_rata: false }];
+        const con = monta({ righe, mostra: { conguagli: true, successivi: false, non_emesse: false, anticipi: false },
+            totali: { ordinarie: 0, straordinarie: 0, precedenti: 20000, conguagli: 10000, successivi: 0, non_emesse: 0, crediti: 0, totale: 30000, anticipi: 0 } });
+        expect(con.get('[data-test="colonna-conguagli"]').text()).toBe('Conguaglio approvato, non ancora in una rata');
+        expect(con.get('[data-test="totali-posizioni"]').text().replace(/\s+/g, ' ')).toContain('€ 100,00');
+        expect(monta().find('[data-test="colonna-conguagli"]').exists()).toBe(false);
+    });
+
+    test('il totale dei conguagli a credito è scritto sotto la tabella, e senza non c\'è la riga', () => {
+        expect(monta({ conguagli_a_credito: 5000 }).get('[data-test="conguagli-a-credito"]').text().replace(/\s+/g, ' ')).toBe('Conguagli approvati a credito dei condòmini, non ancora in un piano rate: € 50,00. Non sono nella tabella: stanno in «Riporti da esercizi precedenti», finché un piano rate non li scala.');
+        expect(monta().find('[data-test="conguagli-a-credito"]').exists()).toBe(false);
+    });
+});
+
 describe('la scheda «Condòmini»', () => {
     test('il § 9 dice le righe, i totali e le due righe che legano, come le dà il server', () => {
         const t = monta().find('[data-test="posizioni"]').text();
@@ -86,6 +103,13 @@ describe('la scheda «Condòmini»', () => {
         expect(monta().find('[data-test="riga-crediti"]').text().replace(/\s+/g, ' ')).toContain('Crediti verso i condòmini della situazione patrimoniale € 380,00 = posizioni senza gli anticipi € 380,00 + spese anticipate per singole unità, non ancora chieste € 0,00');
         expect(monta().find('[data-test="riga-anticipi"]').text().replace(/\s+/g, ' ')).toContain('Anticipi ricevuti dai condòmini € 50,00 = conto «Anticipi ricevuti dai condòmini» € 50,00');
         expect(monta({ riga_crediti: { crediti: 38000, posizioni: 37000, spese_anticipate: 0, differenza: 1000 } }).find('[data-test="riga-crediti"]').text().replace(/\s+/g, ' ')).toContain('differenza € 10,00');
+    });
+
+    test('sopra l\'elenco restano una riga e l\'avviso sui dati personali; il resto è nella Guida, che «Come si legge» apre', () => {
+        const come = monta().find('[data-test="come-leggere"]');
+        expect(come.find('[data-test="come-si-legge"]').text()).toBe('Come si legge');
+        expect(come.find('[data-test="riservato"]').exists()).toBe(true);
+        expect(monta().find('[data-test="posizioni"]').text()).not.toContain('In ordine di persona');
     });
 
     test('il § 10: le date formattate dal giorno del server, il ritardo, il pregresso con le sue parole, versato dopo e resta oggi per un esercizio finito', () => {

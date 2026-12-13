@@ -5,6 +5,7 @@
 
 namespace App\Services;
 
+use App\Enums\TipoMovimentoContabile;
 use App\Services\Gestionale\Debiti\Scadenza;
 
 use App\Models\Gestionale\Conto;
@@ -14,6 +15,7 @@ use App\Models\Saldo;
 use App\Services\Riparto\CompetenzaDelPiano;
 use App\Services\Riparto\QuotaDellaChiamata;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class PianoRateQuoteService
 {
@@ -396,6 +398,52 @@ class PianoRateQuoteService
         return QuotaDellaChiamata::giaVersatoApplicatoPerUnita($pianoRateId, $contoId)[$immobileId] ?? 0;
     }
 
+    /**
+     * Le quote di una rata che la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3): quanto è stato versato davvero, quanto riportato e la frase
+     * («€ 100,00 pagati, € 200,00 riportati nel 2027»). Null se nessuna lo è.
+     *
+     * @param  Collection<int, \App\Models\Gestionale\RataQuote>  $quote
+     * @return array{versato: int, riportato: int, frase: string}|null
+     */
+    private function dellaChiusura(Collection $quote): ?array
+    {
+        if (! $quote->contains(fn ($q) => $q->riportata())) {
+            return null;
+        }
+        \App\Models\Gestionale\RataQuote::caricaIlDoveDelRiporto($quote);
+        $riportato = (int) $quote->sum('riportato');
+        $versato = (int) $quote->sum('importo_pagato') - $riportato;
+
+        return ['versato' => $versato, 'riportato' => $riportato,
+            'frase' => \App\Models\Gestionale\RataQuote::fraseDelRiportoDi($versato, $riportato, $quote->first(fn ($q) => $q->riportata())->riportataNel())];
+    }
+
+    /**
+     * Per quota, la parte di `importo_pagato` che non è denaro versato (Coda 1044): il credito arrivato da un'altra quota (più), o uscito da questa perché usato
+     * o rimborsato (meno). Sta nella pivot dei pagamenti, sulle scritture di compensazione e di rimborso e sui loro storni, che la riportano a zero. Il resto
+     * del pagato è denaro, anche quando il credito viene da un altro piano o ci va.
+     *
+     * @return Collection<int, int>  id della quota => centesimi
+     */
+    private function creditoMosso(PianoRate $pianoRate): Collection
+    {
+        $tipi = [TipoMovimentoContabile::STORNO_CREDITO->value, TipoMovimentoContabile::RIMBORSO_CONDOMINO->value];
+
+        return DB::table('quota_scrittura as qs')
+            ->join('rate_quote as q', 'q.id', '=', 'qs.rate_quota_id')
+            ->join('rate as r', 'r.id', '=', 'q.rata_id')
+            ->join('scritture_contabili as s', 's.id', '=', 'qs.scrittura_contabile_id')
+            ->leftJoin('scritture_contabili as p', 'p.id', '=', 's.scrittura_padre_id')
+            ->where('r.piano_rate_id', $pianoRate->id)
+            ->whereNull('s.deleted_at')
+            ->where(fn ($w) => $w->whereIn('s.tipo_movimento', $tipi)
+                ->orWhere(fn ($x) => $x->where('s.tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)->whereIn('p.tipo_movimento', $tipi)))
+            ->groupBy('q.id')
+            ->selectRaw('q.id as quota, SUM(qs.importo_pagato) as mosso')
+            ->pluck('mosso', 'quota')
+            ->map(fn ($centesimi) => (int) $centesimi);
+    }
+
     public function quotePerAnagrafica(PianoRate $pianoRate): Collection
     {
         // Coda 75: l'esercizio del piano, non «il primo attivo» del pivot. La stessa gestione ordinaria si aggancia a ogni esercizio
@@ -403,11 +451,12 @@ class PianoRateQuoteService
         $esercizio = app(CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate);
 
         $pianoUsaSaldi = $this->determinaSePianoUsaSaldi($pianoRate);
+        $creditoMosso = $this->creditoMosso($pianoRate);
 
         return $pianoRate->rate
             ->flatMap->rateQuote
             ->groupBy('anagrafica_id')
-            ->map(function ($quotes) use ($pianoRate, $esercizio, $pianoUsaSaldi) {
+            ->map(function ($quotes) use ($pianoRate, $esercizio, $pianoUsaSaldi, $creditoMosso) {
 
                 $anagrafica = $quotes->first()->anagrafica;
                 
@@ -431,16 +480,18 @@ class PianoRateQuoteService
 
                 $rate = $quotes
                     ->groupBy(fn($q) => $q->rata->numero_rata)
-                    ->map(function ($q) {
+                    ->map(function ($q) use ($creditoMosso) {
                         $rata = $q->first()->rata;
                         $importo = $q->sum('importo');
                         $pagato  = $q->sum('importo_pagato');
                         $residuo = max(0, $importo - $pagato);
+                        // 1.13.0-beta.3: `importo_pagato` comprende ciò che la chiusura dell'esercizio ha portato nel nuovo; il versato davvero è il resto.
+                        $riporto = $this->dellaChiusura($q);
                         
                         $stato = 'da_pagare';
                         if ($q->first()->stato === 'annullata') $stato = 'annullata';
-                        elseif ($importo < 0) $stato = 'credito';
-                        elseif ($pagato >= $importo && $importo > 0) $stato = 'pagata';
+                        elseif ($importo < 0) $stato = $riporto !== null && $pagato <= $importo ? 'riportata' : 'credito';
+                        elseif ($pagato >= $importo && $importo > 0) $stato = $riporto !== null ? 'riportata' : 'pagata';
                         elseif ($pagato > 0 && $pagato < $importo) $stato = 'parzialmente_pagata';
 
                         $dataPagamento = $q->whereNotNull('data_pagamento')
@@ -482,12 +533,13 @@ class PianoRateQuoteService
                             'emessa'          => $q->contains(fn ($quota) => $quota->scrittura_contabile_id !== null),
                             'scaduta'         => Scadenza::scaduta($rata->data_scadenza),
                             'importo'         => $importo,
-                            'importo_pagato'  => $pagato,
+                            'importo_pagato'  => $riporto['versato'] ?? $pagato,
                             'residuo'         => $residuo, 
                             'stato'           => $stato,
                             'data_pagamento'  => $dataPagamento ? $dataPagamento->format('Y-m-d') : null,
                             'dettaglio_quote' => $dettaglioQuote,
-                        ];
+                        ] + ($riporto === null ? [] : ['riportato' => $riporto['riportato'], 'riportata' => $riporto['frase']])
+                            + (($mosso = (int) $q->sum(fn ($quota) => $creditoMosso->get($quota->id, 0))) === 0 ? [] : ['credito_mosso' => $mosso]);
                     })
                     ->sortBy('numero')
                     ->values();
@@ -511,12 +563,13 @@ class PianoRateQuoteService
         $esercizio = app(CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate);
 
         $pianoUsaSaldi = $this->determinaSePianoUsaSaldi($pianoRate);
+        $creditoMosso = $this->creditoMosso($pianoRate);
 
         return $pianoRate->rate
             ->flatMap->rateQuote
             ->whereNotNull('immobile_id')
             ->groupBy('immobile_id')
-            ->map(function ($quotes) use ($pianoRate, $esercizio, $pianoUsaSaldi) {
+            ->map(function ($quotes) use ($pianoRate, $esercizio, $pianoUsaSaldi, $creditoMosso) {
 
                 $immobile = $quotes->first()->immobile;
 
@@ -545,17 +598,18 @@ class PianoRateQuoteService
 
                 $rate = $quotes
                     ->groupBy('rata_id')
-                    ->map(function ($q) {
+                    ->map(function ($q) use ($creditoMosso) {
                         $rata = $q->first()->rata;
                         $importo = $q->sum('importo');
                         $pagato = $q->sum('importo_pagato');
+                        $riporto = $this->dellaChiusura($q);
                         // Il credito è netto per la persona: sull'unità si sommano i residui di ognuna, e il credito di una non toglie dal debito di un'altra.
                         $residuo = (int) $q->groupBy('anagrafica_id')->sum(fn ($diUno) => max(0, $diUno->sum('importo') - $diUno->sum('importo_pagato')));
                         
                         $stato = 'da_pagare';
                         if ($q->first()->stato === 'annullata') $stato = 'annullata';
-                        elseif ($importo < 0) $stato = 'credito';
-                        elseif ($pagato >= $importo && $importo > 0) $stato = 'pagata';
+                        elseif ($importo < 0) $stato = $riporto !== null && $pagato <= $importo ? 'riportata' : 'credito';
+                        elseif ($pagato >= $importo && $importo > 0) $stato = $riporto !== null ? 'riportata' : 'pagata';
                         elseif ($pagato > 0 && $pagato < $importo) $stato = 'parzialmente_pagata';
 
                         // --- FIX V1.9: Rimosso json_decode ---
@@ -585,12 +639,13 @@ class PianoRateQuoteService
                             'emessa'   => $q->contains(fn ($quota) => $quota->scrittura_contabile_id !== null),
                             'scaduta'  => Scadenza::scaduta($rata->data_scadenza),
                             'importo'  => $importo,
-                            'importo_pagato' => $pagato,
+                            'importo_pagato' => $riporto['versato'] ?? $pagato,
                             'residuo'         => $residuo, 
                             'stato'          => $stato,
                             'data_pagamento' => $q->sortByDesc('data_pagamento')->first()?->data_pagamento?->format('Y-m-d'),
                             'dettaglio_quote' => $dettaglioQuote,
-                        ];
+                        ] + ($riporto === null ? [] : ['riportato' => $riporto['riportato'], 'riportata' => $riporto['frase']])
+                            + (($mosso = (int) $q->sum(fn ($quota) => $creditoMosso->get($quota->id, 0))) === 0 ? [] : ['credito_mosso' => $mosso]);
                     })
                     ->sortBy('numero')
                     ->values();

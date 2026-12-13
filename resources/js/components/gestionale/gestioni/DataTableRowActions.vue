@@ -10,7 +10,9 @@ import { router, Link } from "@inertiajs/vue3"
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import { Trash2, FilePenLine, MoreHorizontal, Link2 } from 'lucide-vue-next'
+import { Trash2, FilePenLine, MoreHorizontal, Link2, Flag, Undo2 } from 'lucide-vue-next'
+import FinestraChiudiILavori from '@/components/gestionale/gestioni/FinestraChiudiILavori.vue'
+import FinestraRiapriILavori from '@/components/gestionale/gestioni/FinestraRiapriILavori.vue'
 import { usePermission } from "@/composables/permissions"
 import { useDateConverter } from '@/composables/useDateConverter'
 import type { AggancioAllInCorso, Gestione } from '@/types/gestionale/gestioni'
@@ -66,6 +68,19 @@ const descrizioneAggancio = computed(() => senzaPeriodo.value
   ? `La gestione entra anche ${props.aggancio?.nel}, in corso, senza un periodo: ${senzaPeriodo.value}. `
     + `Il suo piano rate ${props.aggancio?.nel.replace(/^nel /, 'del ')} si crea da «Piani rate». Qui nome e date non cambiano.`
   : `La gestione entra anche ${props.aggancio?.nel}, in corso, e lì si crea il suo piano rate. Qui nome e date non cambiano.`)
+// «Chiudi i lavori» e «Riapri i lavori» (Coda 1037): una straordinaria in corso si chiude, una chiusa si riapre finché l'anno della fine non è approvato.
+// Non dalla pagina di un esercizio fermo, come «Modifica».
+const siChiude = computed(() => !esercizioFermo.value && !!props.gestione.lavori?.in_corso)
+const siRiapre = computed(() => !esercizioFermo.value && !!props.gestione.lavori?.si_riapre)
+const finestraDeiLavori = ref<'chiudi' | 'riapri' | null>(null)
+
+function apriLavori(quale: 'chiudi' | 'riapri') {
+  isDropdownOpen.value = false
+  setTimeout(() => {
+    finestraDeiLavori.value = quale
+  }, 200)
+}
+
 const isAggancioOpen = ref(false)
 const isAgganciando = ref(false)
 
@@ -138,6 +153,16 @@ function deleteGestione() {
         </Link>
       </DropdownMenuItem>
 
+      <DropdownMenuItem v-if="siChiude" data-test="chiudi-lavori" @click="apriLavori('chiudi')">
+        <Flag class="w-4 h-4 text-xs" />
+        Chiudi i lavori
+      </DropdownMenuItem>
+
+      <DropdownMenuItem v-if="siRiapre" data-test="riapri-lavori" @click="apriLavori('riapri')">
+        <Undo2 class="w-4 h-4 text-xs" />
+        Riapri i lavori
+      </DropdownMenuItem>
+
       <DropdownMenuItem v-if="agganciabile" data-test="aggancia" @click="apriAggancio">
         <Link2 class="w-4 h-4 text-xs" />
         Aggancia {{ aggancio?.al }}
@@ -170,6 +195,26 @@ function deleteGestione() {
     :confirm-text="`Aggancia ${aggancio?.al}`"
     :loading="isAgganciando"
     @confirm="aggancia"
+  />
+
+  <FinestraChiudiILavori
+    v-if="siChiude && finestraDeiLavori === 'chiudi'"
+    :open="true"
+    :condominio-id="props.condominio.id"
+    :esercizio-id="props.esercizio.id"
+    :gestione-id="props.gestione.id"
+    :nome="props.gestione.nome"
+    @update:open="finestraDeiLavori = $event ? 'chiudi' : null"
+  />
+
+  <FinestraRiapriILavori
+    v-if="siRiapre && finestraDeiLavori === 'riapri'"
+    :open="true"
+    :condominio-id="props.condominio.id"
+    :esercizio-id="props.esercizio.id"
+    :gestione-id="props.gestione.id"
+    :nome="props.gestione.nome"
+    @update:open="finestraDeiLavori = $event ? 'riapri' : null"
   />
 
 </template>

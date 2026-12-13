@@ -50,9 +50,9 @@ final class SaldoNelRegistro extends SchedaNelRegistro
         'origine_dichiarata' => ['scelta', ['esercizio' => 'Esercizio', 'con_il_piano' => 'Dovuto con questo piano', 'prima_del_primo' => 'Prima del primo esercizio']],
     ];
 
-    /** P4: l'esercizio aperto, il condominio, l'unità della scheda, l'origine, il lucchetto, il piano e il passaggio che l'hanno scritto, chi ha dichiarato. */
+    /** P4: l'esercizio aperto, il condominio, l'unità della scheda, l'origine, il lucchetto, il piano, il passaggio e la chiusura che l'hanno scritto, chi ha dichiarato. */
     public const DEL_PROGRAMMA = ['esercizio_id', 'condominio_id', 'immobile_id', 'origine', 'is_applicato', 'piano_rate_id', 'subentro_id',
-        'origine_dichiarata_da', 'origine_dichiarata_il'];
+        'origine_dichiarata_da', 'origine_dichiarata_il', 'chiusura_id'];
 
     public function nome(Model $modello): string
     {

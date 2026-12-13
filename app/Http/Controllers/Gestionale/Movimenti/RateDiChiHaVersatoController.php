@@ -37,6 +37,7 @@ class RateDiChiHaVersatoController extends Controller
             ->orderBy('data_scadenza')
             ->orderBy('id')
             ->get();
+        RataQuote::caricaIlDoveDelRiporto($quote);
 
         return response()->json([
             'rate' => $quote->map(fn (RataQuote $q) => [
@@ -50,6 +51,8 @@ class RateDiChiHaVersatoController extends Controller
                 // In euro, come la situazione debitoria: il modulo lavora in euro decimali.
                 'residuo'        => MoneyHelper::fromCents(max(0, $q->importo - $q->importo_pagato)),
                 'pagata'         => $q->importo_pagato >= $q->importo,
+                // 1.13.0-beta.3: la quota che la chiusura dell'esercizio ha portato nel nuovo ha il residuo a zero ma non è pagata: «riportata nel 2027».
+                'riportata'      => $q->paroleDelRiporto(),
             ])->values(),
         ]);
     }

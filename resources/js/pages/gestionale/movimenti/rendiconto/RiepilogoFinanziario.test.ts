@@ -98,7 +98,11 @@ describe('il riepilogo finanziario', () => {
         expect(manutenzioni).toContain('di cui ritenute da versare € 40,00');
         expect(testo(pagina.find('[data-test="riconciliazione"]').text())).toContain('€ 4.131,00 = spese per capitolo meno entrate € 3.978,50');
         expect(testo(pagina.find('[data-test="risultato"]').text())).toContain('disavanzo');
-        expect(testo(pagina.find('[data-test="come-leggere"]').text())).toContain('primo esercizio nel programma');
+        const come = pagina.find('[data-test="come-leggere"]');
+        expect(testo(come.text())).toContain('primo esercizio nel programma');
+        // Le spiegazioni lunghe sono nella Guida, che «Come si legge» apre.
+        expect(testo(come.text())).not.toContain('Il pagato si divide in proporzione.');
+        expect(come.find('[data-test="come-si-legge"]').text()).toBe('Come si legge');
     });
 
     test('Coda 560 — il risultato ha una parola per tre casi, come la Sintesi: a zero «in pareggio», non «avanzo»', () => {

@@ -43,4 +43,51 @@ describe('i badge dell\'elenco delle fatture', () => {
         const accredito = w.findAll('span').find((s) => s.text().trim() === 'Accredito')!;
         expect(accredito.classes()).toEqual(expect.arrayContaining(['rounded-md', 'text-xs', 'bg-emerald-50', 'border']));
     });
+
+    // Coda 1014: la spesa ordinaria oltre il preventivo, che si approva con il rendiconto, ha il badge suo. Lo dice il server con `oltre_il_preventivo`
+    // (rilievo B2 dello scettico della tappa 2): i dati della giustificazione non bastano più.
+    test('«Oltre il preventivo» per lo sforo di una spesa ordinaria, «Approvata» per le altre', () => {
+        const ordinaria = { ...nota, tipo_documento: 'fattura', stato_approvazione: 'approvata', oltre_il_preventivo: true, ratifica: null,
+            dati_extra: { override_budget: { strada: 'rendiconto', importo_sforo: 12_000 } } };
+        const approvazione = (f: Record<string, unknown>) => {
+            const c = colonne.find((x) => (x as { accessorKey?: string }).accessorKey === 'stato_approvazione')! as { cell: (a: unknown) => unknown };
+            return mount({ render: () => h('div', [c.cell({ row: { original: f, getValue: () => f.stato_approvazione } }) as never]) }).text();
+        };
+        expect(approvazione(ordinaria)).toContain('Oltre il preventivo');
+        expect(approvazione({ ...ordinaria, oltre_il_preventivo: false, dati_extra: null })).toContain('Approvata');
+        expect(approvazione({ ...ordinaria, oltre_il_preventivo: false, dati_extra: { override_budget: { importo_sforo: 12_000 } } })).not.toContain('Oltre il preventivo');
+    });
+
+    // Decisione 1274: dopo «Approva il …» il server manda `approvata_con_il_rendiconto` e il badge è verde, con le parole nuove.
+    test('rendiconto approvato: «Approvata con il rendiconto» in verde; non approvato: «Oltre il preventivo» azzurro', () => {
+        const ordinaria = { ...nota, tipo_documento: 'fattura', stato_approvazione: 'approvata', oltre_il_preventivo: true, ratifica: null, approvata_con_il_rendiconto: false,
+            dati_extra: { override_budget: { strada: 'rendiconto', importo_sforo: 12_000 } } };
+        const cella = (f: Record<string, unknown>) => {
+            const c = colonne.find((x) => (x as { accessorKey?: string }).accessorKey === 'stato_approvazione')! as { cell: (a: unknown) => unknown };
+            return mount({ render: () => h('div', [c.cell({ row: { original: f, getValue: () => f.stato_approvazione } }) as never]) });
+        };
+        expect(cella(ordinaria).text()).toContain('Oltre il preventivo');
+        const approvata = cella({ ...ordinaria, approvata_con_il_rendiconto: true, approvata_il: '10/02/2027' });
+        expect(approvata.text()).toContain('Approvata con il rendiconto');
+        expect(approvata.text()).not.toContain('Oltre il preventivo');
+        expect(approvata.find('span').classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-emerald-50', 'text-emerald-700', 'dark:bg-emerald-950/40']));
+    });
+
+    test('la fattura mista approvata: «Da ratificare» resta, e il secondo badge dice «Approvata con il rendiconto»', () => {
+        const mista = { ...nota, tipo_documento: 'fattura', stato_approvazione: 'sforo_motivato', ratifica: 'da_ratificare', oltre_il_preventivo: true, parte_con_il_rendiconto: 12_000, approvata_con_il_rendiconto: true };
+        const c = colonne.find((x) => (x as { accessorKey?: string }).accessorKey === 'stato_approvazione')! as { cell: (a: unknown) => unknown };
+        const testo = mount({ render: () => h('div', [c.cell({ row: { original: mista, getValue: () => mista.stato_approvazione } }) as never]) }).text();
+        expect(testo).toContain('Da ratificare');
+        expect(testo).toContain('Approvata con il rendiconto');
+        expect(testo).not.toContain('Oltre il preventivo');
+    });
+
+    // Decisione 1274 (1): la fattura mista dice tutte e due le cose.
+    test('la fattura mista: «Da ratificare» per la spesa urgente e «Oltre il preventivo» per la parte con il rendiconto', () => {
+        const mista = { ...nota, tipo_documento: 'fattura', stato_approvazione: 'sforo_motivato', ratifica: 'da_ratificare', oltre_il_preventivo: true, parte_con_il_rendiconto: 12_000 };
+        const c = colonne.find((x) => (x as { accessorKey?: string }).accessorKey === 'stato_approvazione')! as { cell: (a: unknown) => unknown };
+        const testo = mount({ render: () => h('div', [c.cell({ row: { original: mista, getValue: () => mista.stato_approvazione } }) as never]) }).text();
+        expect(testo).toContain('Da ratificare');
+        expect(testo).toContain('Oltre il preventivo');
+    });
 });

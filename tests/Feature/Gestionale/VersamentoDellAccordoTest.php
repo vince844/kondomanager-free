@@ -66,7 +66,7 @@ it('il versamento dell\'accordo di € 75,31 va a interessi € 0,92, sollecito 
     $ricevuta = app(RicevutaIncasso::class)->per(ScritturaContabile::findOrFail($incasso));
     expect(array_map(fn ($r) => [$r['rata'], $r['imputato']], $ricevuta['quote']))->toBe([
         ['Interessi di mora al 29/06/2026', 92], ['Spese di sollecito', 2500], ['Rata 1', 4939],
-    ])->and($ricevuta['imputazione'])->toBe('Imputazione: versamento dell\'accordo di rientro.')
+    ])->and($ricevuta['imputazione'])->toBe('Versamento dell\'accordo di rientro.')
         ->and(OrdineImputazione::etichetta(OrdineImputazione::ACCORDO_RIENTRO))->toBe('Versamento dell\'accordo di rientro');
 });
 

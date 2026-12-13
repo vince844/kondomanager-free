@@ -12,10 +12,13 @@ use App\Models\Condominio;
 use App\Models\Documento;
 use App\Models\Esercizio;
 use App\Models\Gestionale\AccordoRientro;
+use App\Models\Gestionale\ChiusuraEsercizio;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\RegistroInvio;
+use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\RendicontoVersione;
 use App\Models\Gestionale\RispostaPromemoria;
+use App\Models\Saldo;
 use App\Models\User;
 use App\Services\Documenti\ArchivioDocumenti;
 use App\Services\Gestionale\EstrattoContoDellaPersona;
@@ -40,6 +43,11 @@ use Illuminate\Validation\ValidationException;
  * calendario, la scansione firmata, la decadenza o la chiusura). L'indice dice che cosa c'è e che cosa manca; mai che basta per agire. Va al legale: le
  * istruzioni all'amministratore (dove si aggiunge ciò che manca) stanno nella finestra, non nel PDF. Lo prepara chi vede l'estratto conto e il registro delle lettere:
  * nessun permesso nuovo, nessuna numerazione nuova delle lettere (si nominano con il giorno, l'ora e il numero della riga del registro).
+ *
+ * **L'avviso del riparto** (decisione 1313 (4)): se una rata scelta nasce da un conguaglio riportato dalla chiusura di un esercizio il cui verbale non parla del
+ * riparto (`VersioniDelRendiconto::perLaChiusura()['riparto'] === 'non_detto'`, e la chiusura riportata), l'anteprima porta un avviso per l'amministratore ({@see avvisi()}):
+ * sta nella finestra, non nell'indice che va al legale. Il legame è quello scritto dalla chiusura: la quota della rata con `rate_quote.chiusura_id`, o, per la
+ * rata 0 di un piano che ha assorbito i saldi del riporto, il saldo con `saldi.chiusura_id` e `piano_rate_id`. Una rata che non ha uno dei due legami non ha l'avviso.
  *
  * **Che cosa ci metti**: di serie tutte le rate scadute della persona e tutte le parti; l'amministratore toglie un esercizio, una rata o una
  * parte. L'anteprima ({@see anteprima()}) segna ogni pezzo, ogni fatto e ogni mancanza con la parte (`parte`, null: sempre) e le rate (`rate`, null: sempre;
@@ -91,6 +99,8 @@ final class FascicoloLegale
     public const FRASE_PARTE = 'Questa parte non è fra quelle del fascicolo.';
     public const FRASE_SENZA_ZIP = 'Su questo server PHP non ha l\'estensione zip: il fascicolo non si può fare. Chiedi a chi gestisce l\'installazione di attivarla.';
     public const SENZA_DATA = 'Senza la data dei sei mesi';
+    /** Decisione 1313 (4): il conguaglio riportato con il verbale che non parla del riparto; per chi prepara il fascicolo, non per il legale. */
+    public const FRASE_RIPARTO_NON_DETTO = 'Il conguaglio si può riportare. Se una persona non paga, senza il riparto approvato dall\'assemblea il decreto ingiuntivo può non essere subito esecutivo (art. 63 disp. att. c.c.): metti il riparto all\'ordine del giorno della prossima assemblea.';
 
     /** Le frasi dei quattro stati dell'impronta: la frase per l'indice e la parola breve per la finestra. */
     public const FRASE_UGUALE = 'Il file è quello conservato il %s: l\'impronta è la stessa.';
@@ -143,6 +153,7 @@ final class FascicoloLegale
             'pezzi' => $l['pezzi'],
             'fatti' => $l['fatti'],
             'mancanze' => $l['mancanze'],
+            'avvisi' => $this->avvisi($persona, $rate),
             'ultimo' => $fascicolo === null ? null : ['giorno' => (string) $fascicolo['giorno'], 'utente' => (string) ($fascicolo['utente'] ?? '')],
         ];
     }
@@ -283,6 +294,7 @@ final class FascicoloLegale
 
             return [
                 'chiave' => AccordiRientro::chiave($d['rata_id'], $d['immobile_id']),
+                'rata_id' => $d['rata_id'] === null ? null : (int) $d['rata_id'], 'immobile_id' => $d['immobile_id'] === null ? null : (int) $d['immobile_id'],
                 'nome' => $d['addebito'] !== null ? (string) $d['addebito']
                     : trim($d['piano'] . ', ' . ((int) $d['numero_rata'] === 0 ? 'rata 0 (pregresso)' : 'rata ' . $d['numero_rata']), ', '),
                 'piano' => (string) $d['piano'], 'piano_rate_id' => $d['piano_rate_id'], 'numero_rata' => (int) $d['numero_rata'], 'addebito' => $d['addebito'],
@@ -292,6 +304,48 @@ final class FascicoloLegale
                     : ['data' => (string) $d['accordo']['data_accordo'], 'in_accordo' => (int) $d['accordo']['in_accordo']],
             ];
         }, $riga === null ? [] : $riga['rate']);
+    }
+
+    /**
+     * Gli avvisi per l'amministratore, con i segni delle rate a cui appartengono (la finestra li filtra come i fatti): oggi uno solo, quello del riparto che il
+     * verbale non dice (decisione 1313 (4)). Vedi la nota in testa alla classe per il legame fra la rata e la chiusura.
+     *
+     * @param list<array<string, mixed>> $rate
+     * @return list<array{frase: string, parte: null, rate: list<string>}>
+     */
+    private function avvisi(Anagrafica $persona, array $rate): array
+    {
+        $dellaChiusura = []; // chiave della rata => id della chiusura che l'ha portata
+        $rataIds = array_values(array_filter(array_column($rate, 'rata_id')));
+        if ($rataIds !== []) {
+            foreach (RataQuote::query()->whereIn('rata_id', $rataIds)->where('anagrafica_id', $persona->id)->whereNotNull('chiusura_id')->get(['rata_id', 'immobile_id', 'chiusura_id']) as $q) {
+                $dellaChiusura[AccordiRientro::chiave((int) $q->rata_id, $q->immobile_id === null ? null : (int) $q->immobile_id)] = (int) $q->chiusura_id;
+            }
+        }
+        $pregresse = array_filter($rate, fn (array $r) => $r['numero_rata'] === 0 && $r['piano_rate_id'] !== null && ! isset($dellaChiusura[$r['chiave']]));
+        if ($pregresse !== []) {
+            $saldi = Saldo::query()->whereIn('piano_rate_id', array_unique(array_column($pregresse, 'piano_rate_id')))->where('anagrafica_id', $persona->id)
+                ->whereNotNull('chiusura_id')->where('saldo_iniziale', '>', 0)->get(['piano_rate_id', 'immobile_id', 'chiusura_id']);
+            foreach ($pregresse as $r) {
+                $suo = $saldi->first(fn (Saldo $x) => (int) $x->piano_rate_id === (int) $r['piano_rate_id'] && ($x->immobile_id === null || (int) $x->immobile_id === (int) $r['immobile_id']));
+                if ($suo !== null) {
+                    $dellaChiusura[$r['chiave']] = (int) $suo->chiusura_id;
+                }
+            }
+        }
+        if ($dellaChiusura === []) {
+            return [];
+        }
+
+        $nonDette = [];
+        foreach (ChiusuraEsercizio::query()->valide()->whereIn('id', array_unique(array_values($dellaChiusura)))->with('esercizio')->get() as $c) {
+            if ($c->riportata() && $c->esercizio !== null && (VersioniDelRendiconto::perLaChiusura($c->esercizio)['riparto'] ?? null) === 'non_detto') {
+                $nonDette[(int) $c->id] = true;
+            }
+        }
+        $chiavi = array_keys(array_filter($dellaChiusura, fn (int $id) => isset($nonDette[$id])));
+
+        return $chiavi === [] ? [] : [['frase' => self::FRASE_RIPARTO_NON_DETTO, 'parte' => null, 'rate' => array_values($chiavi)]];
     }
 
     /**

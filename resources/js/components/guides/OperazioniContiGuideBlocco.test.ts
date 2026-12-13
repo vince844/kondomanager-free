@@ -44,7 +44,7 @@ describe('OperazioniContiGuide — il blocco dei piani approvati', () => {
     test('nel riquadro del preventivo: con la voce, o un capitolo sopra di lei, in un piano approvato, o con una spesa fuori preventivo sulla voce in un piano straordinario approvato, importo, capitolo padre, tipo, tabella e percentuali non si cambiano', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('L\'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:');
+        expect(testo).toContain('Il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:');
         for (const caso of casi) {
             expect(testo, caso).toContain(caso);
         }
@@ -66,5 +66,27 @@ describe('OperazioniContiGuide — il blocco dei piani approvati', () => {
         expect(testo).toContain('è finita al terzo livello quando era ancora possibile');
         expect(testo).toContain('Spostala sotto un capitolo di primo livello. Per trovarle tutte:');
         expect(testo).not.toContain('oppure eliminala');
+    });
+});
+
+describe('OperazioniContiGuide — «La voce sale» e «Riprendi dalle spese» (Coda 962)', () => {
+    test('la voce sale: con le rate emesse l\'importo si scrive, non scende sotto quanto chiedono le rate, e la differenza si chiede dopo', () => {
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('La voce sale');
+        expect(testo).toContain('Pulizie da € 1.230,00 a € 1.336,20');
+        expect(testo).toContain('Luce resta a € 1.200,00');
+        expect(testo).toContain('Prepara il piano della differenza');
+        expect(testo).toContain('L\'importo, invece, può salire se il piano tiene la voce con la sua cifra');
+    });
+
+    test('riprendi dalle spese: la percentuale, il lucchetto, un gesto solo nel registro e il piano della differenza', () => {
+        const testo = testoDellaGuida();
+
+        expect(testo).toContain('Riprendi dalle spese del 2025');
+        expect(testo).toContain('una voce con € 1.310,00 di spese passa a € 1.336,20');
+        expect(testo).toContain('Una voce senza spese resta com\'è.');
+        expect(testo).toContain('nel registro delle modifiche c\'è un gesto');
+        expect(testo).toContain('per esempio € 215,60 in 9 rate');
     });
 });

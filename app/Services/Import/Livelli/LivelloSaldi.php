@@ -241,15 +241,16 @@ final class LivelloSaldi implements LivelloImport
 
             if ($esistente !== null) {
                 $saltati++;
-                // Nell'esercizio in corso la posizione c'è già (il suo saldo d'apertura): il saldo del file non si scrive, e si dice con le due cifre.
-                if ((int) $esercizio->id !== (int) $annoImportato->id) {
-                    // Solo le cifre diverse si elencano: dove le due cifre sono uguali non c'è niente da confrontare. Un credito si dice con la parola.
-                    if ((int) $esistente->saldo_iniziale !== (int) $saldo->importoCents) {
-                        $occupati[] = sprintf('%s su %s: %s già nell\'esercizio in corso, %s nel file', $anagrafica?->nome ?? 'saldo solidale', $immobile->descrizione ?? $immobile->nome,
-                            ImportoInParole::soldi((int) $esistente->saldo_iniziale), ImportoInParole::soldi((int) $saldo->importoCents));
-                    } else {
-                        $uguali++;
-                    }
+                // La posizione c'è già (nell'esercizio in corso, il suo saldo d'apertura; nell'anno importato, il saldo di un'importazione di prima):
+                // il saldo del file non si scrive, e si dice con le due cifre. Prima si diceva solo per l'in corso, e nell'anno importato il saldo
+                // spariva in silenzio, con l'importazione «riuscita» (Coda 1040). Solo le cifre diverse si elencano: dove le due cifre sono uguali è lo
+                // stesso saldo, e non c'è niente da confrontare. Un credito si dice con la parola.
+                if ((int) $esistente->saldo_iniziale !== (int) $saldo->importoCents) {
+                    $occupati[] = sprintf('%s su %s: %s già %s, %s nel file', $anagrafica?->nome ?? 'saldo solidale', $immobile->descrizione ?? $immobile->nome,
+                        ImportoInParole::soldi((int) $esistente->saldo_iniziale), $origineDelFile !== null ? 'nell\'esercizio in corso' : 'in archivio',
+                        ImportoInParole::soldi((int) $saldo->importoCents));
+                } else {
+                    $uguali++;
                 }
 
                 continue;
@@ -339,7 +340,19 @@ final class LivelloSaldi implements LivelloImport
             );
         }
 
-        if ($occupati !== []) {
+        if ($occupati !== [] && $origineDelFile === null) {
+            // Nell'anno importato: lo stesso file ricaricato dopo averlo corretto, o due esercizi del file che finiscono nella stessa gestione.
+            $avvisi[] = Rilievo::avviso(
+                'saldi.posto_gia_occupato',
+                sprintf('%d %s già un saldo con una cifra diversa nella gestione «%s» dell\'esercizio %s, e il saldo del file non è entrato: %s.',
+                    count($occupati), count($occupati) === 1 ? 'posizione ha' : 'posizioni hanno', $gestione?->nome ?? 'senza nome', $esercizio->nome,
+                    implode('; ', array_slice($occupati, 0, 5)).(count($occupati) > 5 ? '; …' : '')).($uguali > 0 ? sprintf(' Le altre %d hanno la stessa cifra.', $uguali) : ''),
+                'Un saldo in archivio non si sovrascrive da un file: se il file è lo stesso caricato di nuovo dopo una correzione, confronta le due cifre '
+                .'e, se quella del file è la giusta, correggila dalla pagina dei saldi.',
+            );
+        }
+
+        if ($occupati !== [] && $origineDelFile !== null) {
             $avvisi[] = Rilievo::avviso(
                 'saldi.posto_occupato_nell_in_corso',
                 sprintf('%d %s con una cifra diversa già nell\'esercizio in corso, e il saldo del file non è entrato: %s.', count($occupati), count($occupati) === 1 ? 'posizione' : 'posizioni',

@@ -105,7 +105,7 @@ describe('le finestre', () => {
         await apri('ricordamelo', compito);
         expect(testo()).toContain('Ricordamelo');
         expect(testo()).toContain('Il giorno va nell\'agenda.');
-        expect(testo()).not.toContain('Il compito resta nell\'agenda al suo giorno');
+        expect(testo()).not.toContain('Il compito tiene il suo giorno');
         expect((document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement).value).toBe('2026-05-21');
         expect((document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement).min).toBe('2026-05-21');
         (document.body.querySelector('[data-testid="conferma"]') as HTMLButtonElement).click();
@@ -113,7 +113,7 @@ describe('le finestre', () => {
         w!.unmount();
         document.body.innerHTML = '';
         await apri('ricordamelo', fattura);
-        expect(testo()).toContain('Il compito resta nell\'agenda al suo giorno (la scadenza): il promemoria è un evento a parte.');
+        expect(testo()).toContain('Il compito tiene il suo giorno (la scadenza): nell\'agenda trovi il promemoria.');
         expect(testo()).not.toContain('dopo la scadenza');
         const giorno = document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement;
         giorno.value = '2026-07-02';

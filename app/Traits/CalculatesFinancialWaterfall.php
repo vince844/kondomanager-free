@@ -5,10 +5,13 @@
 
 namespace App\Traits;
 
+use App\Enums\EventoTipo;
+use App\Models\Evento;
 use App\Models\Gestionale\RataQuote;
 use App\Services\Gestionale\CreditoService;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 trait CalculatesFinancialWaterfall
 {
@@ -18,6 +21,68 @@ trait CalculatesFinancialWaterfall
      */
     public function applyFinancialWaterfall($events, $anagraficaId, $condominioIds = null, $pianoRateIds = null)
     {
+        if ($condominioIds !== null && self::idComeLista($condominioIds) === []) {
+            return $events;
+        }
+
+        $globalRataStatus = $this->storicoDelleRate($anagraficaId, $condominioIds, $pianoRateIds);
+
+        if ($globalRataStatus === []) {
+            return $events;
+        }
+
+        // Iniezione sicura nell'evento
+        $collection = $events instanceof \Illuminate\Pagination\AbstractPaginator ? $events->getCollection() : $events;
+
+        $processed = $collection->map(function ($event) use ($globalRataStatus) {
+            $meta = $event->meta;
+            if (is_string($meta)) $meta = json_decode($meta, true);
+            if (!is_array($meta)) $meta = [];
+
+            $rataId = $meta['context']['rata_id'] ?? ($meta['rata_id'] ?? null);
+
+            if ($rataId && isset($globalRataStatus[$rataId])) {
+                $status = $globalRataStatus[$rataId];
+                
+                // ⚠️ Aggiungiamo metadati informativi, SENZA toccare l'importo originale/restante!
+                $meta['storico_arretrati'] = $status['arretrati_pregressi'];
+                $meta['storico_crediti']   = $status['crediti_pregressi']; 
+                // Coda 1051: quanto del credito ha già pagato i debiti di prima. Se non c'è niente da dire la chiave non c'è, e il promemoria resta com'era.
+                if ($status['credito_tolto'] > 0) {
+                    $meta['storico_credito_tolto'] = $status['credito_tolto'];
+                }
+                $meta['storico_rate_rif']  = $status['lista_rate_precedenti']; 
+                
+                $event->setAttribute('meta', $meta);
+            }
+            return $event;
+        });
+
+        if ($events instanceof \Illuminate\Pagination\AbstractPaginator) {
+            $events->setCollection($processed);
+            return $events;
+        }
+
+        return $processed;
+    }
+
+    /**
+     * Lo storico di ogni rata di una persona, per id della rata: gli arretrati e i crediti delle rate che scadono prima di lei (le rate si mettono in fila
+     * per scadenza, palazzo per palazzo; nello stesso giorno la Rata 0 viene prima). Solo lettura: `applyFinancialWaterfall()` lo mette nei promemoria.
+     *
+     * I crediti e i debiti si tolgono **piano per piano** (Coda 1051): il portale offre il credito solo sulle rate del piano che lo ha, e il credito di una
+     * gestione non paga l'altra (decisione 30.11). Tolto anche dalle rate di un altro piano, dove non si offre, il credito si perderebbe.
+     *  - `arretrati_pregressi`: gli arretrati di tutti i piani del palazzo, ognuno al netto del credito del suo;
+     *  - `crediti_pregressi`: la parte di credito che avanza nel piano di questa rata, dopo le rate di prima;
+     *  - `credito_tolto`: quanto credito ha già pagato gli arretrati di prima, che sono già al netto di quella cifra.
+     *
+     * Una rata segnalata come pagata e ancora in verifica resta fra gli arretrati, ma dal credito toglie solo la parte che la persona ha chiesto di usare:
+     * chi l'ha pagata per intero con un bonifico trova il suo credito sulla rata dopo.
+     *
+     * @return array<int, array{arretrati_pregressi: int, crediti_pregressi: int, credito_tolto: int, lista_rate_precedenti: string}>
+     */
+    public function storicoDelleRate($anagraficaId, $condominioIds = null, $pianoRateIds = null): array
+    {
         // I palazzi: `null` vuol dire «nessun filtro» (chi chiama senza palazzi, come la dashboard del portale); una
         // lista, anche vuota, sono i palazzi dell'anagrafica, e contano solo le loro quote. Senza palazzi non conta
         // nessuna quota, e i promemoria restano come sono (un promemoria di un palazzo lasciato non prende le cifre di lì).
@@ -25,7 +90,7 @@ trait CalculatesFinancialWaterfall
         if ($condominioIds !== null) {
             $condominioIds = self::idComeLista($condominioIds);
             if ($condominioIds === []) {
-                return $events;
+                return [];
             }
         }
         $pianoRateIds = self::idComeLista($pianoRateIds);
@@ -45,7 +110,7 @@ trait CalculatesFinancialWaterfall
             ->get();
 
         if ($tutteLeQuote->isEmpty()) {
-            return $events;
+            return [];
         }
 
         $quotesByCondominio = $tutteLeQuote->groupBy(function ($quota) {
@@ -65,6 +130,7 @@ trait CalculatesFinancialWaterfall
 
                 return [
                     'rata_id'       => $rata->id,
+                    'piano'         => (int) $rata->piano_rate_id,
                     'numero_rata'   => $rata->numero_rata,
                     'scadenza'      => $rata->data_scadenza,
                     'importo_netto' => $importoTotale, 
@@ -76,18 +142,26 @@ trait CalculatesFinancialWaterfall
                     // ciò che resta da pagare sulla stessa rata.
                     'credito_netto' => CreditoService::nettoSpendibile($quotes),
                 ];
-            })->sortBy('scadenza');
+            })->sortBy([['scadenza', 'asc'], ['numero_rata', 'asc'], ['rata_id', 'asc']]);
 
-            $accumuloDebiti = 0;
-            $accumuloCrediti = 0;
+            // Per piano: i debiti, i crediti, e la parte dei debiti che il credito può coprire (meno dei debiti solo per una rata in verifica).
+            $accumuloDebiti = [];
+            $accumuloCrediti = [];
+            $accumuloCopribile = [];
+            $inVerifica = $rateAggregate->contains(fn ($r) => $r['importo_netto'] < 0 && $r['credito_netto'] > 0) ? $this->rateInVerifica((int) $anagraficaId) : [];
             $listaInsoluti = []; 
 
             foreach ($rateAggregate as $rata) {
                 $id = $rata['rata_id'];
                 
                 // 1. FOTOGRAFIA DEL PASSATO: Cosa è successo PRIMA di questa rata?
+                $piano = $rata['piano'];
+                $accumuloDebiti[$piano] ??= 0;
+                $accumuloCrediti[$piano] ??= 0;
+                $accumuloCopribile[$piano] ??= 0;
                 $snapshotDebiti = $accumuloDebiti;
                 $snapshotCrediti = $accumuloCrediti;
+                $snapshotCopribile = $accumuloCopribile;
                 // FIX: Dobbiamo fotografare anche la lista dei nomi PRIMA di aggiornarla!
                 $snapshotListaInsoluti = implode(', ', $listaInsoluti); 
 
@@ -97,58 +171,53 @@ trait CalculatesFinancialWaterfall
                     // Aggiungiamo al salvadanaio quello che NON è stato ancora rimborsato/usato
                     $creditoResiduo = $rata['credito_netto'];
                     if ($creditoResiduo > 0) {
-                        $accumuloCrediti += $creditoResiduo;
+                        $accumuloCrediti[$piano] += $creditoResiduo;
                     }
                 } elseif ($rata['insoluto_rata'] > 0) {
                     // Questa rata non è stata saldata completamente
-                    $accumuloDebiti += $rata['insoluto_rata'];
+                    $accumuloDebiti[$piano] += $rata['insoluto_rata'];
+                    $accumuloCopribile[$piano] += min($rata['insoluto_rata'], $inVerifica[$id] ?? $rata['insoluto_rata']);
                     // Aggiungiamo la rata alla lista PER IL FUTURO
                     $listaInsoluti[] = '#' . $rata['numero_rata']; 
                 }
 
-                // Se ho sia debiti che crediti vecchi, li compenso virtualmente solo per capire il VERO saldo finale
-                $veroDebitoPregresso = max(0, $snapshotDebiti - $snapshotCrediti);
-                $veroCreditoPregresso = max(0, $snapshotCrediti - $snapshotDebiti);
+                // Se un piano ha sia debiti che crediti vecchi, li compenso virtualmente solo per capire il VERO saldo finale
+                $toltoDa = [];
+                foreach ($snapshotCrediti as $di => $crediti) {
+                    $toltoDa[$di] = min($crediti, $snapshotCopribile[$di]);
+                }
+                $creditoTolto = array_sum($toltoDa);
+                $veroDebitoPregresso = array_sum($snapshotDebiti) - $creditoTolto;
+                $veroCreditoPregresso = $snapshotCrediti[$piano] - $toltoDa[$piano];
 
                 // 3. SALVATAGGIO STATO
                 $globalRataStatus[$id] = [
                     'arretrati_pregressi'   => $veroDebitoPregresso, 
                     'crediti_pregressi'     => $veroCreditoPregresso,
+                    'credito_tolto'         => $creditoTolto,
                     // FIX: Usiamo la fotografia presa all'inizio del loop!
                     'lista_rate_precedenti' => $snapshotListaInsoluti, 
                 ];
             }
         }
 
-        // Iniezione sicura nell'evento
-        $collection = $events instanceof \Illuminate\Pagination\AbstractPaginator ? $events->getCollection() : $events;
+        return $globalRataStatus;
+    }
 
-        $processed = $collection->map(function ($event) use ($globalRataStatus) {
-            $meta = $event->meta;
-            if (is_string($meta)) $meta = json_decode($meta, true);
-            if (!is_array($meta)) $meta = [];
-
-            $rataId = $meta['context']['rata_id'] ?? ($meta['rata_id'] ?? null);
-
-            if ($rataId && isset($globalRataStatus[$rataId])) {
-                $status = $globalRataStatus[$rataId];
-                
-                // ⚠️ Aggiungiamo metadati informativi, SENZA toccare l'importo originale/restante!
-                $meta['storico_arretrati'] = $status['arretrati_pregressi'];
-                $meta['storico_crediti']   = $status['crediti_pregressi']; 
-                $meta['storico_rate_rif']  = $status['lista_rate_precedenti']; 
-                
-                $event->setAttribute('meta', $meta);
-            }
-            return $event;
-        });
-
-        if ($events instanceof \Illuminate\Pagination\AbstractPaginator) {
-            $events->setCollection($processed);
-            return $events;
-        }
-
-        return $processed;
+    /**
+     * Le rate che la persona ha segnalato come pagate e che l'amministratore non ha ancora registrato né rifiutato: per id della rata, il credito che ha
+     * chiesto di usare lì, in centesimi (zero se ha dichiarato un bonifico per intero).
+     *
+     * @return array<int, int>
+     */
+    private function rateInVerifica(int $anagraficaId): array
+    {
+        return Evento::whereIn('id', DB::table('anagrafica_evento')->where('anagrafica_id', $anagraficaId)->select('evento_id'))
+            ->get(['id', 'meta'])
+            ->filter(fn (Evento $e) => ($e->meta['type'] ?? null) === EventoTipo::SCADENZA_RATA_CONDOMINO->value
+                && ($e->meta['status'] ?? null) === 'reported' && ($e->meta['is_emitted'] ?? null) !== false)
+            ->mapWithKeys(fn (Evento $e) => [(int) ($e->meta['context']['rata_id'] ?? 0) => empty($e->meta['intent_usa_credito']) ? 0 : max(0, (int) ($e->meta['credito_richiesto'] ?? 0))])
+            ->all();
     }
 
     /**

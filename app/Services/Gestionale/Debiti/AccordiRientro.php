@@ -341,6 +341,12 @@ final class AccordiRientro
         if (self::chiusoPerLaSuccessione($a, $alla)) {
             return $a->chiusura_per_successione === AccordoRientro::SUCCESSIONE_IN_REGOLA && $this->reggevaIl($a, self::giornoDiLettura($a, $alla));
         }
+        // Chiuso dalla chiusura dell'esercizio, che ha portato le sue rate nel saldo del nuovo (1.13.0-beta.3, decisione 1302): si legge al giorno prima, come
+        // quello della successione in regola. Se quel giorno reggeva, i giorni dell'accordo non tornano nella proposta degli interessi: quei soldi non sono
+        // diventati una morosità, sono passati in un altro esercizio. Un accordo chiuso a mano, senza la chiusura, resta com'era.
+        if (self::chiusoDalRiporto($a, $alla)) {
+            return $this->reggevaIl($a, self::giornoDiLettura($a, $alla));
+        }
 
         return $this->tuttoVersato($a, $alla);
     }
@@ -366,6 +372,12 @@ final class AccordiRientro
         }
 
         return ($a->data_accordo->format('Y-m-d') <= $giorno && $giorno <= $a->fino_al->format('Y-m-d')) || $this->tuttoVersato($a, $giorno);
+    }
+
+    /** Chiuso dalla chiusura dell'esercizio il giorno della data o prima (`accordi_rientro.chiusura_id`). */
+    private static function chiusoDalRiporto(AccordoRientro $a, string $alla): bool
+    {
+        return $a->chiusura_id !== null && $a->chiuso_il !== null && $a->chiuso_il->format('Y-m-d') <= $alla;
     }
 
     /** Chiuso da una successione il giorno della data o prima. */

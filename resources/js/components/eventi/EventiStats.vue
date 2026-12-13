@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 import { History, ClockAlert, ClockArrowUp, Clock } from 'lucide-vue-next';
-import { oggiLocale, piuGiorni } from '@/lib/giorno';
+import { oggiDiRoma, piuGiorni } from '@/lib/giorno';
 
 const emit = defineEmits<{
   (e: 'setFilter', payload: { date_from: string; date_to: string }): void;
@@ -20,8 +20,8 @@ defineProps<{
   }
 }>();
 
-// I giorni nel calendario di chi guarda (1.12.0-beta.3): oggi locale, e i giorni contati sui numeri della data.
-const oggi = oggiLocale();
+// I giorni nel calendario di chi guarda (1.12.0-beta.3): oggi a Roma (`oggiDiRoma`, come i giorni che il server conta), e i giorni contati sui numeri della data.
+const oggi = oggiDiRoma();
 
 const displayStats = {
   // Il periodo, non uno scadenzario: conta ciò che l'elenco mostra cliccandola, anche le cose fatte. Per questo non è rossa.

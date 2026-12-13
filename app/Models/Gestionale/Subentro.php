@@ -263,6 +263,17 @@ class Subentro extends Model
     }
 
     /**
+     * Le righe di `saldi` che il passaggio ha scritto per scelta dell'amministratore e che non sono del conguaglio: le spese dopo il decesso della successione
+     * tardiva (decisione 1146) e i giorni dell'anno chiuso della vendita (Coda 1008). Si tolgono con il passaggio, non con «Annulla il conguaglio».
+     *
+     * @return list<int>
+     */
+    public function saldiDelleScelte(): array
+    {
+        return array_values(array_map('intval', [...(array) ($this->registro['spese_dopo_il_decesso']['saldi'] ?? []), ...(array) ($this->registro['giorni_dell_anno_chiuso']['saldi'] ?? [])]));
+    }
+
+    /**
      * Delle righe dell'arretrato, quelle che portano agli eredi gli addebiti a una persona sola del defunto (un contributo, una spesa con la fattura dello
      * studio): sono righe a parte, perché l'addebito non è una quota e il conguaglio le tiene fuori da B. Sono anche fra `saldiDellArretrato()`.
      *

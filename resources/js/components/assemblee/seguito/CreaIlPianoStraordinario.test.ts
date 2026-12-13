@@ -31,7 +31,8 @@ const proposta = {
     modifiche: null as string | null,
     delibera: { id: 4, frase: 'Dalla delibera del 15/12/2026, punto 4 (verbale n. 42): «Portone: € 14.500,00 con Serramenti Marino».', importo: 1450000 as number | null },
     gestione_esistente: null,
-    gestione: { nome: 'Portone 2026', esercizio_id: 1, data_inizio: '2026-01-01', data_fine: '2026-12-31' },
+    // Coda 1037: la fine non arriva più con quella dell'esercizio, i lavori restano in corso finché non si chiudono.
+    gestione: { nome: 'Portone 2026', esercizio_id: 1, data_inizio: '2026-01-01', data_fine: null as string | null },
     esercizi: [{ id: 1, nome: '2026', data_inizio: '2026-01-01', data_fine: '2026-12-31' }, { id: 2, nome: '2027', data_inizio: '2027-01-01', data_fine: '2027-12-31' }],
     voce: { nome: 'Portone', importo: 1450000 as number | null, tabella_id: 5, fornitore_id: null },
     tabelle: [{ id: 5, nome: 'Proprietà' }],
@@ -91,6 +92,13 @@ describe('«Crea il piano straordinario»', () => {
         expect(q<HTMLInputElement>('[data-testid="nome-gestione"]')!.value).toBe('Portone 2027');
         await scrivi('importo', '9.000,00');
         expect(q('[data-testid="riepilogo"]')!.textContent).toContain('1 voce da € 9.000,00. € 5.500,00 in meno della delibera (€ 14.500,00).');
+
+        // L'inizio segue l'esercizio, la fine resta vuota: non diventa il 31/12/2027 (Coda 1037).
+        axiosPost.mockResolvedValueOnce({ data: { url: '/piano', creata: true } });
+        q<HTMLButtonElement>('[data-testid="crea-e-apri"]')!.click();
+        await flushPromises();
+        expect(axiosPost.mock.lastCall![1]).toMatchObject({ esercizio_id: 2, data_inizio: '2027-01-01', data_fine: '' });
+        expect(testo()).toContain('Lascia vuoto «Al» se non sai quando finiscono i lavori');
     });
 
     test('«Crea e apri il piano» manda i campi come sono scritti e apre il nuovo piano; gli errori del server stanno sotto il campo', async () => {
@@ -106,7 +114,7 @@ describe('«Crea il piano straordinario»', () => {
         q<HTMLButtonElement>('[data-testid="crea-e-apri"]')!.click();
         await flushPromises();
         expect(axiosPost).toHaveBeenLastCalledWith('/gestionale.assemblee.seguito.piano-straordinario', { gestione_nome: 'Portone 2026', esercizio_id: 1,
-            data_inizio: '2026-01-01', data_fine: '2026-12-31', voce_nome: 'Sostituzione del portone', importo: '14.500,00', tabella_id: 5, fornitore_id: null });
+            data_inizio: '2026-01-01', data_fine: '', voce_nome: 'Sostituzione del portone', importo: '14.500,00', tabella_id: 5, fornitore_id: null });
         expect(visita).toHaveBeenCalledWith('/admin/gestionale/3/esercizi/1/piani-rate/create?gestione_id=11');
         expect(w!.emitted('update:open')!.at(-1)).toEqual([false]);
     });

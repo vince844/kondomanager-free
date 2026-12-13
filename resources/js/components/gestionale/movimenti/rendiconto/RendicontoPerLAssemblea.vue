@@ -9,7 +9,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * loro documenti, «Registra l'approvazione» su una versione presentata, e quando il PDF non è stato conservato perché il fascicolo era troppo grande
  * «Conserva le parti una per una» e «Carica il PDF che hai mandato». Ogni cifra e ogni frase arriva dal server (`VersioniDelRendiconto`).
  *
- * L'approvazione chiede se l'assemblea ha approvato anche lo stato di riparto, sì o no: nessuna delle due è scelta prima, perché lo dice il verbale.
+ * L'approvazione chiede se l'assemblea ha approvato anche lo stato di riparto: sì, no o «il verbale non lo dice» (decisione 1313); nessuna è scelta prima, perché lo dice il verbale.
  * Una versione fermata e mai approvata si elimina, con il suo PDF; un'approvata o una sostituita resta.
  *
  * Dopo l'approvazione, se le cifre di oggi non sono quelle della versione approvata, l'avviso con le cifre di allora e di oggi, «Vedi che cosa è cambiato»
@@ -30,8 +30,12 @@ import { AlertTriangle, Archive, FileDown, Stamp, Trash2 } from 'lucide-vue-next
 
 export interface DocumentoVersione { id: number; parte: string; nome: string | null; impronta: string }
 export interface Versione {
-    id: number; numero: number; stato: 'presentata' | 'approvata' | 'sostituita'; emessa_il: string; creata_da: string | null;
+    id: number; numero: number; stato: 'presentata' | 'approvata' | 'sostituita' | 'annullata'; emessa_il: string; creata_da: string | null;
+    /** Con l'approvazione annullata (1.13.0-beta.3): il giorno, chi, il motivo in parole e la nota. */
+    annullata_il?: string | null; annullata_da?: string | null; motivo_annullamento?: string | null; nota_annullamento?: string | null;
     data_delibera: string | null; numero_verbale: string | null; riparto_approvato: boolean | null; nota_approvazione: string | null; approvata_da: string | null;
+    /** La delibera del riparto registrata dopo («Registra l'approvazione del riparto»). */
+    data_delibera_riparto?: string | null; numero_verbale_riparto?: string | null;
     parti: string[]; troppo: string | null; parti_conservate: string[]; documenti: DocumentoVersione[]; verbale: { id: number; nome: string | null } | null;
     /** Che cosa mancava alla nota fermata con la versione: la finestra dell'approvazione lo dice. */
     nota_mancanze?: string[];
@@ -149,7 +153,7 @@ const elimina = (v: Versione) => {
 
 /* ─── Registra l'approvazione ─── */
 const approvaDi = ref<number | null>(null);
-const vuota = () => ({ data_delibera: '', numero_verbale: '', riparto_approvato: '' as '' | '1' | '0', nota_approvazione: '' });
+const vuota = () => ({ data_delibera: '', numero_verbale: '', riparto_approvato: '' as '' | '1' | '0' | 'non_detto', nota_approvazione: '' });
 const approvazione = ref(vuota());
 const verbale = ref<File | null>(null);
 const apriApprovazione = (v: Versione) => { approvaDi.value = v.id; approvazione.value = vuota(); verbale.value = null; };
@@ -159,11 +163,23 @@ const registra = () => {
         { ...approvazione.value, ...(verbale.value ? { verbale: verbale.value } : {}) },
         { forceFormData: true, preserveScroll: true, onSuccess: () => { approvaDi.value = null; } });
 };
+/* ─── Registra l'approvazione del riparto: il verbale non lo diceva (1313 (3)); si può anche dopo il blocco, perché non cambia una cifra ─── */
+const ripartoDi = ref<number | null>(null);
+const ripartoGiorno = ref('');
+const ripartoVerbale = ref('');
+const apriRiparto = (v: Versione) => { ripartoDi.value = v.id; ripartoGiorno.value = ''; ripartoVerbale.value = ''; };
+const registraRiparto = () => {
+    if (ripartoDi.value === null || inCorso.value) return;
+    inCorso.value = true;
+    router.post(route(generateRoute('gestionale.esercizi.approvazione.riparto'), base.value), { data_delibera: ripartoGiorno.value, numero_verbale: ripartoVerbale.value || null },
+        { preserveScroll: true, onSuccess: () => { ripartoDi.value = null; }, onFinish: () => { inCorso.value = false; } });
+};
 const statoDi = (v: Versione) => ({
     // Il programma sa quando la versione è stata fermata, e da chi; non quando è stata presentata all'assemblea.
     presentata: `Fermata il ${formatOra(v.emessa_il)}${v.creata_da ? ` da ${v.creata_da}` : ''}`,
     approvata: `Approvata il ${formatData(v.data_delibera)}${v.numero_verbale ? `, verbale n. ${v.numero_verbale}` : ''}`,
     sostituita: `Approvata il ${formatData(v.data_delibera)}${v.numero_verbale ? `, verbale n. ${v.numero_verbale}` : ''}, poi sostituita da un'approvazione successiva`,
+    annullata: `Approvazione annullata il ${formatData(v.annullata_il ?? null)}${v.motivo_annullamento ? `: ${v.motivo_annullamento}` : ''}${v.nota_annullamento ? `. ${v.nota_annullamento}` : ''}`,
 }[v.stato]);
 </script>
 
@@ -268,8 +284,18 @@ const statoDi = (v: Versione) => ({
                     <label v-if="puoCaricare" class="inline-flex items-center gap-1 text-[12px] underline cursor-pointer">Carica il PDF che hai mandato<input type="file" accept="application/pdf,.pdf" class="sr-only" data-test="carica-pdf-file" @change="caricaPdf(v, $event)" /></label>
                 </div>
                 <p v-if="v.stato !== 'presentata'" class="text-slate-600 dark:text-slate-300" data-test="riparto">
-                    Anche lo stato di riparto: {{ v.riparto_approvato === null ? 'non detto' : (v.riparto_approvato ? 'sì, approvato' : 'no, non approvato') }}.<span v-if="v.nota_approvazione"> {{ v.nota_approvazione }}</span>
+                    Lo stato di riparto: {{ v.riparto_approvato === null ? 'il verbale non lo dice' : (v.riparto_approvato ? 'sì, approvato' : 'no, non approvato') }}.<span v-if="v.nota_approvazione"> {{ v.nota_approvazione }}</span>
                 </p>
+                <div v-if="v.stato === 'approvata' && v.riparto_approvato === null" class="space-y-1.5" data-test="riparto-dopo">
+                    <Button v-if="ripartoDi !== v.id" size="sm" variant="outline" class="h-[30px] text-xs" data-test="apri-riparto" @click="apriRiparto(v)"><Stamp class="w-3.5 h-3.5 mr-1" /> Registra l'approvazione del riparto</Button>
+                    <form v-else class="flex flex-wrap items-end gap-2" data-test="riparto-form" @submit.prevent="registraRiparto">
+                        <label class="text-xs flex flex-col gap-1"><span>Data della delibera del riparto</span><Input v-model="ripartoGiorno" type="date" :min="v.data_delibera ?? undefined" :max="props.oggi" class="h-[30px] w-[150px] text-xs" data-test="riparto-giorno" /></label>
+                        <label class="text-xs flex flex-col gap-1"><span>Numero del verbale</span><Input v-model="ripartoVerbale" placeholder="facoltativo" class="h-[30px] w-[160px] text-xs" /></label>
+                        <Button type="submit" size="sm" class="h-[30px] text-xs" :disabled="inCorso || ripartoGiorno === ''" data-test="registra-riparto">Registra</Button>
+                        <Button type="button" size="sm" variant="ghost" class="h-[30px] text-xs" @click="ripartoDi = null">Annulla</Button>
+                    </form>
+                </div>
+                <p v-else-if="v.stato === 'approvata' && v.data_delibera_riparto" class="text-slate-600 dark:text-slate-300" data-test="riparto-registrato">Il riparto è stato approvato il {{ formatData(v.data_delibera_riparto) }}{{ v.numero_verbale_riparto ? `, verbale n. ${v.numero_verbale_riparto}` : '' }}.</p>
                 <div class="flex flex-wrap gap-x-4 gap-y-1">
                     <a v-for="d in v.documenti" :key="d.id" :href="hrefDocumento(v, d.id)" target="_blank" class="inline-flex items-center gap-1 underline" :data-documento="d.parte">
                         <FileDown class="w-3.5 h-3.5" /> {{ nomeParte(d.parte) }}
@@ -306,8 +332,12 @@ const statoDi = (v: Versione) => ({
                     </div>
                     <fieldset class="text-xs space-y-1" data-test="riparto-scelta">
                         <legend class="mb-1">L'assemblea ha approvato anche lo stato di riparto (il conguaglio per persona)?</legend>
-                        <label class="mr-4"><input v-model="approvazione.riparto_approvato" type="radio" value="1" /> Sì</label>
-                        <label><input v-model="approvazione.riparto_approvato" type="radio" value="0" /> No</label>
+                        <label class="flex items-center gap-1.5"><input v-model="approvazione.riparto_approvato" type="radio" value="1" class="accent-neutral-950 dark:accent-white" /> Sì</label>
+                        <label class="flex items-center gap-1.5"><input v-model="approvazione.riparto_approvato" type="radio" value="0" class="accent-neutral-950 dark:accent-white" /> No, respinto o rinviato <span class="text-slate-500 dark:text-slate-400">— i conguagli aspettano il riparto</span></label>
+                        <label class="flex items-center gap-1.5"><input v-model="approvazione.riparto_approvato" type="radio" value="non_detto" class="accent-neutral-950 dark:accent-white" data-test="riparto-non-detto" /> Il verbale non lo dice <span class="text-slate-500 dark:text-slate-400">— per esempio «l'assemblea approva il consuntivo 2026»</span></label>
+                        <p v-if="approvazione.riparto_approvato === 'non_detto'" class="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-900/20 p-2 text-[11.5px] text-amber-900 dark:text-amber-200" data-test="riparto-avviso">
+                            Il conguaglio si può riportare. Se una persona non paga, senza il riparto approvato dall'assemblea il decreto ingiuntivo può non essere subito esecutivo (art. 63 disp. att. c.c.): metti il riparto all'ordine del giorno della prossima assemblea.
+                        </p>
                     </fieldset>
                     <label class="text-xs flex flex-col gap-1"><span>Nota (facoltativa)</span><Input v-model="approvazione.nota_approvazione" class="h-8 text-xs" /></label>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400">Si registra ciò che dice il verbale. Lo stato dell'esercizio non cambia, e niente si blocca.</p>

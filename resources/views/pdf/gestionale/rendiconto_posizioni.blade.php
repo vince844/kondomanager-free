@@ -24,7 +24,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     $titoloStampa = 'Posizioni dei condòmini';
     $colonne = array_values(array_filter([
         ['nome', 'Persona', 'left', 20], ['unita', 'Unità', 'left', 9], ['ordinarie', 'Ordinarie dell\'esercizio', 'right', 10], ['straordinarie', 'Straordinarie dell\'esercizio', 'right', 10],
-        ['precedenti', 'Esercizi precedenti', 'right', 10], $m['successivi'] ? ['successivi', 'Esercizi successivi', 'right', 9] : null,
+        ['precedenti', 'Esercizi precedenti', 'right', 10], $m['conguagli'] ? ['conguagli', 'Conguaglio approvato, non ancora in una rata', 'right', 10] : null, $m['successivi'] ? ['successivi', 'Esercizi successivi', 'right', 9] : null,
         $m['non_emesse'] ? ['non_emesse', 'Su rate non emesse', 'right', 9] : null, ['crediti', 'Crediti sulle rate', 'right', 9], ['totale', 'Totale', 'right', 10],
         $m['anticipi'] ? ['anticipi', 'Anticipi', 'right', 9] : null,
     ]));
@@ -98,6 +98,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @endforeach
 
 <h2><span class="sec">§ 2</span> Con la situazione patrimoniale</h2>
+@if($p['conguagli_a_credito'] > 0)
+<p class="eq">Conguagli approvati a credito dei condòmini, non ancora in un piano rate: <b>{{ $euro($p['conguagli_a_credito']) }}</b>. Non sono nella tabella: stanno in «Riporti da esercizi precedenti», finché un piano rate non li scala.</p>
+@endif
 <p class="eq">Crediti verso i condòmini della situazione patrimoniale <b>{{ $euro($rc['crediti']) }}</b> = posizioni senza gli anticipi <b>{{ $euro($rc['posizioni']) }}</b>
     + spese anticipate per singole unità, non ancora chieste <b>{{ $euro($rc['spese_anticipate']) }}</b>@if($rc['differenza'] !== 0) — differenza <b>{{ $euro($rc['differenza']) }}</b> @endif.</p>
 <p class="eq">Anticipi ricevuti dai condòmini <b>{{ $euro($ra['anticipi']) }}</b> = conto «Anticipi ricevuti dai condòmini» <b>{{ $euro($ra['conto']) }}</b>@if($ra['differenza'] !== 0) — differenza <b>{{ $euro($ra['differenza']) }}</b> @endif.</p>

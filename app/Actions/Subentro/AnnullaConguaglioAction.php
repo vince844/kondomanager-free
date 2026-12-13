@@ -73,8 +73,8 @@ final class AnnullaConguaglioAction
             }
 
             $ids = $padre->pertinenze()->pluck('id')->push($padre->id)->all();
-            // Decisione 1146: le righe delle spese dopo il decesso della successione tardiva non sono del conguaglio, e restano: si tolgono con il passaggio.
-            $righe = Saldo::whereIn('subentro_id', $ids)->whereNotIn('id', array_map('intval', (array) ($padre->registro['spese_dopo_il_decesso']['saldi'] ?? [])) ?: [0])
+            // Decisione 1146 e Coda 1008: le righe delle spese dopo il decesso della successione tardiva e dei giorni dell'anno chiuso della vendita non sono del conguaglio, e restano: si tolgono con il passaggio.
+            $righe = Saldo::whereIn('subentro_id', $ids)->whereNotIn('id', $padre->saldiDelleScelte() ?: [0])
                 ->with('pianoRate')->lockForUpdate()->get();
             if ($righe->isEmpty()) {
                 throw ValidationException::withMessages(['conguaglio' => 'Questo passaggio non ha righe di conguaglio da annullare.']);

@@ -54,9 +54,9 @@ it('il foglio divide quello che è già da versare dalla proposta da approvare, 
         ->and($foglio)->toContain('Già da versare da versare € 410,00 rate e addebiti già chiesti e non pagati')
         ->toContain('Proposta di conguaglio, da approvare a credito € 65,75 solo se l\'assemblea approva')
         ->toContain('Saldo se l\'assemblea approva da versare € 344,25')
-        ->toContain('= Proposta di conguaglio, da approvare € -65,75')
+        ->toContain('= Proposta di conguaglio, da approvare a credito € 65,75')
         ->toContain('Già da versare: rate e addebiti già chiesti e non pagati € 410,00')
-        ->toContain('= Saldo se l\'assemblea approva € +344,25')
+        ->toContain('= Saldo se l\'assemblea approva da versare € 344,25')
         ->not->toContain('Saldo finale')->not->toContain('Posizione sulle rate');
 });
 
@@ -68,7 +68,7 @@ it('il conguaglio per persona ha la stessa forma: già da versare, la proposta d
     }
     expect($persona)->not->toContain('Saldo finale')->not->toContain('Posizione sulle rate')->not->toContain('Saldi fuori dalle rate')
         // Il totale: già da versare € 410,00, la proposta € −131,50, il saldo se l'assemblea approva € 278,50.
-        ->toContain('Totale € 3.978,50 € 0,00 € 4.110,00 € -131,50 € 410,00 € +278,50');
+        ->toContain('Totale € 3.978,50 € 0,00 € 4.110,00 a credito € 131,50 € 410,00 da versare € 278,50');
 });
 
 it('le rate non ancora chieste: una riga nel foglio, con il saldo quando saranno chieste; nella testata, accanto al saldo', function () {
@@ -152,13 +152,12 @@ it('nessuna stampa per i condòmini nomina altri programmi o «il programma»; i
     foreach (['persona' => $persona, 'foglio' => $foglio, 'crediti' => $crediti] as $nome => $testo) {
         expect($testo)->not->toContain('Danea', $nome)->not->toContain('programma', $nome);
     }
-    expect($foglio)->toContain(ConguaglioDelRendiconto::FRASE_SEGNO)->toContain('Il segno più vuol dire da versare')
+    expect($foglio)->toContain(ParoleDelConguaglio::VERSO)->not->toContain('segno più')->not->toContain('segno meno')
         ->toContain('Le spese dell\'esercizio sono la sua parte delle spese di tutto l\'anno.')
         ->toContain('Le quote dei piani sono le rate dei piani dell\'esercizio, versate o no, comprese quelle non ancora chieste.')
         // La proposta confronta le spese con le quote, non con i versamenti: Bice ha la proposta a credito e tre rate non pagate (ha versato
         // 2.055,00 − 410,00 = 1.645,00, meno delle sue spese di 1.989,25).
-        ->toContain('La proposta di conguaglio è la differenza: con il segno meno le quote dei piani sono più delle sue spese, e la differenza è a suo credito; '
-            .'con il segno più sono meno, e la differenza è da versare.')
+        ->toContain('La proposta di conguaglio è la differenza: se le quote dei piani sono più delle sue spese è a suo credito, se sono meno è da versare.')
         ->not->toContain('ha versato più')
         ->toContain('Già da versare sono le rate e gli addebiti già chiesti e non pagati, e le altre somme fuori dalle rate.')->not->toContain('a suo carico')
         ->not->toContain(ConguaglioDelRendiconto::FRASE_CENTESIMI)
@@ -235,16 +234,13 @@ it('«con il conguaglio a debito» dice quante persone restano fuori perché il 
     DB::table('subentri')->where('id', $passaggio->id)->update(['registro' => json_encode($registro)]);
     cpcSpese($s);
     $this->travelTo('2027-01-10 10:00:00');
-    $c = app(ConguaglioDelRendiconto::class);
-    $letto = $c->leggi($s['e']);
-    $elenco = [];
-    foreach ($c->righe($s['c'], $s['e'], $letto)['gestioni'] as $g) {
-        array_push($elenco, ...$g['righe']);
-    }
-    $conteggi = app(FogliDelConguaglio::class)->conteggi($letto, $elenco, 1, 200);
-
-    // Bianchi e Rossi hanno il conguaglio non disponibile sull'unità del passaggio, e nessuna unità a debito.
-    expect($conteggi['tutto']['non_disponibili'])->toBe(2);
+    // Bianchi e Rossi hanno il conguaglio non disponibile sull'unità del passaggio, e nessuna unità a debito: con «Solo da versare» non si vedono, e la
+    // scheda dice quante persone mancano. Senza il filtro del verso non manca nessuno.
+    $filtri = fn (array $q) => $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.conguaglio', ['condominio' => $s['c'], 'esercizio' => $s['e'], ...$q]))
+        ->assertOk()->viewData('page')['props']['filtri'];
+    expect($filtri(['verso' => 'debito'])['non_disponibili'])->toBe(2)
+        ->and($filtri(['verso' => 'debito', 'solo' => 'p'.$s['persone']['Rossi']->id])['non_disponibili'])->toBe(1)
+        ->and($filtri([])['non_disponibili'])->toBe(0);
 });
 
 it('il registro nel fascicolo: il saldo di cassa alla fine dell\'esercizio, la stessa data della riga di fine mese; i totali per tipo in una tabella che non si spezza', function () {
@@ -362,7 +358,7 @@ it('il «già da versare» del foglio comprende i saldi fuori dalle rate e le ra
         ->and($esito[$s['persone']['Verdi']->id]['foglio']['gia'])->toBe(7000)
         // Nella testata e in tabella le somme fuori dalle rate si dicono, e un credito non è «a suo carico».
         ->and($bianchi['testo'])->toContain('Già a suo credito a credito € 604,93 rate e addebiti già chiesti e non pagati e altre somme fuori dalle rate')
-        ->toContain('Già da versare: altre somme fuori dalle rate € -604,93')->not->toContain('a suo carico');
+        ->toContain('Già da versare: altre somme fuori dalle rate a credito € 604,93')->not->toContain('a suo carico');
 });
 
 it('la stampa del conguaglio per persona: il «già da versare» del condominio comprende i saldi fuori dalle rate', function () {
@@ -378,19 +374,19 @@ it('la stampa del conguaglio per persona: il «già da versare» del condominio 
     $t = $righe['condominio'];
     $testo = vrmTesto(view('pdf.gestionale.conguaglio_per_persona', ['condominio' => $s['c'], 'esercizio' => $s['e'], 'conguaglio' => $righe])->render());
     $euro = fn (int $c) => '€ '.number_format($c / 100, 2, ',', '.');
-    $segno = fn (int $c) => '€ '.($c > 0 ? '+' : '').number_format($c / 100, 2, ',', '.');
+    $segno = fn (int $c) => trim(ParoleDelConguaglio::verso($c).' '.ParoleDelConguaglio::senzaSegno($c));
 
     // Le rate da versare € 300,00 e € 70,00 fuori dalle rate (il saldo del 2025 di Verdi; la coppia del passaggio fa zero fra Bianchi e Rossi): € 370,00.
     expect([(int) $t['posizione'], (int) $t['fuori_dalle_rate']])->toBe([30000, 7000])
         ->and($testo)->toContain('Totale del condominio '.$euro($t['a']).' '.$euro($t['personali']).' '.$euro($t['b']).' '.$segno($t['conguaglio']).' € 370,00 '.$segno($t['saldo']));
 });
 
-it('la testata del foglio: l\'etichetta della cifra già da versare segue il segno; a credito «Già a suo credito», a zero «niente da versare»; in tabella le cifre con il segno', function () {
+it('la testata del foglio: l\'etichetta della cifra già da versare segue il segno; a credito «Già a suo credito», a zero «niente da versare»; in tabella le cifre con le stesse parole', function () {
     // Da versare: Bice, € 410,00 di rate non pagate.
     [, , , , $bice] = pcdViaRoma($this);
     expect($bice)->toContain('Già da versare da versare € 410,00')->not->toContain('Già a suo credito');
 
-    // A credito: Bianchi con la coppia del passaggio fuori dalle rate, € −604,93; in tabella la cifra resta con il meno.
+    // A credito: Bianchi con la coppia del passaggio fuori dalle rate, € −604,93; in tabella la cifra dice «a credito».
     $s = cpcViaVerdi($this);
     cpcRateEIncassi($this, $s);
     cpcPassaggio($this, $s);
@@ -401,7 +397,7 @@ it('la testata del foglio: l\'etichetta della cifra già da versare segue il seg
     $testo = fn (string $chi) => vrmTesto(view('pdf.gestionale.foglio_conguaglio', ['condominio' => $s['c'], 'esercizio' => $s['e'],
         'foglio' => app(FogliDelConguaglio::class)->datiDelFoglio($s['c'], $s['e']->fresh(), $letto, $s['persone'][$chi]->id)])->render());
     expect($testo('Bianchi'))->toContain('Già a suo credito a credito € 604,93')->not->toContain('Già da versare a credito')
-        ->toContain('Già da versare: altre somme fuori dalle rate € -604,93');
+        ->toContain('Già da versare: altre somme fuori dalle rate a credito € 604,93');
     $this->travelBack();
 });
 

@@ -270,7 +270,7 @@ it('la riga della voce porta il blocco del piano straordinario approvato, con la
     $riga = b53snRiga($this, $s, 'Scale');
 
     expect($riga['blocco'])->toBe(['piani' => [['id' => (int) $s['f']->id, 'nome' => 'Facciata 2026']], 'frase' => 'L\'importo, il padre, il tipo, la tabella e le percentuali della voce non si cambiano '
-        .'finché la voce è nel piano «Facciata 2026», approvato'.B53BS_BOZZA])
+        .'finché la voce è nel piano «Facciata 2026», approvato'.B53BS_BOZZA, 'importo_sale_da' => null])
         ->and($riga['has_rate_emesse'])->toBeTrue();
 
     b53bvInBozza($this, $s, $s['f']);

@@ -72,7 +72,7 @@ it('nessun altro punto di app/ o dei seeder scrive un esercizio: solo la funzion
             if (isset($eccezioni[$relativo])) {
                 continue;
             }
-            if (preg_match("/Esercizio::(create|insert|forceCreate)\(|new Esercizio\(|table\('esercizi'\)->insert/", (string) file_get_contents($file->getPathname())) === 1) {
+            if (preg_match("/\bEsercizio::(create|insert|forceCreate)\(|new Esercizio\(|table\('esercizi'\)->insert/", (string) file_get_contents($file->getPathname())) === 1) {
                 $trovati[] = $relativo;
             }
         }

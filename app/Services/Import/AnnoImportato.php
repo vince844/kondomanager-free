@@ -101,6 +101,10 @@ final readonly class AnnoImportato
         if ($anno !== null && Saldo::where('esercizio_id', $anno->id)->exists()) {
             return 'gia_saldi';
         }
+        // 1.13.0-beta.3: un anno che ha una chiusura valida ha già portato il suo conguaglio nell'in corso: i saldi del file lo conterebbero due volte.
+        if ($anno !== null && \App\Models\Gestionale\ChiusuraEsercizio::valide()->where('esercizio_id', $anno->id)->exists()) {
+            return 'chiusura';
+        }
 
         return null;
     }
@@ -166,6 +170,7 @@ final readonly class AnnoImportato
             'buco' => sprintf('%s finisce il %s e l\'esercizio in corso comincia il %s: non si seguono, e i saldi del file non entrano.', $anno,
                 CarbonImmutable::parse($this->al)->format('d/m/Y'), $this->inCorso?->data_inizio->format('d/m/Y')),
             'gia_saldi' => $anno . ' ha già i suoi saldi in archivio: quelli del file non entrano nell\'esercizio in corso, perché si conterebbero due volte.',
+            'chiusura' => $anno . ' ha già la sua chiusura: il conguaglio è nell\'esercizio in corso, e i saldi del file non entrano, perché si conterebbero due volte.',
             default => $inizio . ' e il condominio non ha un esercizio in corso: i saldi non entrano'
                 . ($dopo === null ? '.' : sprintf(', perché il saldo finale di %s è già nel saldo d\'apertura di %s.', AperturaDellEsercizio::nominato($this->etichetta),
                     AperturaDellEsercizio::nominato((string) $dopo->nome))),

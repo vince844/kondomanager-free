@@ -117,6 +117,10 @@ class FatturaPassivaController extends Controller
         // `dati_extra.nota_storno`. Una query per tutto l'elenco: serve al filtro delle aperte, alle due cifre in testa e al menu di ogni riga.
         $idNoteDaStorno = PagamentoFornitoreService::idNoteNateDaStorno($condominio->id);
 
+        // La card «Da ratificare» e il suo filtro seguono la regola del badge (Coda 1061): anche la fattura sbloccata con «Paga per l'urgenza» aspetta la
+        // ratifica, e il solo stato `sforo_motivato` la lasciava fuori. Una stornata non aspetta niente.
+        $daRatificare = \App\Services\Assemblee\RatificaDelloSforo::daRatificare($condominio)->modelKeys();
+
         $fatture = FatturaPassiva::where('condominio_id', $condominio->id)
             // `coperture`, `pianiRate`, `scritture` ed `esercizio` servono a
             // motivoBloccoEliminazione(): caricate qui una volta, invece di
@@ -129,7 +133,8 @@ class FatturaPassivaController extends Controller
             // La nota dello storno nasce «aperta» (lo stato serve all'eliminazione, che riporta in vita la fattura), ma non ha niente da pagare: fuori
             // dalle aperte.
             ->when($request->stato_pagamento === StatoPagamentoFattura::APERTA->value && $idNoteDaStorno !== [], fn ($q) => $q->whereNotIn('id', $idNoteDaStorno))
-            ->when($request->stato_approvazione, fn ($q, $v) => $q->where('stato_approvazione', $v))
+            ->when($request->stato_approvazione === 'sforo_motivato', fn ($q) => $q->whereIn('id', $daRatificare),
+                fn ($q) => $q->when($request->stato_approvazione, fn ($w, $v) => $w->where('stato_approvazione', $v)))
             // Fra parentesi (Code 190 e 595): senza, l'«oppure» del fornitore usciva dal condominio e dai filtri di stato.
             ->when($request->search, fn ($q, $v) => $q->where(fn ($w) => $w->where('numero_documento', 'like', "%{$v}%")
                 ->orWhereHas('fornitore', fn ($qf) => $qf->where('ragione_sociale', 'like', "%{$v}%"))))
@@ -159,11 +164,13 @@ class FatturaPassivaController extends Controller
         // Trovato dalla Fase 1-bis della beta.20, Coda 133.
         // 1.12.0-beta.13 (R12, decisione 561): le fatture con la delibera della ratifica, lette una volta per tutto l'elenco.
         $ratificate = \App\Http\Controllers\Assemblee\RatificaPerLePagine::ratificate((int) $condominio->id);
+        // I rendiconti approvati degli esercizi della pagina, con una lettura sola: dopo «Approva il …» la spesa oltre il preventivo è approvata con il rendiconto.
+        $rendicontiApprovati = \App\Http\Controllers\Assemblee\RatificaPerLePagine::rendicontiApprovati($fatture->getCollection()->pluck('esercizio_id')->all());
 
         // Coda 981: lo storno aggancia solo quando la nota va dall'anno chiuso nell'in corso; senza un anno approvato o bloccato la frase non si cerca.
         $anniChiusi = Esercizio::query()->where('condominio_id', $condominio->id)->whereIn('stato', Esercizio::CHIUSI_ALLA_SCRITTURA)->exists();
 
-        $fatture->through(function (FatturaPassiva $fattura) use ($idNoteDaStorno, $ratificate, $anniChiusi) {
+        $fatture->through(function (FatturaPassiva $fattura) use ($idNoteDaStorno, $ratificate, $anniChiusi, $rendicontiApprovati) {
             // Lo storno ha la sua guardia sul model come l'eliminazione, e l'avviso per il piano che ha già incassato
             // (1.11.0-beta.35, R1 della Fase 1-bis): il menu mostra lo stesso motivo che applicherebbe il server.
             $fattura->append(['motivo_blocco_eliminazione', 'motivo_blocco_storno', 'avviso_storno']);
@@ -177,7 +184,7 @@ class FatturaPassivaController extends Controller
                 ? $fattura->motivoBloccoCollegamento($eNataDaStorno)
                 : null);
             // La ratifica (R12): aspetta la delibera (in sforo, o sbloccata per l'urgenza con il motivo), lo stato in parole, di quanto supera il preventivo.
-            foreach (\App\Http\Controllers\Assemblee\RatificaPerLePagine::perLaRiga($fattura, $ratificate) as $chiave => $valore) {
+            foreach (\App\Http\Controllers\Assemblee\RatificaPerLePagine::perLaRiga($fattura, $ratificate, $rendicontiApprovati) as $chiave => $valore) {
                 $fattura->setAttribute($chiave, $valore);
             }
 
@@ -207,7 +214,7 @@ class FatturaPassivaController extends Controller
             // Il clic sulla cifra filtra le aperte: conta le stesse, senza le note dello storno.
             'totale_aperte' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_pagamento', StatoPagamentoFattura::APERTA)
                 ->when($idNoteDaStorno !== [], fn ($q) => $q->whereNotIn('id', $idNoteDaStorno))->count(),
-            'totale_sfori' => FatturaPassiva::where('condominio_id', $condominio->id)->where('stato_approvazione', 'sforo_motivato')->count(),
+            'totale_sfori' => count($daRatificare),
             'importo_da_pagare' => $daPagare['totale'],
             // Quanta parte di quella cifra resta su fatture pagate in parte: «Fatture aperte» accanto non le conta, e la card lo dice.
             'importo_parziali' => $daPagare['parziali'],
@@ -605,6 +612,12 @@ class FatturaPassivaController extends Controller
                     // Lo storno annullato: il «Pagare» che il programma aveva chiuso torna aperto, o rinasce se la pulizia l'ha tolto (Coda 947, decisioni
                     // 1032 e 1047). Un «Fatto» dell'amministratore resta suo.
                     app(CompitoPagareDellaFattura::class)->segui($fatturaOriginale);
+                    // Anche i compiti dello sforo che lo storno aveva chiuso («Convocare Assemblea», «Ratifica Assemblea») si riaprono, se la fattura aspetta
+                    // ancora la ratifica; quelli chiusi da una persona restano suoi (correzione M4 della tappa 2b).
+                    if (\App\Services\Assemblee\RatificaDelloSforo::aspettaLaRatifica($fatturaOriginale)) {
+                        \App\Services\Assemblee\ChiusuraDeiCompiti::riapriDelloSforo($fatturaOriginale, \App\Services\Assemblee\ChiusuraDeiCompiti::FRASE_STORNATA,
+                            'Riaperto: lo storno è stato annullato il ' . \App\Helpers\DateHelper::adessoComeSiLegge()->format('d/m/Y') . ', la fattura aspetta ancora la ratifica.');
+                    }
                 }
 
                 $fattura->coperture()->delete();
@@ -1434,6 +1447,8 @@ class FatturaPassivaController extends Controller
             'utenteRatifica' => $utenteRatifica,
             // 1.12.0-beta.13 (R12, decisione 561): la ratifica dell'assemblea come la legge la pagina (scene 1b e 1d), `null` se non è mai servita.
             'ratifica' => \App\Http\Controllers\Assemblee\RatificaPerLePagine::perLaPagina($fattura),
+            // Il rendiconto dell'esercizio della fattura è approvato: la parte con il rendiconto «è approvata» e non «si approva». `null` se no.
+            'approvazione_del_rendiconto' => \App\Http\Controllers\Assemblee\RatificaPerLePagine::approvazioneDelRendiconto($fattura),
             'esercizio' => $esercizio,
             'condomini' => $listaCondomini,
             // Il motivo autoritativo — sono quattro condizioni diverse (pagata, stornata,

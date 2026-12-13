@@ -179,9 +179,12 @@ it('T1.6h controprova: la stessa spesa e la stessa entrata senza sforo non accen
     expect($copertura['has_sforo'])->toBeFalse();
 });
 
-it('T1.6i la copertura virtuale di una voce di entrata conta col segno meno, come il resto del netto: una fattura vecchia con rientro a conguaglio su un\'entrata dà −300,00', function () {
+it('T1.6i la copertura virtuale di una voce di entrata conta col segno meno, come il resto del netto: una fattura vecchia con rientro a conguaglio su un\'entrata dà −60,00 (la sola parte oltre il preventivo)', function () {
     // Una fattura registrata su una voce che poi è diventata un\'entrata (oggi la richiesta non lo permette più): è l\'unico modo di avere una copertura
     // virtuale su una voce di entrata. Il fabbisogno e il già pianificato contano le entrate col meno, e la copertura virtuale segue la stessa regola.
+    // Secondo giro delle correzioni della tappa 2 (rilievo A3): la copertura virtuale conta solo la parte oltre il preventivo. La voce ha € 240,00 di
+    // preventivo e la fattura € 300,00: aspettano il conguaglio € 60,00, non i € 300,00 della riga (prima −300,00 e un delta di € 1.000,00; ora −60,00 e
+    // € 760,00). Gli altri € 240,00 sono il preventivo, che il piano nuovo chiede.
     [$condominio, $esercizio, $gestione, $fornitore, $spesa] = setupContabile();
     $spesa->update(['importo' => 100000]);
     $entrata = Conto::create(['piano_conto_id' => $spesa->piano_conto_id, 'nome' => 'Proventi antenna', 'tipo' => 'entrata', 'importo' => 24000, 'conto_contabile_id' => $spesa->conto_contabile_id]);
@@ -193,6 +196,6 @@ it('T1.6i la copertura virtuale di una voce di entrata conta col segno meno, com
     $copertura = $this->actingAs($this->user)->get(route('admin.gestionale.index', $condominio->id))->viewData('page')['props']['copertura'];
 
     expect(collect($copertura)->only(['spese', 'entrate', 'da_ripartire', 'pianificato', 'virtuale', 'delta'])->all())->toEqual([
-        'spese' => 100000, 'entrate' => 30000, 'da_ripartire' => 70000, 'pianificato' => 0, 'virtuale' => -30000, 'delta' => 100000,
+        'spese' => 100000, 'entrate' => 30000, 'da_ripartire' => 70000, 'pianificato' => 0, 'virtuale' => -6000, 'delta' => 76000,
     ]);
 });

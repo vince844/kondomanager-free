@@ -877,7 +877,7 @@ onUnmounted(() => {
                         <SaldoPrevistoCard v-if="widgets?.treasury_guardian?.saldoPrevisto" v-model:scenario="scenarioTesoreria" :saldo-previsto="widgets.treasury_guardian.saldoPrevisto"
                             :recupero="widgets.treasury_guardian.recupero ?? null" :suggerisce="widgets.treasury_guardian.suggerisceAzione !== false"
                             :condominio-id="condominio.id" :oggi="widgets.treasury_guardian.oggi ?? oggi ?? ''" :dati-delle-azioni="widgets.treasury_guardian.datiDelleAzioni ?? null" />
-                        <CreditiDaCompensareWidget v-if="widgets?.crediti_da_compensare" :crediti="widgets.crediti_da_compensare" />
+                        <CreditiDaCompensareWidget v-if="widgets?.crediti_da_compensare" :crediti="widgets.crediti_da_compensare" :condominio-id="condominio.id" />
                     </div>
                 </div>
 

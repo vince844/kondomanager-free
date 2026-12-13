@@ -32,8 +32,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     // Le fatture aperte a blocchi di 100 righe, come il Libro Giornale e «Rate scadute»: mPDF tiene in memoria la tabella intera.
     $blocchiFatture = count($db['fatture']) === 0 ? [[]] : array_chunk($db['fatture'], 100);
     // Le stesse parole dell'esito in testa: «N tornano, M non tornano, K da leggere».
-    $esitoTesto = ['quadra' => 'torna', 'non_quadra' => 'non torna', 'segnalazione' => 'da leggere', 'non_calcolato' => 'non calcolato'];
-    $esitoClasse = ['quadra' => 'ok', 'non_quadra' => 'ko', 'segnalazione' => 'warn', 'non_calcolato' => 'neutro'];
+    $esitoTesto = ['quadra' => 'torna', 'non_quadra' => 'non torna', 'segnalazione' => 'da leggere', 'per_sapere' => 'per sapere', 'non_calcolato' => 'non calcolato'];
+    $esitoClasse = ['quadra' => 'ok', 'non_quadra' => 'ko', 'segnalazione' => 'warn', 'per_sapere' => 'neutro', 'non_calcolato' => 'neutro'];
     // Una parte sola (il fascicolo, le schede): la situazione (§ 1–4), la cassa (§ 5–6) o i controlli (§ 7); senza, la stampa intera.
     $parte = $parte ?? null;
     $mostra = fn (string $x) => $parte === null || $parte === $x;
@@ -235,6 +235,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 </table>
 
 <h2><span class="sec">§ 1</span> Situazione patrimoniale al {{ $dataIt($pagina['data']) }}</h2>
+@if($pagina['prima_della_chiusura'] ?? null)
+<p class="eq">La situazione comprende la chiusura dell'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. Nel rendiconto votato i crediti verso i condòmini erano <b>{{ $fmt($pagina['prima_della_chiusura']['crediti_condomini']) }}</b>.</p>
+@endif
 @foreach(['attivo' => 'Attività', 'passivo' => 'Passività'] as $lato => $titolo)
 <table class="p blocco">
     <thead><tr><th colspan="2">{{ $titolo }}</th><th class="n">Importo</th></tr></thead>
@@ -251,7 +254,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     {{-- I costi non ancora conguagliati stanno fra le attività (spese sostenute per conto dei
          condòmini), così le due colonne finiscono sullo stesso numero — idea di Vincenzo al test reale. --}}
     @if($lato === 'attivo' && count($s['costi_voci']) > 0)
-        <tr class="gruppo"><td colspan="2" style="background: #FAF2DF; color: #7A5A10;">Costi non ancora conguagliati</td><td class="n" style="background: #FAF2DF; color: #7A5A10;">{{ $fmt($s['costi']) }}</td></tr>
+        <tr class="gruppo"><td colspan="2" style="background: #FAF2DF; color: #7A5A10;">{{ $s['costi_etichetta'] ?? 'Costi non ancora conguagliati' }}</td><td class="n" style="background: #FAF2DF; color: #7A5A10;">{{ $fmt($s['costi']) }}</td></tr>
         @foreach($s['costi_voci'] as $v)
         <tr><td colspan="2"><span class="cod">{{ $v['codice'] }}</span> {{ $v['nome'] }}</td><td class="n {{ $v['saldo'] < 0 ? 'neg' : '' }}">{{ $fmt($v['saldo']) }}</td></tr>
         @endforeach

@@ -92,6 +92,8 @@ final class CatalogoDelRegistro
             'ragione' => 'le letture di fine anno di una voce si salvano e si tolgono tutte insieme, in un gesto (`LettureDiFineAnno`)'],
         Gestionale\BudgetMovement::class => ['tipo' => 'spostamento_di_budget', 'area' => 'piani_rate',
             'ragione' => 'P4: lo spostamento e il suo annullamento sono un gesto (`BudgetMovementService`)'],
+        Gestionale\ChiusuraEsercizio::class => ['tipo' => 'chiusura_esercizio', 'area' => 'contabilita',
+            'ragione' => 'dentro il gesto dell\'esercizio: «Approva», «Annulla l\'approvazione», «Rifai le scelte» e «Blocca» scrivono la loro riga'],
         Gestionale\SceltaInquilinoSenzaRate::class => ['tipo' => 'scelta_inquilino_senza_rate', 'area' => 'contabilita',
             'ragione' => 'si salva nel gesto «Inquilino senza rate» della scheda del conguaglio (`RendicontoConguaglioController::inquilinoSenzaRate`), con il perché'],
         Gestionale\NotaSintetica::class => ['tipo' => 'nota_sintetica', 'area' => 'contabilita',

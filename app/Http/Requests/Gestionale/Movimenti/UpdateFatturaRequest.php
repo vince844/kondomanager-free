@@ -19,7 +19,8 @@ use Illuminate\Validation\Rule;
  *  - fornitore_id e tipo_documento sono immutabili: non accettati né validati
  *  - is_pregresso non accettato (fatture pregresse non modificabili)
  *  - stato_approvazione non accettato (non modificabile con update)
- *  - dati_extra.override_budget non accettato (sforo_motivato blocca a monte)
+ *  - dati_extra.override_budget non accettato (sforo_motivato blocca a monte; Coda 1014: le due strade dello sforo, urgente e «si approva con il
+ *    rendiconto», si scelgono solo alla registrazione, e una fattura con uno sforo si cambia con lo storno)
  *  - Le coperture sopravvenienza non sono accettate (bloccate a monte)
  *  - Obbligatoria la gestione_id per ricostruire la scrittura contabile
  */

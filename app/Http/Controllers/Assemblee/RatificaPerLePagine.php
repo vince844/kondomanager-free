@@ -9,7 +9,9 @@ use App\Enums\Assemblee\RuoloCollegamento;
 use App\Enums\Assemblee\StatoAssemblea;
 use App\Helpers\MoneyHelper;
 use App\Models\Assemblee\CollegamentoAllaDelibera;
+use App\Models\Esercizio;
 use App\Models\Gestionale\FatturaPassiva;
+use App\Models\Gestionale\RendicontoVersione;
 use App\Services\Assemblee\DeliberaInParole;
 use App\Services\Assemblee\PropostaDelPunto;
 use App\Services\Assemblee\RatificaDelloSforo;
@@ -34,24 +36,78 @@ final class RatificaPerLePagine
     }
 
     /**
+     * Gli esercizi di cui il rendiconto è approvato (l'esercizio è approvato o bloccato) e il giorno della delibera: una lettura sola per tutto l'elenco.
+     * Si deriva dallo stato dell'esercizio e non si scrive nelle fatture, così «Annulla l'approvazione» le rimette com'erano da sola.
+     *
+     * @param  list<int>  $esercizioIds
+     * @return array<int, array{il: ?string}>  per esercizio; mancano gli esercizi non approvati
+     */
+    public static function rendicontiApprovati(array $esercizioIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $esercizioIds))));
+        if ($ids === []) {
+            return [];
+        }
+        $chiusi = DB::table('esercizi')->whereIn('id', $ids)->whereIn('stato', Esercizio::CHIUSI_ALLA_SCRITTURA)->pluck('id')->map(fn ($i) => (int) $i)->all();
+        if ($chiusi === []) {
+            return [];
+        }
+        // La delibera della versione approvata più recente, la stessa data che la pagina «Approva il …» mostra nel passo «La delibera».
+        $date = [];
+        foreach (DB::table('rendiconto_versioni')->whereIn('esercizio_id', $chiusi)->where('stato', RendicontoVersione::APPROVATA)->orderBy('numero')->get(['esercizio_id', 'data_delibera']) as $v) {
+            $date[(int) $v->esercizio_id] = $v->data_delibera === null ? null : Carbon::parse($v->data_delibera)->format('d/m/Y');
+        }
+
+        return collect($chiusi)->mapWithKeys(fn (int $id) => [$id => ['il' => $date[$id] ?? null]])->all();
+    }
+
+    /**
+     * La parte con il rendiconto di questa fattura è approvata? `null` se no (la fattura non ha una parte con il rendiconto, o il rendiconto del suo esercizio
+     * non è approvato), altrimenti il giorno della delibera, o `il: null` se non c'è.
+     *
+     * @param  array<int, array{il: ?string}>|null  $approvati  `rendicontiApprovati()` dell'elenco; senza, si legge per questa fattura sola
+     * @return array{il: ?string}|null
+     */
+    public static function approvazioneDelRendiconto(FatturaPassiva $fattura, ?array $approvati = null): ?array
+    {
+        if (! $fattura->haLaParteConIlRendiconto()) {
+            return null;
+        }
+        $approvati ??= self::rendicontiApprovati([(int) $fattura->esercizio_id]);
+
+        return $approvati[(int) $fattura->esercizio_id] ?? null;
+    }
+
+    /**
      * I campi della riga per il menu e per l'elenco: aspetta la ratifica (in sforo, o sbloccata con il motivo e senza la delibera), lo stato in parole, di
      * quanto supera il preventivo e di quale voce.
      *
      * @param array<int, true> $ratificate
-     * @return array{aspetta_la_ratifica: bool, ratifica: ?string, sforo_oltre: ?int, voce_sforo: ?string, motivazione_sforo: ?string}
+     * @param array<int, array{il: ?string}>|null $rendicontiApprovati `rendicontiApprovati()` dell'elenco, per non leggere una volta per riga
+     * @return array{aspetta_la_ratifica: bool, ratifica: ?string, oltre_il_preventivo: bool, approvata_con_il_rendiconto: bool, approvata_il: ?string, parte_con_il_rendiconto: ?int, sforo_oltre: ?int, voce_sforo: ?string, motivazione_sforo: ?string}
      */
-    public static function perLaRiga(FatturaPassiva $fattura, array $ratificate): array
+    public static function perLaRiga(FatturaPassiva $fattura, array $ratificate, ?array $rendicontiApprovati = null): array
     {
+        $approvazione = self::approvazioneDelRendiconto($fattura, $rendicontiApprovati);
         $conLaNota = isset(((array) ($fattura->dati_extra ?? []))['ratifica_assembleare']);
         $collegata = isset($ratificate[(int) $fattura->id]);
         $perLUrgenza = RatificaDelloSforo::sbloccataPerLUrgenza($fattura);
-        $aspetta = $fattura->stato_approvazione === 'sforo_motivato' || ($perLUrgenza && ! $collegata);
+        // Rilievo M2 dello scettico delle correzioni: la fattura stornata non porta il badge «Da ratificare».
+        $aspetta = ! $fattura->eStornata() && ($fattura->stato_approvazione === 'sforo_motivato' || ($perLUrgenza && ! $collegata));
         $sforo = self::sforo($fattura);
 
         return [
             'aspetta_la_ratifica' => $aspetta,
             // Una ratifica fatta prima della 1.12 con la nota, senza la chiave `urgenza`, è ratificata.
             'ratifica' => $aspetta ? 'da_ratificare' : ($collegata || ($conLaNota && $fattura->stato_approvazione === 'approvata') ? 'ratificata' : null),
+            // Coda 1014: la spesa ordinaria oltre il preventivo, che si approva con il rendiconto: nessuna ratifica, un badge suo nell'elenco. Lo legge il
+            // badge (rilievo B2 dello scettico della tappa 2). Vale anche per la fattura mista (decisione 1274 (1)), che ha la ratifica della spesa
+            // urgente e, per la sua altra parte, `parte_con_il_rendiconto`: la cifra in centesimi, o `null`.
+            'oltre_il_preventivo' => $fattura->haLaParteConIlRendiconto(),
+            // Dopo «Approva il …» la parte con il rendiconto è approvata: il badge e la frase non sono più al futuro. Derivato dallo stato dell'esercizio.
+            'approvata_con_il_rendiconto' => $approvazione !== null,
+            'approvata_il' => $approvazione['il'] ?? null,
+            'parte_con_il_rendiconto' => $fattura->parteConIlRendiconto()['importo'] ?? null,
             'sforo_oltre' => $sforo['oltre'],
             'voce_sforo' => $sforo['voce'],
             'motivazione_sforo' => $sforo['motivazione'],
@@ -98,7 +154,7 @@ final class RatificaPerLePagine
         $collegamento = CollegamentoAllaDelibera::query()->where('oggetto_tipo', 'fattura_passiva')->where('oggetto_id', $fattura->id)
             ->where('ruolo', RuoloCollegamento::RATIFICA->value)->with(['delibera.assemblea', 'delibera.punto'])->first();
         $inSforo = $fattura->stato_approvazione === 'sforo_motivato';
-        if (! $inSforo && $nota === [] && $collegamento === null) {
+        if (($fattura->eStornata() || ! $inSforo) && $nota === [] && $collegamento === null) {
             return null;
         }
         $fuso = (string) config('app.user_timezone', 'Europe/Rome');

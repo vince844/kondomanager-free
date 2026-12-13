@@ -55,7 +55,7 @@ function paginaDiProva(piu: Partial<PaginaDelVerbale['verbale'] & object> = {}):
 function server() {
     const s = { rete: false, stato: 200, lotti: [] as LottoDaMandare[], ora: '2026-12-15T19:31:00Z',
         parti: new Map<string, { documento: unknown; revisione: number; scrittori: [number, string][] }>(),
-        arrivati: new Map<string, Record<string, unknown>>(), inAttesa: [] as { parte: string; dispositivo: string; documento: unknown }[] };
+        rifiuta: false, arrivati: new Map<string, Record<string, unknown>>(), inAttesa: [] as { parte: string; dispositivo: string; documento: unknown }[] };
     const invia = async (lotto: LottoDaMandare): Promise<RispostaDelServer> => {
         s.lotti.push(JSON.parse(JSON.stringify(lotto)));
         if (!s.rete) throw new ErroreDellInvio('rete');
@@ -68,6 +68,7 @@ function server() {
             const base = Number(g.base ?? 0);
             const altri = p.scrittori.filter(([r, chi]) => r > base && chi !== lotto.dispositivo);
             let r: Record<string, unknown>;
+            if (s.rifiuta) return { gesto: g.gesto, tipo: 'testo', esito: 'rifiutato', messaggio: 'Il testo del verbale non è nella forma dell\'editor.' };
             if (base < p.revisione && altri.length > 0) {
                 s.inAttesa.push({ parte: d.parte, dispositivo: lotto.dispositivo, documento: d.documento });
                 r = { gesto: g.gesto, tipo: 'testo', esito: 'in_conflitto', messaggio: 'due versioni', verbale_id: 7, parte: d.parte, revisione: p.revisione,
@@ -202,6 +203,151 @@ describe('il verbale senza rete, da un capo all\'altro', () => {
             expect(s.parti.get('punto:31')!.revisione).toBe(2);
             expect(api().scritta.value).toEqual({ stato: 'salvato', titolo: 'Salvato alle 20:31', dettaglio: 'tutto sul server' });
         });
+
+    test('un testo non accettato: la scritta lo dice, e «Registra» aspetta; il salvataggio arrivato dopo rimette a posto tutto (Coda 1026)', async () => {
+        const fabbrica = new IndexedDbFinto();
+        const { s, invia, leggiLoStato } = server();
+        s.rete = true;
+        const { api } = await aperto(paginaDiProva(), { apriDeposito: () => apriDepositoIndexedDb(fabbrica as unknown as IDBFactory), invia, leggiLoStato, inLinea: () => true });
+
+        s.rifiuta = true;
+        await scriviEPausa(api(), 'punto:31', ['Rossi contrario']);
+        expect(api().scritta.value.stato).toBe('non_accettato');
+        const aspetta = api().salvaOra();
+        await passa(200);
+        expect(await aspetta).toBe(false);
+
+        // Si continua a scrivere, e questa volta arriva: il server ha l'ultimo testo, e quello di prima non conta più.
+        s.rifiuta = false;
+        await scriviEPausa(api(), 'punto:31', ['Rossi contrario.']);
+        expect(s.parti.get('punto:31')).toMatchObject({ documento: doc('Rossi contrario.'), revisione: 1 });
+        expect(api().scritta.value.stato).toBe('salvato');
+        const arrivato = api().salvaOra();
+        await passa(200);
+        expect(await arrivato).toBe(true);
+    });
+
+    // La pagina del verbale com'è dopo una scrittura sul server: la parte del punto 4 alla revisione 1, con il testo e l'ora di quella scrittura.
+    const conLaParte = (documento: NodoDelVerbale, scritta_il: string) => {
+        const p = paginaDiProva();
+        p.verbale!.parti['punto:31'] = { documento, revisione: 1, impronta: 'x', caratteri: 20, dispositivo: 'programma', scritta_il };
+
+        return { ...p, ora_del_server: '2026-12-15T19:50:00Z' };
+    };
+    /** Lavora sul disco finto fra una pagina e l'altra (le sue risposte arrivano con un timer). */
+    async function sulDisco(fabbrica: IndexedDbFinto, lavoro: (d: Awaited<ReturnType<typeof apriDepositoIndexedDb>>) => Promise<unknown>) {
+        const aperto = apriDepositoIndexedDb(fabbrica as unknown as IDBFactory);
+        await passa(10);
+        const fatto = aperto.then(lavoro);
+        await passa(10);
+
+        return fatto;
+    }
+
+    test('M1: il testo non accettato già sostituito non ferma «Registra» dopo il ricaricamento; resta l\'avviso, con «Togli»', async () => {
+        const fabbrica = new IndexedDbFinto();
+        const disco = () => apriDepositoIndexedDb(fabbrica as unknown as IDBFactory);
+        const { s, invia, leggiLoStato } = server();
+        s.rete = true;
+        const prima = await aperto(paginaDiProva(), { apriDeposito: disco, invia, leggiLoStato, inLinea: () => true });
+        s.rifiuta = true;
+        await scriviEPausa(prima.api(), 'punto:31', ['Rossi contrario']);
+        s.rifiuta = false;
+        await scriviEPausa(prima.api(), 'punto:31', ['Rossi contrario.']);
+        expect(prima.api().scritta.value.stato).toBe('salvato');
+
+        // F5: la pagina si smonta e si riapre, il server ha il testo nuovo e il rifiutato è ancora sul disco.
+        w!.unmount();
+        w = null;
+        const dopo = await aperto(conLaParte(doc('Rossi contrario.'), '2026-12-15T19:21:00Z'), { apriDeposito: disco, invia, leggiLoStato, inLinea: () => true });
+        expect(dopo.api().daRivedere.value.map((d) => d.parte)).toEqual(['punto:31']);
+        expect(dopo.api().inSospeso('punto:31')).toBe(false);
+        expect(dopo.api().scritta.value.stato).toBe('salvato');
+        const arrivato = dopo.api().salvaOra();
+        await passa(200);
+        expect(await arrivato).toBe(true);
+
+        // «Togli» lo toglie da questo computer, anche dopo un'altra riapertura.
+        const tolto = dopo.api().togli(dopo.api().daRivedere.value[0].gesto);
+        await passa(20);
+        await tolto;
+        expect(dopo.api().daRivedere.value).toEqual([]);
+    });
+
+    test('M1: i testi rimasti da prima dell\'aggiornamento (niente «arrivati» nel deposito): quello più vecchio dell\'ultima scrittura sul server non ferma, quello più nuovo sì', async () => {
+        const fabbrica = new IndexedDbFinto();
+        const disco = () => apriDepositoIndexedDb(fabbrica as unknown as IDBFactory);
+        const { s, invia, leggiLoStato } = server();
+        s.rete = true;
+        const prima = await aperto(paginaDiProva(), { apriDeposito: disco, invia, leggiLoStato, inLinea: () => true });
+        s.rifiuta = true;
+        await scriviEPausa(prima.api(), 'punto:31', ['Testo vecchio con grassetto']);
+        expect(prima.api().scritta.value.stato).toBe('non_accettato');
+        w!.unmount();
+        w = null;
+
+        // Il browser aveva il testo rifiutato ma non l'ordine dell'ultimo arrivato: la chiave non c'è.
+        const senzaChiave = () => sulDisco(fabbrica, (d) => d.cancella('verbale:12:5:arrivati'));
+        await senzaChiave();
+        // Il server ha una scrittura delle 19:40, dopo il rifiuto delle 19:16: il testo di prima non conta più.
+        const piuNuova = await aperto(conLaParte(doc('Testo nuovo e completo'), '2026-12-15T19:40:00Z'), { apriDeposito: disco, invia, leggiLoStato, inLinea: () => true });
+        expect(piuNuova.api().daRivedere.value).toHaveLength(1);
+        expect(piuNuova.api().scritta.value.stato).toBe('salvato');
+        w!.unmount();
+        w = null;
+
+        // Un'ultima scrittura del server di prima del rifiuto non lo sostituisce: ferma ancora.
+        await senzaChiave();
+        const piuVecchia = await aperto(conLaParte(doc('Testo di stamattina'), '2026-12-15T17:00:00Z'), { apriDeposito: disco, invia, leggiLoStato, inLinea: () => true });
+        expect(piuVecchia.api().scritta.value.stato).toBe('non_accettato');
+    });
+
+    test('M2: dopo un rifiuto la frase dopo che non contiene quella rifiutata non sblocca «Registra»; la pagina non rimette il testo del server; «Togli» o la frase rimessa sì', async () => {
+        const fabbrica = new IndexedDbFinto();
+        const { s, invia, leggiLoStato } = server();
+        s.rete = true;
+        const { api } = await aperto(paginaDiProva(), { apriDeposito: () => apriDepositoIndexedDb(fabbrica as unknown as IDBFactory), invia, leggiLoStato, inLinea: () => true });
+        s.rifiuta = true;
+        await scriviEPausa(api(), 'intero', ['Rossi vota contro e lo fa scrivere.']);
+        expect(api().inSospeso('intero')).toBe(true);
+
+        // La frase dopo arriva sul server, ma sopra non c'è quella di Rossi: il server non l'ha, «Registra» aspetta.
+        s.rifiuta = false;
+        await scriviEPausa(api(), 'intero', ['Alle 21 si chiude.']);
+        expect(s.parti.get('intero')).toMatchObject({ documento: doc('Alle 21 si chiude.'), revisione: 1 });
+        expect(api().scritta.value.stato).toBe('non_accettato');
+        expect(api().inSospeso('intero')).toBe(true);
+        const aspetta = api().salvaOra();
+        await passa(200);
+        expect(await aspetta).toBe(false);
+
+        // La frase si rimette sopra al testo di adesso: ora il server la ha, e «Registra» non aspetta più.
+        await scriviEPausa(api(), 'intero', ['Alle 21 si chiude. Rossi vota contro e lo fa scrivere.']);
+        expect(api().inSospeso('intero')).toBe(false);
+        const arrivato = api().salvaOra();
+        await passa(200);
+        expect(await arrivato).toBe(true);
+    });
+
+    test('M2: «Togli» lascia andare la frase rifiutata: «Registra» non aspetta più', async () => {
+        const fabbrica = new IndexedDbFinto();
+        const { s, invia, leggiLoStato } = server();
+        s.rete = true;
+        const { api } = await aperto(paginaDiProva(), { apriDeposito: () => apriDepositoIndexedDb(fabbrica as unknown as IDBFactory), invia, leggiLoStato, inLinea: () => true });
+        s.rifiuta = true;
+        await scriviEPausa(api(), 'intero', ['Rossi vota contro e lo fa scrivere.']);
+        s.rifiuta = false;
+        await scriviEPausa(api(), 'intero', ['Alle 21 si chiude.']);
+        expect(api().inSospeso('intero')).toBe(true);
+        const tolto = api().togli(api().daRivedere.value[0].gesto);
+        await passa(50);
+        await tolto;
+        expect(api().inSospeso('intero')).toBe(false);
+        expect(api().scritta.value.stato).toBe('salvato');
+        const arrivato = api().salvaOra();
+        await passa(200);
+        expect(await arrivato).toBe(true);
+    });
 
     test('il computer spento e riacceso: la pagina riaperta senza rete ha il testo scritto qui e «Ho ritrovato…»; con la rete «e le ho mandate»', async () => {
         const fabbrica = new IndexedDbFinto();

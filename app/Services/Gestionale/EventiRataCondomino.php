@@ -50,6 +50,71 @@ final class EventiRataCondomino
     ];
 
     /**
+     * I promemoria delle rate date. Il numero della rata sta nel JSON dell'evento, scritto come numero o come testo: si cercano tutti e due.
+     *
+     * @param list<int> $rateIds
+     */
+    public static function delleRate(array $rateIds): \Illuminate\Database\Eloquent\Builder
+    {
+        return Evento::where('tipo', EventoTipo::SCADENZA_RATA_CONDOMINO->value)
+            ->where(fn ($q) => $q->whereIn('meta->context->rata_id', $rateIds)->orWhereIn('meta->context->rata_id', array_map('strval', $rateIds)));
+    }
+
+    /**
+     * Crea i promemoria che mancano per `$rata`, uno per ogni persona che ha una quota, e li restituisce.
+     *
+     * Lo chiamano in due, e chi arriva prima li crea (Coda 873): l'approvazione del piano, che passa dalla coda, e l'emissione, quando la rata si emette
+     * prima che la coda sia passata. Una rata già a giornale li ha già emessi e visibili; l'emissione ci scrive poi sopra la sua scelta.
+     *
+     * Il promemoria si riconosce dalla rata e dalla persona, non dalla data: una scadenza si può spostare, e cercandolo per data se ne farebbe un secondo.
+     *
+     * @param Collection<int, Evento>|null $esistenti i promemoria della rata, se chi chiama li ha già letti
+     * @return Collection<int, Evento>
+     */
+    public function creaQuelliCheMancano(PianoRate $piano, Rata $rata, Condominio $condominio, int $creatoDa, ?Collection $esistenti = null): Collection
+    {
+        $esistenti = \Illuminate\Database\Eloquent\Collection::make($esistenti ?? self::delleRate([(int) $rata->id])->get());
+        $ceLHanno = $esistenti->loadMissing('anagrafiche:id')->flatMap(fn (Evento $e) => $e->anagrafiche->modelKeys())->all();
+        if ($rata->rateQuote->pluck('anagrafica_id')->filter()->diff($ceLHanno)->isEmpty()) {
+            return collect();
+        }
+
+        $quote = $rata->rateQuote()->with(['anagrafica', 'immobile'])->get();
+        $aGiornale = $quote->contains(fn ($q) => $q->scrittura_contabile_id !== null);
+        $perPersona = $quote->groupBy('anagrafica_id')->filter(fn ($sue, $id) => $sue->first()->anagrafica !== null && ! in_array((int) $id, $ceLHanno, true));
+        $crediti = $this->creditiDellaRataZero($piano, $rata, $perPersona->keys()->all());
+        $categoria = CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value], ['description' => 'Auto']);
+        $gestione = (string) ($piano->gestione?->nome ?? 'Gestione');
+
+        return $perPersona->map(function ($sue, $id) use ($piano, $rata, $condominio, $creatoDa, $gestione, $categoria, $crediti, $aGiornale) {
+            $evento = $this->crea($piano, $rata, $sue->first()->anagrafica, $sue, $condominio, $creatoDa, $gestione, (int) $categoria->id, $crediti[(int) $id] ?? 0);
+            if ($aGiornale) {
+                $evento->update(['meta' => ['is_emitted' => true, 'is_published' => true] + $evento->meta]);
+            }
+
+            return $evento;
+        })->values();
+    }
+
+    /**
+     * Il credito di ogni persona sulla Rata 0 del piano, in centesimi, da scrivere nel promemoria di un'altra rata. È una fotografia: la cifra che il
+     * condòmino legge la ricalcola `EventoResource` ogni volta, con la stessa formula.
+     *
+     * @param list<int> $persone
+     * @return array<int, int>
+     */
+    private function creditiDellaRataZero(PianoRate $piano, Rata $rata, array $persone): array
+    {
+        if ((int) $rata->numero_rata <= 0 || $piano->metodo_distribuzione !== 'rata_zero') {
+            return [];
+        }
+        $rataZero = $piano->rate()->where('numero_rata', 0)->first();
+
+        return $rataZero === null ? [] : $rataZero->rateQuote()->whereIn('anagrafica_id', $persone)->get()->groupBy('anagrafica_id')
+            ->map(fn ($quote) => CreditoService::nettoSpendibile($quote))->filter(fn (int $credito) => $credito > 0)->all();
+    }
+
+    /**
      * Crea il promemoria di `$anagrafica` per `$rata`, dalle sue quote su quella rata.
      *
      * @param Collection<int, \App\Models\Gestionale\RataQuote> $quote le quote di quella persona su quella rata
@@ -80,6 +145,7 @@ final class EventiRataCondomino
                 'importo_versato'   => $stato['versato'],
                 'importo_restante'  => $stato['restante'],
                 'da_compensare'     => $stato['da_compensare'],
+            ] + (isset($stato['riportato']) ? ['importo_riportato' => $stato['riportato'], 'riportata_nel' => $stato['riportata_nel'] ?? ''] : []) + [
                 'dettaglio_quote'   => $dettaglioQuote,
                 'gestione'          => $nomeGestione,
                 'condominio_nome'   => $condominio->nome,
@@ -144,7 +210,7 @@ final class EventiRataCondomino
      *   anche quando il pagato netto è zero o negativo, perché un credito uscito dalla rata lo ha ridotto.
      *
      * @param Collection<int, \App\Models\Gestionale\RataQuote> $quote le quote di quella persona su quella rata
-     * @return array{originale: int, pagato: int, versato: int, restante: int, da_compensare: int, status: string}
+     * @return array{originale: int, pagato: int, versato: int, restante: int, da_compensare: int, status: string, riportato?: int, riportata_nel?: string}
      */
     public function stato(Collection $quote): array
     {
@@ -156,6 +222,13 @@ final class EventiRataCondomino
         $credito = (int) $attive->sum(fn ($q) => $q->credito_disponibile);
 
         $versato = $this->versato($attive);
+
+        // 1.13.0-beta.3: ciò che la chiusura dell'esercizio ha portato nel nuovo è compreso in `importo_pagato`, ma non è un versamento: il promemoria
+        // dice «riportata nel 2027» e non «hai versato quanto richiesto». Le due chiavi ci sono solo per una quota riportata.
+        $riportato = (int) $attive->sum('riportato');
+        if ($riportato !== 0) {
+            \App\Models\Gestionale\RataQuote::caricaIlDoveDelRiporto($attive);
+        }
 
         if ($originale > 0) {
             $restante = min(max(0, $originale - $pagato), $daPagare);
@@ -173,7 +246,7 @@ final class EventiRataCondomino
             'restante'      => $restante,
             'da_compensare' => min($daPagare, $credito),
             'status'        => $daPagare === 0 ? 'paid' : (($versato > 0 || $pagato > 0 || $restante <= 0) ? 'partial' : 'pending'),
-        ];
+        ] + ($riportato === 0 ? [] : ['riportato' => $riportato, 'riportata_nel' => (string) $attive->first(fn ($q) => $q->riportata())?->riportataNel()]);
     }
 
     /**
@@ -231,7 +304,14 @@ final class EventiRataCondomino
 
         $scadenza = "Gentile {$nome}, ti ricordiamo la scadenza della rata condominiale n. {$n}.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.";
 
-        if ($restante < 0 && $daCompensare === 0) {
+        $riportato = (int) ($stato['riportato'] ?? 0);
+        if ($riportato !== 0 && $restante === 0 && $daCompensare === 0) {
+            // 1.13.0-beta.3: la rata (o la sua parte rimasta) è passata nel nuovo esercizio con la chiusura: non «pagata», «riportata».
+            $nel = ($stato['riportata_nel'] ?? '') !== '' ? 'nel ' . $stato['riportata_nel'] : 'nel nuovo esercizio';
+            $testo = $versato > 0
+                ? "Gentile {$nome}, per la rata n. {$n} hai versato " . $this->euro($versato) . " e " . $this->euro(abs($riportato)) . " sono stati riportati {$nel} con la chiusura dell'esercizio: qui non devi versare altro."
+                : "Gentile {$nome}, la rata n. {$n} è stata riportata {$nel} con la chiusura dell'esercizio: qui non devi versare altro.";
+        } elseif ($restante < 0 && $daCompensare === 0) {
             $testo = "Gentile {$nome}, questa voce rappresenta un credito a tuo favore registrato nella rata n. {$n}.\n\n" . self::NESSUN_PAGAMENTO . self::FRASE_CREDITO_RESTA;
         } elseif ($restante > 0 && $daCompensare === 0) {
             $testo = $scadenza;
@@ -278,7 +358,7 @@ final class EventiRataCondomino
             'versato'       => (int) ($meta['importo_versato'] ?? $pagatoPrima),
             'restante'      => (int) ($meta['importo_restante'] ?? 0),
             'da_compensare' => (int) ($meta['da_compensare'] ?? 0),
-        ];
+        ] + (isset($meta['importo_riportato']) ? ['riportato' => (int) $meta['importo_riportato'], 'riportata_nel' => (string) ($meta['riportata_nel'] ?? '')] : []);
         if ($anagrafica !== null && $this->scrittaDalSistema((string) $evento->description, $anagrafica, $rata, $prima)) {
             $evento->description = $this->descrizione($anagrafica, $rata, $stato);
         }
@@ -288,6 +368,12 @@ final class EventiRataCondomino
         $meta['importo_versato'] = $stato['versato'] ?? $stato['pagato'];
         $meta['importo_restante'] = $stato['restante'];
         $meta['da_compensare'] = $stato['da_compensare'];
+        if (isset($stato['riportato'])) {
+            $meta['importo_riportato'] = $stato['riportato'];
+            $meta['riportata_nel'] = $stato['riportata_nel'] ?? '';
+        } else {
+            unset($meta['importo_riportato'], $meta['riportata_nel']);
+        }
         if (! ($preservaSegnalazione && in_array($meta['status'] ?? null, ['reported', 'rejected'], true))) {
             $meta['status'] = $stato['status'];
         }
@@ -480,28 +566,45 @@ final class EventiRataCondomino
      */
     public function allineaPagato(Collection $coppie): void
     {
-        foreach ($coppie as $coppia) {
-            [$rataId, $anagraficaId] = $coppia;
-            $toccataDaUnVersamento = $coppia[2] ?? true;
+        // I promemoria si cercano dentro `meta`, che non ha un indice: ogni ricerca legge tutta la tabella. Una per cinquanta rate, e non una per persona e
+        // rata, perché la chiusura di un esercizio ne riallinea centinaia.
+        foreach ($coppie->groupBy(fn ($coppia) => (int) $coppia[0])->chunk(50) as $perRata) {
+            $rate = Rata::with('rateQuote.immobile')->findMany($perRata->keys()->all())->keyBy('id');
+            $persone = Anagrafica::findMany($perRata->flatten(1)->map(fn ($coppia) => (int) $coppia[1])->unique()->values()->all())->keyBy('id');
+            $promemoria = $this->promemoriaDelleRate($rate->keys()->map(fn ($id) => (int) $id)->all());
 
-            $rata = Rata::with('rateQuote.immobile')->find($rataId);
-            if (! $rata) {
-                continue;
-            }
+            foreach ($perRata as $rataId => $dellaRata) {
+                $rata = $rate->get($rataId);
+                if (! $rata) {
+                    continue;
+                }
+                \App\Models\Gestionale\RataQuote::caricaIlDoveDelRiporto($rata->rateQuote);
+                foreach ($dellaRata as $coppia) {
+                    $anagraficaId = (int) $coppia[1];
+                    $toccataDaUnVersamento = $coppia[2] ?? true;
+                    $stato = $this->stato($rata->rateQuote->where('anagrafica_id', $anagraficaId)->values());
 
-            $anagrafica = Anagrafica::find($anagraficaId);
-            $stato = $this->stato($rata->rateQuote->where('anagrafica_id', $anagraficaId)->values());
-
-            $eventi = Evento::where('meta->type', EventoTipo::SCADENZA_RATA_CONDOMINO->value)
-                ->where(fn ($q) => $q->where('meta->context->rata_id', $rataId)->orWhere('meta->context->rata_id', (string) $rataId))
-                ->whereHas('anagrafiche', fn ($q) => $q->where('anagrafica_id', $anagraficaId))
-                ->get();
-
-            foreach ($eventi as $evento) {
-                $this->applica($evento, $stato, $anagrafica, $rata, preservaSegnalazione: ! $toccataDaUnVersamento);
-                $evento->save();
+                    foreach ($promemoria->get($rataId, collect())->filter(fn (Evento $e) => $e->anagrafiche->contains('id', $anagraficaId)) as $evento) {
+                        $this->applica($evento, $stato, $persone->get($anagraficaId), $rata, preservaSegnalazione: ! $toccataDaUnVersamento);
+                        $evento->save();
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * I promemoria delle rate date, con le loro persone, rata per rata.
+     *
+     * @param  list<int>  $rate
+     * @return Collection<int, Collection<int, Evento>>
+     */
+    private function promemoriaDelleRate(array $rate): Collection
+    {
+        // Il numero della rata può essere scritto come numero o come testo.
+        return Evento::with('anagrafiche')->where('meta->type', EventoTipo::SCADENZA_RATA_CONDOMINO->value)
+            ->whereIn('meta->context->rata_id', [...$rate, ...array_map('strval', $rate)])->orderBy('id')->get()
+            ->groupBy(fn (Evento $e) => (int) data_get($e->meta, 'context.rata_id'));
     }
 
     /**

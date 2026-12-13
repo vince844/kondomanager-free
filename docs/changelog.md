@@ -7,6 +7,34 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.3] - L'esercizio si chiude con «Approva il …» e il conguaglio passa nel nuovo anno; l'acconto, i millesimi di ogni anno e le opere che durano più anni
+
+**Tocca il database.** L'aggiornamento esegue da solo le quattro migrazioni nuove.
+- **I millesimi di ogni anno**: tre tabelle nuove, riempite per ogni esercizio che non è in corso con i valori di oggi, così le cifre restano quelle di prima. Le gestioni del riscaldamento a cavallo di due anni con il primo anno già approvato, bloccato o con un rendiconto approvato restano divise anno per anno.
+- **La chiusura degli esercizi**: una tabella nuova e colonne vuote su saldi, quote delle rate, accordi di rientro, registrazioni e versioni del rendiconto; nessuna riga che c'è cambia.
+- **I promemoria delle rate già emesse** rimasti «non emessi» diventano emessi e visibili ai condòmini, e il compito «Emettere rata» ancora aperto per quelle rate si toglie; nessuno riceve un avviso.
+- **L'acconto per l'anno dopo**: un segno nuovo sulle registrazioni, spento per tutte.
+
+Nessuna cifra registrata cambia. Nessun permesso e nessuna impostazione nuova; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.**
+- **«Approva il 2026»**: dopo l'assemblea chiude l'esercizio terminato e porta nel nuovo il conguaglio di ogni persona, nei saldi e nel giornale. Fino a cinque passi: La delibera, Controlli, Da decidere, Rate non pagate, Conferma. Ogni scelta che spetta all'amministratore ha la sua scheda, e la conferma dice il conguaglio di ogni persona prima del clic. Il rendiconto approvato resta quello votato.
+- **La strada della chiusura**, sopra l'elenco degli esercizi e le schede del rendiconto: «Registra l'approvazione del riparto», «Riporta il conguaglio», «Rifai le scelte», «Annulla l'approvazione», «Blocca».
+- **Le stampe della chiusura**: al clic si conservano il riepilogo con il prospetto chiusura e apertura, la «Stampa del riporto», una pagina per condòmino, e le rate non pagate, se ci sono. «Manda la stampa del riporto» la manda per email, con un filtro e l'anteprima.
+- **L'acconto**: chi versa senza una rata da pagare ha un acconto suo, che l'emissione propone di scalare. Un acconto dove la persona non ha quote si vede subito, e si sposta o si rimborsa dalla sua riga. «In anticipo, per le rate del 2027» registra il versamento di dicembre per la rata di gennaio.
+- **I millesimi hanno l'anno in cui valgono**: la finestra «Da quando valgono?» chiede se valgono anche per l'anno terminato e dice chi cambia, con le cifre. Un'opera che dura più anni si divide con i millesimi dell'anno della delibera.
+- **Il riscaldamento a cavallo di due anni** si conguaglia una volta sola, nell'anno in cui la stagione finisce, ogni anno con i suoi millesimi.
+- **I lavori in corso**: una straordinaria può nascere senza la data di fine; «Chiudi i lavori» la scrive e prima del clic dice le cifre, «Riapri i lavori» la toglie finché l'anno non è approvato.
+- **Un incasso su più gestioni**: ogni cifra va alla gestione della sua rata, con «Dividi in proporzione»; la ricevuta ha le gestioni in testa.
+- **Una spesa ordinaria oltre il preventivo** si approva con il rendiconto, senza la ratifica; la finestra «Spesa oltre il preventivo» propone le due strade.
+- **Il nuovo anno**: «Riprendi dalle spese» propone il preventivo dalle spese dell'anno prima, e «Prepara il piano della differenza» chiede la parte in più; «Pareggia i giorni» per una vendita con l'atto in un anno approvato; «Ridividi con il preventivo» per un piano rimasto nell'anno vecchio.
+- **Le tabelle**: «Duplica tabella», «Una tabella con alcune unità» e «Riporta a 1000».
+- **Il Conguaglio** ha i filtri per persona, gestione e verso, e la stampa per una o più persone. I saldi iniziali dividono i debiti da incassare dai crediti.
+- **Gli utenti e l'agenda**: eliminando un utente gli allegati restano; «Elimina» su un compito con un rinvio toglie solo il rinvio.
+- **Corretto**: le cifre dei crediti nella pagina del piano rate e nel portale, e quelle degli interessi nell'elenco delle registrazioni; una vendita registrata nell'anno dopo conta nell'anno dell'atto; la barra «Coperto da piano rate» conta solo l'anno che guardi; il verbale non perde più gli spazi accanto a un grassetto; un modulo tiene ciò che si è scritto dopo un errore; un utente con una comunicazione da approvare si elimina; una rata emessa subito dopo l'approvazione del piano non resta più «In attesa di emissione»; dall'importazione di Danea ogni straordinario ha la sua gestione; il tema scuro e il telefono in diverse pagine.
+
+---
+
 ## [1.13.0-beta.2] - Il nuovo esercizio si apre con «Apri il …», l'esercizio ha quattro stati e ogni registrazione va nell'anno della sua data
 
 **Tocca il database.** L'aggiornamento esegue da solo le quattro migrazioni nuove.

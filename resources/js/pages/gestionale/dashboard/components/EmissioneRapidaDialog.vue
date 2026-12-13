@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { usePermission } from '@/composables/permissions';
+import AccontiDaScalare from '@/components/gestionale/pianiRate/AccontiDaScalare.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire, senzaDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { blocchiMessaggio } from '@/lib/gestionale/pianiRate/blocchiMessaggio';
@@ -74,6 +75,8 @@ const spuntate = ref<number[]>([]);
 const dataEmissione = ref('');
 const descrizione = ref('');
 const avvisa = ref(true);
+/** Decisione 1311: le persone di cui si scala l'acconto (le caselle del riquadro, spuntate di serie). */
+const accontiDaScalare = ref<number[]>([]);
 const inCorso = ref(false);
 const rifiuto = ref<string | null>(null);
 const avviso = ref<{ titolo: string; testo: string } | null>(null);
@@ -85,6 +88,8 @@ const piano = computed(() => dati.value?.piani.find((p) => p.pianoId === pianoSc
 const opzioni = computed(() => (dati.value?.piani ?? []).map((p) => ({ id: p.pianoId, label: etichettaDelPiano(p) })));
 const idDellOpzione = (o: { id: number }) => o.id;
 const conti = computed(() => riepilogo(piano.value, spuntate.value));
+const indirizzoAcconti = computed(() => (piano.value ? rotta('piani-rate.acconti-da-scalare', { pianoRate: piano.value.pianoId }) : null));
+const rateScelte = computed(() => (piano.value?.rate ?? []).map((r) => r.rataId).filter((id) => spuntate.value.includes(id)));
 const oggiDellaFinestra = computed(() => dati.value?.oggi ?? props.oggi);
 const fino = computed(() => dati.value?.fino ?? '');
 const indirizzoDelPiano = computed(() => (piano.value?.esercizioId ? rotta('esercizi.piani-rate.show', { esercizio: piano.value.esercizioId, pianoRate: piano.value.pianoId }) : null));
@@ -144,6 +149,7 @@ watch(() => props.open, (aperta) => {
     dataEmissione.value = props.oggi;
     descrizione.value = '';
     avvisa.value = true;
+    accontiDaScalare.value = [];
     inCorso.value = false;
     azzeraMessaggi();
     leggi(props.pianoId);
@@ -175,6 +181,7 @@ function emetti() {
         data_emissione: dataEmissione.value,
         descrizione_personalizzata: descrizione.value,
         invia_notifiche: avvisa.value,
+        acconti_da_scalare: accontiDaScalare.value,
         da: 'dashboard',
     }, {
         // La tesoreria, il messaggio, l'Inbox operativa (l'emissione toglie i compiti «Emettere la rata» delle rate emesse: la lista da capo, come una scheda)
@@ -302,6 +309,9 @@ function emetti() {
                         </ul>
                     </div>
                 </section>
+
+                <!-- Decisione 1311: chi ha un acconto in questa gestione, con la casella già spuntata per scalarlo dalle rate. -->
+                <AccontiDaScalare v-model="accontiDaScalare" :indirizzo="open ? indirizzoAcconti : null" :rate-ids="rateScelte" />
 
                 <!-- La data e la descrizione. -->
                 <section class="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">

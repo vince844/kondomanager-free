@@ -107,9 +107,9 @@ const headerBreadcrumbs = computed(() => [
     { title: 'Cassa' },
 ]);
 const pageGuides = [
-    { title: 'Per cassa', description: 'Il denaro entrato e uscito dalle casse con le scritture dell\'esercizio. La disponibilità iniziale è il riporto dell\'esercizio prima, con la stessa regola del registro di contabilità: ogni movimento si conta una volta, nell\'esercizio in cui è scritto.', icon: Wallet, colorVariant: 'blue' as const },
-    { title: 'Ogni conto, con i suoi fondi', description: 'Un fondo è una parte dello stesso conto corrente: il conto chiude con il saldo della banca, e sotto, in «Come si divide il conto», le righe dicono quanto è in ogni fondo, quanto è libero e quanto si può usare; sono già nella riga del conto e non si sommano al totale. La banca, con i fondi dentro, o i contanti andati sotto zero nell\'esercizio, anche per un giorno, sono in rosso con il giorno e la cifra; la parte libera sotto zero, con il conto sopra zero, è segnata a parte.', icon: Landmark, colorVariant: 'amber' as const },
-    { title: 'Il raccordo con la competenza', description: 'Perché nell\'esercizio la liquidità è cambiata: il risultato di gestione, più o meno le variazioni dei crediti verso i condòmini, dei debiti verso i fornitori e l\'Erario, degli anticipi e dei riporti. Se la somma non torna, la riga dice di quanto.', icon: Scale, colorVariant: 'emerald' as const },
+    { title: 'Per cassa', description: 'Il denaro entrato e uscito con le scritture dell\'esercizio. Si parte dal riporto dell\'esercizio prima.', icon: Wallet, colorVariant: 'blue' as const },
+    { title: 'Ogni conto, con i suoi fondi', description: 'Il conto chiude con il saldo della banca; sotto, quanto è in ogni fondo e quanto è libero.', icon: Landmark, colorVariant: 'amber' as const },
+    { title: 'Il raccordo con la competenza', description: 'Perché la liquidità è cambiata: il risultato di gestione, i crediti, i debiti, gli anticipi e i riporti.', icon: Scale, colorVariant: 'emerald' as const },
 ];
 </script>
 
@@ -124,6 +124,9 @@ const pageGuides = [
                 page-title="Entrate e uscite per cassa"
                 :page-subtitle="`Dal ${formatData(c.riepilogo.dal)} al ${formatData(c.riepilogo.al)}, e il raccordo fra cassa e competenza.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -131,7 +134,7 @@ const pageGuides = [
                 :esercizi="(props.esercizi as any)"
             >
                 <template #actions>
-                    <Button variant="outline" class="h-8 px-3 gap-2" @click="stampa"><Printer class="w-4 h-4" /> Stampa</Button>
+                    <Button variant="outline" class="h-8 px-3 gap-2 rounded-lg text-xs shadow-sm" @click="stampa"><Printer class="w-3.5 h-3.5" /> Stampa</Button>
                 </template>
             </PageHeaderGuide>
 

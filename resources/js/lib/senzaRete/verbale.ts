@@ -99,7 +99,7 @@ function elenco(voci: string[]): string {
 
 const modifiche = (n: number) => (n === 1 ? '1 modifica' : `${n} modifiche`);
 
-export type StatoDelSalvataggio = 'salvato' | 'salvataggio' | 'senza_rete' | 'di_nuovo_in_linea' | 'sessione_scaduta' | 'non_puoi';
+export type StatoDelSalvataggio = 'salvato' | 'salvataggio' | 'senza_rete' | 'di_nuovo_in_linea' | 'sessione_scaduta' | 'non_puoi' | 'non_accettato';
 
 export interface ScrittaDelSalvataggio {
     stato: StatoDelSalvataggio;
@@ -109,7 +109,8 @@ export interface ScrittaDelSalvataggio {
 
 /**
  * La scritta accanto agli strumenti (N4), uno stato alla volta: la sessione scaduta e il permesso prima di tutto (il testo resta qui finché non si rientra);
- * poi senza rete (o il server che non risponde) con le modifiche in attesa; poi il salvataggio in corso; poi «Di nuovo in linea» dopo una caduta; poi
+ * poi senza rete (o il server che non risponde) con le modifiche in attesa; poi il salvataggio in corso; poi il testo che il server non ha accettato, che
+ * è solo su questo computer (Coda 1026: prima si leggeva «Tutto sul server»); poi «Di nuovo in linea» dopo una caduta; poi
  * «Salvato alle …».
  */
 export function scrittaDelSalvataggio(x: {
@@ -123,6 +124,8 @@ export function scrittaDelSalvataggio(x: {
     salvatoAlle: string | null;
     /** Dopo una caduta, le modifiche arrivate quando la rete è tornata. */
     partite: { quante: number; alle: string } | null;
+    /** I testi che il server non ha accettato, e che nessun salvataggio arrivato dopo ha sostituito. */
+    nonAccettati?: number;
     fuso?: string;
 }): ScrittaDelSalvataggio {
     const fuso = x.fuso ?? 'Europe/Rome';
@@ -138,6 +141,9 @@ export function scrittaDelSalvataggio(x: {
             : 'Non salvato: senza connessione. Lo tengo qui, nel browser.', dettaglio: attesa };
     }
     if (x.stato === 'invio' || x.daMandare) return { stato: 'salvataggio', titolo: 'Salvataggio…', dettaglio: 'pochi secondi' };
+    if ((x.nonAccettati ?? 0) > 0) {
+        return { stato: 'non_accettato', titolo: 'Non salvato: il server non l\'ha accettato. Lo tengo qui, nel browser.', dettaglio: 'il perché è nell\'avviso in alto' };
+    }
     if (x.partite) {
         return { stato: 'di_nuovo_in_linea', titolo: `Di nuovo in linea: salvato alle ${ora(x.partite.alle, fuso)}`,
             dettaglio: x.partite.quante === 1 ? 'la modifica è partita' : `le ${x.partite.quante} modifiche sono partite` };

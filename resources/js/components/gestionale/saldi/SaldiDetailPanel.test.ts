@@ -211,3 +211,16 @@ describe('il saldo dell\'intero immobile (Coda 902)', () => {
     });
 });
 
+
+describe('il saldo portato dall\'anno prima, al telefono', () => {
+    test('crediti e debiti uno sotto l\'altro fino a 640 px, e «1 voce» al singolare', async () => {
+        const wrapper = montaPannello([saldo({ e_riporto: true, e_bloccato: true, riporto_anno: '2025', descrizione: 'Dal 2025: conguaglio € 200,00, rate non pagate € 125,00' })]);
+        await wrapper.findAll('button').find((b) => b.text().includes('Ordinaria 2026'))!.trigger('click');
+
+        // Due colonne in 390 px tagliavano il nome della persona alle prime due lettere.
+        expect(wrapper.get('[data-testid="crediti-e-debiti"]').classes()).toEqual(expect.arrayContaining(['grid-cols-1', 'sm:grid-cols-2']));
+        expect(wrapper.get('[data-testid="badge-riporto"]').text()).toBe('dal 2025');
+        expect(wrapper.text()).toContain('1 voce');
+        expect(wrapper.text()).not.toContain('1 voci');
+    });
+});

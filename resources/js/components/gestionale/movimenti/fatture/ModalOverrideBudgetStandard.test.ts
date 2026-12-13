@@ -32,6 +32,11 @@ async function apri(strategia = 'conguaglio_fine_anno') {
                 { id: 56, nome: 'Ascensore', sforoLordoCents: 90_000, giaVersatoCents: 0, residuoNettoStimatoCents: 90_000 }],
         },
     });
+    // Coda 1014: la strada dello sforo non è già scelta; la strategia di rientro è dei lavori urgenti.
+    const urgente = document.body.querySelector<HTMLInputElement>('input[type="radio"][value="urgente"]')!;
+    urgente.checked = true;
+    urgente.dispatchEvent(new Event('change'));
+    await w.vm.$nextTick();
     const radio = document.body.querySelector<HTMLInputElement>(`input[type="radio"][value="${strategia}"]`)!;
     radio.checked = true;
     radio.dispatchEvent(new Event('change'));

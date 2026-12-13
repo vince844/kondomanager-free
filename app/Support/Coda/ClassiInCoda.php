@@ -30,6 +30,7 @@ final class ClassiInCoda
         Notifications\Gestionale\RicevutaIncassoNotification::class => 'gestionale',
         Notifications\Gestionale\LetteraNotification::class => 'gestionale',
         Notifications\Gestionale\FoglioConguaglioNotification::class => 'gestionale',
+        Notifications\Gestionale\StampaDelRiportoNotification::class => 'gestionale',
         Notifications\Gestionale\AvvisoCompensazioneNotification::class => 'gestionale',
         // Le assemblee: il promemoria a chi prepara la convocazione e quello della seconda data. Le convocazioni vere (PEC, lettere) non passano dalla coda.
         Notifications\Assemblee\ConvocazioneDaSpedireNotification::class => 'gestionale',

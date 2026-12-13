@@ -47,7 +47,7 @@ const props = defineProps<{
   condomini?: Building[];
   esercizio: Esercizio;
   /** Lo stato del rendiconto dell'esercizio: in bozza, fermato per l'assemblea, approvato. */
-  stato_rendiconto?: { stato: 'bozza' | 'presentata' | 'approvata'; frase: string };
+  stato_rendiconto?: { stato: 'bozza' | 'presentata' | 'approvata' | 'annullata'; frase: string };
 }>();
 
 const { generatePath, generateRoute } = usePermission();

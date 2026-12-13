@@ -261,6 +261,11 @@ class SituazioneDebitoriaController extends Controller
                 'residuo'         => MoneyHelper::fromCents($residuoNetto),
                 'gestione'        => $first->rata->pianoRate->gestione->nome ?? 'Generica',
                 'gestione_id'     => $first->rata->pianoRate->gestione_id,
+                // Il tipo della gestione («ordinaria»...): a parità di cifra l'incasso su più gestioni è intestato all'ordinaria, e la pagina lo sa come il server.
+                'gestione_tipo'   => $first->rata->pianoRate->gestione->tipo ?? null,
+                // Il giorno della scadenza (aaaa-mm-gg), lo stesso con cui il server mette le rate in ordine: le rate con lo stesso giorno sono alla pari, e il
+                // versamento si può dividere in proporzione fra loro.
+                'scadenza_giorno' => $scadenza,
                 'unita'           => $unitaCoinvolte ?: 'Generico',
                 'intestatario'    => $intestatariCoinvolti ?: 'N/D',          // La scritta corta
                 'intestatari_full'=> $intestatariCompleti ?: 'N/D',           // La lista completa per il tooltip

@@ -37,7 +37,7 @@ it('«Correggi la data»: la riunione e le sue delibere al giorno giusto; il pia
         ->and($due->fresh()->deliberata_il->format('Y-m-d'))->toBe('2026-10-28')
         ->and($piano->fresh()->data_delibera_assemblea->format('Y-m-d'))->toBe('2026-10-30')
         ->and($esito['posti'][0])->toMatchArray(['oggetto_tipo' => 'piano_rate', 'data' => '2026-10-30'])
-        ->and($esito['frase'])->toBe('La usano 1 scheda: Piano «Facciata 2026 — rate» dice 30/10/2026');
+        ->and($esito['frase'])->toBe('La usa 1 scheda: Piano «Facciata 2026 — rate» dice 30/10/2026');
 });
 
 it('«Sposta in un\'altra riunione»: la delibera e il suo punto passano nell\'altra e prendono il suo giorno; la nuova nasce se non c\'è', function () {

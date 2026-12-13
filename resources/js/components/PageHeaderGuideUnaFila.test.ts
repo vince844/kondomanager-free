@@ -65,6 +65,18 @@ describe('l\'intestazione della dashboard (decisione 574)', () => {
         expect(nome.attributes('title')).toBe('Condominio Residenza dei Giardini di Via Giuseppe Garibaldi 128');
     });
 
+    test('da xl il titolo e i pulsanti stanno sulla stessa riga: va a capo il sottotitolo, non la fila (12/12/2026); sotto xl la riga va a capo come prima', () => {
+        w = mount(PageHeaderGuide, { props: props({ unaFila: true, unaFilaSempre: true, pageSubtitle: 'Monitora la salute contabile e fiscale del condominio in tempo reale.' }) as any });
+        const riga = w.get('h1').element.closest('.justify-between')!;
+        expect(riga.classList.contains('xl:flex-nowrap')).toBe(true);
+        expect(riga.classList.contains('md:flex-wrap')).toBe(true);
+        // La colonna del titolo si stringe (il sottotitolo va a capo), quella dei pulsanti no.
+        expect(riga.firstElementChild!.classList.contains('min-w-0')).toBe(true);
+        expect(fila().element.parentElement!.classList.contains('shrink-0')).toBe(true);
+        // Le due righe del sottotitolo si bilanciano: niente parola sola sulla seconda.
+        expect(w.get('p').classes()).toContain('text-balance');
+    });
+
     test('con esercizio-breve «Esercizio anno 2026» si legge «Esercizio 2026»; senza, il nome dell\'esercizio resta com\'è', () => {
         w = mount(PageHeaderGuide, { props: props({ unaFila: true, esercizioBreve: true, esercizio: { id: 1, nome: 'Esercizio anno 2026' } }) as any });
         expect(w.get('[data-testid="nome-esercizio"]').text()).toBe('Esercizio 2026');
@@ -249,7 +261,7 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         expect(osservatori).toEqual([]);
     });
 
-    test('la chiedono solo la pagina del piano e la modifica dell\'esercizio (prova insieme del 09/12); la dashboard del condominio no', () => {
+    test('la chiedono la pagina del piano, la modifica dell\'esercizio, le otto schede del rendiconto (prova insieme del 09/12) e la pagina della fattura con «Azioni» (decisione 1335 (2)); la dashboard del condominio no', () => {
         const radice = resolve(process.cwd(), 'resources/js');
         const vue = (cartella: string): string[] => readdirSync(cartella).flatMap((nome) => {
             const p = join(cartella, nome);
@@ -258,6 +270,8 @@ describe('la fila unica con il percorso, della pagina del piano', () => {
         });
         const chiedono = vue(radice).filter((f) => /\b(una-fila-col-percorso|:una-fila-col-percorso)\b/.test(readFileSync(f, 'utf8'))).map((f) => relative(radice, f));
 
-        expect(chiedono.sort()).toEqual(['pages/gestionale/esercizi/EserciziEdit.vue', 'pages/gestionale/pianiRate/PianiRateShow.vue']);
+        expect(chiedono.sort()).toEqual(['pages/gestionale/esercizi/EserciziEdit.vue', 'pages/gestionale/movimenti/fatture/FatturaShow.vue',
+            ...['Cassa', 'Condomini', 'Conguaglio', 'Controlli', 'NotaSintetica', 'RiepilogoFinanziario', 'Sintesi'].map((s) => `pages/gestionale/movimenti/rendiconto/${s}.vue`),
+            'pages/gestionale/movimenti/statoPatrimoniale/Show.vue', 'pages/gestionale/pianiRate/PianiRateShow.vue']);
     });
 });

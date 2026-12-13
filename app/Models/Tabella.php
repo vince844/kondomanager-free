@@ -30,6 +30,8 @@ class Tabella extends Model
         'descrizione',
         'note',
         'attiva',
+        // Nessuno legge `data_inizio` e `data_fine` per dividere una spesa: la tabella vale da sempre, e quella di un anno la dice la fotografia dei
+        // millesimi dell'esercizio (`MillesimiDellEsercizio`, Coda 956, decisione 1281 (4)). Restano campi di consultazione dell'amministratore.
         'data_inizio',
         'data_fine',
         // Il segno della tabella di un gruppo (Coda 734): lo mette l'amministratore, dalla pagina della tabella o dalla finestra del punto.

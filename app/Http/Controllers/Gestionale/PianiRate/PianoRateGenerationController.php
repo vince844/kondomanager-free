@@ -42,7 +42,7 @@ class PianoRateGenerationController extends Controller
             return back()->with($this->flashError($rifiuto));
         }
         // Decisioni 1117 e 1122 (righe P02, P03, X09): il piano di un anno terminato, approvato o bloccato non si ricalcola né si rigenera.
-        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+        if (($rifiuto = $pianoRate->fraseDelleQuoteFerme()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
 

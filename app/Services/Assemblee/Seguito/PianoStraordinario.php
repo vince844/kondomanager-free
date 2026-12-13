@@ -82,7 +82,8 @@ final class PianoStraordinario
                 'nome' => $nome . ($scelto !== null ? ' ' . substr((string) $scelto->data_fine?->format('Y-m-d'), 0, 4) : ''),
                 'esercizio_id' => $scelto?->id,
                 'data_inizio' => $scelto?->data_inizio?->format('Y-m-d'),
-                'data_fine' => $scelto?->data_fine?->format('Y-m-d'),
+                // Coda 1037 (decisione 1298 (1)): la fine non si propone più con quella dell'esercizio. I lavori restano in corso finché non si chiudono.
+                'data_fine' => null,
             ],
             'esercizi' => $esercizi->map(fn (Esercizio $e) => ['id' => (int) $e->id, 'nome' => $e->nome, 'data_inizio' => $e->data_inizio?->format('Y-m-d'),
                 'data_fine' => $e->data_fine?->format('Y-m-d')])->values()->all(),
@@ -99,7 +100,7 @@ final class PianoStraordinario
      * La finestra confermata: la gestione, il suo piano dei conti e la voce, la gestione legata alla delibera; la risposta è l'indirizzo del nuovo piano già
      * compilato. Con una gestione già legata alla delibera niente nasce: l'indirizzo è quello del piano di quella.
      *
-     * @param array{gestione_nome: string, esercizio_id: int, data_inizio: string, data_fine: string, voce_nome: string, importo: int, tabella_id: int, fornitore_id: ?int} $dati
+     * @param array{gestione_nome: string, esercizio_id: int, data_inizio: string, data_fine: ?string, voce_nome: string, importo: int, tabella_id: int, fornitore_id: ?int} $dati
      * @return array{url: string, gestione_id: int, creata: bool, frase: string}
      */
     public static function prepara(CosaDaFareDellaDelibera $cosa, array $dati, User $utente): array
@@ -132,7 +133,7 @@ final class PianoStraordinario
                 throw ValidationException::withMessages(['importo' => 'Scrivi l\'importo della voce.']);
             }
             $gestione = CreazioneDellaGestione::crea($condominio, $esercizio, ['nome' => trim($dati['gestione_nome']), 'descrizione' => $descrizione,
-                'data_inizio' => $dati['data_inizio'], 'data_fine' => $dati['data_fine'], 'tipo' => 'straordinaria']);
+                'data_inizio' => $dati['data_inizio'], 'data_fine' => $dati['data_fine'] ?? null, 'tipo' => 'straordinaria']);
             $pianoDeiConti = CreazioneDellaGestione::pianoDeiConti($gestione, $descrizione);
             $voce = CreazioneDellaVoce::crea($condominio, $pianoDeiConti, ['nome' => trim($dati['voce_nome']), 'tipo' => 'spesa', 'tipo_spesa' => 'lavori',
                 'isCapitolo' => false, 'isSottoConto' => false, 'richiedeGiaVersato' => false, 'importo' => (int) $dati['importo'],

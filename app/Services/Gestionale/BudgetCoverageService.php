@@ -58,7 +58,16 @@ class BudgetCoverageService
 
             $pianificato = (int) ($coperturaRealeMap[$conto->id] ?? 0);
             
-            $virtuale = min((int) ($coperturaVirtualeMap[$conto->id] ?? 0), max(0, $fabbisognoReale - $pianificato));
+            // Rilievo A3 dello scettico della tappa 2 (1.13.0-beta.3): la copertura virtuale conta solo la parte oltre il preventivo. La mappa porta le righe
+            // intere delle fatture in sforo, ma di una spesa di € 2.570,00 su una voce da € 2.400,00 solo € 170,00 aspettano il conguaglio, il fondo o la rata
+            // integrativa: gli altri € 2.400,00 sono il preventivo, e il piano nuovo li chiede. Senza il tetto sullo sforo il piano del secondo semestre
+            // chiedeva € 720,00 invece di € 1.200,00 (€ 480,00 di spesa preventivata senza nessuno che la chiedesse). Una voce a preventivo zero (la voce
+            // nata da «Fuori preventivo») ha lo sforo uguale allo speso: invariata.
+            $virtuale = min(
+                (int) ($coperturaVirtualeMap[$conto->id] ?? 0),
+                max(0, $spesoReale - $budgetTeorico),
+                max(0, $fabbisognoReale - $pianificato)
+            );
             
             $delta = ($pianificato + $virtuale) - $fabbisognoReale;
 

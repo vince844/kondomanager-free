@@ -125,7 +125,12 @@ class StoreFatturaRequest extends FormRequest
 
             // ── REGOLE SCUDO LEGALE E BUDGET (INTATTE E PROTETTE) ──
             'dati_extra.override_budget'                       => 'nullable|array',
-            'dati_extra.override_budget.motivazione'           => 'required_with:dati_extra.override_budget|string|min:10',
+            // Coda 1014 (decisione 1264 (2)): lo sforo ha due strade. I lavori urgenti (art. 1135 c.c.; senza `strada` è questa, come prima) vogliono la
+            // motivazione; la spesa ordinaria oltre il preventivo, che si approva con il rendiconto, la vuole come nota facoltativa.
+            'dati_extra.override_budget.strada'                => 'nullable|in:urgente,rendiconto',
+            'dati_extra.override_budget.motivazione'           => $this->input('dati_extra.override_budget.strada') === 'rendiconto'
+                ? 'nullable|string|max:2000'
+                : 'required_with:dati_extra.override_budget|string|min:10',
             // `min:0` perché questo numero arriva dal client e viene usato verbatim per la
             // scrittura di copertura da fondo di riserva: un valore negativo girerebbe il segno
             // del giroconto. Entrambi i produttori lato form sono non negativi per costruzione,
@@ -133,6 +138,13 @@ class StoreFatturaRequest extends FormRequest
             'dati_extra.override_budget.importo_sforo'         => 'required_with:dati_extra.override_budget|integer|min:0',
             'dati_extra.override_budget.strategia_rientro'     => 'required_with:dati_extra.override_budget|in:conguaglio_fine_anno,rata_integrativa,fondo_riserva',
             'dati_extra.override_budget.fondo_patrimoniale_id' => PerimetroFattura::regolaFondo($condominioId),
+            // Decisione 1274 (1): la fattura mista. La spesa urgente fuori preventivo resta nello sforo (motivazione, strategia, cifra da ratificare); la parte
+            // oltre il preventivo di una voce ordinaria, che si approva con il rendiconto, ha la sua chiave, in centesimi. Il servizio la accetta solo con
+            // l'imprevisto urgente nella stessa fattura.
+            'dati_extra.override_budget.parte_con_il_rendiconto'                           => 'nullable|array',
+            'dati_extra.override_budget.parte_con_il_rendiconto.importo'                   => 'required_with:dati_extra.override_budget.parte_con_il_rendiconto|integer|min:1',
+            'dati_extra.override_budget.parte_con_il_rendiconto.nota'                      => 'nullable|string|max:2000',
+            'dati_extra.override_budget.parte_con_il_rendiconto.budget_residuo_al_momento' => 'nullable|integer',
 
             'dati_extra.log_legale_sopravvenienza'                           => 'nullable|array',
             'dati_extra.log_legale_sopravvenienza.nome_voce'                 => 'required_with:dati_extra.log_legale_sopravvenienza|string|min:5',
@@ -236,6 +248,7 @@ class StoreFatturaRequest extends FormRequest
             'fattura_rettificata_id.prohibited_unless' => 'Solo una nota di credito rettifica una fattura.',
             'dati_extra.override_budget.motivazione.min' => 'La motivazione dello sforamento deve essere di almeno 10 caratteri.',
             'dati_extra.override_budget.motivazione.required_with' => 'La motivazione è obbligatoria quando si supera il budget.',
+            'dati_extra.override_budget.strada.in' => 'Scegli come si approva lo sforo: lavori urgenti, oppure spesa ordinaria oltre il preventivo.',
             'dati_extra.override_budget.strategia_rientro.required_with' => 'Devi selezionare una strategia di rientro per lo sforo.',
             'dati_extra.log_legale_sopravvenienza.strategia_rientro.in' => 'Scegli come coprire la spesa fuori preventivo: attesa conguaglio, rata integrativa o fondo di riserva.',
             'dati_extra.log_legale_sopravvenienza.fondo_patrimoniale_id.required_if' => 'Scegli il fondo di riserva che copre la spesa fuori preventivo.',
@@ -266,6 +279,16 @@ class StoreFatturaRequest extends FormRequest
             $condominioId = (int) $this->route('condominio')->id;
 
             PerimetroFattura::rifiutaGestioneDiUnAltroEsercizio($validator, $this->input('gestione_id'), $this->input('esercizio_id'));
+
+            // Coda 1014: la strada «si approva con il rendiconto» è della spesa ordinaria di una fattura corrente. Una pregressa ha la sua finestra
+            // (la parte non coperta dai saldi iniziali), e la nota di credito non sfora mai.
+            if ($this->input('dati_extra.override_budget.strada') === 'rendiconto'
+                && ($isPregresso || $this->input('tipo_documento') === 'nota_credito')) {
+                $validator->errors()->add(
+                    'dati_extra.override_budget.strada',
+                    'La spesa oltre il preventivo che si approva con il rendiconto è solo di una fattura corrente: una fattura pregressa e una nota di credito non la usano.'
+                );
+            }
 
             // FIX: Se è un debito pregresso, ignoriamo del tutto l'analisi delle righe
             if (!$isPregresso) {

@@ -68,7 +68,7 @@ describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
         await monta({ saldi_incassabili: incassabili });
 
         const t = normalizza(uno('saldi-incassabili')!.textContent);
-        expect(t).toContain('3 saldi non sono ancora in un piano rate: € 1260,00 da incassare. Un saldo si incassa solo dentro una rata.');
+        expect(t).toContain('3 saldi non sono ancora in un piano rate: € 1.260,00 da incassare. Un saldo si incassa solo dentro una rata.');
         expect(t).toContain('di cui 1 saldo, € 50,00, dell\'esercizio 2027: nella creazione del piano è a parte, e il piano lo prende se resta spuntato.');
     });
 
@@ -81,7 +81,7 @@ describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
         const righe = [...document.body.querySelectorAll('[data-testid="saldi-di-altri-esercizi"]')].map((r) => normalizza(r.textContent));
         expect(righe).toEqual([
             'di cui 2 saldi, € 75,50, dell\'esercizio 2025: nella creazione del piano sono a parte, e il piano li prende se restano spuntati.',
-            'di cui 1 saldo, € -12,00, dell\'esercizio Gestione 2027: nella creazione del piano è a parte, e il piano lo prende se resta spuntato.',
+            'di cui 1 saldo, € 12,00 a credito, dell\'esercizio Gestione 2027: nella creazione del piano è a parte, e il piano lo prende se resta spuntato.',
         ]);
     });
 
@@ -89,6 +89,26 @@ describe('il riquadro dei saldi da incassare e gli altri esercizi', () => {
         await monta({ saldi_incassabili: [{ gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 3, totale: 126000 }] });
 
         expect(uno('saldi-di-altri-esercizi')).toBeNull();
+    });
+});
+
+describe('i saldi fuori da un piano: debiti e crediti separati (Coda 1045)', () => {
+    const libero = { gestione_id: 52, gestione: 'Gestione ordinaria 2027', numero: 10, totale: 163000 };
+
+    test('debiti e crediti: i debiti da incassare, i crediti li scala la prima rata, con il pulsante', async () => {
+        await monta({ saldi_incassabili: [libero], saldi_incassabili_per_segno: [{ gestione_id: 52, numero_debiti: 8, totale_debiti: 194000, numero_crediti: 2, totale_crediti: 31000 }] });
+        const t = normalizza(uno('saldi-incassabili')!.textContent);
+        expect(t).toContain('8 saldi non sono ancora in un piano rate: € 1.940,00 da incassare. Altri 2 sono a credito, € 310,00: li scala la prima rata. Un saldo si incassa solo dentro una rata.');
+        expect(t).toContain('Rendi incassabili questi saldi');
+    });
+
+    test('solo crediti: niente «da incassare», niente pulsante, mai un meno', async () => {
+        await monta({ saldi_incassabili: [{ ...libero, numero: 2, totale: -31000 }], saldi_incassabili_per_segno: [{ gestione_id: 52, numero_debiti: 0, totale_debiti: 0, numero_crediti: 2, totale_crediti: 31000 }] });
+        const t = normalizza(uno('saldi-incassabili')!.textContent);
+        expect(t).toContain('2 saldi a credito non sono ancora in un piano rate: € 310,00. Li scala la prima rata.');
+        expect(t).not.toContain('da incassare');
+        expect(t).not.toContain('Rendi incassabili');
+        expect(t).not.toContain('-');
     });
 });
 

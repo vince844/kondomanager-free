@@ -24,9 +24,10 @@ const colore = computed(() => ({
     di_nuovo_in_linea: 'text-emerald-700 dark:text-emerald-400',
     sessione_scaduta: 'text-rose-700 dark:text-rose-300',
     non_puoi: 'text-rose-700 dark:text-rose-300',
+    non_accettato: 'text-rose-700 dark:text-rose-300',
 })[props.scritta.stato]);
 const icona = computed(() => ({ salvato: Cloud, salvataggio: Loader2, senza_rete: CloudOff, di_nuovo_in_linea: Wifi, sessione_scaduta: KeyRound,
-    non_puoi: ShieldAlert })[props.scritta.stato]);
+    non_puoi: ShieldAlert, non_accettato: ShieldAlert })[props.scritta.stato]);
 </script>
 
 <template>

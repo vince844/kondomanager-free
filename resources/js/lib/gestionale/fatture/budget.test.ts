@@ -3,7 +3,7 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { describe, expect, it } from 'vitest';
-import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from './budget';
+import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget, sforoLordoDellaVoceCents } from './budget';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 
 describe('sforaBudget — «questo documento provoca uno sforo?»', () => {
@@ -72,5 +72,15 @@ describe('residuoNellEsercizio — il residuo della voce nell\'esercizio della f
         expect(residuoNellEsercizio(pulizie, null)).toBe(130000);
         expect(residuoNellEsercizio({ residuo_budget: 5000 }, 26)).toBe(5000);
         expect(residuoNellEsercizio({}, 26)).toBe(0);
+    });
+});
+
+describe('sforoLordoDellaVoceCents — lo sforo di questa fattura su una voce (M1 dello scettico delle correzioni)', () => {
+    it('voce con il residuo di € 100,00 e una riga di € 220,00: € 120,00 oltre il preventivo', () => {
+        expect(sforoLordoDellaVoceCents({ speso_cents: 22000, residuo_cents: 10000 })).toBe(12000);
+    });
+
+    it('voce già oltre di € 50,00 per una bolletta di prima: la riga di € 220,00 è tutta oltre, € 220,00 e non € 270,00', () => {
+        expect(sforoLordoDellaVoceCents({ speso_cents: 22000, residuo_cents: -5000 })).toBe(22000);
     });
 });

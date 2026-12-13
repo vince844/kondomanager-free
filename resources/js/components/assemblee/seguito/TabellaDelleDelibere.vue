@@ -149,6 +149,10 @@ function riproponi(c: CosaDaFare) {
                             <span>{{ rigaDellaCosaNellaTabella(c) }}</span>
                         </li>
                     </ul>
+                    <p v-if="r.approva_esercizio" data-testid="approva-esercizio">
+                        <Link v-if="r.approva_esercizio.href" :href="r.approva_esercizio.href" class="font-semibold text-indigo-700 underline underline-offset-2 dark:text-indigo-300">{{ r.approva_esercizio.frase }} ›</Link>
+                        <span v-else class="flex items-start gap-1.5"><Check class="mt-0.5 h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{{ r.approva_esercizio.frase }}</span>
+                    </p>
                     <p v-if="r.fondo_speciale && !r.fondo_speciale.pari" class="flex items-start gap-1.5 text-amber-800 dark:text-amber-300" data-testid="fondo-speciale">
                         <span>{{ r.fondo_speciale.frase }}</span><SuggerimentoDellaI :testo="r.fondo_speciale.legge" />
                     </p>
@@ -212,6 +216,10 @@ function riproponi(c: CosaDaFare) {
                         <Clock v-else class="mt-0.5 h-3 w-3 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" /><span>{{ rigaDellaCosaNellaTabella(c) }}</span>
                     </li>
                 </ul>
+                <p v-if="r.approva_esercizio" class="text-xs" data-testid="approva-esercizio-al-telefono">
+                    <Link v-if="r.approva_esercizio.href" :href="r.approva_esercizio.href" class="font-semibold text-indigo-700 underline underline-offset-2 dark:text-indigo-300">{{ r.approva_esercizio.frase }} ›</Link>
+                    <span v-else class="text-slate-700 dark:text-slate-300">{{ r.approva_esercizio.frase }}</span>
+                </p>
                 <p v-if="r.fondo_speciale && !r.fondo_speciale.pari" class="text-xs text-amber-800 dark:text-amber-300">{{ r.fondo_speciale.frase }}</p>
                 <p v-for="s in r.segni" :key="s.tipo" class="text-xs text-slate-700 dark:text-slate-300">{{ s.frase }}</p>
                 <p v-for="d in r.righe_da_applicare" :key="d.chiave" class="flex items-start gap-1.5 break-words text-xs text-amber-800 dark:text-amber-300">

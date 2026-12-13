@@ -83,21 +83,23 @@ test('chiedere esplicitamente il giorno 1 resta possibile', function () {
 // ════════════════════════════════════════════════════════════════════════════
 
 /**
- * Il difetto si dimostra senza far girare il listener: basta leggere la query. Se fra le
- * condizioni c'è `start_time`, spostare la scadenza rende l'evento esistente invisibile al
- * controllo — e il listener ne crea un altro per la stessa rata e la stessa persona.
- *
- * È un test sul **codice** e non sul comportamento, ed è voluto: riprodurre il duplicato
- * richiederebbe la Fase 3, che non esiste ancora. Questo test tiene il posto fino ad allora,
- * e si accende se qualcuno rimette la data nella condizione.
+ * Se fra le condizioni che riconoscono il promemoria c'è la data, spostare la scadenza rende quello che c'è già invisibile al controllo, e ne nasce un altro per
+ * la stessa rata e la stessa persona. Il controllo sta in `EventiRataCondomino::creaQuelliCheMancano`, per la coda e per l'emissione (Coda 873).
  */
 test('l esistenza di un evento si verifica su rata e persona, non sulla data', function () {
-    $sorgente = file_get_contents(app_path('Listeners/Gestionale/SyncScadenziarioWithPianoRate.php'));
+    [$condominio, , $gestione] = setupContabile();
+    $piano = (new PianoRateCreatorService)->creaPianoRate(['gestione_id' => $gestione->id, 'nome' => 'Piano', 'numero_rate' => 1, 'giorno_scadenza' => 10], $condominio);
+    $rata = \App\Models\Gestionale\Rata::create(['piano_rate_id' => $piano->id, 'numero_rata' => 1, 'data_scadenza' => '2026-03-10', 'descrizione' => 'Rata 1', 'importo_totale' => 10000, 'stato' => 'bozza']);
+    $persona = \App\Models\Anagrafica::factory()->create();
+    \App\Models\Gestionale\RataQuote::create(['rata_id' => $rata->id, 'anagrafica_id' => $persona->id, 'importo' => 10000, 'data_scadenza' => '2026-03-10', 'stato' => 'da_pagare']);
+    $chi = \App\Models\User::factory()->create();
+    $eventi = app(\App\Services\Gestionale\EventiRataCondomino::class);
 
-    // La query di controllo: deve restare ancorata al rata_id e all'anagrafica.
-    expect($sorgente)->toContain("whereJsonContains('meta->context->rata_id'")
-        ->and($sorgente)->toContain("where('anagrafica_id', \$anagraficaId)");
+    expect($eventi->creaQuelliCheMancano($piano, $rata->fresh(), $condominio, $chi->id))->toHaveCount(1);
 
-    // E non deve più filtrare per start_time: è ciò che la rende cieca a una data spostata.
-    expect($sorgente)->not->toContain("Evento::where('start_time'");
+    // La scadenza si sposta sul promemoria: alla seconda passata è ancora riconosciuto.
+    \App\Services\Gestionale\EventiRataCondomino::delleRate([$rata->id])->firstOrFail()->update(['start_time' => '2026-04-15 00:00:00', 'end_time' => '2026-04-15 23:59:00']);
+
+    expect($eventi->creaQuelliCheMancano($piano, $rata->fresh(), $condominio, $chi->id))->toHaveCount(0)
+        ->and(\App\Services\Gestionale\EventiRataCondomino::delleRate([$rata->id])->count())->toBe(1);
 });

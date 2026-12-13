@@ -1361,6 +1361,16 @@ final class AnnullaPassaggioAction
         $entrati = $this->entrati($famiglia);
         $nomi = DB::table('anagrafiche')->whereIn('id', $toccate->pluck('anagrafica_id')->push($uscenteId, $entranteId)->unique())->pluck('nome', 'id');
 
+        // 1.13.0-beta.3: una quota che la chiusura dell'esercizio ha portato nel nuovo non è un incasso: il blocco resta, la frase dice dov'è andata e come si riapre.
+        $riportata = \App\Models\Gestionale\RataQuote::whereIn('id', $toccate->pluck('id')->filter()->map(fn ($id) => (int) $id)->all() ?: [0])
+            ->whereNotNull('chiusura_id')->with('chiusura.nuovoEsercizio')->first();
+        if ($riportata !== null) {
+            $riga = $toccate->first(fn ($q) => (int) ($q->id ?? 0) === (int) $riportata->id);
+
+            return sprintf('Sulla rata %d del piano «%s» la quota di %s è stata %s dalla chiusura dell\'esercizio. Annulla prima l\'approvazione dell\'esercizio, poi torna qui.',
+                (int) ($riga->numero_rata ?? 0), (string) ($riga->piano_nome ?? ''), $nomi[$riportata->anagrafica_id] ?? 'chi è entrato', $riportata->paroleDelRiporto());
+        }
+
         // Emesse: tutte, piano per piano, e la via intera. `EmissioneRateController::destroy` rifiuta l'annullamento
         // dell'emissione per un pagamento qualunque sulla rata, di chiunque sia, o un credito usato o rimborsato (si guarda
         // tutta la rata, come fa lei). Con pagamenti la via è quella intera, con i suoi costi detti (Vincenzo, 29/09/2026:

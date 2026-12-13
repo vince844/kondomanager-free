@@ -28,7 +28,7 @@ class PaymentReportingController extends Controller
         $currentStatus = $evento->meta['status'] ?? 'pending';
 
         // Blocchi di sicurezza
-        if ($currentStatus === 'paid') return back()->with('error', 'Già pagata.');
+        if ($currentStatus === 'paid') return back()->with('error', $this->giaAPosto($evento->meta ?? []));
         if ($currentStatus === 'reported') return back()->with('info', 'Già segnalato.');
 
         // Su una rata senza niente da versare, o che lo studio non ha ancora emesso, la segnalazione non ha oggetto: si rifiuta prima di scrivere
@@ -177,11 +177,21 @@ class PaymentReportingController extends Controller
 
         return match ($esito) {
             'non_segnalabile', 'credito_fuori_misura' => back()->withErrors(['evento' => $rifiuto]),
-            'paid' => back()->with('error', 'Già pagata.'),
+            'paid' => back()->with('error', $this->giaAPosto($evento->fresh()?->meta ?? [])),
             'reported' => back()->with('info', 'Già segnalato.'),
             'sparito' => back()->with('error', 'Questa rata è cambiata nel frattempo: ricarica la pagina.'),
             default => back()->with('success', 'Segnalazione inviata con successo.'),
         };
+    }
+
+    /** La rata non ha niente da versare: è pagata, o la chiusura dell'esercizio l'ha portata nel nuovo (1.13.0-beta.3). */
+    private function giaAPosto(array $meta): string
+    {
+        if ((int) ($meta['importo_riportato'] ?? 0) === 0) {
+            return 'Già pagata.';
+        }
+
+        return 'Questa rata è stata riportata ' . (filled($meta['riportata_nel'] ?? null) ? 'nel ' . $meta['riportata_nel'] : 'nel nuovo esercizio') . ': qui non c\'è niente da versare.';
     }
 
     /**

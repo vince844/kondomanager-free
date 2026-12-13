@@ -83,6 +83,10 @@ final class RatificaDelloSforo
      */
     public static function aspettaLaRatifica(FatturaPassiva $fattura): bool
     {
+        // Rilievo M2 dello scettico delle correzioni: una fattura stornata non aspetta la ratifica di niente.
+        if ($fattura->eStornata()) {
+            return false;
+        }
         if ($fattura->stato_approvazione === 'sforo_motivato') {
             return true;
         }
@@ -151,7 +155,7 @@ final class RatificaDelloSforo
     /** Le fatture che aspettano la ratifica, per il sospeso del §5 e per le pagine. @return Collection<int, FatturaPassiva> */
     public static function daRatificare(Condominio $condominio): Collection
     {
-        return FatturaPassiva::query()->where('condominio_id', $condominio->id)
+        return FatturaPassiva::query()->where('condominio_id', $condominio->id)->where('stato_pagamento', '!=', \App\Enums\StatoPagamentoFattura::STORNATA->value)
             ->where(fn ($q) => $q->where('stato_approvazione', 'sforo_motivato')
                 ->orWhere(fn ($w) => $w->where('stato_approvazione', 'approvata')->whereNotNull('dati_extra->ratifica_assembleare')))
             ->orderBy('id')->get()->filter(fn (FatturaPassiva $f) => self::aspettaLaRatifica($f))->values();

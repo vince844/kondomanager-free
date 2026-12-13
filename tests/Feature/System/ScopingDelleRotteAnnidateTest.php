@@ -95,6 +95,17 @@ function rotteSenzaVincoloEPerche(): array
         'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/rimborsi' =>
             "Il rimborso del credito parte dall'estratto conto, con la sua regola (Anagrafica::delCondominio):\n".
             "la guardia è in RimborsaCreditoRequest::authorize e nel controller.",
+        // Coda 1078 (1.13.0-beta.3): l'acconto di chi non ha quote si sposta o si rimborsa anche a chi è uscito dal condominio (ha venduto, l'acconto
+        // resta suo), che il pivot non lega: con il vincolo la dashboard gli mostrerebbe «Rimborsa» e la finestra darebbe 404.
+        'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}' =>
+            "La finestra di «Sposta» e «Rimborsa» dell'acconto: la regola del rimborso del credito (Anagrafica::delCondominio).\n".
+            "{gestione} non è un modello legato: AccontoDellaPersonaController la cerca fra le gestioni del condominio, o 404.",
+        'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}/sposta' =>
+            "La stessa regola della finestra: la guardia è in SpostaAccontoRequest::authorize e nel controller; la gestione d'arrivo\n".
+            "e la cassa si cercano fra quelle del condominio in SpostaAccontoAction.",
+        'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}/rimborsa' =>
+            "La stessa regola della finestra: la guardia è in RimborsaAccontoRequest::authorize e nel controller; la cassa\n".
+            "dev'essere del condominio, attiva, banca o contanti (RimborsaAccontoAction).",
     ];
 }
 
@@ -167,7 +178,9 @@ it('il vincolo copre quasi tutto il gestionale, e la cifra è quella dichiarata'
     // ⚠️ Non è un test di vanità: la cifra è quella scritta nel changelog e nella coda ㊷. Se
     // scende senza che nessuno se ne accorga, la beta.66 si sta smontando da sola.
     expect($tutte)->toBeGreaterThan(100, 'Le rotte del gestionale sono crollate: il filtro non trova più niente?');
-    expect($con / $tutte)->toBeGreaterThan(0.98,
+    // Coda 1078 (1.13.0-beta.3): 464 su 474, con le tre rotte dell'acconto dichiarate sopra (prima 464 su 471, 0,985). La soglia scende da 0,98 a 0,975
+    // per quelle tre, non per arrotondare: ogni rotta senza vincolo resta dichiarata, con la sua ragione, nel test qui sopra.
+    expect($con / $tutte)->toBeGreaterThan(0.975,
         "Il vincolo copre {$con} rotte su {$tutte}. Alla chiusura della beta.66 erano 159 su 160.\n".
         'Una rotta che lo perde va capita, non arrotondata.'
     );

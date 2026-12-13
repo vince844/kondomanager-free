@@ -469,7 +469,12 @@ it('Coda 566, SA5 e SA12 — la pagina degli esercizi non invita a chiuderli per
 });
 
 it('Coda 566, SA6 — i sei rimedi dell\'anno a cavallo dicono che cosa succede oggi: nessuna chiusura guidata che riporterà, nessun «chiudi questo e apri il successivo»; sul foglio dei condòmini lo stesso', function () {
-    $rimedi = ['RIMEDIO_QUI' => AnnoACavallo::RIMEDIO_QUI, 'RIMEDIO_QUI_APERTO' => AnnoACavallo::RIMEDIO_QUI_APERTO, 'RIMEDIO_ALTRO' => AnnoACavallo::RIMEDIO_ALTRO,
+    // Dalla decisione 1362 tre rimedi nominano l'esercizio: si leggono per un 2026, con una registrazione e con più, e con le altre scritte nel 2027 o in più esercizi.
+    $e2026 = new \App\Models\Esercizio(['nome' => 'Esercizio 2026', 'data_inizio' => '2026-01-01', 'data_fine' => '2026-12-31']);
+    $e2027 = new \App\Models\Esercizio(['nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31']);
+    $rimedi = ['rimedioQui una' => AnnoACavallo::rimedioQui($e2026, 1), 'rimedioQui più' => AnnoACavallo::rimedioQui($e2026, 3),
+        'rimedioQuiAperto' => AnnoACavallo::rimedioQuiAperto($e2026), 'rimedioAltro una' => AnnoACavallo::rimedioAltro($e2026, 1, $e2027),
+        'rimedioAltro più' => AnnoACavallo::rimedioAltro($e2026, 2, $e2027), 'rimedioAltro in più esercizi' => AnnoACavallo::rimedioAltro($e2026, 2, null),
         'RIMEDIO_F24' => AnnoACavallo::RIMEDIO_F24, 'RIMEDIO_STORNO_INCASSO' => AnnoACavallo::RIMEDIO_STORNO_INCASSO, 'RIMEDIO_FUORI' => AnnoACavallo::RIMEDIO_FUORI];
 
     $conPromesse = [];
@@ -484,11 +489,15 @@ it('Coda 566, SA6 — i sei rimedi dell\'anno a cavallo dicono che cosa succede 
     expect($conPromesse)->toBe([]);
 
     // Quello che dicono oggi: il programma non sposta; le nuove con la data dopo la fine vanno nell'esercizio della loro data.
-    expect(AnnoACavallo::RIMEDIO_QUI)->toEndWith('il programma non le sposta, e restano qui.')
-        ->and(AnnoACavallo::RIMEDIO_ALTRO)->toEndWith('il programma non le sposta, e restano lì.')
+    expect($rimedi['rimedioQui una'])->toBe('La registrazione scritta nel 2026 con una data fuori dal suo periodo sta nel 2026 perché, quando è stata scritta, '
+            .'l\'esercizio aperto era il 2026: il programma non la sposta, e resta lì.')
+        ->and($rimedi['rimedioQui più'])->toEndWith('stanno nel 2026 perché, quando sono state scritte, l\'esercizio aperto era il 2026: il programma non le sposta, e restano lì.')
+        ->and($rimedi['rimedioAltro una'])->toBe('La registrazione con la data del 2026 scritta nel 2027 sta nel 2027 perché, quando è stata scritta, l\'esercizio aperto '
+            .'era il 2027: il programma non la sposta, e resta lì.')
+        ->and($rimedi['rimedioAltro in più esercizi'])->toStartWith('Le registrazioni con la data del 2026 scritte in altri esercizi stanno in quelli perché')
         // Dalla 1.13.0-beta.2 (decisione 1095, tabella stato × azione, sezione 5): le nuove con la data dopo la fine non restano in questo; F24 e storni di
         // prima restano dove sono, i nuovi vanno nell'esercizio della loro data.
-        ->and(AnnoACavallo::RIMEDIO_QUI_APERTO)->toBe('Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
+        ->and($rimedi['rimedioQuiAperto'])->toBe('Il 2026 accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
         ->and(AnnoACavallo::RIMEDIO_F24)->toBe('Con le versioni precedenti del programma un versamento F24 andava nell\'esercizio della sua delega, anche con la data di un altro: '
             .'quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.')
         ->and(AnnoACavallo::RIMEDIO_STORNO_INCASSO)->toEndWith('che storna, anche con la data di un altro: quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.')

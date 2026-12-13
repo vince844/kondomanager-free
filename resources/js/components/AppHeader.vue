@@ -22,6 +22,7 @@ import { computed, ref } from 'vue';
 import { usePermission } from "@/composables/permissions";
 import { Permission } from '@/enums/Permission';
 import { trans } from 'laravel-vue-i18n';
+import { voceAccesa } from '@/lib/menu/voceAccesa';
 import type { BreadcrumbItem, NavItem, LinkItem, Auth } from '@/types';
 
 const { generatePath, canAccess, hasPermission, hasRole } = usePermission();
@@ -67,8 +68,8 @@ const puoAprireCommenti = computed(() =>
     ])
 )
 
-// Active route helper
-const isCurrentRoute = (url?: string) => url && page.url === url;
+// La voce resta accesa anche dentro la sua pagina (Coda 1069). L'Action inbox qui non ha una voce sua: è una pagina della dashboard.
+const isCurrentRoute = (url?: string) => voceAccesa(page.url, url, url === '/admin/dashboard' ? ['/admin/inbox'] : []);
 
 // Parent active check
 const isParentActive = (item: NavItem) =>
@@ -245,6 +246,7 @@ const isMobileItemExpanded = (title: string) =>
                                         v-else
                                         :href="item.href"
                                         class="flex items-center gap-3 px-3 py-2 text-sm hover:bg-accent rounded-lg"
+                                        :class="isCurrentRoute(item.href) ? 'bg-accent text-accent-foreground' : ''"
                                     >
                                         <component :is="item.icon" class="h-5 w-5" />
                                         {{ item.title }}
@@ -313,7 +315,7 @@ const isMobileItemExpanded = (title: string) =>
                         <TooltipProvider>
                             <template v-for="item in rightNavItems" :key="item.title">
                                 <Tooltip :delay-duration="300"> <TooltipTrigger as-child>
-                                        <Button variant="ghost" size="icon" class="h-9 w-9 relative overflow-visible"> <span 
+                                        <Button variant="ghost" size="icon" class="h-9 w-9 relative overflow-visible" :class="!item.external && isCurrentRoute(item.href) ? 'bg-accent text-accent-foreground' : ''"> <span 
                                                 v-if="item.hasBadge" 
                                                 class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white dark:ring-neutral-950 pointer-events-none"
                                             ></span>

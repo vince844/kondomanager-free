@@ -29,7 +29,7 @@ interface Pagine { current_page: number; last_page: number; per_page: number; to
 
 interface Posizione {
     anagrafica_id: number; nome: string; immobile_id: number | null; unita: string | null;
-    ordinarie: number; straordinarie: number; precedenti: number; successivi: number; non_emesse: number; crediti: number; totale: number; anticipi: number;
+    ordinarie: number; straordinarie: number; precedenti: number; conguagli: number; successivi: number; non_emesse: number; crediti: number; totale: number; anticipi: number;
     /** Il pregresso spalmato nelle rate sta dentro le quote dell'esercizio: la riga lo segna. */
     pregresso_nella_rata: boolean;
 }
@@ -43,8 +43,9 @@ interface Credito {
 interface Posizioni {
     alla: string; finito: boolean; righe: Posizione[]; pagine: Pagine;
     totali: Omit<Posizione, 'anagrafica_id' | 'nome' | 'immobile_id' | 'unita' | 'pregresso_nella_rata'>;
-    mostra: { successivi: boolean; non_emesse: boolean; anticipi: boolean };
+    mostra: { conguagli: boolean; successivi: boolean; non_emesse: boolean; anticipi: boolean };
     riga_crediti: { crediti: number; posizioni: number; spese_anticipate: number; differenza: number };
+    conguagli_a_credito: number;
     riga_anticipi: { anticipi: number; conto: number; differenza: number };
     avvertenze: { data: string; segno: string; ordine: string; esercizio_della_rata: string; anticipi: string; riservato: string };
 }
@@ -106,10 +107,15 @@ const headerBreadcrumbs = computed(() => [
 ]);
 
 const pageGuides = [
-    { title: 'Le posizioni', description: 'Per persona e unità, quanto deve alla data: le quote dell\'esercizio, quelle degli esercizi precedenti con il pregresso, i crediti sulle rate con il segno meno. Gli anticipi sono un debito del condominio e stanno a parte.', icon: Users, colorVariant: 'blue' as const },
-    { title: 'I crediti per anzianità', description: 'Una riga per rata non pagata, con i giorni di ritardo e le due annate: l\'esercizio della scadenza e quello del piano. Lo scaduto è quello di «Rate scadute» alla stessa data.', icon: Clock, colorVariant: 'amber' as const },
-    { title: 'Dati personali', description: 'Le posizioni e i crediti dicono chi deve e quanto: sono per i condòmini e per l\'assemblea. Non vanno esposti in bacheca né girati ad altri, nemmeno in una chat.', icon: ShieldCheck, colorVariant: 'emerald' as const },
+    { title: 'Le posizioni', description: 'Per persona e unità, quanto deve alla data. I crediti sulle rate hanno il segno meno.', icon: Users, colorVariant: 'blue' as const },
+    { title: 'I crediti per anzianità', description: 'Una riga per rata non pagata, con i giorni di ritardo.', icon: Clock, colorVariant: 'amber' as const },
+    { title: 'Dati personali', description: 'Sono per i condòmini e per l\'assemblea: non vanno in bacheca, né girati ad altri.', icon: ShieldCheck, colorVariant: 'emerald' as const },
 ];
+
+/** I riquadri delle tabelle, come nelle altre schede: la riga del titolo, e le celle con lo stesso margine del titolo. */
+const RIQUADRO = 'rounded-md border bg-white dark:bg-slate-900';
+const TESTA = 'border-b bg-gray-50/50 px-4 py-3 dark:bg-slate-800/30';
+const TABELLA = 'w-full text-sm [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4 [&_tbody_tr:last-child]:border-b-0';
 </script>
 
 <template>
@@ -123,6 +129,9 @@ const pageGuides = [
                 page-title="Condòmini"
                 :page-subtitle="`${props.esercizio.nome}: posizioni e crediti per anzianità${avvertenze ? `, ${avvertenze.data}` : ''}.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -143,20 +152,21 @@ const pageGuides = [
                         </nav>
 
                         <p v-if="avvertenze" class="text-[12px] text-slate-500 dark:text-slate-400 mb-4" data-test="come-leggere">
-                            {{ avvertenze.segno }} Sono i dati di tutti i condòmini. {{ avvertenze.riservato }}
+                            {{ avvertenze.segno }}
+                            <button type="button" class="font-semibold underline underline-offset-2" data-test="come-si-legge" @click="mostraGuida = true">Come si legge</button>
+                            <span class="block" data-test="riservato">{{ avvertenze.riservato }}</span>
                         </p>
 
                         <p v-if="props.troppe" class="mb-6 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-900/20 p-3 text-[13px] text-amber-900 dark:text-amber-200" data-test="troppe">{{ props.troppe }}</p>
 
                         <!-- ═══ § 9 Le posizioni ═══ -->
-                        <div v-if="p" class="mb-10" data-test="posizioni">
-                            <div class="flex items-center justify-between mb-2">
+                        <div v-if="p" class="mb-6" :class="RIQUADRO" data-test="posizioni">
+                            <div class="flex items-center justify-between gap-3" :class="TESTA">
                                 <h2 class="text-base font-semibold text-slate-800 dark:text-slate-200">Posizioni dei condòmini</h2>
-                                <Button variant="outline" class="h-8 px-3 gap-2" data-test="stampa-posizioni" @click="stampa('gestionale.esercizi.rendiconto.condomini.posizioni.stampa')"><Printer class="w-4 h-4" /> Stampa</Button>
+                                <Button variant="outline" class="h-[30px] px-3 gap-2" data-test="stampa-posizioni" @click="stampa('gestionale.esercizi.rendiconto.condomini.posizioni.stampa')"><Printer class="w-4 h-4" /> Stampa</Button>
                             </div>
-                            <p class="text-[12px] text-slate-500 dark:text-slate-400 mb-2">{{ p.avvertenze.ordine }} {{ p.avvertenze.esercizio_della_rata }} {{ p.avvertenze.anticipi }}</p>
                             <div class="overflow-x-auto">
-                                <table class="w-full text-sm min-w-[860px]">
+                                <table class="min-w-[860px]" :class="TABELLA">
                                     <thead>
                                         <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                             <th class="text-left py-2 pr-3">Persona</th>
@@ -164,6 +174,7 @@ const pageGuides = [
                                             <th class="text-right py-2 pr-3">Ordinarie dell'esercizio</th>
                                             <th class="text-right py-2 pr-3">Straordinarie dell'esercizio</th>
                                             <th class="text-right py-2 pr-3">Esercizi precedenti</th>
+                                            <th v-if="p.mostra.conguagli" class="text-right py-2 pr-3" data-test="colonna-conguagli">Conguaglio approvato, non ancora in una rata</th>
                                             <th v-if="p.mostra.successivi" class="text-right py-2 pr-3">Esercizi successivi</th>
                                             <th v-if="p.mostra.non_emesse" class="text-right py-2 pr-3">Su rate non emesse</th>
                                             <th class="text-right py-2 pr-3">Crediti sulle rate</th>
@@ -178,13 +189,14 @@ const pageGuides = [
                                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.ordinarie) }}</td>
                                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.straordinarie) }}</td>
                                             <td class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.precedenti) }}</td>
+                                            <td v-if="p.mostra.conguagli" class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.conguagli) }}</td>
                                             <td v-if="p.mostra.successivi" class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.successivi) }}</td>
                                             <td v-if="p.mostra.non_emesse" class="py-1.5 pr-3 text-right tabular-nums">{{ cella(r.non_emesse) }}</td>
                                             <td class="py-1.5 pr-3 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{{ cella(r.crediti) }}</td>
                                             <td class="py-1.5 pr-3 text-right tabular-nums font-semibold">{{ euro(r.totale) }}</td>
                                             <td v-if="p.mostra.anticipi" class="py-1.5 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{{ cella(r.anticipi) }}</td>
                                         </tr>
-                                        <tr v-if="p.righe.length === 0"><td colspan="10" class="py-4 text-center text-slate-400 dark:text-slate-500 italic">Nessuna posizione diversa da zero a questa data</td></tr>
+                                        <tr v-if="p.righe.length === 0"><td colspan="11" class="py-4 text-center text-slate-400 dark:text-slate-500 italic">Nessuna posizione diversa da zero a questa data</td></tr>
                                     </tbody>
                                     <tfoot>
                                         <tr class="border-t-2 border-slate-300 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-200" data-test="totali-posizioni">
@@ -192,6 +204,7 @@ const pageGuides = [
                                             <td class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.ordinarie) }}</td>
                                             <td class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.straordinarie) }}</td>
                                             <td class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.precedenti) }}</td>
+                                            <td v-if="p.mostra.conguagli" class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.conguagli) }}</td>
                                             <td v-if="p.mostra.successivi" class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.successivi) }}</td>
                                             <td v-if="p.mostra.non_emesse" class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.non_emesse) }}</td>
                                             <td class="py-2 pr-3 text-right tabular-nums">{{ euro(p.totali.crediti) }}</td>
@@ -201,38 +214,40 @@ const pageGuides = [
                                     </tfoot>
                                 </table>
                             </div>
-                            <div v-if="p.pagine.last_page > 1" class="flex gap-3 text-[12px] mt-2" data-test="pagine-posizioni">
+                            <div v-if="p.pagine.last_page > 1" class="flex gap-3 border-t px-4 py-2 text-[12px]" data-test="pagine-posizioni">
                                 <span class="text-slate-500 dark:text-slate-400">Righe {{ p.pagine.from }}–{{ p.pagine.to }} di {{ p.pagine.total }}</span>
                                 <Link v-if="p.pagine.current_page > 1" :href="hrefPagina('pagina_posizioni', p.pagine.current_page - 1)" class="underline">Precedenti</Link>
                                 <Link v-if="p.pagine.current_page < p.pagine.last_page" :href="hrefPagina('pagina_posizioni', p.pagine.current_page + 1)" class="underline">Successive</Link>
                             </div>
-                            <p class="text-[12px] text-slate-600 dark:text-slate-400 mt-3" data-test="riga-crediti">
+                            <p v-if="p.conguagli_a_credito > 0" class="border-t px-4 py-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="conguagli-a-credito">
+                                Conguagli approvati a credito dei condòmini, non ancora in un piano rate: <b>{{ euro(p.conguagli_a_credito) }}</b>. Non sono nella tabella: stanno in «Riporti da esercizi precedenti», finché un piano rate non li scala.
+                            </p>
+                            <p class="border-t px-4 pb-0.5 pt-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="riga-crediti">
                                 Crediti verso i condòmini della situazione patrimoniale {{ euro(p.riga_crediti.crediti) }} = posizioni senza gli anticipi {{ euro(p.riga_crediti.posizioni) }}
                                 + spese anticipate per singole unità, non ancora chieste {{ euro(p.riga_crediti.spese_anticipate) }}<template v-if="p.riga_crediti.differenza !== 0">; differenza <b class="text-rose-700 dark:text-rose-400">{{ euro(p.riga_crediti.differenza) }}</b></template>.
                             </p>
-                            <p class="text-[12px] text-slate-600 dark:text-slate-400" data-test="riga-anticipi">
+                            <p class="px-4 pb-2.5 text-[12px] text-slate-600 dark:text-slate-400" data-test="riga-anticipi">
                                 Anticipi ricevuti dai condòmini {{ euro(p.riga_anticipi.anticipi) }} = conto «Anticipi ricevuti dai condòmini» {{ euro(p.riga_anticipi.conto) }}<template v-if="p.riga_anticipi.differenza !== 0">; differenza <b class="text-rose-700 dark:text-rose-400">{{ euro(p.riga_anticipi.differenza) }}</b></template>.
                             </p>
                         </div>
 
                         <!-- ═══ § 10 I crediti per anzianità ═══ -->
-                        <div v-if="c" data-test="crediti">
-                            <div class="flex items-center justify-between mb-2">
+                        <div v-if="c" class="mb-6" :class="RIQUADRO" data-test="crediti">
+                            <div class="flex items-center justify-between gap-3" :class="TESTA">
                                 <h2 class="text-base font-semibold text-slate-800 dark:text-slate-200">Crediti per anzianità</h2>
-                                <Button variant="outline" class="h-8 px-3 gap-2" data-test="stampa-crediti" @click="stampa('gestionale.esercizi.rendiconto.condomini.crediti.stampa')"><Printer class="w-4 h-4" /> Stampa</Button>
+                                <Button variant="outline" class="h-[30px] px-3 gap-2" data-test="stampa-crediti" @click="stampa('gestionale.esercizi.rendiconto.condomini.crediti.stampa')"><Printer class="w-4 h-4" /> Stampa</Button>
                             </div>
-                            <p class="text-[12px] text-slate-600 dark:text-slate-400 mb-1" data-test="totali-crediti">
+                            <p class="px-4 pt-2.5 text-[12px] text-slate-600 dark:text-slate-400" data-test="totali-crediti">
                                 Rate non pagate {{ euro(c.totali.importo) }}, di cui scadute {{ euro(c.totali.scaduto) }}: 1–30 giorni {{ euro(c.totali.fasce['1_30']) }}, 31–90 giorni {{ euro(c.totali.fasce['31_90']) }},
                                 oltre 90 giorni {{ euro(c.totali.fasce.oltre_90) }}. Lo scaduto è quello di <Link :href="hrefRateScadute" class="underline">«Rate scadute» al {{ formatData(c.alla) }}</Link>.
                             </p>
-                            <p class="text-[12px] text-slate-500 dark:text-slate-400 mb-2">
+                            <p class="border-b px-4 pb-2.5 pt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
                                 {{ c.avvertenze.ordine }}
                                 <Link v-if="c.ordine === 'scaduto'" :href="hrefOrdine('persona')" class="underline" data-test="ordine">In ordine di persona</Link>
                                 <Link v-else :href="hrefOrdine('scaduto')" class="underline" data-test="ordine">In ordine di scaduto</Link>.
-                                {{ c.avvertenze.annate }} <template v-if="c.avvertenze.versato_dopo">{{ c.avvertenze.versato_dopo }}</template> {{ c.avvertenze.lettera }}
                             </p>
                             <div class="overflow-x-auto">
-                                <table class="w-full text-sm min-w-[980px]">
+                                <table class="min-w-[980px]" :class="TABELLA">
                                     <thead>
                                         <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                             <th class="text-left py-2 pr-3">Persona</th>
@@ -279,7 +294,7 @@ const pageGuides = [
                                     </tfoot>
                                 </table>
                             </div>
-                            <div v-if="c.pagine.last_page > 1" class="flex gap-3 text-[12px] mt-2" data-test="pagine-crediti">
+                            <div v-if="c.pagine.last_page > 1" class="flex gap-3 border-t px-4 py-2 text-[12px]" data-test="pagine-crediti">
                                 <span class="text-slate-500 dark:text-slate-400">Righe {{ c.pagine.from }}–{{ c.pagine.to }} di {{ c.pagine.total }}</span>
                                 <Link v-if="c.pagine.current_page > 1" :href="hrefPagina('pagina_crediti', c.pagine.current_page - 1)" class="underline">Precedenti</Link>
                                 <Link v-if="c.pagine.current_page < c.pagine.last_page" :href="hrefPagina('pagina_crediti', c.pagine.current_page + 1)" class="underline">Successive</Link>

@@ -163,8 +163,9 @@ final class AllegatoService
     /** @var array<string, array{segnalazioni: Collection<int, Segnalazione>, allegati_ids: array<int, int>, percorsi: array<int, string>}> */
     private static array $inPuliziaPerCondominio = [];
 
-    /** @var array<string, array{segnalazioni: Collection<int, Segnalazione>, comunicazioni: Collection<int, Comunicazione>, allegati_ids: array<int, int>, percorsi: array<int, string>, elementi_toccati: array<string, Segnalazione|Comunicazione>}> */
-    private static array $inPuliziaPerUtente = [];
+    // Coda 1005 (1.13.0-beta.3, decisione 1264 (3)): all'eliminazione di un utente gli allegati restano tutti, come le sue segnalazioni e comunicazioni,
+    // con autore «utente eliminato» (`documenti.created_by` va a null con la chiave esterna). Prima qui c'era la pulizia per utente, che toglieva righe
+    // e file degli allegati dei suoi elementi, anche quelli caricati dallo studio: documentazione del condominio persa senza un avviso.
 
     public function preparaPuliziaPerElemento(Segnalazione|Comunicazione $elemento): void
     {
@@ -207,106 +208,6 @@ final class AllegatoService
     {
         $this->preparaPuliziaPerElemento($elemento);
         $this->completaPuliziaPerElemento($elemento);
-    }
-
-    public function preparaPuliziaPerUtente(User $user): void
-    {
-        $key = 'user:' . $user->getKey();
-
-        $segnalazioni = Segnalazione::query()->where('created_by', $user->id)->get();
-        $comunicazioni = Comunicazione::query()->where('created_by', $user->id)->get();
-
-        $allegatiIds = [];
-        $percorsi = [];
-
-        foreach ($segnalazioni as $segnalazione) {
-            foreach ($segnalazione->allegati()->get(['id', 'path']) as $allegato) {
-                $allegatiIds[] = $allegato->id;
-                if ($allegato->path) {
-                    $percorsi[] = $allegato->path;
-                }
-            }
-        }
-
-        foreach ($comunicazioni as $comunicazione) {
-            foreach ($comunicazione->allegati()->get(['id', 'path']) as $allegato) {
-                $allegatiIds[] = $allegato->id;
-                if ($allegato->path) {
-                    $percorsi[] = $allegato->path;
-                }
-            }
-        }
-
-        $allegatiSuAltriElementi = Documento::query()
-            ->where('created_by', $user->id)
-            ->whereIn('documentable_type', [
-                (new Segnalazione)->getMorphClass(),
-                (new Comunicazione)->getMorphClass(),
-            ])
-            ->get();
-
-        $elementiToccati = [];
-        foreach ($allegatiSuAltriElementi as $allegato) {
-            $allegatiIds[] = $allegato->id;
-            if ($allegato->path) {
-                $percorsi[] = $allegato->path;
-            }
-
-            $elemento = RegoleAllegati::elementoDellAllegato($allegato);
-            if ($elemento !== null && $elemento->created_by !== $user->id) {
-                $elementiToccati[$elemento::class . ':' . $elemento->getKey()] = $elemento;
-            }
-        }
-
-        self::$inPuliziaPerUtente[$key] = [
-            'segnalazioni'     => $segnalazioni,
-            'comunicazioni'    => $comunicazioni,
-            'allegati_ids'     => array_values(array_unique($allegatiIds)),
-            'percorsi'         => array_values(array_unique($percorsi)),
-            'elementi_toccati' => $elementiToccati,
-        ];
-    }
-
-    public function completaPuliziaPerUtente(User $user): void
-    {
-        $key = 'user:' . $user->getKey();
-        if (! isset(self::$inPuliziaPerUtente[$key])) {
-            $this->preparaPuliziaPerUtente($user);
-        }
-
-        $dati = self::$inPuliziaPerUtente[$key];
-        unset(self::$inPuliziaPerUtente[$key]);
-
-        if (! empty($dati['allegati_ids'])) {
-            Documento::query()->whereIn('id', $dati['allegati_ids'])->delete();
-        }
-
-        foreach ($dati['segnalazioni'] as $segnalazione) {
-            $this->eventoService->chiudiPerElemento($segnalazione);
-        }
-
-        foreach ($dati['comunicazioni'] as $comunicazione) {
-            $this->eventoService->chiudiPerElemento($comunicazione);
-        }
-
-        foreach ($dati['elementi_toccati'] as $elemento) {
-            $this->eventoService->sincronizza($elemento);
-        }
-
-        if (! empty($dati['percorsi'])) {
-            $percorsi = $dati['percorsi'];
-            DB::afterCommit(function () use ($percorsi) {
-                foreach ($percorsi as $percorso) {
-                    $this->archivio->elimina($percorso);
-                }
-            });
-        }
-    }
-
-    public function pulisciPerUtente(User $user): void
-    {
-        $this->preparaPuliziaPerUtente($user);
-        $this->completaPuliziaPerUtente($user);
     }
 
     public function preparaPuliziaPerCondominio(Condominio $condominio): void

@@ -330,6 +330,15 @@ class EventoController extends Controller
     {
         Gate::authorize('delete', $evento);
 
+        // Coda 1027 (decisione 1279): come nella rotta dell'amministratore, un compito rimandato non si cancella, si toglie il rinvio.
+        if (($rinvio = app(\App\Services\Gestionale\RispostePromemoria::class)->togliIlRinvio($evento, $request->user())) !== null) {
+            return back()->with($this->flashSuccess(\App\Services\Gestionale\RispostePromemoria::fraseDelRinvioTolto($rinvio)));
+        }
+        // La finestra prometteva solo il rinvio (`solo_rinvio`), e da un'altra pagina è già stato tolto: il compito non si elimina (B3 della tappa 2b).
+        if ($request->boolean('solo_rinvio')) {
+            return back()->with($this->flashWarning(\App\Services\Gestionale\RispostePromemoria::MESSAGGIO_RINVIO_NON_C_E_PIU));
+        }
+
         $mode = $request->input('mode', 'only_this'); 
 
         if (!$evento->recurrence_id) {

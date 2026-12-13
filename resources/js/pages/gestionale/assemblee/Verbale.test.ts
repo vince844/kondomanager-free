@@ -232,6 +232,39 @@ describe('la tenuta senza rete, montata nella pagina', () => {
         expect(editor.getText()).not.toContain('Una frase scritta adesso.');
     });
 
+    test('M2: dopo un rifiuto il testo del server non prende il posto di quello scritto; la frase dopo ci si scrive sopra; «Togli» (con la conferma della sala) rimette il testo del server', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+        let rifiuta = true;
+        rete.post.mockImplementation((u: string, corpo: { gesti?: { gesto: string; dati: { parte: string } }[] }) => (String(u).endsWith('/il-verbale/gesti')
+            ? Promise.resolve({ data: { ora_del_server: '2026-12-15T20:30:00Z', risposte: (corpo.gesti ?? []).map((g) => (rifiuta
+                ? { gesto: g.gesto, tipo: 'testo', esito: 'rifiutato', messaggio: 'Il testo del verbale non è nella forma dell\'editor.' }
+                : { gesto: g.gesto, tipo: 'testo', esito: 'applicato', messaggio: null, verbale_id: 7, parte: g.dati.parte, revisione: 5, impronta: 'x', versione: null })) } })
+            : Promise.resolve({ data: {} })));
+        const pg = await monta(pagina(verbale({ cifre: [] })));
+        await vi.advanceTimersByTimeAsync(50);
+        const editor = (pg.findComponent({ name: 'EditorDelVerbale' }).vm as unknown as { editor: { commands: { insertContent: (t: string) => void }; getText: () => string } }).editor;
+        editor.commands.insertContent('Rossi vota contro e lo fa scrivere. ');
+        await vi.advanceTimersByTimeAsync(PAUSA + 500);
+        await flushPromises();
+        expect(pg.find('[data-testid="testo-non-accettato"]').exists()).toBe(true);
+        // Il server ha ancora il testo di prima, ma l'editor tiene la frase di Rossi.
+        expect(editor.getText()).toContain('Rossi vota contro e lo fa scrivere.');
+        rifiuta = false;
+        editor.commands.insertContent('Alle 21 si chiude. ');
+        await vi.advanceTimersByTimeAsync(PAUSA + 500);
+        await flushPromises();
+        expect(editor.getText()).toContain('Rossi vota contro e lo fa scrivere.');
+        expect(editor.getText()).toContain('Alle 21 si chiude.');
+
+        // «Togli» chiede prima, come nella sala; «Tienilo» lascia tutto com'è.
+        await pg.find('[data-testid="togli"]').trigger('click');
+        expect(testo()).toContain('Si toglie da questo computer, e non si rimanda più.');
+        await pg.find('[data-testid="togli-conferma"]').trigger('click');
+        await vi.advanceTimersByTimeAsync(100);
+        await flushPromises();
+        expect(pg.find('[data-testid="testo-non-accettato"]').exists()).toBe(false);
+    });
+
     test('«Stampa la bozza» senza rete non stampa il testo del server: aspetta che il testo scritto qui arrivi', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
         rete.post.mockImplementation((u: string) => (String(u).endsWith('/il-verbale/gesti') ? senzaRete() : Promise.resolve({ data: new Blob(['%PDF']) })));

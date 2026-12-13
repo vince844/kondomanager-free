@@ -168,6 +168,8 @@ const isCollegaModalOpen = ref(false);
 const isScollegaModalOpen = ref(false);
 const fatturaScelta = ref<number | null>(null);
 const rettificabili = useFattureRettificabili();
+// Qui e non nel template: con il tipo scritto dentro l'attributo il controllo dei tipi si fermava a questa riga (Coda 895).
+const idDellaCandidata = (candidata: { id: number }) => candidata.id;
 const scelta = computed(() => statoScelta(rettificabili.candidate.value, fatturaScelta.value));
 
 const apriCollega = () => {
@@ -590,7 +592,7 @@ const vaiAgliAllegati = () => {
                   v-model="fatturaScelta"
                   :options="rettificabili.candidate.value"
                   :get-option-label="etichettaCandidata"
-                  :reduce="(c: { id: number }) => c.id"
+                  :reduce="idDellaCandidata"
                   :clearable="false"
                   :searchable="rettificabili.candidate.value.length > 8"
                   placeholder="Scegli la fattura"

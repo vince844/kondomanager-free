@@ -18,8 +18,6 @@ import { quando } from '@/lib/gestionale/lettere/lettere';
 import { frasePerErrore } from '@/lib/gestionale/incassi/ricevute';
 import { inCodaDaUnOra, type FermeNelRegistro } from '@/lib/coda/emailFerme';
 
-export type Scelta = 'tutte' | 'a_debito' | 'con_email';
-
 export interface RigaDellInvio { id: number; destinatario: string | null; tipo: string | null; stato: string; quando: string; errore: string | null }
 
 export interface UltimoInvio {

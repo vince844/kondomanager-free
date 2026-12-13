@@ -23,16 +23,17 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { comeRisultato } from '@/lib/gestionale/rendiconto/risultato';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { CheckCircle2, XCircle, AlertTriangle, CircleDashed, FileDown, ListChecks, Scale, Landmark, Receipt, Users } from 'lucide-vue-next';
+import { CheckCircle2, XCircle, AlertTriangle, CircleDashed, Info, FileDown, ListChecks, Scale, Landmark, Receipt, Users } from 'lucide-vue-next';
 import type { Building } from '@/types/buildings';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 import type { Flash } from '@/types/flash';
 
 // «non_calcolato»: un controllo del conguaglio che la richiesta non ha calcolato (senza la sua lettura), o la banca senza l'estratto scritto.
-type Esito = 'quadra' | 'non_quadra' | 'segnalazione' | 'non_calcolato';
+type Esito = 'quadra' | 'non_quadra' | 'segnalazione' | 'non_calcolato' | 'per_sapere';
 interface Sintesi {
     esercizio: { id: number; nome: string; dal: string; al: string };
-    stato: { finito: boolean; alla: string; frase: string };
+    /** `frase_stampa`: la stessa cosa in breve, come nel frontespizio del fascicolo; quella lunga la spiega la guida. */
+    stato: { finito: boolean; alla: string; frase: string; frase_stampa: string };
     esito: { tornano: number; non_tornano: number; da_leggere: number; frase: string; riga_fissa: string; righe: { id: string; nome: string; esito: Esito }[] };
     riquadri: {
         deliberato: { deliberato: number | null; preventivo: number | null; solo_ordinarie: boolean; ricostruito?: boolean };
@@ -43,6 +44,9 @@ interface Sintesi {
         conguaglio?: {
             cifre: { a: number; personali: number; b: number; conguaglio: number; saldo: number; non_disponibili: number; non_attribuite?: number } | null;
             frase: string; data?: { frase: string };
+            /** Le gestioni in corso, che il conguaglio non conta, e quelle finite qui che contano anche gli anni prima: dicono perché le spese non sono i costi. */
+            in_corso?: string | null;
+            anni_prima?: string | null;
             /** Le spese che nessuno paga, con la loro cifra: costi = spese divise + non attribuite + fuori dai capitoli. */
             non_attribuite?: string | null;
             non_disponibili?: string | null;
@@ -89,9 +93,9 @@ const fraseBase = (c: Sintesi['riquadri']['costi']) => c.base === 'deliberato_vo
 /** La percentuale dai millesimi, con il segno a parte: −5 ‰ è «-0,5 %», non «0,5 %». */
 const percentuale = (permille: number | null) => (permille === null ? null : `${permille < 0 ? '-' : ''}${Math.trunc(Math.abs(permille) / 10)},${Math.abs(permille) % 10} %`);
 
-const coloreEsito = (e: Esito) => ({ quadra: 'text-emerald-700 dark:text-emerald-400', non_quadra: 'text-rose-700 dark:text-rose-400', segnalazione: 'text-amber-700 dark:text-amber-400', non_calcolato: 'text-slate-500 dark:text-slate-400' }[e]);
-const iconaEsito = (e: Esito) => ({ quadra: CheckCircle2, non_quadra: XCircle, segnalazione: AlertTriangle, non_calcolato: CircleDashed }[e]);
-const testoEsito = (e: Esito) => ({ quadra: 'torna', non_quadra: 'non torna', segnalazione: 'da leggere', non_calcolato: 'non calcolato' }[e]);
+const coloreEsito = (e: Esito) => ({ quadra: 'text-emerald-700 dark:text-emerald-400', non_quadra: 'text-rose-700 dark:text-rose-400', segnalazione: 'text-amber-700 dark:text-amber-400', per_sapere: 'text-sky-700 dark:text-sky-400', non_calcolato: 'text-slate-500 dark:text-slate-400' }[e]);
+const iconaEsito = (e: Esito) => ({ quadra: CheckCircle2, non_quadra: XCircle, segnalazione: AlertTriangle, per_sapere: Info, non_calcolato: CircleDashed }[e]);
+const testoEsito = (e: Esito) => ({ quadra: 'torna', non_quadra: 'non torna', segnalazione: 'da leggere', per_sapere: 'per sapere', non_calcolato: 'non calcolato' }[e]);
 const hrefControllo = (id: string) => `${generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto/controlli', base)}#controllo-${id}`;
 const hrefCommissioni = generatePath('gestionale/:condominio/esercizi/:esercizio/commissioni-senza-voce', base);
 const hrefRiepilogo = generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto/riepilogo-finanziario', base);
@@ -145,9 +149,9 @@ const headerBreadcrumbs = computed(() => [
 ]);
 
 const pageGuides = [
-    { title: 'Il rendiconto in una pagina', description: 'In alto l\'esito dei controlli, poi quattro numeri e il prospetto della gestione. Ogni numero viene da una scheda: il riepilogo finanziario, la situazione patrimoniale, i controlli. Con più gestioni qui sono sommate.', icon: Scale, colorVariant: 'blue' as const },
-    { title: 'I controlli, con i numeri veri', description: 'Dicono se i numeri del programma tornano fra loro; non dicono che ogni fattura e ogni entrata è stata registrata. Il saldo registrato si confronta con quello che dice la banca solo se lo scrivi nella nota sintetica, come lo leggi sull\'estratto conto che ti manda la banca.', icon: ListChecks, colorVariant: 'amber' as const },
-    { title: 'Il fascicolo per l\'assemblea', description: '«Scarica il fascicolo» mette le schede in un PDF solo, con il frontespizio e l\'indice, sempre nello stesso ordine: la nota sintetica, riepilogo, situazione patrimoniale, cassa, condòmini, conguaglio, registro, controlli. Le parti si scelgono con le spunte, e la scelta resta in questo browser. «Ferma per l\'assemblea», in fondo alla pagina, conserva le cifre e il PDF con le stesse parti; dopo l\'assemblea si registra l\'approvazione.', icon: FileDown, colorVariant: 'emerald' as const },
+    { title: 'Il rendiconto in una pagina', description: 'L\'esito dei controlli, quattro numeri e il prospetto della gestione. Ogni numero viene da una scheda.', icon: Scale, colorVariant: 'blue' as const },
+    { title: 'I controlli, con i numeri veri', description: 'Dicono se i numeri tornano fra loro, non che ogni fattura e ogni entrata è stata registrata.', icon: ListChecks, colorVariant: 'amber' as const },
+    { title: 'Il fascicolo per l\'assemblea', description: 'Le schede in un PDF solo, con il frontespizio e l\'indice. Le parti le scegli tu.', icon: FileDown, colorVariant: 'emerald' as const },
 ];
 </script>
 
@@ -160,8 +164,11 @@ const pageGuides = [
                 text-guide-title="Guida"
                 @open-text-guide="mostraGuida = true"
                 page-title="Rendiconto"
-                :page-subtitle="`${s.esercizio.nome} · ${s.stato.frase}`"
+                :page-subtitle="`${s.esercizio.nome} · ${s.stato.frase_stampa}`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -171,7 +178,7 @@ const pageGuides = [
                 <template #actions>
                     <Popover>
                         <PopoverTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 gap-2" data-test="apri-fascicolo"><FileDown class="w-4 h-4" /> Scarica il fascicolo</Button>
+                            <Button variant="outline" class="h-8 px-3 gap-2 rounded-lg text-xs shadow-sm" data-test="apri-fascicolo"><FileDown class="w-3.5 h-3.5" /> Scarica il fascicolo</Button>
                         </PopoverTrigger>
                         <PopoverContent align="end" class="w-80 text-[12px] space-y-2">
                             <div class="font-semibold text-slate-800 dark:text-slate-200">Le parti del fascicolo</div>
@@ -259,7 +266,9 @@ const pageGuides = [
                             </div>
                             <template v-if="s.riquadri.conguaglio.cifre">
                                 <div class="text-lg font-bold tabular-nums">{{ conSegno(s.riquadri.conguaglio.cifre.conguaglio) }}</div>
-                                <div class="text-[11px] text-slate-500 dark:text-slate-400">spese dell'esercizio {{ euro(s.riquadri.conguaglio.cifre.a) }} + spese personali non chieste {{ euro(s.riquadri.conguaglio.cifre.personali) }} − quote dei piani {{ euro(s.riquadri.conguaglio.cifre.b) }}</div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ s.riquadri.conguaglio.in_corso || s.riquadri.conguaglio.anni_prima ? 'spese' : 'spese dell\'esercizio' }} {{ euro(s.riquadri.conguaglio.cifre.a) }} + spese personali non chieste {{ euro(s.riquadri.conguaglio.cifre.personali) }} − quote dei piani {{ euro(s.riquadri.conguaglio.cifre.b) }}</div>
+                                <div v-if="s.riquadri.conguaglio.in_corso" class="text-[11px] text-slate-700 dark:text-slate-300" data-test="riquadro-conguaglio-in-corso">{{ s.riquadri.conguaglio.in_corso }}</div>
+                                <div v-if="s.riquadri.conguaglio.anni_prima" class="text-[11px] text-slate-700 dark:text-slate-300" data-test="riquadro-conguaglio-anni-prima">{{ s.riquadri.conguaglio.anni_prima }}</div>
                                 <div v-if="s.riquadri.conguaglio.non_disponibili" class="text-[11px] text-slate-500 dark:text-slate-400" data-test="riquadro-conguaglio-non-disponibili">{{ s.riquadri.conguaglio.non_disponibili }}</div>
                                 <div v-if="s.riquadri.conguaglio.non_attribuite" class="text-[11px] text-amber-800 dark:text-amber-300" data-test="riquadro-conguaglio-non-attribuite">{{ s.riquadri.conguaglio.non_attribuite }}</div>
                                 <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ s.riquadri.conguaglio.frase }} {{ s.riquadri.conguaglio.data?.frase }}</div>

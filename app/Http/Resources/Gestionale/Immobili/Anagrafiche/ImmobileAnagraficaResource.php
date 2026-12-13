@@ -33,8 +33,10 @@ class ImmobileAnagraficaResource extends JsonResource
         // ciascuna. Trovato dalla revisione avversariale.
         //
         // `relationLoaded()` è la domanda che si voleva porre, e restituisce un booleano vero.
-        $saldo = $this->relationLoaded('saldi')
-            ? $this->saldi->first()
+        // 1.13.0-beta.3: le righe si sommano. Con il riporto di una chiusura la persona ha più di una riga sulla stessa unità, e la prima sola
+        // mostrerebbe una cifra che non è quella che deve.
+        $saldo = $this->relationLoaded('saldi') && $this->saldi->isNotEmpty()
+            ? (object) ['saldo_iniziale' => (int) $this->saldi->sum('saldo_iniziale'), 'saldo_finale' => (int) $this->saldi->sum('saldo_finale')]
             : null;
 
         return [

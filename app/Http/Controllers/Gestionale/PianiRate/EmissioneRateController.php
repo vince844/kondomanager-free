@@ -139,7 +139,10 @@ class EmissioneRateController extends Controller
                 'rate_ids.*' => ['integer', \Illuminate\Validation\Rule::exists('rate', 'id')->where('piano_rate_id', $pianoRate->id)],
                 'data_emissione' => 'required|date',
                 'descrizione_personalizzata' => 'nullable|string|max:255',
-                'invia_notifiche' => 'boolean' // Validazione del nuovo interruttore
+                'invia_notifiche' => 'boolean', // Validazione del nuovo interruttore
+                // Decisione 1311: le persone di cui si scala l'acconto dalle rate (la casella spuntata nella finestra); senza, l'acconto resta com'è.
+                'acconti_da_scalare' => 'nullable|array',
+                'acconti_da_scalare.*' => 'integer',
             ], self::FRASI_DELLA_RICHIESTA);
         } catch (ValidationException $e) {
             // Gli errori tornano dove tornano i rifiuti: dalla finestra della tesoreria alla dashboard, dalla pagina del piano alla pagina di prima.
@@ -217,10 +220,12 @@ class EmissioneRateController extends Controller
         $rateFerme = [];
         $restanoEmesse = [];
         $presiPrima = [];
+        $quoteRiportate = [];
+        $rateRiportate = [];
 
         try {
             // Gesto 2 del registro delle modifiche: l'emissione è una riga sola, con le scritture contate nel lotto.
-            RegistroModifiche::durante(GestiDelRegistro::emissione($pianoRate), function () use ($request, $condominio, $pianoRate, $esercizio, $contoCrediti, $contoGestione, $contoPassateGestioni, $inviaNotifiche, &$aGiornale, &$senzaQuote, &$creditoUsato, &$giaEmesse, &$quoteFerme, &$rateFerme, &$restanoEmesse, &$presiPrima) {
+            RegistroModifiche::durante(GestiDelRegistro::emissione($pianoRate), function () use ($request, $condominio, $pianoRate, $esercizio, $contoCrediti, $contoGestione, $contoPassateGestioni, $inviaNotifiche, &$aGiornale, &$senzaQuote, &$creditoUsato, &$giaEmesse, &$quoteFerme, &$rateFerme, &$restanoEmesse, &$presiPrima, &$quoteRiportate, &$rateRiportate) {
                 
                 // Le quote delle rate si bloccano come PRIMA istruzione: la scrittura va intestata al titolare di adesso, e
                 // i promemoria del portale riscritti più sotto con gli importi di adesso. Un passaggio che riassegna le bozze,
@@ -230,7 +235,7 @@ class EmissioneRateController extends Controller
                 // registrazione blocca quota e rata insieme, e l'ordine inverso incrocerebbe le due operazioni.
                 DB::table('rate_quote')->whereIn('rata_id', (array) $request->rate_ids)->lockForUpdate()->pluck('id');
 
-                $rateSelezionate = Rata::with('rateQuote.anagrafica:id,nome')
+                $rateSelezionate = Rata::with(['rateQuote.anagrafica:id,nome', 'rateQuote.chiusura.nuovoEsercizio'])
                     ->where('piano_rate_id', $pianoRate->id)
                     ->whereIn('id', $request->rate_ids)
                     ->get();
@@ -262,7 +267,18 @@ class EmissioneRateController extends Controller
                     foreach ($ferme as $q) {
                         $quoteFerme[] = ['nome' => $q->anagrafica?->nome ?? 'un condòmino', 'rata' => (int) $rata->numero_rata, 'zero' => (int) $q->importo === 0];
                     }
-                    $daEmettere = $rata->rateQuote->reject(fn (RataQuote $q) => $ferme->contains('id', $q->id))->values();
+                    // 1.13.0-beta.3: una quota che la chiusura dell'esercizio ha portato nel nuovo non va a giornale, come una ferma: il suo DARE c'è già, o
+                    // il conguaglio la conta come chiesta. Si salta nello stesso punto e l'esito lo dice.
+                    $riportate = $rata->rateQuote->filter(fn (RataQuote $q) => $q->riportata());
+                    foreach ($riportate as $q) {
+                        $quoteRiportate[] = ['nome' => $q->anagrafica?->nome ?? 'un condòmino', 'rata' => (int) $rata->numero_rata, 'dove' => $q->riportataNel()];
+                    }
+                    $daEmettere = $rata->rateQuote->reject(fn (RataQuote $q) => $ferme->contains('id', $q->id) || $q->riportata())->values();
+                    if ($riportate->isNotEmpty() && $daEmettere->isEmpty()) {
+                        // Nella rata non resta niente da portare a giornale: si rifiuta con la sua frase, e la rata resta com'è.
+                        $rateRiportate[(int) $rata->id] = (int) $rata->numero_rata;
+                        continue;
+                    }
 
                     // La scrittura dell'emissione: la testata, le righe a nome di ogni persona, le contropartite su «Gestione rate» e «Passate
                     // gestioni» e la chiusura delle anticipazioni della spesa di una sola unità, quadrata (`ScritturaDiEmissione`, la stessa che
@@ -282,15 +298,28 @@ class EmissioneRateController extends Controller
                         } else {
                             $senzaQuote[(int) $rata->id] = (int) $rata->numero_rata;
                         }
+                        // Il conguaglio a debito di un esercizio chiuso che quel credito ha compensato è chiesto in questa rata, anche se resta in bozza (1.13.0-beta.3).
+                        \App\Services\Gestionale\Esercizi\ScrittureDiChiusura::allaRataInBozza($rata, $daEmettere, $esercizio, (string) $request->data_emissione);
                         continue;
                     }
                     $aGiornale[] = (int) $rata->id;
+
+                    // Il conguaglio di un esercizio chiuso che sta in questa rata (1.13.0-beta.3): nel giornale passa dalla chiusura alla rata, per le quote emesse.
+                    \App\Services\Gestionale\Esercizi\ScrittureDiChiusura::allEmissione($scrittura, $rata, $daEmettere);
+
+                    // Decisione 1311: l'acconto di chi ha spuntato la casella si scala dalla rata appena emessa, con una compensazione datata come l'emissione.
+                    app(\App\Services\Gestionale\ScaloDegliAcconti::class)->scala($pianoRate, $rata, $daEmettere, array_map('intval', (array) $request->input('acconti_da_scalare', [])),
+                        (int) $esercizio->id, (string) $request->data_emissione, $contoCrediti, $request->user()?->id);
 
                     // 4. I promemoria dei condòmini della rata, letti una volta per emissione (sotto, `promemoriaDelleRate`)
                     $rataId = (int) $rata->id;
                     $promemoria ??= $this->promemoriaDelleRate($rateSelezionate->pluck('id')->map(fn ($id) => (int) $id)->all());
 
-                    foreach ($promemoria->get($rataId, collect()) as $evt) {
+                    // La rata emessa prima che la coda dell'approvazione sia passata non li ha ancora: si creano qui, dove si sa se renderli visibili (Coda 873).
+                    $suoi = $promemoria->get($rataId, collect());
+                    $suoi = $suoi->concat(app(EventiRataCondomino::class)->creaQuelliCheMancano($pianoRate, $rata, $condominio, (int) $request->user()->id, $suoi));
+
+                    foreach ($suoi as $evt) {
                         $meta = $evt->meta;
                         $meta['is_emitted'] = true;
                         $meta['is_published'] = $inviaNotifiche; 
@@ -330,7 +359,7 @@ class EmissioneRateController extends Controller
 
             InboxService::clearAdminCache();
 
-            $esito = $this->esitoEmissione(count($aGiornale), $senzaQuote, $giaEmesse, $restanoEmesse, $presiPrima, $quoteFerme, $rateFerme, $creditoUsato);
+            $esito = $this->esitoEmissione(count($aGiornale), $senzaQuote, $giaEmesse, $restanoEmesse, $presiPrima, $quoteFerme, $rateFerme, $creditoUsato, $quoteRiportate, $rateRiportate);
 
             $msg = $aGiornale === [] ? $esito['testo'] : ($inviaNotifiche
                 ? 'Rate emesse: i condòmini le vedono nel portale.'
@@ -537,9 +566,11 @@ class EmissioneRateController extends Controller
      * @param list<array{nome: string, rata: int, zero: bool}> $quoteFerme le quote a credito, o a zero, senza il dettaglio del calcolo
      * @param array<int, int> $rateFerme le rate fatte solo di quote ferme, rimaste in bozza
      * @param array<int, int> $creditoUsato le rate senza niente da portare perché il loro credito è già uscito tutto
+     * @param list<array{nome: string, rata: int, dove: ?string}> $quoteRiportate le quote che la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3)
+     * @param array<int, int> $rateRiportate le rate fatte solo di quote riportate: non si emettono
      * @return array{titolo: string, testo: string}
      */
-    private function esitoEmissione(int $emesse, array $senzaQuote, array $giaEmesse = [], array $restanoEmesse = [], array $presiPrima = [], array $quoteFerme = [], array $rateFerme = [], array $creditoUsato = []): array
+    private function esitoEmissione(int $emesse, array $senzaQuote, array $giaEmesse = [], array $restanoEmesse = [], array $presiPrima = [], array $quoteFerme = [], array $rateFerme = [], array $creditoUsato = [], array $quoteRiportate = [], array $rateRiportate = []): array
     {
         $frasi = [];
         if ($emesse > 0) {
@@ -574,6 +605,10 @@ class EmissioneRateController extends Controller
             }
         }
 
+        if ($quoteRiportate !== []) {
+            $frasi[] = self::fraseQuoteRiportate($quoteRiportate, $rateRiportate);
+        }
+
         if ($restanoEmesse !== []) {
             $numeri = collect($restanoEmesse)->sort()->values();
             $una = $numeri->count() === 1;
@@ -588,9 +623,39 @@ class EmissioneRateController extends Controller
                 $una ? 'emetterla' : 'emetterle');
         }
 
-        $fuori = $senzaQuote === [] && $creditoUsato === [] && $rateFerme === [] && $restanoEmesse === [];
+        $fuori = $senzaQuote === [] && $creditoUsato === [] && $rateFerme === [] && $restanoEmesse === [] && $rateRiportate === [];
 
         return ['titolo' => match (true) { $emesse > 0 => 'Emissione completata', $fuori && $giaEmesse !== [] => 'Rate già emesse', default => 'Nessuna rata emessa' }, 'testo' => implode(' ', $frasi)];
+    }
+
+    /**
+     * La frase delle quote riportate dalla chiusura dell'esercizio (1.13.0-beta.3): chi, su quale rata e dove sono andate, e che cosa se ne fa. Una rata
+     * fatta solo di quote riportate non si emette e resta com'è.
+     *
+     * @param list<array{nome: string, rata: int, dove: ?string}> $quoteRiportate
+     * @param array<int, int> $rateRiportate
+     */
+    private static function fraseQuoteRiportate(array $quoteRiportate, array $rateRiportate): string
+    {
+        $tutte = collect($quoteRiportate);
+        $una = $tutte->count() === 1;
+        $dove = $tutte->pluck('dove')->filter()->unique()->values();
+        $nel = $dove->count() === 1 ? 'nel ' . $dove[0] : 'nel nuovo esercizio';
+        $chi = $tutte->groupBy('nome')->map(function ($sue, $nome) {
+            $numeri = $sue->pluck('rata')->unique()->sort()->values();
+
+            return 'di ' . $nome . ($numeri->count() === 1 ? " sulla rata {$numeri[0]}" : ' sulle rate ' . $numeri->join(', ', ' e '));
+        })->values()->join(' e ');
+        $frase = sprintf('%s %s %s stat%s riportat%s %s dalla chiusura dell\'esercizio: non va%s a giornale, perché il suo importo è già nel conguaglio o nel saldo.',
+            $una ? 'La quota' : 'Le quote', $chi, $una ? 'è' : 'sono', $una ? 'a' : 'e', $una ? 'a' : 'e', $nel, $una ? '' : 'nno');
+        if ($rateRiportate !== []) {
+            $numeri = collect($rateRiportate)->sort()->values();
+            $frase .= $numeri->count() === 1
+                ? " La rata {$numeri[0]} non è stata emessa: non le resta niente da portare a giornale."
+                : ' Le rate ' . $numeri->join(', ', ' e ') . ' non sono state emesse: non resta loro niente da portare a giornale.';
+        }
+
+        return $frase;
     }
 
     /**
@@ -648,8 +713,7 @@ class EmissioneRateController extends Controller
 
     /**
      * I promemoria dei condòmini delle rate date, raggruppati per rata: una lettura sola per emissione. Il legame con la rata sta nel JSON
-     * dell'evento, senza indice, e una lettura per rata in un condominio con dodici rate le ripeteva tutte; il numero può essere scritto
-     * come numero o come testo, e si cercano tutti e due.
+     * dell'evento, senza indice, e una lettura per rata in un condominio con dodici rate le ripeteva tutte.
      *
      * @param list<int> $rateIds
      * @return \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, Evento>>
@@ -660,10 +724,7 @@ class EmissioneRateController extends Controller
             return collect();
         }
 
-        return Evento::where('tipo', EventoTipo::SCADENZA_RATA_CONDOMINO->value)
-            ->where(fn ($q) => $q->whereIn('meta->context->rata_id', $rateIds)
-                ->orWhereIn('meta->context->rata_id', array_map('strval', $rateIds)))
-            ->get()
+        return EventiRataCondomino::delleRate($rateIds)->with('anagrafiche:id')->get()
             ->groupBy(fn (Evento $e) => (int) ($e->meta['context']['rata_id'] ?? 0));
     }
 
@@ -721,6 +782,18 @@ class EmissioneRateController extends Controller
     }
 
     /**
+     * Le persone con un acconto nella gestione del piano, per le rate scelte (`rate_ids`): una riga per persona, con l'acconto, la data del versamento, quanto
+     * chiedono le sue rate e quanto resta dopo lo scalo. La finestra dell'emissione le mostra con la casella già spuntata (decisione 1311).
+     */
+    public function accontiDaScalare(Request $request, Condominio $condominio, PianoRate $pianoRate)
+    {
+        abort_unless((int) $pianoRate->condominio_id === (int) $condominio->id, 404);
+        $rateIds = array_values(array_filter(array_map('intval', (array) $request->input('rate_ids', []))));
+
+        return response()->json(['persone' => $rateIds === [] ? [] : app(\App\Services\Gestionale\ScaloDegliAcconti::class)->proposte($pianoRate, $rateIds)]);
+    }
+
+    /**
      * Annulla l'emissione di una singola rata.
      * Rimuove la scrittura contabile e ripristina lo stato dell'evento utente in "Bozza".
      *
@@ -758,8 +831,21 @@ class EmissioneRateController extends Controller
             return back()->with($this->flashError("L'emissione è nell'esercizio {$chiusoAllaScrittura->nomeEStato()}: non si annulla."));
         }
 
+        // 1.13.0-beta.3: una rata con una quota che la chiusura dell'esercizio ha portato nel nuovo non si annulla: le sue quote non tornano da
+        // emettere. La frase dice che cosa è successo, non «incassi» (`importo_pagato` comprende il riportato).
+        $riportata = RataQuote::where('rata_id', $rata->id)->whereNotNull('chiusura_id')->with('chiusura.nuovoEsercizio')->first();
+        if ($riportata !== null) {
+            return back()->with($this->flashError('Impossibile annullare: una quota di questa rata è stata ' . $riportata->paroleDelRiporto() . ' dalla chiusura dell\'esercizio. '
+                . 'Per annullare l\'emissione si annulla prima l\'approvazione dell\'esercizio.'));
+        }
+
+        // Decisione 1311: l'acconto scalato dalla rata non è un incasso. Se è l'unica cosa che c'è sulla rata, l'annullamento lo toglie (più sotto, nella
+        // transazione) e l'acconto torna alla persona.
+        $scaloDegliAcconti = app(\App\Services\Gestionale\ScaloDegliAcconti::class);
+        $soloScali = $scaloDegliAcconti->scaliDellaRata($rata) > 0 && $scaloDegliAcconti->soloScali($rata);
+
         // `≠ 0` e non `> 0`: una quota a credito compensata o rimborsata ha `importo_pagato` negativo (B2, S6).
-        $haPagamenti = DB::table('rate_quote')
+        $haPagamenti = ! $soloScali && DB::table('rate_quote')
             ->where('rata_id', $rata->id)
             ->where('importo_pagato', '!=', 0)
             ->exists();
@@ -837,8 +923,12 @@ class EmissioneRateController extends Controller
 
         try {
             // Gesto 2 all'indietro: le scritture tolte per sempre (righe 5–6 del contesto) sono nel lotto, mai una riga per riga di giornale.
-            RegistroModifiche::durante(GestiDelRegistro::emissioneAnnullata($pianoRate, $rata), function () use ($rata, $condominio, $pianoRate, $request, $esercizio) { 
+            RegistroModifiche::durante(GestiDelRegistro::emissioneAnnullata($pianoRate, $rata), function () use ($rata, $condominio, $pianoRate, $request, $esercizio, $soloScali, $scaloDegliAcconti) { 
                 
+                if ($soloScali) {
+                    $scaloDegliAcconti->toglieDallaRata($rata);
+                }
+
                 // 1. Sgancio e rimozione Scritture
                 $scrittureIds = $rata->rateQuote()->pluck('scrittura_contabile_id')->filter()->unique();
                 $rata->rateQuote()->update(['scrittura_contabile_id' => null]);
@@ -848,9 +938,10 @@ class EmissioneRateController extends Controller
                     // credito usato prima che la rata andasse a giornale riporta fra i crediti verso condomini la parte restituita
                     // con una scrittura figlia dell'emissione (`StornoIncassoRateAction`), che senza l'emissione non ha ragione
                     // d'essere. Lasciata lì (la chiave `scrittura_padre_id` si azzera da sola), il credito resterebbe a giornale
-                    // con la rata di nuovo in bozza.
+                    // con la rata di nuovo in bozza. E le figlie che hanno spostato sulla rata il conguaglio di un esercizio chiuso
+                    // (1.13.0-beta.3): senza la rata, torna fra i crediti della chiusura.
                     $scrittureIds = $scrittureIds->merge(ScritturaContabile::whereIn('scrittura_padre_id', $scrittureIds)
-                        ->where('tipo_movimento', 'emissione_rata')->pluck('id'))->unique()->values();
+                        ->whereIn('tipo_movimento', ['emissione_rata', 'chiusura'])->pluck('id'))->unique()->values();
                     ScritturaContabile::whereIn('id', $scrittureIds)->whereNotNull('scrittura_padre_id')->update(['scrittura_padre_id' => null]);
                     // Le cancellazioni in blocco non passano dagli eventi del modello: la guardia si chiede qui (A4).
                     \App\Services\Gestionale\Esercizi\GuardiaDegliEsercizi::controlla(ScritturaContabile::whereIn('id', $scrittureIds)->pluck('esercizio_id'),

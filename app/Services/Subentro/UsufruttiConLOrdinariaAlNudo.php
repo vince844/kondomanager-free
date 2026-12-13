@@ -50,12 +50,14 @@ class UsufruttiConLOrdinariaAlNudo
         // La voce dell'addebito è quella della riga di riparto, altrimenti quella della sua riga di fattura (`RuoloDellaVoce::idDellaRigaDiRiparto`):
         // la riga scritta dalla pagina della fattura ha la voce comune vuota, e la voce scelta resta sulla riga di fattura.
         $voci = [];
+        // Le percentuali della voce com'erano nell'esercizio del piano (Coda 956).
+        $millesimi = $piano->esercizio_id === null ? null : \App\Services\Gestionale\MillesimiDellEsercizio::per((int) $piano->esercizio_id, (int) $piano->gestione_id);
         $addebiti = DB::table('righe_riparto as rr')->leftJoin('righe_fattura as rf', 'rf.id', '=', 'rr.riga_fattura_id')
             ->where('rr.piano_rate_id', $piano->id)->where('rr.tipo', RigaRiparto::TIPO_AD_PERSONAM)
             ->where(fn ($q) => $q->whereNotNull('rr.conto_id')->orWhereNotNull('rf.conto_addebito_id'))
             ->where('rr.ruolo_risolto', RuoloAnagraficaImmobile::NUDA_PROPRIETA->value)->orderBy('rr.id')
             ->get(['rr.immobile_id', 'rr.anagrafica_id', DB::raw('COALESCE(rr.conto_id, rf.conto_addebito_id) as conto_id'), 'rr.conto_nome'])
-            ->filter(fn ($r) => ($voci[(int) $r->conto_id] ??= [RuoloDellaVoce::di((int) $r->conto_id)])[0] === RuoloAnagraficaImmobile::PROPRIETARIO)->values();
+            ->filter(fn ($r) => ($voci[(int) $r->conto_id] ??= [RuoloDellaVoce::di((int) $r->conto_id, $millesimi)])[0] === RuoloAnagraficaImmobile::PROPRIETARIO)->values();
         $nomiDelleVoci = DB::table('conti')->whereIn('id', $addebiti->pluck('conto_id')->unique()->all())->pluck('nome', 'id');
         $addebiti = $addebiti->map(function ($r) use ($nomiDelleVoci) {
             $r->conto_nome = $r->conto_nome ?? $nomiDelleVoci[(int) $r->conto_id] ?? null;

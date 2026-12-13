@@ -471,7 +471,8 @@ final class LivelloTitolarita implements LivelloImport
             return 0;
         }
 
-        $ids = array_map(fn ($i) => $i->getKey(), array_values($unita));
+        // Una volta sola: la stessa unità scritta in due file ha due chiavi, e contata due volte gonfiava l'avviso (Coda 1033).
+        $ids = array_values(array_unique(array_map(fn ($i) => $i->getKey(), array_values($unita))));
 
         $conTitolare = app(RisolutoreTitolari::class)->vincolaQuery(
             DB::table('anagrafica_immobile')->whereIn('immobile_id', $ids)

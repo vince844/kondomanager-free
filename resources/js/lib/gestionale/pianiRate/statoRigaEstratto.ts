@@ -28,6 +28,10 @@ const STATI: Record<string, StatoRigaEstratto> = {
     credito_puro: { etichetta: 'CREDITO', tono: 'blu' },
     stornata: { etichetta: 'STORNATA', tono: 'grigio' },
     stornato: { etichetta: 'STORNATA', tono: 'grigio' },
+    // Una quota che la chiusura dell'esercizio ha portato nel saldo del nuovo (1.13.0-beta.3): non è pagata.
+    riportata: { etichetta: 'RIPORTATA', tono: 'grigio' },
+    // Il versamento di chi non aveva ancora una rata nella gestione (decisione 1311): resta da scalare dalle rate.
+    acconto: { etichetta: 'ACCONTO', tono: 'ambra' },
 };
 
 /** Il bollino della riga, o null: senza stato, o con uno stato che la pagina non conosce, niente bollino. */

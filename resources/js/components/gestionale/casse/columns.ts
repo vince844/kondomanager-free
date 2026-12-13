@@ -94,7 +94,7 @@ export function getColumns(condominio: Building): ColumnDef<Cassa>[] {
             h('span', { class: 'font-semibold text-sm text-slate-900 dark:text-slate-100 leading-tight' }, cassa.nome),
             
             isPredefinito && isBanca
-              ? h('span', { class: 'inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-50/60 text-amber-600 border border-amber-200/60' }, [
+              ? h('span', { class: 'inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-50/60 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-900/60' }, [
                   h(Star, { class: 'w-2.5 h-2.5 fill-amber-500 text-amber-500 shrink-0' }),
                   'Principale'
                 ])

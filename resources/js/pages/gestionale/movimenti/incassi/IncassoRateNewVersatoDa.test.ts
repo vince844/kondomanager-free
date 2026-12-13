@@ -69,7 +69,7 @@ const quota = (anagrafica_id: number, residuo: number) => ({
 // Le scadenze di queste righe sono tutte passate; il credito «Saldo iniziale» è la rata 0.
 const riga = (id: number, padre: number, descrizione: string, residuo: number, scadenza: string) => ({
     id, rata_padre_id: padre, descrizione, residuo, importo_totale: Math.abs(residuo),
-    scadenza_human: scadenza.split('-').reverse().join('/'), scaduta: true, pregresso: descrizione.startsWith('Saldo'), gestione_id: ORDINARIA.id, gestione: ORDINARIA.nome, intestatario: 'Ugo Venditore',
+    scadenza_human: scadenza.split('-').reverse().join('/'), scaduta: true, pregresso: descrizione.startsWith('Saldo'), gestione_id: ORDINARIA.id, gestione: ORDINARIA.nome, gestione_tipo: ORDINARIA.tipo, scadenza_giorno: scadenza, intestatario: 'Ugo Venditore',
     intestatari_full: 'Ugo Venditore', unita: 'Interno 3', tipologia: 'Appartamento', is_credito: residuo < 0,
     is_emitted: true, is_published: true, dettaglio_quote: [quota(UGO, residuo)],
 });
@@ -346,7 +346,7 @@ describe('senza denaro non c\'è chi ha versato (R13)', () => {
  */
 const TETTO = { id: 7, nome: 'Tetto 2026', tipo: 'straordinaria' };
 const rigaDi = (gestione: { id: number; nome: string }, id: number, padre: number, descrizione: string, residuo: number, scadenza: string) =>
-    ({ ...riga(id, padre, descrizione, residuo, scadenza), gestione_id: gestione.id, gestione: gestione.nome });
+    ({ ...riga(id, padre, descrizione, residuo, scadenza), gestione_id: gestione.id, gestione: gestione.nome, gestione_tipo: (gestione as any).tipo ?? null });
 
 describe('S4: dal link, con «Versato da», si paga dalla rata più vecchia e non solo quella del link', () => {
     const DEBITO_UGO_4 = riga(602, 92, 'Rata n.4', 200, '2026-04-30');
@@ -407,9 +407,7 @@ describe('S5 e 30.11: il credito per gestione', () => {
         await versatoDa(wrapper, ELSA);
         await bottone(wrapper, 'Si usa adesso').trigger('click');
         await flushPromises();
-        // La gestione dell'incasso va scelta anche lei: le rate pagate sono di due gestioni (30.12).
-        form(wrapper).gestione_incasso_id = ORDINARIA.id;
-        await flushPromises();
+        // Le rate pagate sono di due gestioni: non si chiede più a quale va l'incasso.
 
         expect(wrapper.text()).toContain('Il credito passa di gestione?');
         expect(form(wrapper).credito_fra_gestioni).toBeNull();
@@ -429,42 +427,55 @@ describe('S5 e 30.11: il credito per gestione', () => {
     });
 });
 
-describe('30.12: la gestione dell\'incasso', () => {
-    test('rate di due gestioni e filtro vuoto: la gestione si sceglie, e finché manca non si conferma', async () => {
+describe('la gestione dell\'incasso, scelta dal programma (era la 30.12)', () => {
+    test('rate di due gestioni e filtro vuoto: nessuna domanda, si conferma, il filtro non parte', async () => {
         const tetto300 = rigaDi(TETTO, 901, 95, 'Tetto rata 1', 300, '2026-06-30');
         const wrapper = await apri([DEBITO_UGO, tetto300], `?prefill_anagrafica_id=${UGO}&prefill_importo=600`);
 
-        expect(wrapper.text()).toContain('Gestione dell\'incasso');
-        expect(conferma(wrapper).attributes('disabled')).toBeDefined();
-        expect(wrapper.text()).toContain('Questo incasso paga rate di più gestioni: scegli a quale gestione va.');
-        // Il filtro vuoto non è più «automatico» (T9): con rate di più gestioni la gestione si sceglie.
-        expect(wrapper.html()).toContain('placeholder="Tutte"');
-
-        form(wrapper).gestione_incasso_id = TETTO.id;
-        await flushPromises();
-
+        expect(wrapper.text()).not.toContain('Gestione dell\'incasso');
+        expect(wrapper.text()).not.toContain('scegli a quale gestione va');
         expect(conferma(wrapper).attributes('disabled')).toBeUndefined();
+        expect(form(wrapper).gestione_id).toBeNull();
+        expect(wrapper.html()).toContain('placeholder="Tutte"');
     });
 
-    test('la gestione scelta parte al server, e la proposta della parte in più la segue (30.12, 30.8)', async () => {
+    test('la proposta della rata della parte in più parte dalla gestione che riceve di più, a parità l\'ordinaria (30.8)', async () => {
+        const proposte = [rataDiElsa(705, 5, '31/05/2026', 300), rataDiElsa(731, 1, '30/09/2026', 500, TETTO)];
+
+        // € 300,00 e € 300,00: alla pari, vince l'ordinaria.
         const tetto300 = rigaDi(TETTO, 901, 95, 'Tetto rata 1', 300, '2026-06-30');
-        const wrapper = await apri([DEBITO_UGO, tetto300], `?prefill_anagrafica_id=${UGO}&prefill_importo=650`, [
-            rataDiElsa(705, 5, '31/05/2026', 300),
-            rataDiElsa(731, 1, '30/09/2026', 500, TETTO),
-        ]);
+        let wrapper = await apri([DEBITO_UGO, tetto300], `?prefill_anagrafica_id=${UGO}&prefill_importo=650`, proposte);
         await versatoDa(wrapper, ELSA);
-        expect((wrapper.vm as any).gestioneDaMandare).toBeNull();
+        expect((wrapper.vm as any).gestioneIncasso).toBe(ORDINARIA.id);
+        expect(form(wrapper).quota_parte_in_piu_id).toBe(705);
 
-        form(wrapper).gestione_incasso_id = TETTO.id;
-        await flushPromises();
-
-        expect((wrapper.vm as any).gestioneDaMandare).toBe(TETTO.id);
+        // € 300,00 e € 400,00: il tetto riceve di più, e la proposta passa alla sua rata.
+        const tetto400 = rigaDi(TETTO, 901, 95, 'Tetto rata 1', 400, '2026-06-30');
+        wrapper = await apri([DEBITO_UGO, tetto400], `?prefill_anagrafica_id=${UGO}&prefill_importo=750`, proposte);
+        await versatoDa(wrapper, ELSA);
+        expect((wrapper.vm as any).gestioneIncasso).toBe(TETTO.id);
         expect(form(wrapper).quota_parte_in_piu_id).toBe(731);
+
+        // Con il filtro vale il filtro.
+        form(wrapper).gestione_id = ORDINARIA.id;
+        await flushPromises();
+        expect((wrapper.vm as any).gestioneIncasso).toBe(ORDINARIA.id);
     });
 
-    test('denaro sull\'ordinaria e credito del tetto sulla rata del tetto: contano anche le rate del credito, si chiede (T4)', async () => {
-        // La gestione dell'incasso intesta anche la compensazione: una rata coperta solo dal credito conta come le
-        // altre. Senza «Versato da», con «Usa credito» sul credito del tetto.
+    test('la nota «passa a quella gestione» c\'è solo se la rata scelta è di una gestione che l\'incasso non paga', async () => {
+        const tetto300 = rigaDi(TETTO, 901, 95, 'Tetto rata 1', 300, '2026-06-30');
+        const proposte = [rataDiElsa(705, 5, '31/05/2026', 300), rataDiElsa(731, 1, '30/09/2026', 500, TETTO)];
+        const wrapper = await apri([DEBITO_UGO, tetto300], `?prefill_anagrafica_id=${UGO}&prefill_importo=650`, proposte);
+        await versatoDa(wrapper, ELSA);
+
+        // La rata del tetto, a mano: l'incasso paga anche il tetto, quindi non è un passaggio a un'altra gestione.
+        form(wrapper).quota_parte_in_piu_id = 731;
+        await flushPromises();
+        expect((wrapper.vm as any).parteInPiuFuoriGestione).toBe(false);
+        expect(wrapper.text()).not.toContain('la parte in più passa a quella gestione');
+    });
+
+    test('denaro sull\'ordinaria e credito del tetto sulla rata del tetto: conta anche il credito, e non si chiede niente (T4)', async () => {
         const creditoTetto = rigaDi(TETTO, 801, 94, 'Saldo iniziale tetto', -100, '2026-01-01');
         const tetto100 = rigaDi(TETTO, 901, 95, 'Tetto rata 1', 100, '2026-06-30');
         const wrapper = await apri([creditoTetto, DEBITO_UGO, tetto100], `?prefill_anagrafica_id=${UGO}&prefill_importo=300`);
@@ -475,21 +486,16 @@ describe('30.12: la gestione dell\'incasso', () => {
             { rata_id: 801, importo: -100 }, { rata_id: 601, importo: 300 }, { rata_id: 901, importo: 100 },
         ]);
         expect((wrapper.vm as any).gestioniPagate.map((g: any) => g.nome)).toEqual([ORDINARIA.nome, TETTO.nome]);
-        expect(wrapper.text()).toContain('Gestione dell\'incasso');
-        expect(wrapper.text()).toContain('Questo incasso paga rate di più gestioni: scegli a quale gestione va.');
-        expect(conferma(wrapper).attributes('disabled')).toBeDefined();
-
-        form(wrapper).gestione_incasso_id = TETTO.id;
-        await flushPromises();
-
-        expect((wrapper.vm as any).gestioneDaMandare).toBe(TETTO.id);
+        expect(wrapper.text()).not.toContain('Gestione dell\'incasso');
         expect(conferma(wrapper).attributes('disabled')).toBeUndefined();
     });
 
-    test('rate di una gestione sola: nessuna domanda', async () => {
+    test('rate di una gestione sola: nessuna domanda e nessuna striscia', async () => {
         const wrapper = await apri([DEBITO_UGO], `?prefill_anagrafica_id=${UGO}&prefill_importo=300`);
 
         expect(wrapper.text()).not.toContain('Gestione dell\'incasso');
+        expect(wrapper.find('[data-testid="striscia-gestioni"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="gestione-parte-in-piu"]').exists()).toBe(false);
         expect(conferma(wrapper).attributes('disabled')).toBeUndefined();
     });
 });
@@ -575,7 +581,6 @@ describe('T5 e T6: le scelte non restano appese', () => {
         const interruttore = wrapper.findAll('div').find((d: any) => d.classes().includes('cursor-pointer') && d.text().includes('Manuale'));
         await interruttore!.trigger('click');
         await flushPromises();
-        form(wrapper).gestione_incasso_id = ORDINARIA.id;
         await flushPromises();
 
         expect(wrapper.text()).not.toContain('Il credito passa di gestione?');

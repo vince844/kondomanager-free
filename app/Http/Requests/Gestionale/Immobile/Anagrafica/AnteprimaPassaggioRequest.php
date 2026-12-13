@@ -109,6 +109,13 @@ class AnteprimaPassaggioRequest extends FormRequest
             // (la proposta, anche senza valore) o passano agli eredi con un conguaglio nell'in corso. Fuori dalla successione tardiva l'anteprima non la legge.
             'spese_dopo_il_decesso' => ['nullable', Rule::prohibitedIf(fn () => $tipo !== 'successione'),
                 Rule::in(\App\Services\Subentro\SuccessioneTardiva::SCELTE)],
+            // Coda 1008 (decisioni 1231 (1) e 1352 (3)): nella vendita con l'atto in un esercizio che non cambia più, i giorni dopo l'atto restano a chi vende (la
+            // proposta, anche senza valore) o si pareggiano con una coppia nei saldi dell'in corso; la nota facoltativa dice perché. Fuori dalla vendita non c'è.
+            'giorni_dell_anno_chiuso' => ['nullable', Rule::prohibitedIf(fn () => $tipo !== 'vendita'), Rule::in(\App\Services\Subentro\GiorniDellAnnoChiuso::SCELTE)],
+            'giorni_dell_anno_chiuso_nota' => ['nullable', 'string', 'max:2000', Rule::prohibitedIf(fn () => $tipo !== 'vendita')],
+            // Le spese dell'anno chiuso messe «alla data» (id delle righe di scrittura): il servizio verifica che siano dell'anno, dell'ordinaria e dell'unità.
+            'giorni_alla_data' => ['nullable', 'array', Rule::prohibitedIf(fn () => $tipo !== 'vendita')],
+            'giorni_alla_data.*' => ['integer'],
             // Decisione 448: gli interessi e le spese del defunto con un pagamento segnalato dal portale e non verificato che l'amministratore passa comunque
             // agli eredi (le quote, per id); di serie restano al defunto. Il server li legge solo con l'arretrato agli eredi, fra quelli segnalati.
             'accessori_segnalati_agli_eredi' => ['nullable', 'array', Rule::prohibitedIf(fn () => $tipo !== 'successione')],
@@ -890,6 +897,8 @@ class AnteprimaPassaggioRequest extends FormRequest
             'nota_conguaglio' => 'la ragione della rinuncia al conguaglio',
             'conguaglio' => 'la scelta sul conguaglio',
             'spese_dopo_il_decesso' => 'la scelta sulle spese dopo il decesso',
+            'giorni_dell_anno_chiuso' => 'la scelta sui giorni dell\'anno chiuso',
+            'giorni_dell_anno_chiuso_nota' => 'la nota sui giorni dell\'anno chiuso',
         ];
     }
 
@@ -1387,6 +1396,10 @@ class AnteprimaPassaggioRequest extends FormRequest
             'arretrato' => $d['arretrato'] ?? null,
             'erede_di_riferimento' => ! empty($d['erede_di_riferimento']) ? Anagrafica::find((int) $d['erede_di_riferimento']) : null,
             'spese_dopo_il_decesso' => $d['tipo'] === 'successione' ? ($d['spese_dopo_il_decesso'] ?? null) : null,
+            'giorni_dell_anno_chiuso' => $d['tipo'] === 'vendita' ? ($d['giorni_dell_anno_chiuso'] ?? null) : null,
+            'giorni_alla_data' => $d['tipo'] === 'vendita' ? array_values(array_unique(array_map('intval', (array) ($d['giorni_alla_data'] ?? [])))) : [],
+            'giorni_dell_anno_chiuso_nota' => $d['tipo'] === 'vendita' && isset($d['giorni_dell_anno_chiuso_nota']) && trim((string) $d['giorni_dell_anno_chiuso_nota']) !== ''
+                ? trim((string) $d['giorni_dell_anno_chiuso_nota']) : null,
             'accessori_segnalati_agli_eredi' => $d['tipo'] === 'successione' ? array_values(array_unique(array_map('intval', $d['accessori_segnalati_agli_eredi'] ?? []))) : [],
             'accordo_del_defunto' => $d['tipo'] === 'successione' ? ($d['accordo_del_defunto'] ?? \App\Models\Gestionale\AccordoRientro::SUCCESSIONE_IN_REGOLA) : null,
             // Decisione 483: senza la scelta, null; il di serie lo mette l'anteprima, che conosce la strada dell'arretrato (anche con il legato).

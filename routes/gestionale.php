@@ -6,6 +6,7 @@
 use App\Http\Controllers\Gestionale\Controlli\ControlliPostImportController;
 use App\Http\Controllers\Gestionale\Casse\CassaController;
 use App\Http\Controllers\Gestionale\Dashboard\DashboardController;
+use App\Http\Controllers\Gestionale\Esercizi\ApprovazioneEsercizioController;
 use App\Http\Controllers\Gestionale\Esercizi\AperturaEsercizioController;
 use App\Http\Controllers\Gestionale\Esercizi\EsercizioController;
 use App\Http\Controllers\Gestionale\Gestioni\GestioneController;
@@ -62,6 +63,8 @@ use App\Http\Controllers\Gestionale\Scale\ScalaController;
 use App\Http\Controllers\Gestionale\Struttura\StrutturaController;
 use App\Http\Controllers\Gestionale\Tabelle\FetchTabelleController;
 use App\Http\Controllers\Gestionale\Tabelle\Quote\TabellaQuotaController;
+use App\Http\Controllers\Gestionale\Tabelle\DuplicaTabellaController;
+use App\Http\Controllers\Gestionale\Tabelle\TabellaConAlcuneUnitaController;
 use App\Http\Controllers\Gestionale\Tabelle\TabellaController;
 use App\Http\Middleware\EnsureCondominioHasEsercizio;
 use App\Http\Middleware\EnsureCondominioHasPianoConti;
@@ -276,6 +279,11 @@ Route::prefix('/gestionale/{condominio}')
     Route::post('casse/{cassa}/registra-apertura', [CassaController::class, 'registraApertura'])
         ->name('casse.registra-apertura');
     
+    // «Una tabella con alcune unità» (Coda 1016, decisioni 1275 e 1276): prima della risorsa, perché `tabelle/con-alcune-unita` non sia letto come una `{tabella}`.
+    Route::get('tabelle/con-alcune-unita', [TabellaConAlcuneUnitaController::class, 'dati'])->name('tabelle.con-alcune-unita.dati');
+    Route::post('tabelle/con-alcune-unita/controlla', [TabellaConAlcuneUnitaController::class, 'controlla'])->name('tabelle.con-alcune-unita.controlla');
+    Route::post('tabelle/con-alcune-unita', [TabellaConAlcuneUnitaController::class, 'store'])->name('tabelle.con-alcune-unita.store');
+
     Route::resource('tabelle', TabellaController::class)
         ->except(['show'])   // metodo mai scritto: vedi la nota su `palazzine`
         ->parameters(['tabelle' => 'tabella']);
@@ -283,6 +291,10 @@ Route::prefix('/gestionale/{condominio}')
     Route::prefix('tabelle/{tabella}')->group(function () {
         Route::get('/quote', [TabellaQuotaController::class, 'index'])->name('tabelle.quote.index');
         Route::put('/quote', [TabellaQuotaController::class, 'update'])->name('tabelle.quote.update');
+        // «Usa questi anche per il 2026» (Coda 956): i passi sono due, la finestra con le cifre e la conferma con `dal`.
+        Route::post('/usa-anche', [\App\Http\Controllers\Gestionale\Tabelle\Quote\UsaAnchePerGliAnniController::class, 'tabella'])->name('tabelle.quote.usa-anche');
+        // «Duplica tabella» (Coda 1015, decisione 1266).
+        Route::post('/duplica', DuplicaTabellaController::class)->name('tabelle.duplica');
     });
 
     // «Apri il 2027» (1.13.0-beta.2, tappa 3): la pagina a passi e il clic. Prima della risorsa, perché `esercizi/apertura` non sia letto come un
@@ -291,6 +303,26 @@ Route::prefix('/gestionale/{condominio}')
     Route::post('esercizi/apertura', [AperturaEsercizioController::class, 'store'])->name('esercizi.apertura.store');
     // Il riepilogo dell'apertura in PDF (1154), conservato con l'esercizio aperto: dall'elenco degli esercizi e dalla riga verde dopo il clic.
     Route::get('esercizi/{esercizio}/riepilogo-apertura', [AperturaEsercizioController::class, 'riepilogo'])->name('esercizi.apertura.riepilogo');
+
+    // «Approva il 2026» (1.13.0-beta.3, tappa 5): la pagina a passi, il clic e i gesti intorno; stesso permesso delle altre pagine degli esercizi.
+    Route::get('esercizi/{esercizio}/approva', [ApprovazioneEsercizioController::class, 'show'])->name('esercizi.approvazione');
+    Route::post('esercizi/{esercizio}/approva', [ApprovazioneEsercizioController::class, 'store'])->name('esercizi.approvazione.store');
+    Route::post('esercizi/{esercizio}/approva/riparto', [ApprovazioneEsercizioController::class, 'riparto'])->name('esercizi.approvazione.riparto');
+    Route::post('esercizi/{esercizio}/approva/annulla', [ApprovazioneEsercizioController::class, 'annulla'])->name('esercizi.approvazione.annulla');
+    Route::post('esercizi/{esercizio}/approva/rifai', [ApprovazioneEsercizioController::class, 'rifai'])->name('esercizi.approvazione.rifai');
+    Route::post('esercizi/{esercizio}/approva/blocca', [ApprovazioneEsercizioController::class, 'blocca'])->name('esercizi.approvazione.blocca');
+    // Le stampe conservate con l'esercizio approvato: il riepilogo della chiusura, la stampa del riporto, le rate non pagate. Il fascicolo della versione si apre
+    // dalla sua rotta (`esercizi.rendiconto.versioni.documento`).
+    Route::get('esercizi/{esercizio}/stampe-chiusura/{documento}', [ApprovazioneEsercizioController::class, 'stampa'])->whereNumber('documento')->name('esercizi.stampe-chiusura');
+    // «Manda la stampa del riporto» (dalla strada della chiusura): la finestra, l'anteprima, l'invio e il PDF delle persone scelte.
+    Route::get('esercizi/{esercizio}/stampa-riporto/opzioni', [\App\Http\Controllers\Gestionale\Esercizi\StampaDelRiportoInvioController::class, 'opzioni'])
+        ->name('esercizi.stampa-riporto.opzioni');
+    Route::post('esercizi/{esercizio}/stampa-riporto/anteprima', [\App\Http\Controllers\Gestionale\Esercizi\StampaDelRiportoInvioController::class, 'anteprima'])
+        ->name('esercizi.stampa-riporto.anteprima');
+    Route::post('esercizi/{esercizio}/stampa-riporto/invia', [\App\Http\Controllers\Gestionale\Esercizi\StampaDelRiportoInvioController::class, 'invia'])
+        ->name('esercizi.stampa-riporto.invia');
+    Route::get('esercizi/{esercizio}/stampa-riporto/pdf', [\App\Http\Controllers\Gestionale\Esercizi\StampaDelRiportoInvioController::class, 'pdf'])
+        ->name('esercizi.stampa-riporto.pdf');
 
     // «Nuovo esercizio» non c'è più (decisione 1216): il primo esercizio nasce con il condominio, l'anno dopo dal wizard, un anno passato solo
     // dall'importazione. `create` resta con il suo nome e porta al wizard del condominio; `store` non c'è.
@@ -306,6 +338,10 @@ Route::prefix('/gestionale/{condominio}')
         ]);
     // «Aggancia al 2027» (decisione 1161): dall'elenco delle gestioni di un esercizio che non è in corso, la gestione entra anche nell'esercizio in corso.
     Route::post('esercizi/{esercizio}/gestioni/{gestione}/aggancio', [GestioneController::class, 'aggancio'])->name('esercizi.gestioni.aggancio');
+    // «Chiudi i lavori» e «Riapri i lavori» di una straordinaria (Coda 1037): che cosa dicono le finestre prima del clic, e i due clic.
+    Route::get('esercizi/{esercizio}/gestioni/{gestione}/lavori', [GestioneController::class, 'lavori'])->name('esercizi.gestioni.lavori');
+    Route::post('esercizi/{esercizio}/gestioni/{gestione}/chiudi-i-lavori', [GestioneController::class, 'chiudiILavori'])->name('esercizi.gestioni.chiudi-i-lavori');
+    Route::post('esercizi/{esercizio}/gestioni/{gestione}/riapri-i-lavori', [GestioneController::class, 'riapriILavori'])->name('esercizi.gestioni.riapri-i-lavori');
     
     Route::resource('esercizi.piani-conti', PianoContiController::class)
         ->parameters([
@@ -316,6 +352,12 @@ Route::prefix('/gestionale/{condominio}')
     // Coda 680 (decisione 493 (15)): le voci di entrata con un mastro di costo passano al mastro delle entrate, su comando dell'amministratore.
     Route::post('esercizi/{esercizio}/piani-conti/{pianoConto}/voci-di-entrata', [PianoContiController::class, 'correggiVociDiEntrata'])
         ->name('esercizi.piani-conti.voci-di-entrata');
+
+    // Coda 962 (decisione 1352): «Riprendi dalle spese dell'anno prima» e il piano della differenza delle voci salite.
+    Route::post('esercizi/{esercizio}/piani-conti/{pianoConto}/riprendi-dalle-spese', \App\Http\Controllers\Gestionale\PianiConti\RiprendiDalleSpeseController::class)
+        ->name('esercizi.piani-conti.riprendi-dalle-spese');
+    Route::post('esercizi/{esercizio}/piani-conti/{pianoConto}/piano-della-differenza', \App\Http\Controllers\Gestionale\PianiConti\PianoDellaDifferenzaController::class)
+        ->name('esercizi.piani-conti.piano-della-differenza');
 
     Route::get('esercizi/{esercizio}/piani-conti/{pianoConto}/print-distinta', [PianoContiPrintController::class, 'distinta'])
         ->name('esercizi.piani-conti.print-distinta');
@@ -364,6 +406,12 @@ Route::prefix('/gestionale/{condominio}')
     Route::put('esercizi/{esercizio}/piani-conti/{pianoConto}/conti/{conto}/aggiorna-tabella/{tabella}', AggiornaTabellaController::class)
         ->name('esercizi.piani-conti.conti.aggiorna-tabella');
 
+    // «Usa questi anche per il 2026», dalla pagina della voce (Coda 956).
+    Route::post('esercizi/{esercizio}/piani-conti/{pianoConto}/conti/{conto}/usa-anche', [\App\Http\Controllers\Gestionale\Tabelle\Quote\UsaAnchePerGliAnniController::class, 'voce'])
+        ->name('esercizi.piani-conti.conti.usa-anche');
+    Route::get('esercizi/{esercizio}/piani-conti/{pianoConto}/conti/{conto}/da-quando', [\App\Http\Controllers\Gestionale\Tabelle\Quote\UsaAnchePerGliAnniController::class, 'rigaDellaVoce'])
+        ->name('esercizi.piani-conti.conti.da-quando');
+
     // Le letture di fine anno dei sottocontatori di una voce (`LettureDiFineAnno`): si leggono aprendo la voce, si scrivono e si tolgono.
     Route::get('esercizi/{esercizio}/piani-conti/{pianoConto}/conti/{conto}/letture-di-fine-anno', [LettureDiFineAnnoController::class, 'show'])
         ->name('esercizi.piani-conti.conti.letture-di-fine-anno.show');
@@ -409,6 +457,10 @@ Route::prefix('/gestionale/{condominio}')
     Route::post('/piani-rate/{pianoRate}/emetti', [EmissioneRateController::class, 'store'])
         ->name('piani-rate.emetti');
 
+    // Decisione 1311 (Coda 1042): le persone con un acconto in questa gestione, per le rate che si stanno per emettere; la finestra propone di scalarlo.
+    Route::get('/piani-rate/{pianoRate}/acconti-da-scalare', [EmissioneRateController::class, 'accontiDaScalare'])
+        ->name('piani-rate.acconti-da-scalare');
+
     // Annulla Emissione Singola Rata
     Route::delete('/piani-rate/{pianoRate}/rate/{rata}/annulla-emissione', [EmissioneRateController::class, 'destroy'])
         ->name('piani-rate.annulla-emissione');
@@ -453,9 +505,25 @@ Route::prefix('/gestionale/{condominio}')
     Route::post('/anagrafiche/{anagrafica}/rimborsi', [\App\Http\Controllers\Gestionale\Rimborsi\RimborsoCreditoController::class, 'store'])
         ->withoutScopedBindings()
         ->name('anagrafiche.rimborsi.store');
+
+    // Coda 1078: «Sposta» e «Rimborsa» l'acconto di una persona in una gestione dove non ha quote. La finestra legge i suoi dati dal GET; senza vincolo sul
+    // figlio, come il rimborso del credito: la guardia è nel controller e nella richiesta (`Anagrafica::delCondominio`).
+    Route::get('/anagrafiche/{anagrafica}/acconti/{gestione}', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'finestra'])
+        ->withoutScopedBindings()->whereNumber('gestione')
+        ->name('anagrafiche.acconti.finestra');
+    Route::post('/anagrafiche/{anagrafica}/acconti/{gestione}/sposta', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'sposta'])
+        ->withoutScopedBindings()->whereNumber('gestione')
+        ->name('anagrafiche.acconti.sposta');
+    Route::post('/anagrafiche/{anagrafica}/acconti/{gestione}/rimborsa', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'rimborsa'])
+        ->withoutScopedBindings()->whereNumber('gestione')
+        ->name('anagrafiche.acconti.rimborsa');
     
     Route::post('/esercizi/{esercizio}/piani-rate/{pianoRate}/regenerate', PianoRateGenerationController::class)
     ->name('esercizi.piani-rate.regenerate');
+
+    // Coda 1009 (decisione 1352): «Ridividi con il preventivo del nuovo anno» — l'esercizio del piano e il ricalcolo, in un gesto solo.
+    Route::post('/esercizi/{esercizio}/piani-rate/{pianoRate}/ridividi', \App\Http\Controllers\Gestionale\PianiRate\RidividiConIlPreventivoController::class)
+        ->name('esercizi.piani-rate.ridividi');
 
     // Libro Giornale — elenco scritture contabili, annidato per esercizio così
     // il dropdown esercizio di PageHeaderGuide funziona out-of-the-box.
@@ -489,6 +557,9 @@ Route::prefix('/gestionale/{condominio}')
         ->name('esercizi.rendiconto.cassa');
     Route::get('esercizi/{esercizio}/rendiconto/controlli', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoController::class, 'controlli'])
         ->name('esercizi.rendiconto.controlli');
+    // Il prospetto «chiusura e apertura» stampato da solo, con le cifre di questo momento.
+    Route::get('esercizi/{esercizio}/rendiconto/prospetto-chiusura-apertura/stampa', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoController::class, 'prospettoStampa'])
+        ->name('esercizi.rendiconto.prospetto.stampa');
     // Le possibili cause di una differenza con la banca: «Ignora» con la nota, «Riapri». Il registro sta nella nota sintetica, e lo scrive solo il programma.
     Route::post('esercizi/{esercizio}/rendiconto/controlli/banca/ignora', [\App\Http\Controllers\Gestionale\Movimenti\RendicontoBancaController::class, 'ignora'])
         ->name('esercizi.rendiconto.controlli.banca.ignora');

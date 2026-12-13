@@ -195,6 +195,37 @@ defineEmits(['update:open']);
             </div>
           </section>
 
+          <!-- «Riporta a 1000» (Coda 1016): a schema, ogni voce con la riga di codice che la prova. -->
+          <section data-guida="riporta-a-1000">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Riporta a 1000</h3>
+            <ul class="space-y-2">
+              <li class="flex gap-2"><!-- prova: resources/js/pages/gestionale/tabelle/quote/QuoteList.vue:832 «Porta i valori a 1000 in proporzione, con i decimali della tabella.» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>«Riporta a 1000», accanto a «Incolla da un foglio», porta i valori della griglia a 1000 in proporzione, con i decimali della tabella.</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/pages/gestionale/tabelle/quote/QuoteList.vue:831 «si salvano con «Salva quote»» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Non salva: i valori cambiano nella griglia e si salvano con «Salva quote».</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/lib/gestionale/tabelle/tabellaConAlcuneUnita.ts:99 «Il totale è già 1000.» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Il pulsante è spento se il totale è zero o è già 1000, e il suggerimento dice quale dei due.</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/pages/gestionale/tabelle/quote/QuoteList.vue:831 «arrotondati a interi» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se la tabella non ha decimali i valori diventano interi, e le quote possono cambiare.</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/lib/gestionale/tabelle/tabellaConAlcuneUnita.ts:332 «andrebbe a 0 e non pagherebbe niente» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se un valore maggiore di zero andrebbe a zero, la griglia non cambia e la pagina dice quale unità: aumenta i decimali della tabella o lascia i valori.</span></li>
+            </ul>
+          </section>
+
+          <!-- «Da quando valgono?» (Coda 956): a schema, ogni voce con la riga di codice che la prova. -->
+          <section data-guida="da-quando-valgono">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Da quando valgono i nuovi millesimi</h3>
+            <ul class="space-y-2">
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:827 «Da quando valgono i nuovi millesimi?» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se un esercizio già fatto ha spese su questa tabella, «Salva quote» chiede da quando valgono i nuovi millesimi.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:780 «si divide ancora» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>«Dal 2027» lascia il 2026 con i millesimi di prima. Le rate già chieste non cambiano.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:799 «È la correzione di un errore» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>«Anche per il 2026» è la correzione di un errore: il 2026 si ricalcola con i millesimi nuovi, e la finestra dice di quanto cambia il conguaglio di ogni persona.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:804 «$segnata = $consumi ||» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Per i consumi (metri cubi, kilowatt, persone) «Anche per il 2026» è già segnata, e la finestra compare anche se nessuna cifra cambia.</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/DaQuandoValgonoDialog.vue:34 «emit('annulla')» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>«Annulla» lascia tutto com'era, anche la griglia.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:835 «Un anno approvato non cambia mai.» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Un anno approvato non cambia mai.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiDellEsercizio.php:194 «public function valori» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Ogni spesa si divide con i millesimi dell'anno in cui è scritta, anche una nota di credito: scritta nel 2027 per una fattura del 2026, si divide con quelli del 2027.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:888 «dell\'anno della delibera, il » --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Un'opera straordinaria si divide tutta con i millesimi dell'anno della delibera. Finché non è conguagliata la finestra la nomina: «Dal 2027» la lascia com'è, «Anche per il 2026» la divide tutta con quelli nuovi.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:819 « ancora spese né rate.» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se l'opera non ha ancora spese né rate, «Anche per il 2026» è già segnata.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:885 «ancora la data della delibera: » --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Se l'opera non ha ancora un piano con la delibera, la scelta vale per quando la scrivi: con la delibera nel 2026 si dividerà come hai scelto.</span></li>
+              <li class="flex gap-2"><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:869 «: è già conguagliata nel » --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Un riscaldamento a cavallo di due anni, già conguagliato in un anno approvato, resta con i millesimi di prima anche con «Anche per il 2026». La finestra lo dice.</span></li>
+              <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/DaQuandoRiga.vue:76 «Usa questi anche per il» --><ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" /><span>Dopo «Dal 2027» la griglia ha una colonna «2026», in sola lettura, con i millesimi di prima; le unità diverse hanno il fondo segnato. «Nascondi il 2026» toglie la colonna e lascia la frase. «Usa questi anche per il 2026» calcola le cifre al clic e le conferma nella finestra.</span></li>
+            </ul>
+          </section>
+
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
               <AlertTriangle class="w-5 h-5 text-amber-500" />

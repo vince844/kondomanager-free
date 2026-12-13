@@ -638,6 +638,13 @@ class AnagraficaController extends Controller
             );
         }
 
+        // 1.13.0-beta.3: chi ha una riga del riporto di una chiusura non si cancella: la cascata la toglierebbe in silenzio, e le rate del nuovo
+        // esercizio perderebbero il conguaglio. La riga si toglie con «Annulla l'approvazione» o «Rifai le scelte».
+        $delRiporto = \App\Models\Saldo::where('anagrafica_id', $anagrafica->id)->whereNotNull('chiusura_id')->orderBy('id')->first();
+        if ($delRiporto !== null) {
+            return back()->with($this->flashError($anagrafica->nome . ' non si può eliminare, perché ha una riga del riporto. ' . $delRiporto->fraseDelRiporto()));
+        }
+
         // B2 (S5, inv. 19): chi compare in un passaggio di titolarità registrato non si cancella. La FK di
         // `saldi.anagrafica_id` è in cascata: sparirebbe una sola gamba della coppia di conguaglio, e lo
         // storico dell'unità perderebbe il nome (verifica S5, R3).

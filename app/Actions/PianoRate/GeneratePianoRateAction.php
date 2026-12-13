@@ -27,6 +27,7 @@ use App\Models\Esercizio;
 use App\Services\Riparto\CompetenzaDelPiano;
 use App\Services\Riparto\SpeseNegativeNelPiano;
 use App\Services\CalcoloQuoteService;
+use App\Services\Gestionale\DeliberaDellOpera;
 use App\Services\Gestionale\Inbox\IndirizzoDelCompito;
 use App\Services\Gestionale\InboxService;
 use App\Services\Gestionale\SaldoEsercizioService;
@@ -294,7 +295,11 @@ class GeneratePianoRateAction
                 ? []
                 : Tabella::whereIn('id', $tabelleIds)->pluck('nome', 'id')->toArray();
 
+            // Un'opera si divide con i millesimi dell'anno della delibera (Coda 1039): l'unità divisa dopo è ancora lì, e oggi può non avere più un titolare.
+            $dellaDelibera = DeliberaDellOpera::unitaSenzaMillesimiOggi((int) $pianoRate->gestione_id, array_values(array_map('intval', array_filter($contiIds))));
+
             $scopertiArricchiti = array_map(fn ($s) => array_merge($s, [
+                'della_delibera' => $s['immobile_id'] ? ($dellaDelibera[(int) $s['immobile_id']] ?? null) : null,
                 // Senza immobile non si inventa un'etichetta: la schermata sa già che in
                 // quel caso deve mostrare altro. «Immobile #» seguito da niente era il
                 // testo che compariva prima, ed è peggio di un campo vuoto.
@@ -963,26 +968,37 @@ class GeneratePianoRateAction
     private function riepilogaSaldiConsumati(array $saldi): array
     {
         $ids = [];
+        $aZero = [];
         $totale = 0;
 
         foreach ($saldi as $immobiliSaldi) {
             foreach ($immobiliSaldi as $dati) {
+                $suoi = array_values(array_filter(array_map(fn ($meta) => (int) ($meta['saldo_origine_id'] ?? 0), $dati['meta_storico'] ?? [])));
                 // Una coppia che si azzera (un debito e un credito che si
                 // compensano) non produce alcuna quota: GenerateRateQuotesAction
                 // la salta. Bloccare quei saldi renderebbe falsa l'invariante
                 // "intestati = finiti nelle quote" su cui poggia lo sblocco.
+                // Non quando uno dei due è il conguaglio di una chiusura (1.13.0-beta.3): nel giornale sta fra i crediti verso i condòmini finché una rata non
+                // lo prende, e qui lo prende questa, con un netto di zero (`ScrittureDiChiusura::allEmissione`).
                 if ((int) ($dati['importo'] ?? 0) === 0) {
+                    $aZero = [...$aZero, ...$suoi];
+
                     continue;
                 }
 
                 $totale += (int) $dati['importo'];
-
-                foreach ($dati['meta_storico'] ?? [] as $meta) {
-                    if (!empty($meta['saldo_origine_id'])) {
-                        $ids[] = (int) $meta['saldo_origine_id'];
-                    }
+                $ids = [...$ids, ...$suoi];
+            }
+        }
+        if ($aZero !== []) {
+            $dellaChiusura = Saldo::whereIn('id', $aZero)->whereNotNull('chiusura_id')->get(['anagrafica_id', 'immobile_id'])
+                ->map(fn (Saldo $s) => [(int) $s->anagrafica_id, (int) $s->immobile_id])->all();
+            foreach ($dellaChiusura as [$aid, $iid]) {
+                foreach ($saldi[$aid][$iid]['meta_storico'] ?? [] as $meta) {
+                    $ids[] = (int) ($meta['saldo_origine_id'] ?? 0);
                 }
             }
+            $ids = array_filter($ids);
         }
 
         return [array_values(array_unique($ids)), $totale];

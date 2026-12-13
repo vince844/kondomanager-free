@@ -71,6 +71,13 @@ class RegistroInvio extends Model
      */
     public const TIPO_FOGLIO_CONGUAGLIO = 'foglio_conguaglio';
 
+    /**
+     * La stampa del riporto di una persona per email (1.13.0-beta.3): che cosa passa dall'esercizio approvato al nuovo, con l'esercizio approvato come
+     * «documentabile». Una riga per indirizzo; le righe dello stesso invio hanno lo stesso `dati.stampa`, il PDF partito conservato, l'oggetto e il testo
+     * usati e il giorno e l'ora in cui il foglio è stato preparato ({@see \App\Services\Gestionale\InvioDellaStampaDelRiporto}).
+     */
+    public const TIPO_STAMPA_RIPORTO = 'stampa_riporto';
+
     /** Una lettera stampata o scaricata che l'amministratore ha spedito, con il canale, la data e gli estremi che ha registrato. */
     public const STATO_SPEDITA = 'spedita';
 

@@ -56,8 +56,11 @@ class StornoIncassoController extends Controller
         // (es. un giroconto) verrebbe accettato e stornato come se fosse un incasso.
         // Dalla 1.11.0-beta.31 (B2, S6) anche il rimborso di un credito passa da qui: la stessa `rettifica`
         // rovescia le righe e la pivot, e il credito torna disponibile sulla quota.
-        if (! in_array($scrittura->tipo_movimento, [TipoMovimentoContabile::INCASSO_RATA, TipoMovimentoContabile::RIMBORSO_CONDOMINO], true)) {
-            abort(403, 'Questa scrittura non è un incasso rata né un rimborso di credito: lo storno non è applicabile.');
+        // Dalla Coda 1078 (1.13.0-beta.3) anche lo spostamento di un acconto: per le rate (2a) toglie i pagamenti delle quote, per «resta acconto» (2b) rovescia
+        // S_out e la sua figlia S_in insieme. La figlia da sola non si storna: lo storno parte da S_out.
+        if (! in_array($scrittura->tipo_movimento, [TipoMovimentoContabile::INCASSO_RATA, TipoMovimentoContabile::RIMBORSO_CONDOMINO, TipoMovimentoContabile::SPOSTAMENTO_ACCONTO], true)
+            || ($scrittura->tipo_movimento === TipoMovimentoContabile::SPOSTAMENTO_ACCONTO && $scrittura->scrittura_padre_id !== null)) {
+            abort(403, 'Questa scrittura non è un incasso rata, un rimborso di credito né uno spostamento di acconto: lo storno non è applicabile.');
         }
 
         // Già stornata: «annullata», o con la sua rettifica quando sta in un esercizio approvato o bloccato, dove l'originale non si tocca (decisione 1081).
@@ -69,6 +72,8 @@ class StornoIncassoController extends Controller
 
             return back()->with($this->flashError($il !== null ? "L'incasso è già stornato il {$il}." : "L'incasso è già stornato."));
         }
+
+        $eUnoSpostamento = $scrittura->tipo_movimento === TipoMovimentoContabile::SPOSTAMENTO_ACCONTO;
 
         // La natura dello storno di un incasso la dice chi storna (decisione 217, D1), senza una risposta già scelta: senza, lo storno
         // non si fa. Lo storno di un rimborso, che passa da qui dall'estratto conto, non la chiede (decisione 218, punto 5).
@@ -99,6 +104,14 @@ class StornoIncassoController extends Controller
             $action->execute($scrittura, $condominio, $natura);
         } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException|\App\Exceptions\Gestionale\NessunEsercizioInCorsoException $e) {
             throw $e->perLaPagina();
+        } catch (\DomainException $e) {
+            return back()->with($this->flashError($e->getMessage()));
+        }
+
+        // Decisione 1311: l'acconto stornato era già scalato da una rata; lo scalo è tolto e la rata torna da pagare. Le rate toccate si riallineano come le altre.
+        foreach ($action->scaliTolti as $t) {
+            $coppie->push([$t['rata_id'], $t['persona_id'], false]);
+            $rateIds[] = $t['rata_id'];
         }
 
         // 5. AGGIORNIAMO LO SCADENZIARIO UTENTI
@@ -128,6 +141,17 @@ class StornoIncassoController extends Controller
             InboxService::clearAdminCache();
         }
 
+        if ($eUnoSpostamento) {
+            return back()->with($this->flashSuccess('Spostamento annullato: l\'acconto è tornato dov\'era' . ($rateIds === [] ? '.' : ' e le rate tornano da pagare.')));
+        }
+
+        if ($action->scaliTolti !== []) {
+            $dove = collect($action->scaliTolti)->map(fn ($t) => 'la rata ' . $t['numero_rata'] . ' del ' . \Carbon\CarbonImmutable::parse($t['data'])->format('d/m/Y')
+                . ' per ' . \App\Helpers\MoneyHelper::format($t['importo']))->implode(', ');
+
+            return back()->with($this->flashSuccess('Storno completato. L\'acconto era già scalato: lo scalo è tolto e torna da pagare ' . $dove . '.'));
+        }
+
         return back()->with($this->flashSuccess('Storno completato e scadenziario utenti aggiornato.'));
     }
 
@@ -140,17 +164,57 @@ class StornoIncassoController extends Controller
     public function anteprima(Condominio $condominio, string|int $scrittura, AvvisoStornoIncasso $avviso): JsonResponse
     {
         $scrittura = ScritturaContabile::findOrFail($scrittura);
-        if ((int) $scrittura->condominio_id !== (int) $condominio->id || $scrittura->tipo_movimento !== TipoMovimentoContabile::INCASSO_RATA) {
+        $spostamento = $scrittura->tipo_movimento === TipoMovimentoContabile::SPOSTAMENTO_ACCONTO && $scrittura->scrittura_padre_id === null;
+        if ((int) $scrittura->condominio_id !== (int) $condominio->id || ($scrittura->tipo_movimento !== TipoMovimentoContabile::INCASSO_RATA && ! $spostamento)) {
             abort(404);
         }
-        $scrittura->load(['quotePagate', 'figlie.quotePagate']);
+        $scrittura->load(['quotePagate', 'figlie.quotePagate', 'figlie.righe', 'righe']);
+
+        // Lo spostamento di un acconto (Coda 1078): nessun avviso di crediti usati, ma la frase di che cosa fa lo storno, o perché si rifiuta.
+        if ($spostamento) {
+            $rifiuto = StornoIncassoRateAction::giaStornata((int) $scrittura->id) ? null : StornoIncassoRateAction::rifiutoDelloSpostamento($scrittura);
+
+            return response()->json([
+                'voci' => [], 'frase' => null, 'ricevuta' => null,
+                'scalo' => ['frase' => $rifiuto ?? StornoIncassoRateAction::fraseDelloSpostamento($scrittura), 'blocca' => $rifiuto !== null],
+                'natura' => self::dateDelloStorno($condominio, $scrittura),
+            ]);
+        }
 
         return response()->json($avviso->perIncasso($scrittura) + [
             'ricevuta' => self::fraseDellaRicevuta($scrittura),
+            // Decisione 1311: l'acconto già scalato da una rata, e che cosa farà lo storno (o perché si rifiuta).
+            'scalo'    => self::scaloDelloStorno($scrittura),
             // Da quale data vale ognuna delle due nature, nel giorno dell'amministratore: la conferma lo scrive accanto alla scelta, e dice
             // prima di confermare se l'errore, in un esercizio chiuso, vale da oggi (decisione 217, D1).
             'natura'   => self::dateDelloStorno($condominio, $scrittura),
         ]);
+    }
+
+    /**
+     * Lo storno di un acconto già scalato da una rata toglie anche lo scalo, e la rata torna da pagare (decisione 1311): la frase che lo dice prima del
+     * clic, con lo stesso calcolo dello storno (`ScaloDegliAcconti::cheCosaTogliereLoStorno`), in sola lettura. Se la quota è stata portata nel nuovo da
+     * una chiusura, lo storno si rifiuta e la frase è quella del rifiuto, con `blocca` vero. Senza scali da toccare, o per un incasso già stornato, niente.
+     *
+     * @return array{frase: ?string, blocca: bool}
+     */
+    private static function scaloDelloStorno(ScritturaContabile $incasso): array
+    {
+        if (StornoIncassoRateAction::giaStornata((int) $incasso->id)) {
+            return ['frase' => null, 'blocca' => false];
+        }
+        $r = app(\App\Services\Gestionale\ScaloDegliAcconti::class)->cheCosaTogliereLoStorno($incasso);
+        if ($r['rifiuto'] !== null) {
+            return ['frase' => $r['rifiuto'], 'blocca' => true];
+        }
+        if ($r['tolti'] === []) {
+            return ['frase' => null, 'blocca' => false];
+        }
+        $frasi = collect($r['tolti'])->map(fn ($t) => 'L\'acconto di ' . $t['persona'] . ' è già scalato dalla rata ' . $t['numero_rata'] . ' del '
+            . \Carbon\CarbonImmutable::parse($t['data'])->format('d/m/Y') . ': con lo storno lo scalo si toglie e la rata torna da pagare per '
+            . \App\Helpers\MoneyHelper::format($t['importo']) . '.');
+
+        return ['frase' => $frasi->implode(' '), 'blocca' => false];
     }
 
     /** @return array{errore_registrazione: array{vale_dal: string, esercizio_chiuso: bool}, versamento_tornato: array{vale_dal: string}} */

@@ -39,7 +39,7 @@ final class InteressiDiMora
      *     (decisione 450), e il primo passo comincia il tratto «accordo»; `inizio_pieno` (se c'è) il primo giorno senza gli interessi già registrati: una
      *     chiave registrata fino alla data o oltre resta nella base per i suoi crediti (E5 della seconda prova della beta.12)
      * @param list<array{giorno: string, chiave: string, importo: int, causa: string}> $movimenti il debito della chiave sale (più) o scende (meno) alla
-     *     fine del giorno; la causa è una di `emissione`, `versamento`, `storno`, `credito`
+     *     fine del giorno; la causa è una di `emissione`, `versamento`, `storno`, `credito`, `riporto` (la parte portata nel saldo del nuovo esercizio)
      * @param \Closure(string): (array{tasso_e4: int, etichetta: string, fonte: string, regola_id?: ?int}|string) $tassoAl il tasso di un giorno, o la frase
      *     del perché manca; con la regola che lo dà, che il tratto conserva
      * @param list<string> $cambi i giorni in cui comincia una regola del recupero
@@ -166,7 +166,7 @@ final class InteressiDiMora
                 $causa = match (true) {
                     $daQui === $primo => 'scadenza',
                     isset($chiavi[$k]['protetto'][0]) && $daQui === self::numero((string) $chiavi[$k]['protetto'][0]['dal']) => 'accordo',
-                    isset($cause[$k]) => $cause[$k] === 'storno' ? 'storno' : ($cause[$k] === 'emissione' ? 'emissione' : 'versamento'),
+                    isset($cause[$k]) => in_array($cause[$k], ['storno', 'emissione', 'riporto'], true) ? $cause[$k] : 'versamento',
                     $cause !== [] && ! $stessoCapitale => 'credito',
                     in_array(self::data($daQui), $cambi, true) => 'regola',
                     substr(self::data($daQui), 5) === '01-01' => 'anno',

@@ -23,6 +23,8 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     router: { reload: (...a: unknown[]) => inertia.reload(...a), post: (...a: unknown[]) => inertia.post(...a) },
     usePage: () => inertia.pagina,
 }));
+const asse = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('axios', () => ({ default: { get: (...a: unknown[]) => asse.get(...a) } }));
 vi.mock('@/composables/permissions', () => ({ usePermission: () => ({ generateRoute: (nome: string) => `admin.${nome}` }) }));
 (globalThis as any).route = (nome: string, p?: Record<string, unknown>) => `/${nome}${p ? '?' + new URLSearchParams(p as Record<string, string>).toString() : ''}`;
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -46,7 +48,8 @@ const datiDellEsempio = () => ({
 });
 
 let w: VueWrapper | null = null;
-afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; inertia.reload.mockReset(); inertia.post.mockReset(); });
+afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; inertia.reload.mockReset(); inertia.post.mockReset(); asse.get.mockReset(); });
+asse.get.mockResolvedValue({ data: { persone: [] } });
 const pulito = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 const q = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 const tutti = (id: string) => [...document.body.querySelectorAll(`[data-testid="${id}"]`)] as HTMLElement[];
@@ -181,7 +184,7 @@ describe('la finestra «Emetti le rate»', () => {
         expect(inertia.post).toHaveBeenCalledTimes(1);
         const [url, dati, opzioni] = inertia.post.mock.calls[0];
         expect(url).toBe('/admin.gestionale.piani-rate.emetti?condominio=7&pianoRate=9');
-        expect(dati).toEqual({ rate_ids: [91, 92, 93], data_emissione: '2026-11-14', descrizione_personalizzata: 'Rate di novembre', invia_notifiche: false, da: 'dashboard' });
+        expect(dati).toEqual({ rate_ids: [91, 92, 93], data_emissione: '2026-11-14', descrizione_personalizzata: 'Rate di novembre', invia_notifiche: false, acconti_da_scalare: [], da: 'dashboard' });
         // La tesoreria, il messaggio, l'Inbox operativa (l'emissione toglie i compiti «Emettere la rata») e i sei mesi (le rate emesse sono debito nuovo).
         expect(opzioni).toMatchObject({ only: ['widgets', 'flash', 'inboxTasks', 'inboxSchede', 'inboxScaduti', 'seiMesi', 'compitiSeiMesi'], reset: ['inboxTasks'],
             preserveScroll: true, preserveState: true });
@@ -250,5 +253,39 @@ describe('la finestra «Emetti le rate»', () => {
         (q('chiudi-finestra') as HTMLElement).click();
         await flushPromises();
         expect(w!.emitted('update:open')).toEqual([[false]]);
+    });
+
+    describe('lo scalo dell\'acconto (decisione 1311)', () => {
+        const persona = (id: number, nome: string, acconto: number, scalato: number) => ({
+            anagrafica_id: id, nome, acconto, acconto_formattato: `€ ${acconto / 100},00`, data: '2027-04-20', data_formattata: '20/04/2027', chiede: 30000, chiede_formattato: '€ 300,00',
+            scalato, resta: 30000 - scalato, resta_formattato: `€ ${(30000 - scalato) / 100},00`,
+        });
+
+        test('chi non ha acconti non vede il riquadro', async () => {
+            await apri();
+            expect(q('acconti-da-scalare')).toBeNull();
+        });
+
+        test('il riquadro dice quante persone e quanto, una riga per persona con la casella nera già spuntata, e le caselle spuntate vanno nell\'emissione', async () => {
+            asse.get.mockResolvedValue({ data: { persone: [persona(1, 'Bianchi Luca', 20000, 20000), persona(2, 'Verdi Anna', 25000, 25000)] } });
+            await apri();
+            await flushPromises();
+            expect(pulito(q('frase-acconti')?.textContent)).toBe('2 persone hanno un acconto, € 450,00 in tutto: lo scalo dalle loro rate?');
+            const righe = tutti('riga-acconto');
+            expect(righe).toHaveLength(2);
+            expect(pulito(righe[0].textContent)).toContain('Bianchi Luca');
+            expect(pulito(righe[0].textContent)).toContain('Acconto € 200,00, versato il 20/04/2027');
+            expect(pulito(righe[0].textContent)).toContain('La rata chiede € 300,00: scalo € 200,00, restano € 100,00.');
+            expect(righe.every(spuntata)).toBe(true);
+            // Si toglie la spunta a una persona: solo l'altra va nell'emissione.
+            (righe[1].querySelector('button[role="checkbox"]') as HTMLElement).click();
+            await flushPromises();
+            (q('emetti') as HTMLButtonElement).click();
+            await flushPromises();
+            expect(inertia.post.mock.calls[0][1].acconti_da_scalare).toEqual([1]);
+            // Il server è stato chiesto per le rate spuntate del piano.
+            expect(asse.get.mock.calls[0][0]).toContain('acconti-da-scalare');
+            expect(asse.get.mock.calls[0][1].params.rate_ids).toEqual([91, 92, 93]);
+        });
     });
 });

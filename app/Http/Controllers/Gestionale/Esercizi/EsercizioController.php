@@ -16,6 +16,7 @@ use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Documenti\ArchivioDocumenti;
 use App\Services\Gestionale\Esercizi\DateDellaPrimaOrdinaria;
 use App\Services\Gestionale\Esercizi\RiepilogoDellApertura;
+use App\Services\Gestionale\Esercizi\StampeDellaChiusura;
 use App\Traits\HandleFlashMessages;
 use App\Traits\OrdinaElenco;
 use App\Traits\PaginaElenco;
@@ -90,9 +91,16 @@ class EsercizioController extends Controller
             'sovrapposizioni' => (object) \App\Support\EserciziSovrapposti::delCondominio((int) $condominio->id),
             // «Apri il 2027» (1.13.0-beta.2, tappa 3): l'etichetta, il giorno da cui si apre, se oggi si apre e la pagina; null senza un esercizio in corso.
             'apertura' => \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::pulsante($condominio),
+            // La strada della chiusura (1.13.0-beta.3, tappa 5): dove è arrivato l'esercizio da chiudere; null se non ce n'è uno. La riga verde dopo «Approva il 2026».
+            'strada_chiusura' => \App\Services\Gestionale\Esercizi\StradaDellaChiusura::per($condominio),
+            'esercizio_approvato' => session('esercizio_approvato'),
+            // Lo storico della 1309: sotto il nome dell'esercizio, quando e in quale anno il suo conguaglio è stato riportato.
+            'conguagli_portati' => (object) \App\Services\Gestionale\Esercizi\ConguaglioPortatoNelNuovo::per($condominio, collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
             // Il riepilogo dell'apertura (1154): gli esercizi della pagina che lo hanno, con l'indirizzo per scaricarlo.
             'riepiloghi' => (object) RiepilogoDellApertura::indirizzi($condominio,
                 collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
+            // Le stampe della chiusura: per esercizio della pagina, un gruppo per chiusura che ne ha, la più recente prima.
+            'stampe_chiusura' => (object) StampeDellaChiusura::perLaPagina($condominio, collect($esercizi->items())->pluck('id')->map(fn ($id) => (int) $id)->all()),
             'meta'       => [
                 'current_page' => $esercizi->currentPage(),
                 'last_page'    => $esercizi->lastPage(),
@@ -302,7 +310,8 @@ class EsercizioController extends Controller
             // Elimina solo esercizi chiusi, non ultimi e senza alcun movimento contabile.
             // Il riepilogo dell'apertura (decisione 1154) è un documento legato all'esercizio senza chiave: se ne va con lui, la riga nella stessa
             // transazione e il file dopo, quando l'eliminazione è sicura (un file tolto non torna indietro con la transazione).
-            $riepiloghi = RiepilogoDellApertura::tuttiDellEsercizio($condominio, $esercizio);
+            // Con le stampe della chiusura, conservate con l'esercizio approvato.
+            $riepiloghi = RiepilogoDellApertura::tuttiDellEsercizio($condominio, $esercizio)->merge(StampeDellaChiusura::tuttiDellEsercizio($condominio, $esercizio));
             DB::transaction(function () use ($esercizio, $riepiloghi) {
                 foreach ($riepiloghi as $riepilogo) {
                     $riepilogo->delete();

@@ -14,6 +14,7 @@ use App\Models\Esercizio;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Gestionale\ChiDellaScrittura;
+use App\Services\Gestionale\GestioniDellaScrittura;
 use App\Services\Gestionale\StatoPatrimonialeService;
 use App\Services\PDF\PdfService;
 use App\Traits\HandleFlashMessages;
@@ -68,7 +69,7 @@ class ScritturaContabileController extends Controller
 
         $query = ScritturaContabile::where('condominio_id', $condominio->id)
             ->where('esercizio_id', $esercizio->id)
-            ->with(['righe.contoContabile', 'righe.cassa', 'righe.voceSpesa', 'gestione']);
+            ->with(['righe.contoContabile', 'righe.cassa', 'righe.voceSpesa', 'gestione', ...GestioniDellaScrittura::RELAZIONI]);
 
         $this->applyFiltri($query, $request);
 
@@ -114,7 +115,10 @@ class ScritturaContabileController extends Controller
                     'id'   => $s->gestione->id,
                     'nome' => $s->gestione->nome,
                 ] : null,
-                'importo'              => (int) $totaleDare,
+                // Quanto è andato a ogni gestione quando le righe di un incasso non sono tutte dell'intestazione (vedi `GestioniDellaScrittura`); altrimenti null e vale `gestione`.
+                'gestioni'             => GestioniDellaScrittura::di($s),
+                // Coda 1059: per un incasso con interessi (e il suo storno) il denaro versato, non il dare di tutte le righe, che conta la coppia degli interessi due volte.
+                'importo'              => GestioniDellaScrittura::importoVersato($s) ?? (int) $totaleDare,
                 'is_quadrata'          => $totaleDare === $totaleAvere,
                 // ⚠️ **Coda 145 dei registri contabili, §10.1.1**: senza queste righe, la riga
                 // espandibile non ha niente da mostrare. Stessa forma di `show()` — vedi
@@ -494,6 +498,7 @@ class ScritturaContabileController extends Controller
             'righe.contoContabile',
             'righe.cassa',
             'righe.voceSpesa',
+            ...GestioniDellaScrittura::RELAZIONI,
             'padre',
             'figlie',
             ...ChiDellaScrittura::RELAZIONI,
@@ -553,6 +558,8 @@ class ScritturaContabileController extends Controller
                     'id'   => $scrittura->gestione->id,
                     'nome' => $scrittura->gestione->nome,
                 ] : null,
+                // Quanto è andato a ogni gestione quando le righe di un incasso non sono tutte dell'intestazione (vedi `GestioniDellaScrittura`); altrimenti null e vale `gestione`.
+                'gestioni' => GestioniDellaScrittura::di($scrittura),
 
                 // Righe in partita doppia — stessa forma dell'elenco, vedi self::serializzaRighe()
                 'righe' => self::serializzaRighe($scrittura->righe),

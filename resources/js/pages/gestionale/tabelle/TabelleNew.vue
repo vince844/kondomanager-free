@@ -354,7 +354,7 @@ watch(() => form.tipologia, (newVal) => {
     </div>
   </GestionaleLayout>
 
-  <TabelleGuide v-model:open="showGuide" />
+  <TabelleGuide v-model:open="showGuide" scheda="tipi" />
 
 </template>
 

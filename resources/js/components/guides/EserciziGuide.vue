@@ -10,7 +10,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * - **Gli stati:** in corso, terminato, approvato e bloccato, e che lo stato non si cambia a mano (`Esercizio.php`, gli stati; 1096 per la correzione);
  * - **Fine anno:** i cinque passi del wizard, il pulsante che si accende dal giorno dopo la fine (`AperturaDellEsercizio::pulsante`), nessun controllo
  *   che ferma, niente nel giornale (1082), «Apri gli esercizi» per più condomini;
- * - **Dopo il clic:** il riepilogo dell'apertura (1154), «Crea il piano rate del …» (1170), le dispense dei sei mesi (art. 1129 c. 9 c.c.).
+ * - **Dopo il clic:** il riepilogo dell'apertura (1154), «Le stampe della chiusura» (1185), «Crea il piano rate del …» (1170), le dispense dei sei mesi (art. 1129 c. 9 c.c.).
  *
  * L'anno è quello vero del pulsante dell'apertura («2026/2027» in un anno a cavallo); senza un esercizio in corso la guida dice «il pulsante dell'apertura».
  * Se uno di questi comportamenti cambia, la guida si corregge insieme (e la sua prova, `EserciziGuide.test.ts`).
@@ -76,6 +76,8 @@ const SCHEDE = computed<Array<{ chiave: 'stati' | 'fine' | 'dopo'; nome: string;
                 { titolo: 'Che cosa trovi', icona: FileText, frasi: [
                     '«Riepilogo dell\'apertura», sotto il nome del nuovo: il PDF di com\'erano le cose al clic.',
                     `${piano}, subito dopo il clic: già compilato, nasce con «Salva il piano».`,
+                    '«Le stampe della chiusura», sotto il nome dell\'anno approvato: riepilogo della chiusura, stampa del riporto, fascicolo della versione e rate non pagate; si aprono in una scheda nuova.',
+                    '«Approva il …» e la strada della chiusura sopra la tabella: dopo la delibera dell\'assemblea l\'esercizio diventa approvato e il conguaglio va nel nuovo; «Blocca» lo ferma per sempre.',
                     '«Dispense dei sei mesi»: la delibera che dispensa dall\'agire contro chi non paga entro sei mesi dalla fine dell\'esercizio (art. 1129 c. 9 c.c.).',
                 ] },
             ],

@@ -104,7 +104,7 @@ defineEmits(['update:open']);
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">A chi è intestato</h3>
             <p class="mb-2">Alla creazione scegli se il saldo appartiene all'unità nel suo insieme o a una persona precisa. La scelta cambia chi se lo vedrà addebitato quando le rate vengono emesse.</p>
-            <p class="mb-1">Per ogni gestione ed esercizio l'unità può avere un solo saldo per l'intero immobile e uno per persona, senza contare quelli scritti da un passaggio né quelli legati a un passaggio:</p>
+            <p class="mb-1">Per ogni gestione ed esercizio l'unità può avere un solo saldo per l'intero immobile e uno per persona, senza contare quelli scritti da un passaggio, quelli legati a un passaggio e le righe «dal 2026» di una chiusura:</p>
             <ul class="mb-3 list-disc space-y-1 pl-5">
               <li>dove l'intero immobile ha già il suo, la scelta è spenta e il modulo chiede di modificare quello esistente; il menu della persona offre solo chi non ha già il suo.</li>
               <li>Con «Legato a un passaggio» il menu offre tutte le persone dell'unità, anche chi ha già il suo.</li>
@@ -160,6 +160,7 @@ defineEmits(['update:open']);
             <p class="mb-3">
               I saldi non si riscuotono da soli: entrano nel prossimo piano rate che li assorbe. Al momento di crearlo scegli <strong>come</strong> distribuirli:
             </p>
+            <p class="mb-3">Se la persona ha versato un acconto prima che la gestione avesse una rata, accanto al suo debito c'è «acconto di € 200,00 versato il 20/04/2027»: la prima emissione propone di scalarlo.</p>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <ul class="space-y-2">
                 <li class="flex gap-2">
@@ -181,7 +182,7 @@ defineEmits(['update:open']);
           <section data-testid="guida-saldi-incassabili">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Saldi da un altro gestionale</h3>
             <p class="mb-3">
-              La pagina mostra quanti saldi non sono ancora in un piano rate e il pulsante <strong>«Rendi incassabili questi saldi»</strong>.
+              La pagina dice quanti saldi non sono ancora in un piano rate: quelli a debito, da incassare, e quelli a credito, che scala la prima rata. Il pulsante <strong>«Rendi incassabili questi saldi»</strong> c'è solo se c'è almeno un debito.
             </p>
             <ul class="space-y-2">
               <li class="flex gap-2">
@@ -210,7 +211,7 @@ defineEmits(['update:open']);
           <!-- 4 bis — L'esercizio terminato (decisione 1105) -->
           <section data-testid="guida-saldi-del-terminato">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">I saldi dell'esercizio terminato</h3>
-            <p class="mb-3"><!-- prova: app/Http/Controllers/Gestionale/Saldi/SaldoInizialeController.php:111 «si correggono finché nessun piano li ha presi» -->Dopo
+            <p class="mb-3"><!-- prova: app/Http/Controllers/Gestionale/Saldi/SaldoInizialeController.php:115 «si correggono finché nessun piano li ha presi» -->Dopo
               l'apertura del nuovo esercizio, in alto ci sono i due esercizi: quello in corso e quello terminato. Nel terminato i saldi si leggono e si correggono.</p>
             <ul class="space-y-2">
               <li class="flex gap-2">
@@ -424,7 +425,7 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Quando si usa.</strong> Accanto a ogni saldo a debito c'è la sua origine.</span>
+                  <span><strong>Quando si usa.</strong> Accanto a ogni saldo a debito c'è la sua origine, salvo le righe portate da una chiusura, che hanno già la loro.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -436,7 +437,11 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Per un saldo</strong>: un clic sulla sua origine, accanto alla cifra, apre la finestra con quel saldo già scelto. <strong>Per tanti</strong>: «Dichiara l'origine del pregresso, in blocco», sopra l'elenco, apre la finestra con tutti i saldi a debito dei condòmini, di tutte le unità, senza nessuno già scelto.</span>
+                  <span><strong>Per un saldo</strong>: un clic sulla sua origine, accanto alla cifra, apre la finestra con quel saldo già scelto.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Per tanti</strong>: il pulsante «Dichiara l'origine», nella testata della pagina, apre la finestra con tutti i saldi a debito dei condòmini, di tutte le unità, senza nessuno già scelto; le righe portate da una chiusura non ci sono.</span>
                 </li>
               </ul>
               <div class="my-3">
@@ -495,6 +500,31 @@ defineEmits(['update:open']);
               <p class="mt-2">Nel 2027, in corso, da qui apri «Aggiungi credito», scegli «Soggetto specifico», Rossi, € 600,00, e nella «Nota (facoltativa)» scrivi perché, per esempio «quota del 2026 al 50 %».</p>
               <p class="mt-2">Poi «Aggiungi debito»: Verdi, € 600,00, con la stessa nota.</p>
               <p class="mt-2">Il prossimo piano rate della gestione li prende: a Rossi toglie € 600,00, a Verdi li chiede. Dal 01/01/2027 la quota è al 50 % per tutti e due.</p>
+            </div>
+          </section>
+
+          <!-- 12 — Le righe che vengono dalla chiusura (1.13.0-beta.3, tappa 4a) -->
+          <section data-testid="guida-riporto-della-chiusura">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Le righe «dal 2026»</h3>
+            <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <ul class="space-y-2">
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Sono il conguaglio che la chiusura dell'esercizio ha portato nel nuovo: una riga per persona, unità e gestione.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Hanno il lucchetto e non si modificano, non si sbloccano e non si eliminano da qui: si tolgono con «Annulla l'approvazione» o «Rifai le scelte».</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Non occupano il posto di un saldo scritto a mano: la persona può avere anche il suo, e le due righe si sommano.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Il piano rate del nuovo esercizio le prende come ogni saldo libero.</span>
+                </li>
+              </ul>
             </div>
           </section>
 

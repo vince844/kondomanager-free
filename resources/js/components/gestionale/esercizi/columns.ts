@@ -5,6 +5,7 @@
 import { h } from 'vue'
 import { FileDown } from 'lucide-vue-next'
 import DropdownAction from '@/components/gestionale/esercizi/DataTableRowActions.vue'
+import MenuStampeDellaChiusura, { type GruppoDelleStampe } from '@/components/gestionale/esercizi/MenuStampeDellaChiusura.vue'
 import DataTableColumnHeader from '@/components/gestionale/esercizi/DataTableColumnHeader.vue'
 import { BADGE_DEL_MOMENTO, MOMENTI_DELL_ESERCIZIO } from '@/lib/gestionale/esercizi/constants';
 import { useDateConverter } from '@/composables/useDateConverter';
@@ -15,7 +16,7 @@ import type { Building } from '@/types/buildings'
 const { toItalian } = useDateConverter();
 
 /** Lo stato del rendiconto di un esercizio, come lo manda il server: in bozza, fermato per l'assemblea, approvato. */
-export interface StatoRendicontoBreve { stato: 'bozza' | 'presentata' | 'approvata'; frase: string; breve: string }
+export interface StatoRendicontoBreve { stato: 'bozza' | 'presentata' | 'approvata' | 'annullata'; frase: string; breve: string }
 
 /** «A», «A» e «B», «A», «B» e «C». */
 const elenco = (nomi: string[]): string => {
@@ -25,10 +26,11 @@ const elenco = (nomi: string[]): string => {
 
 /**
  * Le colonne dell'elenco degli esercizi. `riepiloghi`: gli esercizi che hanno il riepilogo dell'apertura in PDF (decisione 1154), con l'indirizzo per
- * scaricarlo; la riga lo mostra sotto il nome.
+ * scaricarlo; la riga lo mostra sotto il nome. `conguagliPortati`: la riga della decisione 1309, «Conguaglio portato nel 2027 il 15/04/2027».
+ * `stampeChiusura`: per esercizio, i gruppi delle stampe conservate con l'approvazione (decisione 1185); sotto il nome c'è il menu «Le stampe della chiusura (n)».
  */
 export function getColumns(condominio: Building, statiRendiconto: Record<number, StatoRendicontoBreve> = {}, sovrapposizioni: Record<number, string[]> = {},
-  riepiloghi: Record<number, string> = {}): ColumnDef<Esercizio>[] {
+  riepiloghi: Record<number, string> = {}, conguagliPortati: Record<number, { frase: string }> = {}, stampeChiusura: Record<number, GruppoDelleStampe[]> = {}): ColumnDef<Esercizio>[] {
   return [
     {
       accessorKey: 'nome',
@@ -37,17 +39,23 @@ export function getColumns(condominio: Building, statiRendiconto: Record<number,
         // Le date che si sovrappongono a un altro esercizio (da versioni di prima, o dall'importazione): si correggono le date.
         const con = sovrapposizioni[(row.original as Esercizio).id] ?? [];
         const riepilogo = riepiloghi[(row.original as Esercizio).id];
+        const portato = conguagliPortati[(row.original as Esercizio).id];
+        const stampe = stampeChiusura[(row.original as Esercizio).id] ?? [];
         return h('div', [
           h('div', { class: 'font-bold' }, row.getValue('nome')),
           con.length
             ? h('div', { class: 'mt-0.5 inline-block rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300', 'data-sovrapposizione': '' }, `Si sovrappone a ${elenco(con)}`)
             : null,
+          // Lo storico della 1309: quando e in quale anno il conguaglio dell'esercizio è stato riportato.
+          portato ? h('div', { class: 'mt-0.5 text-xs text-muted-foreground', 'data-conguaglio-portato': '' }, portato.frase) : null,
           // Il riepilogo dell'apertura (1154): il PDF di com'erano le cose al clic, conservato con l'esercizio aperto.
           riepilogo
             ? h('div', { class: 'mt-0.5' }, h('a', { href: riepilogo, target: '_blank', rel: 'noopener', 'data-riepilogo': '',
                 class: 'inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 underline underline-offset-2 dark:text-indigo-300' },
                 [h(FileDown, { class: 'size-3.5 shrink-0', 'aria-hidden': 'true' }), 'Riepilogo dell\'apertura']))
             : null,
+          // Le stampe della chiusura (1185): riepilogo, stampa del riporto, fascicolo e rate non pagate, conservati al clic di «Approva».
+          stampe.length ? h('div', { class: 'mt-0.5' }, h(MenuStampeDellaChiusura, { gruppi: stampe })) : null,
         ]);
       },
 
@@ -88,7 +96,7 @@ export function getColumns(condominio: Building, statiRendiconto: Record<number,
       cell: ({ row }) => {
         const stato = statiRendiconto[(row.original as Esercizio).id];
         if (!stato) return h('span', '–');
-        const colore = { bozza: 'text-slate-500 dark:text-slate-400', presentata: 'text-sky-700 dark:text-sky-300', approvata: 'text-emerald-700 dark:text-emerald-300' }[stato.stato];
+        const colore = { bozza: 'text-slate-500 dark:text-slate-400', presentata: 'text-sky-700 dark:text-sky-300', approvata: 'text-emerald-700 dark:text-emerald-300', annullata: 'text-amber-700 dark:text-amber-300' }[stato.stato];
         return h('span', { class: colore, title: stato.frase, 'data-stato-rendiconto': stato.stato }, stato.breve);
       },
     },

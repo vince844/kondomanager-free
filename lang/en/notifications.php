@@ -283,7 +283,6 @@ return [
     // Common strings for all notifications
     'common' => [
         'regards'             => 'Best regards',
-        'copyright'           => 'All rights reserved.',
         'trouble_with_button' => 'If you\'re having trouble clicking the ":actionText" button, copy and paste the URL below into your browser:',
         'no_reply'            => 'Please do not reply to this email.',
         'auto_generated'      => 'This is an automatically generated email.',

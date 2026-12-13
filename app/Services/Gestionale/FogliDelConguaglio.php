@@ -37,34 +37,37 @@ final class FogliDelConguaglio
 
     public function __construct(private readonly ConguaglioDelRendiconto $conguaglio, private readonly PdfService $pdf) {}
 
-    /** La chiave della sessione dove la scheda ricorda l'ultima scelta delle persone, una per condominio. */
-    public static function chiaveScelta(Condominio $condominio): string
+    /**
+     * Le righe della scheda, con la cifra «a oggi» delle stagioni in corso: lì ha una riga anche chi non ha ancora rate. La pagina, il numero dei fogli, l'archivio
+     * e l'invio partono tutti da qui: le persone che si vedono sono quelle che ricevono.
+     *
+     * @return array<string,mixed>
+     */
+    public function scheda(Condominio $condominio, Esercizio $esercizio, array $letto, ?array $fuori = null): array
     {
-        return 'rendiconto.conguaglio.fogli.'.$condominio->id;
+        return $this->conguaglio->conLaCifraAOggi($this->conguaglio->righe($condominio, $esercizio, $letto, $fuori), $esercizio);
     }
 
     /**
-     * Quante persone per ogni scelta, in tutto l'elenco e nella pagina mostrata: l'anteprima del numero prima di scaricare.
+     * Le righe di una pagina dell'elenco; oltre l'ultima non ce ne sono.
      *
-     * @param  list<array<string,mixed>>  $elenco  le righe della scheda, in ordine, con le righe dei subtotali
-     * @return array{tutto: array<string,int>, pagina: array<string,int>}
+     * @param  list<array<string,mixed>>  $elenco
+     * @return list<array<string,mixed>>
      */
-    public function conteggi(array $letto, array $elenco, int $pagina, int $perPagina): array
+    public static function pagina(array $elenco, int $pagina, int $perPagina): array
     {
-        $tutte = self::persone($letto);
-        $diPagina = array_values(array_unique(array_map(fn ($r) => (int) $r['anagrafica_id'], array_filter(array_slice($elenco, ($pagina - 1) * $perPagina, $perPagina),
-            fn ($r) => ! $r['subtotale']))));
-        $conEmail = $this->conEmail(array_keys($tutte));
-        // Chi ha il conguaglio non disponibile su un'unità e su nessuna è a debito: «a debito» lo lascia fuori, e il riquadro lo dice.
-        $nonDisponibili = self::nonDisponibili($letto);
-        $conta = fn (array $ids) => [
-            'tutte' => count($ids),
-            'a_debito' => count(array_filter($ids, fn ($aid) => $tutte[$aid] ?? false)),
-            'con_email' => count(array_filter($ids, fn ($aid) => isset($conEmail[$aid]))),
-            'non_disponibili' => count(array_filter($ids, fn ($aid) => isset($nonDisponibili[$aid]) && ! ($tutte[$aid] ?? false))),
-        ];
+        return $pagina > (int) ceil(count($elenco) / $perPagina) ? [] : array_slice($elenco, ($pagina - 1) * $perPagina, $perPagina);
+    }
 
-        return ['tutto' => $conta(array_keys($tutte)), 'pagina' => $conta($diPagina)];
+    /**
+     * Quante persone ci sono nell'elenco e nella pagina mostrata: il numero dei fogli, prima di scaricarli.
+     *
+     * @param  list<array<string,mixed>>  $elenco  le righe della {@see scheda()}, in ordine, dopo i filtri
+     * @return array{tutto: int, pagina: int}
+     */
+    public static function conteggi(array $elenco, int $pagina, int $perPagina): array
+    {
+        return ['tutto' => count(FiltriDelConguaglio::persone($elenco)), 'pagina' => count(FiltriDelConguaglio::persone(self::pagina($elenco, $pagina, $perPagina)))];
     }
 
     /**
@@ -86,27 +89,6 @@ final class FogliDelConguaglio
         foreach ($letto['da_altre_gestioni']['persone'] ?? [] as $aid => $perUnita) {
             foreach ($perUnita as $r) {
                 $persone[(int) $aid] = ($persone[(int) $aid] ?? false) || (int) $r['conguaglio'] > 0;
-            }
-        }
-
-        return $persone;
-    }
-
-    /**
-     * Le persone con il conguaglio non disponibile su almeno un'unità.
-     *
-     * @return array<int,true>
-     */
-    public static function nonDisponibili(array $letto): array
-    {
-        $persone = [];
-        foreach ($letto['persone'] as $perPersona) {
-            foreach ($perPersona as $aid => $perUnita) {
-                foreach ($perUnita as $r) {
-                    if (($r['conguaglio'] ?? null) === null) {
-                        $persone[(int) $aid] = true;
-                    }
-                }
             }
         }
 
@@ -149,12 +131,14 @@ final class FogliDelConguaglio
                 $voci = [];
                 foreach ($r['voci'] as $cid => $importo) {
                     $tab = self::tabellaDellaVoce($letto, $contesto, (int) $gid, (int) $cid, (int) $iid);
+                    $anni = self::anniDellaVoce($g, $contesto, (int) $gid, (int) $cid, (int) $aid, (int) $iid, (int) $importo);
                     $voci[] = [
                         'voce' => (string) ($contesto['voci'][$cid] ?? ''),
                         'tabella' => $tab['tabella'],
                         'millesimi' => self::millesimiScritti($tab['millesimi']),
                         'importo' => (int) $importo,
-                    ];
+                    // Una stagione finita su più anni (Coda 984): una riga per anno, con i millesimi e la parte di quell'anno. La chiave c'è solo allora.
+                    ] + ($anni === [] ? [] : ['anni' => $anni]);
                 }
                 $voci = array_values(array_filter($voci, fn ($v) => $v['importo'] !== 0));
                 $nd = $r['non_disponibile'] !== null;
@@ -163,7 +147,8 @@ final class FogliDelConguaglio
                     'unita' => (string) ($contesto['unita'][$iid] ?? ''), 'giorni' => $contesto['giorni'][$aid][$iid]['giorni'] ?? null,
                     'giorni_per_ruolo' => $contesto['giorni'][$aid][$iid]['giorni_per_ruolo'] ?? [], 'voci' => $voci,
                     'a' => (int) $r['a'], 'gia_versato_unita' => (int) $r['gia_versato_unita'],
-                    'personali' => (int) $r['personali']['non_chieste'], 'personali_righe' => array_map(fn ($p) => ['giorno' => $p['giorno'], 'importo' => (int) $p['importo'], 'divisa_sui_giorni' => $p['divisa_sui_giorni'] ?? null], $r['personali']['righe']),
+                    'personali' => (int) $r['personali']['non_chieste'], 'personali_righe' => array_map(fn ($p) => ['giorno' => $p['giorno'], 'importo' => (int) $p['importo'], 'divisa_sui_giorni' => $p['divisa_sui_giorni'] ?? null,
+                    'gia_portata' => (int) ($p['gia_portata'] ?? 0), 'portata_con' => $p['portata_con'] ?? []], $r['personali']['righe']),
                     'competenze_scritte' => array_map(fn ($c) => $c + ['voce' => (string) ($contesto['voci'][$c['conto_id']] ?? '')], $r['competenze_scritte'] ?? []),
                     'b' => $r['b'], 'conguaglio' => $r['conguaglio'], 'posizione' => (int) $r['posizione'], 'fuori' => (int) $r['fuori_dalle_rate'], 'saldo' => $r['saldo'],
                     'non_emesse' => (int) $r['b']['di_cui_non_emesse'] + (int) ($r['personali']['chieste_non_emesse'] ?? 0),
@@ -186,9 +171,15 @@ final class FogliDelConguaglio
                     }
                 }
             }
+            // La stagione in corso non ha righe per le persone (non propone): chi ha un'unità nel condominio ha sul foglio la sua frase (decisione 1283).
+            if ($unita === [] && ($g['stagione'] ?? null) !== null && ConguaglioDelRendiconto::fraseDelFoglio($g) !== null && $this->haUnitaNelCondominio($condominio, $aid)) {
+                $gestioni[] = ['nome' => (string) $g['nome'], 'tipo' => (string) $g['tipo'], 'unita' => [], 'non_divisa' => false, 'frase_stagione' => ConguaglioDelRendiconto::fraseDelFoglio($g)];
+            }
             if ($unita !== []) {
                 // Una gestione che non si calcola non ha una spesa divisa: il foglio non dice «nessuna spesa».
-                $gestioni[] = ['nome' => (string) $g['nome'], 'tipo' => (string) $g['tipo'], 'unita' => $unita, 'non_divisa' => ($g['non_calcolabile'] ?? null) !== null];
+                // La stagione in corso (decisione 1283): sul foglio solo la frase, senza la cifra «a oggi», che cambia ogni giorno.
+                $gestioni[] = ['nome' => (string) $g['nome'], 'tipo' => (string) $g['tipo'], 'unita' => $unita, 'non_divisa' => ($g['non_calcolabile'] ?? null) !== null,
+                    'frase_stagione' => ConguaglioDelRendiconto::fraseDelFoglio($g)];
             }
         }
         $altre = [];
@@ -215,6 +206,13 @@ final class FogliDelConguaglio
             'non_divise' => $this->nonDivise($condominio, $esercizio, $letto),
             'spiegano' => $spiegano + $this->movimenti($esercizio, $aid) + ['anno_prima' => (int) ($contesto['anno_prima'][$aid] ?? 0)],
         ];
+    }
+
+    /** Se la persona ha un'unità attiva nel condominio: per la frase della stagione in corso, che non ha righe. */
+    private function haUnitaNelCondominio(Condominio $condominio, int $aid): bool
+    {
+        return DB::table('anagrafica_immobile as ai')->join('immobili as i', 'i.id', '=', 'ai.immobile_id')
+            ->where('ai.anagrafica_id', $aid)->where('i.condominio_id', $condominio->id)->where('ai.attivo', true)->exists();
     }
 
     /** Le spese non ancora divise del condominio, per esercizio: si leggono una volta per i fogli di una richiesta. */
@@ -262,6 +260,28 @@ final class FogliDelConguaglio
         return ['tabella' => $nome, 'millesimi' => $millesimi];
     }
 
+    /**
+     * Le righe per anno di una voce della stagione finita: nome breve dell'anno, i suoi millesimi e la sua parte. Vuoto se la stagione ha un anno solo o se le
+     * parti non fanno l'importo della voce.
+     *
+     * @return list<array{nome:string, millesimi:?string, importo:int}>
+     */
+    private static function anniDellaVoce(array $g, array $contesto, int $gid, int $cid, int $aid, int $iid, int $totale): array
+    {
+        $anni = $g['anni'] ?? [];
+        if (count($anni) < 2) {
+            return [];
+        }
+        $elenco = [];
+        foreach ($anni as $anno) {
+            $tab = self::tabellaDellaVoce(['per_tabella' => [$gid => $anno['per_tabella'] ?? null]], $contesto, $gid, $cid, $iid);
+            $elenco[] = ['nome' => ConguaglioDelRendiconto::annoBreve((string) $anno['nome']), 'millesimi' => self::millesimiScritti($tab['millesimi']),
+                'importo' => (int) ($anno['persone'][$aid][$iid][$cid] ?? 0)];
+        }
+
+        return array_sum(array_column($elenco, 'importo')) === $totale ? $elenco : [];
+    }
+
     /** «500,00 su 1.000,00»: il millesimo dell'unità e il totale della tabella, come li scrive il foglio. */
     private static function millesimiScritti(?array $m): ?string
     {
@@ -299,9 +319,17 @@ final class FogliDelConguaglio
                 $iids[(int) $iid] = true;
             }
         }
+        // Le tabelle delle voci com'erano in quell'esercizio (Coda 956): il foglio di un anno terminato dice le tabelle con cui l'anno è stato diviso.
         $tabelleDelleVoci = [];
-        foreach (DB::table('conto_tabella_millesimale')->whereIn('conto_id', array_keys($cids) ?: [0])->orderBy('id')->get(['conto_id', 'tabella_id']) as $r) {
-            $tabelleDelleVoci[(int) $r->conto_id][] = (int) $r->tabella_id;
+        // Left join: una voce senza il suo piano dei conti si legge lo stesso (gestione 0), come prima.
+        $gestioneDi = DB::table('conti')->leftJoin('piani_conti', 'piani_conti.id', '=', 'conti.piano_conto_id')->whereIn('conti.id', array_keys($cids) ?: [0])
+            ->pluck('piani_conti.gestione_id', 'conti.id');
+        foreach ($gestioneDi->groupBy(fn ($g) => (int) $g, preserveKeys: true) as $gestione => $voci) {
+            foreach (MillesimiDellEsercizio::per($esercizio, (int) $gestione)->legami($voci->keys()->map(fn ($id) => (int) $id)->all()) as $contoId => $legami) {
+                foreach ($legami as $l) {
+                    $tabelleDelleVoci[(int) $contoId][] = (int) $l->tabella_id;
+                }
+            }
         }
         $nomiTabelle = DB::table('tabelle')->whereIn('id', array_merge([0], ...array_values($tabelleDelleVoci)))->pluck('nome', 'id')->all();
         $unita = [];
@@ -368,26 +396,17 @@ final class FogliDelConguaglio
     }
 
     /**
-     * Le persone scelte: tutte quelle della lettura, quelle con il conguaglio a debito o quelle con un indirizzo email, di tutto l'elenco o della
-     * pagina data (le righe della scheda, nel suo ordine). Le usano l'archivio e l'invio per email ({@see InvioDeiFogli}).
+     * Le persone scelte: quelle delle righe della scheda, con i suoi filtri, tutte o di una pagina dell'elenco; fra loro, se lo dice `$chi`, quelle con il
+     * conguaglio a debito o con un indirizzo email. Le usano l'archivio e l'invio per email ({@see InvioDeiFogli}).
      *
      * @return list<int>
      */
-    public function scelte(Condominio $condominio, Esercizio $esercizio, array $letto, string $chi, ?int $pagina): array
+    public function scelte(Condominio $condominio, Esercizio $esercizio, array $letto, string $chi, ?int $pagina, ?FiltriDelConguaglio $filtri = null): array
     {
         $persone = self::persone($letto);
-        $ids = array_keys($persone);
-        if ($pagina !== null) {
-            $scheda = $this->conguaglio->righe($condominio, $esercizio, $letto);
-            $elenco = [];
-            foreach ($scheda['gestioni'] as $g) {
-                array_push($elenco, ...$g['righe']);
-            }
-            array_push($elenco, ...$scheda['da_altre_gestioni']['righe']);
-            $per = ConguaglioDelRendiconto::RIGHE_PER_PAGINA;
-            $ids = array_values(array_unique(array_map(fn ($r) => (int) $r['anagrafica_id'],
-                array_filter(array_slice($elenco, ($pagina - 1) * $per, $per), fn ($r) => ! $r['subtotale']))));
-        }
+        $scheda = $this->scheda($condominio, $esercizio, $letto);
+        $elenco = FiltriDelConguaglio::elenco($filtri === null ? $scheda : $filtri->applica($scheda));
+        $ids = array_keys(FiltriDelConguaglio::persone($pagina === null ? $elenco : self::pagina($elenco, $pagina, ConguaglioDelRendiconto::RIGHE_PER_PAGINA)));
 
         return match ($chi) {
             'a_debito' => array_values(array_filter($ids, fn ($aid) => $persone[$aid] ?? false)),
@@ -402,14 +421,14 @@ final class FogliDelConguaglio
      *
      * @return array{zip: string, nome: string, persone: int}
      */
-    public function archivio(Condominio $condominio, Esercizio $esercizio, string $chi, ?int $pagina): array
+    public function archivio(Condominio $condominio, Esercizio $esercizio, string $chi, ?int $pagina, ?FiltriDelConguaglio $filtri = null): array
     {
         if (! class_exists(\ZipArchive::class)) {
             throw new ConguaglioNonStampabileException('Su questo server PHP non ha l\'estensione zip: l\'archivio non si può fare. Scarica i fogli uno per uno, '
                 .'o chiedi a chi gestisce l\'installazione di attivare l\'estensione.');
         }
         $letto = $this->conguaglio->leggi($esercizio, [], true);
-        $ids = $this->scelte($condominio, $esercizio, $letto, $chi, $pagina);
+        $ids = $this->scelte($condominio, $esercizio, $letto, $chi, $pagina, $filtri);
         if ($ids === []) {
             throw new ConguaglioNonStampabileException('Nessuna persona fra quelle scelte: l\'archivio sarebbe vuoto.');
         }
@@ -442,7 +461,7 @@ final class FogliDelConguaglio
 
             return [
                 'zip' => $archivio->scrivi(),
-                'nome' => Str::replaceLast('.pdf', '.zip', PdfService::nomeFile('conguaglio-per-persona', $condominio->nome, $esercizio->data_inizio->format('Y'), 'fogli')),
+                'nome' => Str::replaceLast('.pdf', '.zip', PdfService::nomeFile('conguaglio-per-persona'.($filtri?->attivi() ? '-scelte' : ''), $condominio->nome, $esercizio->data_inizio->format('Y'), 'fogli')),
                 'persone' => count($elencoIndirizzi),
             ];
         } catch (\Throwable $e) {

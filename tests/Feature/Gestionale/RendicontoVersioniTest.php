@@ -104,6 +104,12 @@ const RVS_FORMA_1 = [
 /** La forma 3: la forma 1 con l'impronta del giornale, in tutto, per registrazione («id:impronta:protocollo») e prima dell'esercizio. */
 const RVS_FORMA_3 = [...RVS_FORMA_1, 'giornale', 'giornale.impronta', 'giornale.per_scrittura', 'giornale.per_scrittura.*', 'giornale.prima', 'giornale.scritture'];
 
+/** La forma 4: la forma 3 con la stagione di ogni gestione del conguaglio (`stagione`, null per una gestione che non lo è) e i suoi anni (`anni`, vuoto senza stagione finita). */
+const RVS_FORMA_4 = [...RVS_FORMA_3, 'conguaglio.gestioni.*.stagione', 'conguaglio.gestioni.*.anni', 'conguaglio.gestioni.*.conduttori_senza_rate',
+    'conguaglio.righe.*.personali_chieste', 'conguaglio.righe.*.personali_righe', 'conguaglio.righe.*.personali_righe.*', 'conguaglio.righe.*.personali_righe.*.gestione_id',
+    'conguaglio.righe.*.personali_righe.*.importo', 'conguaglio.righe.*.personali_righe.*.riga_fattura_id', // tappa 4a: forma 4 invariata, chiave nuova
+    'piani', 'piani.*', 'piani.*.gestione_id', 'piani.*.piani', 'piani.*.piani.*']; // Coda 1038: i piani contati, fuori dal confronto
+
 /** Via Verdi: le rate e gli incassi, il passaggio di U2 con la coppia, le spese con le fatture su un conto di costo, il citofono di U3. */
 function rvsViaVerdi($test): array
 {
@@ -184,7 +190,7 @@ it('«Ferma per l\'assemblea» conserva le cifre della forma 1 con il conguaglio
     $v = rvsFerma($this, $s);
 
     $conguaglio = collect($v->cifre['conguaglio']['righe'])->mapWithKeys(fn ($r) => [$r['nome'] => $r['conguaglio']])->sortKeys()->all();
-    expect([$v->numero, $v->stato, $v->forma, $v->creata_da])->toBe([1, 'presentata', 3, $this->user->id])
+    expect([$v->numero, $v->stato, $v->forma, $v->creata_da])->toBe([1, 'presentata', 4, $this->user->id])
         ->and($conguaglio)->toBe(['Bianchi' => 2975, 'Neri' => 10000, 'Rossi' => 3025, 'Verdi' => 12000])
         ->and(array_intersect_key($v->cifre['prospetto'], array_flip(['costi', 'quote_giornale', 'risultato'])))->toBe(['costi' => 420000, 'quote_giornale' => 400000, 'risultato' => -20000])
         ->and($v->cifre['alla'])->toBe('2026-12-31')
@@ -211,17 +217,17 @@ it('«Ferma per l\'assemblea» conserva le cifre della forma 1 con il conguaglio
         ->and(array_unique(array_values($date)))->toBe(['01/03/2027']);
 });
 
-it('il numero di forma: le chiavi delle cifre sono quelle scritte per la forma 3, con i giorni, i giorni per ruolo, le voci ferme e l\'impronta del giornale; per ogni voce uscite + voci ferme = persone + non attribuite', function () {
+it('il numero di forma: le chiavi delle cifre sono quelle scritte per la forma 4, con i giorni, i giorni per ruolo, le voci ferme e l\'impronta del giornale; per ogni voce uscite + voci ferme = persone + non attribuite', function () {
     $s = rvsViaVerdi($this);
     rvsGiorno($this, '2027-03-01');
     $v = rvsFerma($this, $s, ['parti' => ['riepilogo']]);
     $cifre = RendicontoVersione::findOrFail($v->id)->cifre;
 
-    $forma3 = RVS_FORMA_3;
-    sort($forma3);
-    expect(RendicontoVersione::FORMA)->toBe(3)
+    $forma4 = RVS_FORMA_4;
+    sort($forma4);
+    expect(RendicontoVersione::FORMA)->toBe(4)
         ->and($cifre['forma'])->toBe(RendicontoVersione::FORMA)
-        ->and(rvsChiavi($cifre))->toBe($forma3)
+        ->and(rvsChiavi($cifre))->toBe($forma4)
         // L'impronta del giornale è quella del giornale di quel giorno.
         ->and($cifre['giornale']['impronta'])->toBe(\App\Services\Gestionale\ConfrontoDelRendiconto::giornale($s['e'])['impronta']);
 
@@ -330,6 +336,31 @@ it('l\'approvazione: la data, il verbale come documento, «anche lo stato di rip
     rvsApprova($this, $s, $seconda, ['data_delibera' => '2027-03-15', 'numero_verbale' => '3', 'riparto_approvato' => '0'])->assertSessionHasNoErrors();
     expect([$prima->fresh()->stato, $seconda->fresh()->stato, $seconda->fresh()->riparto_approvato, $seconda->numero])->toBe(['sostituita', 'approvata', false, 2])
         ->and(RendicontoVersione::where('esercizio_id', $s['e']->id)->count())->toBe(2);
+});
+
+it('la terza risposta «Il verbale non lo dice» (decisione 1313) salva il vuoto; `perLaChiusura` distingue sì, no e non detto e lascia `riparto_approvato` vero solo per «sì»', function () {
+    $s = rvsViaVerdi($this);
+    rvsGiorno($this, '2027-03-01');
+    $v = rvsFerma($this, $s, ['parti' => ['riepilogo']]);
+    rvsGiorno($this, '2027-03-15');
+
+    rvsApprova($this, $s, $v, ['data_delibera' => '2027-03-15', 'numero_verbale' => '2', 'riparto_approvato' => 'non_detto'])->assertSessionHasNoErrors();
+    expect($v->fresh()->riparto_approvato)->toBeNull();
+    $contratto = \App\Services\Gestionale\VersioniDelRendiconto::perLaChiusura($s['e']->fresh());
+    expect($contratto['riparto'])->toBe('non_detto')->and($contratto['riparto_approvato'])->toBeFalse();
+    $riga = collect(\App\Services\Gestionale\VersioniDelRendiconto::elenco($s['e']->fresh()))->firstWhere('id', $v->id);
+    expect($riga['riparto_approvato'])->toBeNull();
+
+    // Una risposta qualunque non vale: le tre sono sì, no e il verbale non lo dice.
+    $altra = rvsFerma($this, $s, ['parti' => ['riepilogo']]);
+    rvsApprova($this, $s, $altra, ['data_delibera' => '2027-03-15', 'riparto_approvato' => 'forse'])->assertSessionHasErrors('riparto_approvato');
+
+    foreach (['1' => ['si', true], '0' => ['no', false]] as $risposta => [$chiave, $vero]) {
+        $x = rvsFerma($this, $s, ['parti' => ['riepilogo']]);
+        rvsApprova($this, $s, $x, ['data_delibera' => '2027-03-15', 'riparto_approvato' => (string) $risposta])->assertSessionHasNoErrors();
+        $contratto = \App\Services\Gestionale\VersioniDelRendiconto::perLaChiusura($s['e']->fresh());
+        expect($contratto['riparto'])->toBe($chiave)->and($contratto['riparto_approvato'])->toBe($vero);
+    }
 });
 
 it('un esercizio con un rendiconto conservato non si elimina, e il messaggio lo dice', function () {

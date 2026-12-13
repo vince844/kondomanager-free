@@ -164,7 +164,9 @@ it('la lettura di una persona non legge le quote delle altre persone: con 300 pe
 
     $l = app(LetturaDebiti::class)->perPersona((int) $s['c']->id, $persona, '2026-12-31');
 
-    expect($quote)->toBe(1)->and($l['totali']['emesso_non_pagato'])->toBe(120000);
+    // Due letture delle quote, tutte e due ristrette alla persona (la prova è che non si leggono quelle degli altri): quelle emesse alla data e, dalla 1.13.0-beta.3,
+    // quelle che una chiusura dell'esercizio ha portato nel nuovo ({@see CorrezioneDelRiporto}).
+    expect($quote)->toBe(2)->and($l['totali']['emesso_non_pagato'])->toBe(120000);
 });
 
 it('la lettura per gruppi, oggi, ha anche chi ha solo un credito disponibile fuori dal giornale, come la lettura del condominio', function () {

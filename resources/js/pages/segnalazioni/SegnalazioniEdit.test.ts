@@ -157,9 +157,9 @@ describe('SegnalazioniEdit — un destinatario che non è più nel palazzo', () 
         expect((vi.mocked(router.put).mock.calls.at(-1)![1] as { anagrafiche: number[] }).anagrafiche).toEqual([41, 42]);
     });
 
-    test('dopo un salvataggio rifiutato a palazzo cambiato, il server rimanda la pagina: il corpo è uguale ai dati ricevuti', async () => {
-        // La stessa forma di `ComunicazioniEdit`: qui il cambio del palazzo non filtra i destinatari, e il
-        // ritorno della pagina riporta palazzo e destinatari salvati, tutti. È la guardia.
+    test('dopo un salvataggio rifiutato a palazzo cambiato, il server rimanda la pagina: il palazzo scelto e i destinatari restano', async () => {
+        // La stessa forma di `ComunicazioniEdit` (Coda 1065): chi ha cambiato qualcosa ritrova tutto come l'aveva
+        // lasciato. Qui il cambio del palazzo non filtra i destinatari: restano tutti.
         const pagina = shallowMount(SegnalazioniEdit, {
             props: { condomini: [], anagrafiche: [ANNA] as never, segnalazione: segnalazione(dati) },
             global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` } },
@@ -177,7 +177,7 @@ describe('SegnalazioniEdit — un destinatario che non è più nel palazzo', () 
 
         expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toEqual({
             subject: "Muffa nell'angolo della camera «nord»", description: "Prima riga\nseconda riga",
-            priority: 'urgente', stato: 'in lavorazione', condominio_id: 3, can_comment: false, is_featured: true,
+            priority: 'urgente', stato: 'in lavorazione', condominio_id: 5, can_comment: false, is_featured: true,
             is_published: true, anagrafiche: [41, 42], is_approved: true, avvisa_destinatari: false,
         });
     });
@@ -207,5 +207,32 @@ describe('SegnalazioniEdit — «Commenti in moderazione» solo per chi può mod
 
     test('senza la prop non la vede: un booleano mancante vale falso', () => {
         expect(montaCon().find('#commenti_moderati').exists()).toBe(false);
+    });
+});
+
+describe('SegnalazioniEdit — quando il server rimanda la pagina (Coda 1065)', () => {
+    type Form = { $: { setupState: { form: Record<string, unknown> } } };
+    const form = (pagina: ReturnType<typeof monta>) => (pagina.vm as unknown as Form).$.setupState.form;
+
+    test('dopo un errore, oggetto e descrizione scritti restano anche se «creata 5 minuti fa» è cambiato', async () => {
+        const pagina = monta({ created_at: '5 minuti fa' });
+        await flushPromises();
+        Object.assign(form(pagina), { subject: '', description: "L'acqua scende dal soffitto" });
+        await flushPromises();
+
+        await pagina.setProps({ segnalazione: segnalazione({ created_at: '6 minuti fa' }) });
+        await flushPromises();
+
+        expect(form(pagina)).toMatchObject({ subject: '', description: "L'acqua scende dal soffitto" });
+    });
+
+    test('chi non ha toccato niente vede ogni aggiornamento, non solo il primo', async () => {
+        const pagina = monta();
+        await flushPromises();
+        for (const subject of ['Primo cambio', 'Secondo cambio']) {
+            await pagina.setProps({ segnalazione: segnalazione({ subject }) });
+            await flushPromises();
+            expect(form(pagina).subject).toBe(subject);
+        }
     });
 });

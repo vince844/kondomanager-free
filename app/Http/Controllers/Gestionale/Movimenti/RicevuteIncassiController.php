@@ -181,9 +181,14 @@ class RicevuteIncassiController extends Controller
             // finestra le raggruppa per piano e gestione; il nome della rata è quello breve anche per una copia emessa prima della regola.
             'quote'            => array_map(fn (array $q) => ['rata' => RicevutaIncasso::nomeBreve((string) $q['rata'], $q['piano'] ?? null), 'scadenza' => $q['scadenza'] ?? null]
                 + array_intersect_key($q, array_flip(['piano', 'gestione', 'unita', 'importo', 'imputato', 'dal_credito', 'dopo'])), $contenuto['quote']),
-            'parte_in_piu'     => array_map(fn (array $e) => array_intersect_key($e, array_flip(['importo', 'persona', 'rata', 'riduce', 'a_credito'])), $contenuto['eccedenze']),
+            'parte_in_piu'     => array_map(fn (array $e) => array_intersect_key($e, array_flip(['importo', 'persona', 'rata', 'gestione', 'riduce', 'a_credito'])), $contenuto['eccedenze']),
             // La riga del criterio dell'imputazione che la ricevuta stampa (1.12.0-beta.3), o null: una copia emessa prima non l'ha.
             'imputazione'      => $contenuto['imputazione'] ?? null,
+            // Decisione 1311: il versamento di chi non ha rate nella gestione è un acconto; la finestra scrive la frase che la ricevuta stampa. Una copia emessa prima non l'ha.
+            'acconto'          => $contenuto['acconto'] ?? null,
+            // Il segno della forma e le gestioni del versamento (solo se più d'una): la finestra scrive le parole che la ricevuta stampa, e quelle di prima per una copia di prima.
+            'forma'            => (int) ($contenuto['forma'] ?? 1),
+            'gestioni'         => $contenuto['gestioni'] ?? [],
             // La soglia del bollo si guarda sul solo denaro versato; il credito usato la finestra lo dice a parte.
             'credito_usato'    => $contenuto['credito_usato'],
             'sopra_soglia'     => $contenuto['sopra_soglia'],

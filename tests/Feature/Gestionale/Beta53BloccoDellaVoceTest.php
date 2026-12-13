@@ -499,7 +499,7 @@ it('la riga del piano dei conti porta il blocco della voce con la regola del sal
     expect($blocco('Rimborso'))->toBe(['piani' => [['id' => (int) $s['b']->id, 'nome' => 'Preventivo B']], 'frase' => 'L\'importo, il padre, il tipo, '
         .'la tabella e le percentuali della voce non si cambiano finché il suo capitolo «Impianti» è nel piano «Preventivo B», approvato: riporta prima il piano in bozza dalla sua pagina, poi '
         .'modifica la voce. Riportandolo in bozza si azzerano il numero del verbale e la nota dell\'approvazione: annotali prima; con delle rate emesse, prima vanno '
-        .'annullate le emissioni.'])
+        .'annullate le emissioni.', 'importo_sale_da' => null])
         ->and($blocco('Impianti')['piani'] ?? null)->toBe([['id' => (int) $s['b']->id, 'nome' => 'Preventivo B']])
         ->and($blocco('Scale'))->toBeNull()
         ->and($blocco('Spese generali'))->toBeNull();

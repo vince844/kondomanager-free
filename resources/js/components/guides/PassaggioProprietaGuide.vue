@@ -393,6 +393,31 @@ function vaiA(s: Scheda, p?: Parte) {
                     </ul>
                   </AccordionContent>
                 </AccordionItem>
+                <!-- Coda 1008 (decisioni 1231 (1) e 1352 (3), 1.13.0-beta.3): la vendita con l'atto in un anno già approvato. -->
+                <AccordionItem value="v-anno-chiuso" class="border-slate-200 last:border-b-0 dark:border-slate-700" data-testid="guida-pareggia-i-giorni">
+                  <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">L'atto in un anno già approvato: pareggiare i giorni</AccordionTrigger>
+                  <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
+                    <p>
+                      Paola Galli vende l'Interno 3 a Luca Neri con l'atto del 15/06/2025. Il 2025 è approvato e si registra il 15/03/2026.
+                    </p>
+                    <ul class="list-disc space-y-1.5 pl-5">
+                      <li><strong>Di partenza:</strong> nei conti Luca Neri entra dal 01/01/2026 e il 2025 resta a Paola Galli. Chi vende resta obbligato fino alla copia dell'atto (art. 63, co. 5, disp. att. c.c.) e il rendiconto approvato non cambia.</li>
+                      <li><strong>La scelta:</strong> sotto la riga «Approvato» il riquadro «Il 2025 dell'ordinaria resta a Paola Galli» ha due strade. «Restano a Paola Galli» è la proposta e non scrive niente.</li>
+                      <li><strong>«Pareggia i giorni del 2025 nel 2026»:</strong> si usa se il rogito divide l'anno fra chi vende e chi compra. Scrive due righe nei saldi del 2026, che sommano zero, con l'origine «vendita del 15/06/2025».</li>
+                      <li><strong>La cifra:</strong> le spese approvate del 2025 dell'Interno 3 nell'ordinaria sono € 1.374,00, conguaglio compreso (le rate sono € 1.339,00: non sono la base). Dal 15/06 al 31/12 sono 200 giorni su 365, cioè € 752,88.</li>
+                      <li><strong>Nei saldi del 2026:</strong> Paola Galli −€ 752,88 (credito), Luca Neri +€ 752,88 (debito). Il prossimo piano rate li prende.</li>
+                      <li><strong>Le spese una per una:</strong> sotto la scelta, il cassetto «Le spese del 2025 dell'Interno 3 (12)» elenca le spese con la quota dell'unità. Di partenza ognuna è «A giorni»; con il periodo di competenza della fattura, sui giorni di quel periodo. Le spese di una persona sola non entrano: restano a chi vende.</li>
+                      <li><strong>Le spese concentrate:</strong> una riparazione fatta in un giorno solo si mette «Alla data» e va tutta a chi era proprietario quel giorno. Ascensorino (20/05, prima dell'atto) resta a Paola Galli, Cancello (20/09, dopo) va a Luca Neri: la cifra scende da € 752,88 a € 732,33.</li>
+                      <li><strong>Solo l'ordinaria:</strong> le straordinarie seguono la delibera. Si chiedono con la prossima rata o si vedono nel conguaglio del 2026.</li>
+                      <li><strong>Il perché:</strong> «Perché (facoltativa)» resta nel registro delle modifiche con la scelta.</li>
+                      <li><strong>Più anni chiusi:</strong> se fra l'atto e il primo giorno dell'esercizio in corso ci sono più anni approvati, una coppia per anno: quello dell'atto dai suoi giorni, gli anni dopo interi.</li>
+                      <li><strong>Annullare:</strong> annullare il passaggio toglie anche le due righe.</li>
+                    </ul>
+                    <p>
+                      Con l'atto in un esercizio non ancora approvato il riquadro non c'è: il passaggio divide già i giorni con il conguaglio di sempre. Non c'è nemmeno senza il rendiconto approvato di quell'anno. Con più persone che escono insieme il riquadro non c'è ancora.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
                 <AccordionItem value="v6" class="border-slate-200 last:border-b-0 dark:border-slate-700">
                   <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">Chi vende tiene un'altra parte dell'unità</AccordionTrigger>
                   <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">

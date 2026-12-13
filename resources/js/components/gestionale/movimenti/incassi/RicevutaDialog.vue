@@ -43,9 +43,15 @@ interface Opzioni {
     causale: string | null;
     compensazioni_escluse: Array<{ persona: string; importo: number }>;
     quote: QuotaDellaRicevuta[];
-    parte_in_piu: Array<{ importo: number; persona: string | null; rata: string | null; riduce: number; a_credito: number }>;
+    parte_in_piu: Array<{ importo: number; persona: string | null; rata: string | null; gestione?: string | null; riduce: number; a_credito: number }>;
+    /** 2 per le ricevute con le parole nuove della tabella; una copia di un originale di prima non lo porta e resta con le parole di prima. */
+    forma?: number;
+    /** Le gestioni del versamento, quando sono più d'una (la ricevuta le scrive sotto «Di cui»). */
+    gestioni?: Array<{ id: number; nome: string; importo: number }>;
     /** La riga del criterio dell'imputazione che la ricevuta stampa (1.12.0-beta.3), o null. */
     imputazione?: string | null;
+    /** Decisione 1311: l'acconto che l'incasso ha registrato, con la frase che la ricevuta stampa; null se l'incasso paga rate. */
+    acconto?: { importo: number; gestione: string; frase: string } | null;
     credito_usato: number;
     sopra_soglia: boolean;
     annullato: boolean;
@@ -85,6 +91,10 @@ const nota = ref('');
 const stampaCausale = ref(false);
 const caselle = ref<Record<string, boolean>>({});
 const altroIndirizzo = ref('');
+
+// Le parole nuove della tabella e le gestioni «Di cui» solo con il segno della forma: una copia di un originale di prima resta com'era.
+const nuova = computed(() => (opzioni.value?.forma ?? 1) >= 2);
+const gestioniDelVersamento = computed(() => (nuova.value && (opzioni.value?.gestioni?.length ?? 0) > 1 ? opzioni.value!.gestioni! : []));
 
 const giorno = (d: string | null | undefined) => (d ? d.split('-').reverse().join('/') : '');
 // La finestra è una sola per tutte le righe della pagina delle ricevute: una richiesta partita per un incasso, quando risponde, trova la finestra
@@ -407,6 +417,9 @@ async function invia() {
                         <h3 :class="titoloGruppo" data-testid="titolo-gruppo">A che cosa va il versamento</h3>
                         <!-- Il criterio dell'imputazione, come la ricevuta lo stampa: la frase la compone il server (decisione 218, punto 4). -->
                         <p v-if="opzioni.imputazione" class="text-xs" data-testid="criterio-imputazione">{{ opzioni.imputazione }}</p>
+                        <!-- L'acconto (decisione 1311): il versamento di chi non ha ancora una rata nella gestione, con la stessa frase della ricevuta stampata. -->
+                        <p v-if="opzioni.acconto" class="text-[13px] text-slate-700 dark:text-slate-200" data-testid="acconto-del-versamento">{{ opzioni.acconto.frase }}</p>
+                        <p v-if="gestioniDelVersamento.length" class="text-xs" data-testid="di-cui-gestioni">Di cui: {{ gestioniDelVersamento.map((g) => `${g.nome} ${euro(g.importo)}`).join(', ') }}</p>
                         <!-- Il riassunto sempre a vista; la tabella in un cassetto, chiuso all'apertura, perché la finestra resti corta. -->
                         <div v-if="opzioni.quote.length" class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                             <p class="text-[13px] text-slate-700 dark:text-slate-200" data-testid="riassunto-quote">{{ riassuntoDelleQuote({ quote: opzioni.quote.length, piani: gruppiQuote.length, imputato: totaliQuote.imputato, resta: totaliQuote.dopo }) }}</p>
@@ -422,7 +435,7 @@ async function invia() {
                                     <tr class="text-muted-foreground" data-titoli-colonne>
                                         <th scope="col" class="py-1 pr-2 text-left font-normal">Unità</th>
                                         <th scope="col" class="py-1 pr-2 text-left font-normal">Rata e scadenza</th>
-                                        <th scope="col" class="py-1 pr-2 text-right font-normal">Imputato</th>
+                                        <th scope="col" class="py-1 pr-2 text-right font-normal">{{ nuova ? 'Pagato ora' : 'Imputato' }}</th>
                                         <th scope="col" class="py-1 text-right font-normal">Resta</th>
                                     </tr>
                                     <tr v-for="(q, i) in g.quote" :key="`quota-${gi}-${i}`" class="border-t align-top">
@@ -443,7 +456,7 @@ async function invia() {
                             <p v-if="!opzioni.annullato" class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>
                         </div>
                         <ul v-if="opzioni.parte_in_piu.length || !opzioni.quote.length" class="space-y-0.5 text-xs">
-                            <li v-for="(e, i) in opzioni.parte_in_piu" :key="`piu-${i}`">Parte in più: {{ testoParteInPiu(e) }}</li>
+                            <li v-for="(e, i) in opzioni.parte_in_piu" :key="`piu-${i}`">Parte in più: {{ testoParteInPiu(e) }}<template v-if="gestioniDelVersamento.length && e.gestione"> ({{ e.gestione }})</template></li>
                             <li v-if="opzioni.quote.length === 0 && opzioni.parte_in_piu.length === 0">Il versamento non è imputato a nessuna quota.</li>
                         </ul>
                         <p v-if="!opzioni.quote.length && !opzioni.annullato" class="text-xs text-muted-foreground">{{ TESTO_IMPUTAZIONE }}</p>

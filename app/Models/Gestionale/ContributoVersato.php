@@ -227,7 +227,7 @@ class ContributoVersato extends Model
         $out = [];
         foreach ($righe as $r) {
             foreach (self::aChiVa((int) $r->totale, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id,
-                $targetType === Conto::class ? $targetId : null, $r->a_chi) as $chi => $cents) {
+                $targetType === Conto::class ? $targetId : null, $r->a_chi, $esercizioId) as $chi => $cents) {
                 $out[(int) $r->immobile_id][$chi] = ($out[(int) $r->immobile_id][$chi] ?? 0) + $cents;
             }
         }
@@ -251,7 +251,7 @@ class ContributoVersato extends Model
      *
      * @return array<int|string, int> anagrafica_id|'' => centesimi
      */
-    public static function aChiVa(int $importo, ?int $anagraficaId, mixed $giorno, int $immobileId, ?int $voceId = null, ?string $aChi = null): array
+    public static function aChiVa(int $importo, ?int $anagraficaId, mixed $giorno, int $immobileId, ?int $voceId = null, ?string $aChi = null, ?int $esercizioId = null): array
     {
         if ($anagraficaId !== null) {
             return [$anagraficaId => $importo];
@@ -262,7 +262,7 @@ class ContributoVersato extends Model
             return ['' => $importo];
         }
         if ($aChi !== self::A_CHI_QUOTE && $voceId !== null && self::ruoliDiversi($righe)) {
-            $parti = self::perLaVoce($importo, $righe, $voceId);
+            $parti = self::perLaVoce($importo, $righe, $voceId, $esercizioId);
             if ($parti !== []) {
                 return $parti;
             }
@@ -290,9 +290,16 @@ class ContributoVersato extends Model
      * @param list<object{anagrafica_id:int, tipologia:string, quota:float}> $righe
      * @return array<int, int>
      */
-    private static function perLaVoce(int $importo, array $righe, int $voceId): array
+    private static function perLaVoce(int $importo, array $righe, int $voceId, ?int $esercizioId = null): array
     {
-        $percentuali = \App\Services\Riparto\RuoloDellaVoce::percentuali($voceId);
+        // Le percentuali della voce nell'esercizio dato (Coda 956): se quell'anno è fotografato, quelle di allora; il già versato di un anno terminato
+        // si divide come quell'anno, non come la voce di oggi. Senza esercizio, o senza fotografia, quelle di oggi.
+        $millesimi = null;
+        if ($esercizioId !== null) {
+            $gestione = \Illuminate\Support\Facades\DB::table('conti')->join('piani_conti', 'piani_conti.id', '=', 'conti.piano_conto_id')->where('conti.id', $voceId)->value('piani_conti.gestione_id');
+            $millesimi = \App\Services\Gestionale\MillesimiDellEsercizio::per($esercizioId, $gestione === null ? null : (int) $gestione);
+        }
+        $percentuali = \App\Services\Riparto\RuoloDellaVoce::percentuali($voceId, $millesimi);
         if ($percentuali === []) {
             return [];
         }

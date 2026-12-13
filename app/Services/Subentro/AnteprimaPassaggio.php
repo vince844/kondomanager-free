@@ -361,6 +361,11 @@ class AnteprimaPassaggio
         $speseDopoIlDecesso = $tipo === 'successione' && $uscente !== null && ($dati['data_atto'] ?? null) !== null
             ? $this->speseDopoIlDecesso($condominio, $immobile, $dati, $uscente, $entrante, $nudoProprietario, $immobileIds, $decorrenza) : null;
 
+        // Coda 1008 (decisioni 1231 (1) e 1352 (3)): la vendita con l'atto in un esercizio che non cambia più. I giorni dopo l'atto dell'anno chiuso, sulle spese
+        // approvate dell'unità, con le due scelte; si calcola qui perché non dipende dal conguaglio vero, che non lo tocca.
+        $giorniDellAnnoChiuso = $tipo === 'vendita' && $uscente !== null && $entrante !== null && ($dati['sottotipo'] ?? null) === null && ($dati['data_atto'] ?? null) !== null
+            ? $this->giorniDellAnnoChiuso($condominio, $dati, $uscente, $entrante, $immobileIds, $decorrenza) : null;
+
         // S5: il conguaglio vero (D9), un solo calcolo per il pannello e per la registrazione.
         $conguaglio = $this->conguaglio($tipo, $dati, $uscente, $entrante, $nudoProprietario, $immobileIds, $decorrenza);
 
@@ -414,6 +419,8 @@ class AnteprimaPassaggio
                 'arretrato' => $arretrato,
                 // Decisione 1146: il riquadro «Le spese del 2026 dopo il decesso», con la scelta; null fuori dalla successione tardiva o senza spese.
                 'spese_dopo_il_decesso' => $speseDopoIlDecesso === null ? null : collect($speseDopoIlDecesso)->except('coppie')->all(),
+                // Coda 1008: il riquadro «Il 2025 dell'ordinaria resta a …», con la scelta; null fuori dalla vendita con l'atto in un anno chiuso o senza spese approvate.
+                'giorni_dell_anno_chiuso' => $giorniDellAnnoChiuso === null ? null : collect($giorniDellAnnoChiuso)->except('coppie')->all(),
                 'frasi' => $this->blocco2($tipo, $dati, $tutteLeEmesse, $rateEmesse, $altreEmesse, $morosita, $nomeUscente, $nomeEntrante, $decorrenza, $nudoProprietario, $conguaglio),
                 // Rilievo R2 della Fase 1-bis della .48: quando il conguaglio della successione si sceglie, le frasi del calcolo stanno qui e
                 // non fra i fatti: il pannello le mostra prima della scelta e con «Scrivi», e le nasconde con «Non scriverlo».
@@ -481,6 +488,9 @@ class AnteprimaPassaggio
                 $decesso, $dati);
         }
         // La registrazione legge le coppie del riquadro da qui; il pannello «Cosa cambierà» ne dice la scelta.
+        if ($giorniDellAnnoChiuso !== null) {
+            $anteprima['rate']['giorni_dell_anno_chiuso_coppie'] = $giorniDellAnnoChiuso['coppie'];
+        }
         if ($speseDopoIlDecesso !== null) {
             $anteprima['rate']['spese_dopo_il_decesso_coppie'] = $speseDopoIlDecesso['coppie'];
             $anteprima['rate']['frasi'][] = $speseDopoIlDecesso['frase_cosa_cambia'];
@@ -2567,6 +2577,22 @@ class AnteprimaPassaggio
     }
 
     /**
+     * Coda 1008: il riquadro dei giorni dell'anno chiuso della vendita (`GiorniDellAnnoChiuso`), con le unità del passaggio per nome e la nota facoltativa.
+     *
+     * @param list<int> $immobileIds
+     * @return array<string, mixed>|null
+     */
+    private function giorniDellAnnoChiuso(Condominio $condominio, array $dati, TitolaritaImmobile $uscente, Anagrafica $entrante, array $immobileIds, CarbonImmutable $decorrenza): ?array
+    {
+        $unita = Immobile::whereIn('id', $immobileIds)->get()->sortBy(fn (Immobile $i) => array_search((int) $i->id, $immobileIds, true))
+            ->map(fn (Immobile $i) => self::nomeDellUnita($i))->values()->all();
+
+        return GiorniDellAnnoChiuso::riquadro((int) $condominio->id, (int) $uscente->anagrafica_id, (string) ($uscente->anagrafica?->nome ?? 'chi vende'), (int) $entrante->id,
+            (string) $entrante->nome, $immobileIds, $unita, CarbonImmutable::instance($dati['data_atto'])->startOfDay(), $decorrenza, $dati['giorni_dell_anno_chiuso'] ?? null,
+            $dati['giorni_dell_anno_chiuso_nota'] ?? null, array_values(array_map('intval', (array) ($dati['giorni_alla_data'] ?? []))));
+    }
+
+    /**
      * Decisione 65 (2): l'arretrato del defunto. È la sua **posizione netta** dopo il conguaglio, per gestione, unità ed esercizio: le
      * sue quote dei piani fermi che non passano (importo meno pagato, pregresso e crediti compresi), il pregresso delle bozze che
      * passano (resta suo in una quota gemella, decisione 25), i suoi saldi non ancora assorbiti da un piano, meno il credito della
@@ -2889,6 +2915,7 @@ class AnteprimaPassaggio
             });
             if ($spostate !== []) {
                 $frasi[] = sprintf('Per i piani che verranno, %s dal «Proprietario» all\'«Usufruttuario»: %s.', count($spostate) === 1 ? 'questa voce passa' : 'queste voci passano', $this->elenco(array_map(fn ($v) => VociDaSpostare::etichetta($v), $spostate)));
+                $frasi[] = 'Gli anni già fatti non cambiano: le voci si dividono come prima, e il loro rendiconto resta com\'è.';
                 // Una voce di entrata non è sempre un frutto civile (un rimborso, un recupero spese non lo sono): se lo è, come un affitto o un
                 // canone, passa per l'art. 984 c.c. e non per l'art. 1004 c.c., che riguarda le spese. Lo dice una frase sua, in forma condizionale.
                 $entrate = array_values(array_filter($spostate, fn ($v) => ($v['tipo'] ?? 'spesa') === 'entrata'));

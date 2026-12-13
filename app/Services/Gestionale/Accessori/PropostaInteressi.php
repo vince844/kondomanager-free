@@ -516,6 +516,9 @@ final class PropostaInteressi
             ->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')
             ->whereNull('sc.deleted_at')->where('sc.condominio_id', $condominioId)->where('sc.data_competenza', '<', $dopo)
             ->whereIn('cc.ruolo', ['crediti_condomini', 'anticipi_condomini'])->whereIn('rs.anagrafica_id', $persone ?: [0])
+            // Le scritture di chiusura non portano interessi: il conguaglio è nel saldo del nuovo esercizio, e matura con la sua rata. Il conto degli anticipi è un acconto
+            // della persona anche quando lo porta una chiusura (Coda 1078).
+            ->where(fn ($q) => $q->whereNull('sc.chiusura_id')->orWhere('cc.ruolo', 'anticipi_condomini'))
             ->groupBy('rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.data_competenza', 'sc.tipo_movimento')
             ->select(['rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.data_competenza', 'sc.tipo_movimento'])
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as netto")
@@ -529,8 +532,12 @@ final class PropostaInteressi
         $accessori = $quote->filter(fn (RataQuote $q) => $q->tipo === RataQuote::TIPO_ACCESSORIO)
             ->mapWithKeys(fn (RataQuote $q) => [$q->anagrafica_id . '|' . $q->rata_id . '|' . $q->immobile_id => true]);
         ['al' => $giaRegistrati, 'registrazioni' => $registrazioni] = $this->giaRegistrati($condominioId, $persone);
+        // Le quote emesse che una chiusura dell'esercizio ha portato nel saldo del nuovo (1.13.0-beta.3), alla data: questa lettura non guarda le
+        // scritture di chiusura, e senza il loro giorno gli interessi correrebbero sul debito che ormai è nel saldo del nuovo esercizio.
+        $portate = (new \App\Services\Gestionale\Esercizi\CorrezioneDelRiporto)->quote($condominioId, $alla, $persone, $rateIds ?: null)->filter(fn ($q) => $q->emessa && $q->riportato > 0)->groupBy('anagrafica_id');
 
         return [
+            'portate' => $portate,
             'righe' => $righe->groupBy('anagrafica_id'),
             'rate' => $rate,
             'quote' => $quote,
@@ -597,6 +604,14 @@ final class PropostaInteressi
                 default => 'storno',
             };
             $movimenti[] = ['giorno' => $giorno, 'chiave' => $k, 'importo' => $netto, 'causa' => $causa];
+        }
+        // Il giorno del riporto la parte portata nel saldo del nuovo esercizio esce dal debito della rata, come un versamento che non c'è stato: gli interessi su
+        // quella parte si fermano lì. Se dopo uno storno riapre una parte, il suo movimento è già nel giornale e il debito torna a salire: su quella ripartono.
+        foreach ($letto['portate'][$persona] ?? [] as $q) {
+            $k = $persona . '|' . (int) $q->rata_id . '|' . (int) $q->immobile_id;
+            if (isset($chiavi[$k])) {
+                $movimenti[] = ['giorno' => $q->riportata_il, 'chiave' => $k, 'importo' => -$q->riportato, 'causa' => 'riporto'];
+            }
         }
 
         return ['chiavi' => $chiavi, 'movimenti' => $movimenti];
@@ -1103,7 +1118,7 @@ final class PropostaInteressi
      * @param Collection<int, object> $rate
      * @return array<string, string> persona|rata|unità => ruolo
      */
-    private function ruoliDelRiparto(Collection $quote, Collection $rate): array
+    public function ruoliDelRiparto(Collection $quote, Collection $rate): array
     {
         $soggetto = [];
         foreach ($quote as $q) {

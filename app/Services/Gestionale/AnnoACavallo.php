@@ -7,6 +7,7 @@ namespace App\Services\Gestionale;
 
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -56,6 +57,7 @@ final class AnnoACavallo
         'f24' => 'Versamenti F24',
         'giroconto' => 'Giroconti e accantonamenti',
         'rimborso' => 'Rimborsi ai condòmini',
+        'spostamento_acconto' => 'Spostamenti di acconto',
         'storno' => 'Storni',
         'altro' => 'Altre registrazioni',
     ];
@@ -71,19 +73,52 @@ final class AnnoACavallo
         .'(un versamento F24 in quello della sua delega, lo storno di un incasso in quello dell\'incasso): il programma non sposta le registrazioni scritte allora, '
         .'e l\'elenco dice dove stanno.';
 
-    /** Scritte qui con la data di un altro esercizio (non pregresse, non F24): stanno qui perché questo era l'esercizio aperto quando sono state scritte. */
-    public const RIMEDIO_QUI = 'Le registrazioni scritte qui con la data di un altro esercizio stanno in questo perché, quando sono state scritte, l\'esercizio aperto '
-        .'era questo: il programma non le sposta, e restano qui.';
+    /**
+     * Scritte qui con la data fuori dal periodo (non pregresse, non F24): stanno qui perché questo era l'esercizio aperto quando sono state scritte. La frase
+     * nomina l'esercizio («nel 2026») e non dice «di un altro esercizio»: la data può stare in un altro esercizio, in uno non ancora creato o in nessuno,
+     * e lo dice la riga dell'elenco (decisione 1362, 12/12/2026: un condominio con il solo 2026 e un'emissione del 10/01/2025 leggeva «la data di un altro
+     * esercizio» e non sapeva quale).
+     */
+    public static function rimedioQui(Esercizio $esercizio, int $quante): string
+    {
+        $nel = AperturaDellEsercizio::detto($esercizio, 'nel');
+        $era = AperturaDellEsercizio::detto($esercizio, 'il');
+
+        return $quante === 1
+            ? "La registrazione scritta {$nel} con una data fuori dal suo periodo sta {$nel} perché, quando è stata scritta, l'esercizio aperto era {$era}: "
+                .'il programma non la sposta, e resta lì.'
+            : "Le registrazioni scritte {$nel} con una data fuori dal suo periodo stanno {$nel} perché, quando sono state scritte, l'esercizio aperto era {$era}: "
+                .'il programma non le sposta, e restano lì.';
+    }
 
     /**
      * In più, quando questo esercizio accetta ancora registrazioni (in corso o terminato, gruppo D della tabella stato × azione) e qualcuna ha la data dopo
      * la sua fine: le nuove con quella data non vanno più in questo (decisione 1095), quindi l'elenco non cresce per loro.
      */
-    public const RIMEDIO_QUI_APERTO = 'Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.';
+    public static function rimedioQuiAperto(Esercizio $esercizio): string
+    {
+        return ucfirst(AperturaDellEsercizio::detto($esercizio, 'il')).' accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno '
+            .'nell\'esercizio della loro data.';
+    }
 
-    /** Con la data di questo esercizio e scritte in un altro (non F24): stanno lì perché quello era l'esercizio aperto quando sono state scritte. */
-    public const RIMEDIO_ALTRO = 'Le registrazioni con la data di questo esercizio scritte in un altro stanno lì perché, quando sono state scritte, l\'esercizio aperto '
-        .'era quello: il programma non le sposta, e restano lì.';
+    /**
+     * Con la data di questo esercizio e scritte in un altro (non F24): stanno lì perché quello era l'esercizio aperto quando sono state scritte. Se sono
+     * tutte nello stesso esercizio la frase lo nomina, se no lo dice l'elenco, riga per riga.
+     */
+    public static function rimedioAltro(Esercizio $esercizio, int $quante, ?Esercizio $dove): string
+    {
+        $del = AperturaDellEsercizio::detto($esercizio, 'del');
+        if ($dove === null) {
+            return "Le registrazioni con la data {$del} scritte in altri esercizi stanno in quelli perché, quando sono state scritte, l'esercizio aperto era quello: "
+                .'il programma non le sposta, e restano lì.';
+        }
+        $nel = AperturaDellEsercizio::detto($dove, 'nel');
+        $era = AperturaDellEsercizio::detto($dove, 'il');
+
+        return $quante === 1
+            ? "La registrazione con la data {$del} scritta {$nel} sta {$nel} perché, quando è stata scritta, l'esercizio aperto era {$era}: il programma non la sposta, e resta lì."
+            : "Le registrazioni con la data {$del} scritte {$nel} stanno {$nel} perché, quando sono state scritte, l'esercizio aperto era {$era}: il programma non le sposta, e restano lì.";
+    }
 
     /** Fino alla 1.13.0-beta.2 il versamento F24 andava nell'esercizio della sua delega, qualunque fosse la data; dopo, in quello della sua data (G03, G12). */
     public const RIMEDIO_F24 = 'Con le versioni precedenti del programma un versamento F24 andava nell\'esercizio della sua delega, anche con la data di un altro: '
@@ -91,7 +126,7 @@ final class AnnoACavallo
 
     /**
      * Fino alla 1.13.0-beta.2 lo storno di un incasso o di un rimborso, e la figlia dell'emissione che lo storno scrive per il credito restituito, stavano
-     * nell'esercizio dell'originale (anche chiuso), con la data dello storno; dopo, nell'esercizio della data che dice la natura dello storno (G13, 1099).
+     * nell'esercizio dell'originale (anche terminato), con la data dello storno; dopo, nell'esercizio della data che dice la natura dello storno (G13, 1099).
      */
     public const RIMEDIO_STORNO_INCASSO = 'Con le versioni precedenti del programma lo storno di un incasso o di un rimborso andava nell\'esercizio dell\'incasso o del rimborso '
         .'che storna, anche con la data di un altro: quelli scritti allora restano lì, e i nuovi vanno nell\'esercizio della loro data.';
@@ -199,6 +234,7 @@ final class AnnoACavallo
     {
         $fine = $esercizio->data_fine->format('Y-m-d');
         $qui = $dopo = $altro = $f24 = $storno = 0;
+        $altri = [];
         foreach ($righe as $r) {
             if ($r['categoria'] === 'f24') {
                 $f24++;
@@ -206,6 +242,7 @@ final class AnnoACavallo
                 $storno++;
             } elseif ($r['verso'] === 'B') {
                 $altro++;
+                $altri[(int) $r['esercizio_id']] = true;
             } elseif ($r['categoria'] !== 'fattura_pregressa' && ! ($prevale && $r['senza_esercizio'])) {
                 $qui++;
                 $dopo += $r['data'] > $fine ? 1 : 0;
@@ -214,8 +251,8 @@ final class AnnoACavallo
 
         return array_values(array_filter([
             $prevale ? self::RIMEDIO_FUORI : null,
-            $qui > 0 ? self::RIMEDIO_QUI.($dopo > 0 && $esercizio->scrivibile() ? ' '.self::RIMEDIO_QUI_APERTO : '') : null,
-            $altro > 0 ? self::RIMEDIO_ALTRO : null,
+            $qui > 0 ? self::rimedioQui($esercizio, $qui).($dopo > 0 && $esercizio->scrivibile() ? ' '.self::rimedioQuiAperto($esercizio) : '') : null,
+            $altro > 0 ? self::rimedioAltro($esercizio, $altro, count($altri) === 1 ? Esercizio::find(array_key_first($altri)) : null) : null,
             $storno > 0 ? self::RIMEDIO_STORNO_INCASSO : null,
             $f24 > 0 ? self::RIMEDIO_F24 : null,
         ]));
@@ -368,7 +405,8 @@ final class AnnoACavallo
     {
         $fuori = count(array_filter($righe, fn ($r) => $r['senza_esercizio'] && $r['categoria'] !== 'fattura_pregressa'));
         $dopo = CarbonImmutable::parse($esercizio->data_fine->format('Y-m-d'), 'UTC')->addDay()->format('Y-m-d');
-        $nelPeriodo = DB::table('scritture_contabili')->where('esercizio_id', $esercizio->id)->whereNull('deleted_at')
+        // Senza le scritture della chiusura, che non le registra chi lavora: il conteggio di un rendiconto approvato resta quello di prima.
+        $nelPeriodo = DB::table('scritture_contabili')->where('esercizio_id', $esercizio->id)->whereNull('deleted_at')->whereNull('chiusura_id')
             ->where('tipo_movimento', '<>', 'apertura')->where('data_competenza', '>=', $esercizio->data_inizio->format('Y-m-d'))->where('data_competenza', '<', $dopo)->count();
 
         return ['fuori' => $fuori, 'nel_periodo' => $nelPeriodo, 'prevale' => $fuori > $nelPeriodo];
@@ -408,6 +446,7 @@ final class AnnoACavallo
             $tipo === 'pagamento_f24' => 'f24',
             in_array($tipo, ['giroconto', 'accantonamento'], true) => 'giroconto',
             $tipo === 'rimborso_condomino' => 'rimborso',
+            $tipo === 'spostamento_acconto' => 'spostamento_acconto',
             str_starts_with($tipo, 'storno_') => 'storno',
             default => 'altro',
         };

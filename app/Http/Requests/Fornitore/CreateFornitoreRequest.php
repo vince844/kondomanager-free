@@ -64,7 +64,7 @@ class CreateFornitoreRequest extends FormRequest
             // --- Dati Societari ---
             'iscrizione_cciaa'         => 'nullable|string|max:100',
             'data_iscrizione_cciaa'    => 'nullable|date',
-            'capitale_sociale'         => 'nullable',
+            'capitale_sociale'         => 'nullable|integer',
             'categoria_id'             => 'nullable|integer|exists:categorie_fornitore,id',
             'codice_ateco'             => 'nullable|string|max:20',
             'numero_iscrizione_ordine' => 'nullable|string|max:100',
@@ -131,11 +131,23 @@ class CreateFornitoreRequest extends FormRequest
         ];
     }
 
+    /** In centesimi. Un elenco resta com'è, e lo ferma la regola `integer`: convertito darebbe € 1,00 (Coda 893). */
+    private function capitaleSociale(): mixed
+    {
+        $scritto = $this->input('capitale_sociale');
+
+        return match (true) {
+            blank($scritto) => null,
+            is_array($scritto) => $scritto,
+            default => MoneyHelper::toCents($scritto),
+        };
+    }
+
     protected function prepareForValidation()
     {
         $this->merge([
             // Un campo vuoto è un capitale che non c'è, non € 0,00 (Coda 750 C1).
-            'capitale_sociale'      => blank($this->input('capitale_sociale')) ? null : MoneyHelper::toCents($this->capitale_sociale),
+            'capitale_sociale'      => $this->capitaleSociale(),
             'data_iscrizione_cciaa' => DataDelModulo::leggi($this->input('data_iscrizione_cciaa')),
             'email'                 => TestoDelModulo::riscrivi($this->input('email'), fn ($v) => $v ? Str::lower($v) : null),
             'pec'                   => TestoDelModulo::riscrivi($this->input('pec'), fn ($v) => $v ? Str::lower($v) : null),

@@ -77,3 +77,11 @@ export const residuoNellEsercizio = (
     if (esercizioId != null && per && per[String(esercizioId)] !== undefined) return per[String(esercizioId)];
     return voce.residuo_budget || 0;
 };
+
+/**
+ * Rilievo M1 dello scettico delle correzioni (1.13.0-beta.3): lo sforo di questa fattura su una voce, cioè quanto delle sue righe sta oltre il preventivo.
+ * Il residuo della voce è già negativo se la voce era oltre per una bolletta di prima: conta zero, perché lo sforo di prima non è di questa fattura.
+ * `speso − residuo` sommava anche quello (€ 270,00 per una riga di € 220,00, su una voce già oltre di € 50,00). Lo stesso calcolo fa il server
+ * (`FatturaPassivaService::parteOltreIlPreventivoDelleVoci`), così la finestra dice la cifra che la registrazione scrive.
+ */
+export const sforoLordoDellaVoceCents = (i: { speso_cents: number; residuo_cents: number }): number => i.speso_cents - Math.max(i.residuo_cents, 0);

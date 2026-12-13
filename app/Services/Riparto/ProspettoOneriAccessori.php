@@ -21,6 +21,8 @@ use App\Services\Subentro\ChiPagaAlPostoDellInquilino;
 use App\Services\Subentro\FermataDopoScrivi;
 use App\Services\Subentro\RegolaDelPiano;
 use App\Support\InsiemePeriodi;
+use App\Models\Gestione;
+use App\Services\Gestionale\ConguaglioDelRendiconto;
 use App\Support\PeriodoCompetenza;
 use App\Support\ProRataTemporis;
 use Carbon\CarbonImmutable;
@@ -447,6 +449,8 @@ final class ProspettoOneriAccessori
         // Con la spesa per tabella: ogni riga ha la tabella e i millesimi dell'unità, gli stessi del foglio del conguaglio (Coda 869).
         $letto = app(ConsuntivoPerPersona::class)->perEsercizio($esercizio, perTabella: true);
         [$piani, $esclusi] = $this->pianiDellEsercizio($unita, $esercizio);
+        // Una stagione finita (Coda 984, A8) è divisa su tutti i suoi esercizi: la sua quota inquilino sta nei piani di ogni anno, non solo di questo.
+        $piani = [...$piani, ...$this->pianiDelleStagioni($letto, $piani)];
         $righeInquilino = $this->titolari->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $iid)->where('tipologia', 'inquilino'))
             ->orderBy('data_inizio')->get();
 
@@ -465,14 +469,21 @@ final class ProspettoOneriAccessori
             }
         }
         $nomiConti = DB::table('conti')->whereIn('id', array_keys($tutto) ?: [0])->pluck('nome', 'id')->all();
-        $giorniDi = [];
-        foreach ($righeInquilino as $r) {
-            $t = $periodoEsercizio === null ? null : $this->titolari->trattoEffettivo($r, $periodoEsercizio, $righeInquilino);
-            if ($t !== null) {
-                $giorniDi[(int) $r->anagrafica_id] = ($giorniDi[(int) $r->anagrafica_id] ?? 0) + $t->giorni();
+        // I giorni di ogni conduttore: sull'esercizio, e per una stagione sul suo periodo intero (un inquilino entrato a dicembre ha i giorni della stagione).
+        $giorniSu = function (?PeriodoCompetenza $periodo) use ($righeInquilino): array {
+            $giorni = [];
+            foreach ($righeInquilino as $r) {
+                $t = $periodo === null ? null : $this->titolari->trattoEffettivo($r, $periodo, $righeInquilino);
+                if ($t !== null) {
+                    $giorni[(int) $r->anagrafica_id] = ($giorni[(int) $r->anagrafica_id] ?? 0) + $t->giorni();
+                }
             }
-        }
+
+            return $giorni;
+        };
+        $giorniDi = $giorniSu($periodoEsercizio);
         $giorniAnno = $periodoEsercizio?->giorni() ?? 0;
+        $giorniEsercizio = [$giorniDi, $giorniAnno];
         $nomeDi = fn (array $ids) => implode(', ', array_map(fn ($id) => (string) Anagrafica::whereKey($id)->value('nome'), $ids));
         // La tabella, i millesimi e il periodo: i primi due con la regola del foglio del conguaglio, la competenza è il periodo dell'esercizio.
         $aidsSullUnita = [];
@@ -494,7 +505,21 @@ final class ProspettoOneriAccessori
         $voci = [];
         $senza = [];
         $totaleInquilino = 0;
+        $stagioniInCorso = [];
         foreach ($letto['gestioni'] as $gid => $g) {
+            [$giorniDi, $giorniAnno] = $giorniEsercizio;
+            if (($g['stagione'] ?? null) !== null) {
+                $gestione = Gestione::find((int) $gid);
+                $periodoStagione = $gestione === null ? null : PeriodoCompetenza::daGestione($gestione);
+                if ($periodoStagione !== null) {
+                    $giorniDi = $giorniSu($periodoStagione);
+                    $giorniAnno = $periodoStagione->giorni();
+                }
+                if (($g['in_corso'] ?? null) !== null) {
+                    $stagioniInCorso[] = ConguaglioDelRendiconto::titoloDellaStagione($g['stagione']).': «'.$g['nome'].'», il conguaglio è nel rendiconto '
+                        .($g['stagione']['esercizio_della_fine'] === null ? 'in cui la stagione finisce' : ConguaglioDelRendiconto::annoBreve((string) $g['stagione']['esercizio_della_fine'])).'.';
+                }
+            }
             $spesa = [];
             $pagatori = [];
             foreach ($letto['persone'][$gid] ?? [] as $aid => $perUnita) {
@@ -568,6 +593,7 @@ final class ProspettoOneriAccessori
                 'Le spese si dividono per giorni di conduzione, con la stessa regola del riparto, e non per consumi: dove c\'è la contabilizzazione del calore il risultato è un altro.',
                 'Accanto a ogni voce: «nelle sue rate» se la voce è intestata al conduttore nelle rate (il conguaglio glielo propone il rendiconto); «pagata da …» se la paga chi ha le rate, ed è da rimborsare; «nel suo conguaglio» o «senza rimborso» come scelto nel conguaglio del rendiconto.',
                 'Le parti fra conduttori dopo una fine o un cambio d\'inquilino restano quelle del prospetto sul preventivo.',
+                ...$stagioniInCorso,
             ],
             'base'          => 'consuntivo',
             'piani'         => [],
@@ -2528,6 +2554,32 @@ final class ProspettoOneriAccessori
             'comodato'    => 'Comodato (art. 1808 c.c.): il comodatario non è un conduttore e l\'art. 9 L. 392/1978 non si applica; quali spese rimborsare si regola fra le parti.',
             default       => 'Il regime del contratto non è registrato nel programma: se è una locazione abitativa o a uso diverso (art. 27 L. 392/1978), gli oneri accessori seguono l\'art. 9 L. 392/1978 — indicazione specifica delle spese, giustificativi, pagamento entro due mesi dalla ricezione della richiesta del locatore; se è una locazione atipica o un comodato, vale ciò che dice il contratto.',
         };
+    }
+
+    /**
+     * I piani approvati degli altri esercizi delle stagioni finite del consuntivo (Coda 984, A8): la stagione si conguaglia una volta sola sull'intera
+     * stagione, e la quota inquilino delle sue voci sta nei piani di ogni anno.
+     *
+     * @param  list<PianoRate>  $gia  i piani già dell'esercizio
+     * @return list<PianoRate>
+     */
+    private function pianiDelleStagioni(array $letto, array $gia): array
+    {
+        $ids = array_flip(array_map(fn (PianoRate $p) => (int) $p->id, $gia));
+        $altri = [];
+        foreach ($letto['gestioni'] as $gid => $g) {
+            if (($g['stagione'] ?? null) === null || ($g['anni'] ?? []) === []) {
+                continue;
+            }
+            foreach (PianoRate::with('gestione')->where('gestione_id', (int) $gid)->whereIn('esercizio_id', array_keys($g['anni']))->delRiparto()->orderBy('id')->get() as $p) {
+                if (! isset($ids[(int) $p->id]) && ($p->stato instanceof \BackedEnum ? $p->stato->value : $p->stato) !== 'bozza') {
+                    $altri[] = $p;
+                    $ids[(int) $p->id] = true;
+                }
+            }
+        }
+
+        return $altri;
     }
 
     /**

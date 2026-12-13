@@ -15,14 +15,18 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { usePermission } from '@/composables/permissions';
+import StradaDellaChiusura from '@/components/gestionale/esercizi/approvazione/StradaDellaChiusura.vue';
+import type { StradaDellaChiusura as Strada } from '@/lib/gestionale/esercizi/stradaDellaChiusura';
 
 export type SchedaRendiconto = 'sintesi' | 'riepilogo' | 'situazione' | 'cassa' | 'condomini' | 'conguaglio' | 'controlli' | 'nota';
-export interface StatoRendiconto { stato: 'bozza' | 'presentata' | 'approvata'; frase: string; versione_id: number | null; dopo?: string | null }
+export interface StatoRendiconto { stato: 'bozza' | 'presentata' | 'approvata' | 'annullata'; frase: string; versione_id: number | null; dopo?: string | null }
 
 const props = defineProps<{ condominioId: number; esercizioId: number; attiva: SchedaRendiconto }>();
 const { generatePath } = usePermission();
-const page = usePage<{ stato_rendiconto?: StatoRendiconto }>();
+const page = usePage<{ stato_rendiconto?: StatoRendiconto; strada_chiusura?: Strada | null }>();
 const stato = computed(() => page.props?.stato_rendiconto ?? null);
+/** La strada della chiusura (tappa 5), sopra le schede: la manda il server solo se questo è l'esercizio che la strada segue. */
+const strada = computed(() => page.props?.strada_chiusura ?? null);
 
 const schede = computed(() => {
     const base = { condominio: props.condominioId, esercizio: props.esercizioId };
@@ -44,11 +48,13 @@ const coloreStato = computed(() => ({
     bozza: 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300',
     presentata: 'bg-sky-50 dark:bg-sky-900/20 border-sky-200 dark:border-sky-900 text-sky-900 dark:text-sky-200',
     approvata: 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-900 text-emerald-900 dark:text-emerald-200',
+    annullata: 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200',
 }[stato.value?.stato ?? 'bozza']));
 const hrefSintesi = computed(() => generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto', { condominio: props.condominioId, esercizio: props.esercizioId }));
 </script>
 
 <template>
+    <StradaDellaChiusura v-if="strada" :strada="strada" compatta class="mb-3" data-testid="strada-sopra-le-schede" />
     <nav class="flex gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto" :class="stato ? 'mb-3' : 'mb-6'" aria-label="Schede del rendiconto">
         <Link
             v-for="s in schede"

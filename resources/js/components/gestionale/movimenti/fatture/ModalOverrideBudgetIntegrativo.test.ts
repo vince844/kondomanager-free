@@ -27,6 +27,11 @@ async function apri() {
             vociInSforo: [{ id: 55, nome: 'Spese generali', sforoLordoCents: 490_000, giaVersatoCents: 30_000, residuoNettoStimatoCents: 465_902 }],
         },
     });
+    // Coda 1014: la strada dello sforo non è già scelta; la strategia di rientro è dei lavori urgenti.
+    const urgente = document.body.querySelector<HTMLInputElement>('input[type="radio"][value="urgente"]')!;
+    urgente.checked = true;
+    urgente.dispatchEvent(new Event('change'));
+    await w.vm.$nextTick();
     const radio = document.body.querySelector<HTMLInputElement>('input[type="radio"][value="rata_integrativa"]')!;
     radio.checked = true;
     radio.dispatchEvent(new Event('change'));

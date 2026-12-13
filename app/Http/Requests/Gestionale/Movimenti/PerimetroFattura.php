@@ -106,7 +106,14 @@ final class PerimetroFattura
     /** @return list<mixed> */
     public static function regolaDebito(int $condominioId): array
     {
-        return ['bail', 'nullable', 'integer', Rule::exists('saldi', 'id')->where('condominio_id', $condominioId)];
+        return ['bail', 'nullable', 'integer', Rule::exists('saldi', 'id')->where('condominio_id', $condominioId),
+            // 1.13.0-beta.3: la riga scritta dalla chiusura non è un debito da coprire con una fattura: si toglie annullando l'approvazione.
+            function (string $attributo, mixed $valore, \Closure $fallisci): void {
+                $frase = Saldo::query()->whereKey($valore)->first()?->fraseDelRiporto();
+                if ($frase !== null) {
+                    $fallisci($frase);
+                }
+            }];
     }
 
     /** @return list<mixed> */
@@ -277,8 +284,12 @@ final class PerimetroFattura
             switch ($copertura['tipo_copertura'] ?? null) {
                 case 'rata_0':
                 case 'saldo_patrimoniale':
-                    if (! Saldo::query()->where('condominio_id', $condominioId)->whereKey($fonte)->exists()) {
+                    $debito = Saldo::query()->where('condominio_id', $condominioId)->whereKey($fonte)->first();
+                    if ($debito === null) {
                         $validator->errors()->add($campo, 'Il debito scelto non appartiene a questo condominio.');
+                    } elseif (($frase = $debito->fraseDelRiporto()) !== null) {
+                        // 1.13.0-beta.3: la riga del riporto la toglie l'annullo della chiusura, e una fattura che la nomina la lascerebbe orfana.
+                        $validator->errors()->add($campo, $frase);
                     }
                     break;
                 case 'fondo_riserva':

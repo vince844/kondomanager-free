@@ -33,7 +33,7 @@ import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 import axios from 'axios';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue';
 import FinestraContanti from '@/components/gestionale/movimenti/pagamenti/FinestraContanti.vue';
 import FinestraNotaSenzaRitenuta from '@/components/gestionale/movimenti/pagamenti/FinestraNotaSenzaRitenuta.vue';
@@ -156,7 +156,7 @@ const form = useForm({
     fornitore_id:                   props.preselected_fornitore_id || null,
     esercizio_id:                   props.esercizio?.id || null,
     conto_corrente_id:              null as number | null,
-    data_pagamento:                 oggiLocale(),
+    data_pagamento:                 oggiDiRoma(),
     metodo_pagamento:               'bonifico',
     iban_beneficiario:              '',
     // In euro, come si digita: all'invio diventa `importo_commissioni_cents`, una volta sola.
@@ -875,7 +875,7 @@ const pageGuides = [
 
                 <!-- ── COLONNA SINISTRA — Setup & Sentinelle ── -->
                 <div class="lg:col-span-4 h-full flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 shrink-0">
+                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
                         <h3 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Disposizione Pagamento</h3>
                     </div>
 
@@ -1270,12 +1270,12 @@ const pageGuides = [
                         </div>
 
                         <!-- Empty state -->
-                        <div v-else-if="!form.fornitore_id" class="py-16 flex flex-col items-center justify-center text-slate-400 space-y-4 bg-slate-50/30">
-                            <div class="p-5 bg-white rounded-2xl shadow-sm border border-slate-100">
+                        <div v-else-if="!form.fornitore_id" class="py-16 flex flex-col items-center justify-center text-slate-400 space-y-4 bg-slate-50/30 dark:bg-slate-800/20">
+                            <div class="p-5 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
                                 <Search class="w-10 h-10 opacity-20" />
                             </div>
                             <div class="text-center">
-                                <p class="font-medium text-sm text-slate-500">Nessun fornitore selezionato</p>
+                                <p class="font-medium text-sm text-slate-500 dark:text-slate-400">Nessun fornitore selezionato</p>
                                 <p class="text-xs text-slate-400 mt-1">Seleziona un fornitore nel pannello a sinistra per iniziare</p>
                             </div>
                         </div>

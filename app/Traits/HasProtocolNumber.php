@@ -63,6 +63,10 @@ trait HasProtocolNumber
             // 1.12.0-beta.14 (Coda 743): il ripianamento del debito ereditato ha un prefisso suo; il suo storno è `STO`, come gli altri storni di scrittura.
             'ripianamento_debito'         => 'RIP',
             'storno_ripianamento_debito'  => 'STO',
+            // 1.13.0-beta.3 (Coda 1078): lo spostamento di un acconto da una gestione a un'altra ha un prefisso suo; il suo storno è una rettifica (`RET`).
+            'spostamento_acconto'         => 'SPA',
+            // 1.13.0-beta.3: i conguagli e il risultato di un esercizio approvato; il loro storno è una rettifica (`RET`).
+            'chiusura'                    => 'CHI',
             default                       => 'SCR',
         };
 

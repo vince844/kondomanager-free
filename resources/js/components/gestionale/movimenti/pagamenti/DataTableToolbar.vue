@@ -79,9 +79,9 @@ const resetFilters = () => {
 </script>
 
 <template>
-  <div class="flex items-center justify-between w-full">
+  <div class="flex w-full flex-wrap items-center justify-between gap-2">
 
-    <div class="flex items-center space-x-2">
+    <div class="flex flex-wrap items-center gap-2">
       <!-- Ricerca libera -->
       <div class="relative">
         <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 dark:text-slate-400">

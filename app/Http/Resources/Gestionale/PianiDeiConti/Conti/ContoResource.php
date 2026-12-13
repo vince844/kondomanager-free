@@ -217,9 +217,12 @@ class ContoResource extends JsonResource
         $tengonoLaVoce = self::$bloccoMap === null
             ? (Conto::pianiCheBloccanoLaVoce([(int) $this->id])[(int) $this->id] ?? [])
             : (self::$bloccoMap[(int) $this->id] ?? []);
+        // Coda 962: la voce che può salire dice il minimo sotto cui non scende (`LaVoceSale`); la scheda lascia scrivere l'importo, non il resto.
+        $minimoSale = $tengonoLaVoce === [] ? null : \App\Services\Gestionale\LaVoceSale::minimoDellaVoceCheSale((int) $this->id, [(int) $this->id => $tengonoLaVoce]);
         $blocco = $tengonoLaVoce === [] ? null : [
             'piani' => array_map(fn (array $p) => ['id' => $p['id'], 'nome' => $p['nome']], BloccoDellaVoce::piani($tengonoLaVoce)),
-            'frase' => BloccoDellaVoce::dellaScheda($tengonoLaVoce),
+            'frase' => BloccoDellaVoce::dellaScheda($tengonoLaVoce, $minimoSale),
+            'importo_sale_da' => $minimoSale,
         ];
 
         $pianiCollegati = $this->pianiRate->pluck('nome')->toArray();

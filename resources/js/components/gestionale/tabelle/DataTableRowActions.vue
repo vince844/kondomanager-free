@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Trash2, FilePenLine, MoreHorizontal, Percent } from 'lucide-vue-next'
+import { Trash2, FilePenLine, MoreHorizontal, Percent, Copy } from 'lucide-vue-next'
+import DuplicaTabellaDialog from '@/components/gestionale/tabelle/DuplicaTabellaDialog.vue'
 import { usePermission } from "@/composables/permissions"
 import { Permission } from "@/enums/Permission"
 import type { Tabella } from '@/types/gestionale/tabelle'
@@ -24,6 +25,13 @@ const isAlertOpen = ref(false)
 const isCannotDeleteAlertOpen = ref(false)
 const isDropdownOpen = ref(false)
 const isDeleting = ref(false)
+const isDuplicaOpen = ref(false)
+
+// «Duplica» (Coda 1015): il menu si chiude e si apre la finestra; con lo stesso ritardo di «Elimina», perché il menu non tolga il fuoco alla finestra.
+function handleDuplica() {
+  isDropdownOpen.value = false
+  setTimeout(() => { isDuplicaOpen.value = true }, 200)
+}
 
 const { generateRoute, hasPermission } = usePermission()
 // Palazzine, scale, tabelle e millesimi si cambiano con «Modifica condomini» (PalazzinaController, ScalaController, TabellaController, TabellaQuotaController): senza, i pulsanti non ci sono.
@@ -108,6 +116,11 @@ function deleteTabella() {
         </Link>
       </DropdownMenuItem>
 
+      <DropdownMenuItem v-if="puoModificare" data-test="duplica-voce" @click="handleDuplica">
+        <Copy class="w-4 h-4 text-xs" />
+        Duplica
+      </DropdownMenuItem>
+
       <DropdownMenuItem
         v-if="puoModificare"
         @click="handleDelete(tabella)"
@@ -117,6 +130,8 @@ function deleteTabella() {
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
+
+  <DuplicaTabellaDialog v-if="puoModificare" v-model:open="isDuplicaOpen" :tabella="tabella" :condominio-id="condominio.id" />
 
   <ConfirmDialog
     v-model:modelValue="isAlertOpen"

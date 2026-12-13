@@ -72,6 +72,10 @@ class ScritturaContabile extends Model
         // Il fornitore di una regolazione immediata e del suo storno, scritto sulla registrazione: il registro lo nomina qualunque cosa succeda alla
         // rubrica dei suoi rappresentanti.
         'fornitore_id',
+        // 1.13.0-beta.3: la chiusura dell'esercizio che l'ha scritta (`ScrittureDiChiusura`), anche sul suo storno.
+        'chiusura_id',
+        // 1.13.0-beta.3, tappa 7 (decisione 1352 (2)): l'acconto versato per le rate dell'esercizio dopo (`RegistraAccontoAction`).
+        'acconto_anno_dopo',
     ];
 
     protected $casts = [
@@ -79,6 +83,7 @@ class ScritturaContabile extends Model
         'data_registrazione' => 'date',
         'data_competenza'    => 'date',
         'registrata_at'      => 'datetime',
+        'acconto_anno_dopo'  => 'boolean',
         // v1.9.1: tipo_movimento era ENUM MySQL, ora VARCHAR(50).
         // Il Backed Enum gestisce sia lettura che scrittura.
         'tipo_movimento'     => TipoMovimentoContabile::class,

@@ -779,7 +779,7 @@ it('con le righe legate tutte libere nell\'esercizio 2026 bloccato e il 2027 ape
 function sl53rFineNelloSpostato($test, array $s, array $legate): void
 {
     $a = fds50Anteprima($test, $s, b51aIntFine($s, '2026-12-01'));
-    expect($a['riferimento']['frase_atto'])->toBe('L\'atto è del 01/12/2026, nell\'esercizio «Esercizio 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.')
+    expect($a['riferimento']['frase_atto'])->toBe('L\'atto è del 01/12/2026, nell\'«Esercizio 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.')
         ->and($a['riferimento']['entrante_dal'])->toBe('2027-01-01')
         ->and(sl53rFrase($test, $s))->toBe('')
         ->and(sl53Legate($s, $s['vendita']))->toBe($legate);

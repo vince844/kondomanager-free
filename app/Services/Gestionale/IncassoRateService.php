@@ -27,13 +27,14 @@ class IncassoRateService
             ->where('tipo_movimento', 'incasso_rata')
             ->with([
                 'gestione', 
+                ...GestioniDellaScrittura::RELAZIONI, // le gestioni delle rate pagate: il badge dice tutte quelle dell'incasso
                 'righe.anagrafica', 
                 'righe.cassa',
                 'righe.riferimento', // Coda 167: chi ha versato per conto della posizione
                 // EAGER LOADING: Carichiamo le quote e le rate padre in un colpo solo
-                'quotePagate.rata',
+                'quotePagate.rata.pianoRate.gestione', // la gestione di ogni rata pagata, nel dettaglio della riga
                 'quotePagate.immobile',  // ← aggiungi
-                'figlie.quotePagate.rata',     // ← aggiungi per credito
+                'figlie.quotePagate.rata.pianoRate.gestione',     // ← aggiungi per credito
                 'figlie.quotePagate.immobile', // ← aggiungi per credito
                 'figlie.righe.anagrafica',     // ← pagante su compensazioni a cassa zero
             ]);
@@ -81,11 +82,51 @@ class IncassoRateService
     }
 
     /**
-     * Trasforma un movimento in array per il frontend
+     * L'acconto ancora in piedi delle persone dei versamenti-acconto di una pagina, letto una volta per pagina (Coda 1078): il saldo per persona e
+     * gestione, e le gestioni in cui la persona ha quote, per dire «Senza quote». Senza acconti nella pagina non legge niente.
+     *
+     * @param  iterable<ScritturaContabile>  $movimenti  con le righe caricate
+     * @return array{saldi: array<int, array<int, array<string, mixed>>>, con_quote: array<int, list<int>>}
      */
-    public function formatMovimentoForFrontend(ScritturaContabile $movimento): array
+    public function accontiDellaPagina(int $condominioId, iterable $movimenti): array
     {
-        $rigaCassa = $movimento->righe->firstWhere('tipo_riga', 'dare');
+        $persone = [];
+        foreach ($movimenti as $movimento) {
+            $persona = $this->personaDellAcconto($movimento);
+            if ($persona !== null) {
+                $persone[$persona] = $persona;
+            }
+        }
+        if ($persone === []) {
+            return ['saldi' => [], 'con_quote' => []];
+        }
+        $acconti = app(\App\Services\Gestionale\AccontiDellePersone::class);
+
+        return ['saldi' => $acconti->saldi($condominioId, array_values($persone)), 'con_quote' => $acconti->gestioniConQuote($condominioId, array_values($persone))];
+    }
+
+    /** La persona di un versamento-acconto: l'intestataria dell'AVERE sul conto degli anticipi. Nessuna se l'incasso non è un acconto. */
+    private function personaDellAcconto(ScritturaContabile $movimento): ?int
+    {
+        if (! \App\Services\Gestionale\AccontiDellePersone::eUnAcconto($movimento)) {
+            return null;
+        }
+        $conti = \App\Services\Gestionale\AccontiDellePersone::contiDegliAnticipi((int) $movimento->condominio_id);
+        $riga = $movimento->righe->first(fn ($r) => $r->tipo_riga === 'avere' && $r->anagrafica_id !== null && in_array((int) $r->conto_contabile_id, $conti, true));
+
+        return $riga === null ? null : (int) $riga->anagrafica_id;
+    }
+
+    /**
+     * Trasforma un movimento in array per il frontend.
+     *
+     * @param  array{saldi: array<int, array<int, array<string, mixed>>>, con_quote: array<int, list<int>>}|null  $accontiDellaPagina  {@see accontiDellaPagina()}; senza, si legge per questo solo movimento
+     */
+    public function formatMovimentoForFrontend(ScritturaContabile $movimento, ?array $accontiDellaPagina = null): array
+    {
+        // La riga del denaro è quella con la cassa. Un incasso pagato col solo credito che chiude anche gli interessi ha in dare la sola riga di «Accessori da
+        // incassare», e l'elenco la diceva versata (Coda 1059): € 10,00 dove non è entrato niente.
+        $rigaCassa = $movimento->righe->first(fn ($r) => $r->tipo_riga === 'dare' && $r->cassa_id !== null);
 
         // Righe su cui cercare il pagante: quelle della scrittura padre, più quelle
         // delle scritture figlie (storno_credito). Una compensazione a cassa zero
@@ -115,6 +156,12 @@ class IncassoRateService
 
         $rigaPagantePrinc = $righeAvereConAnagrafica->first();
 
+        $gestioniRighe = GestioniDellaScrittura::di($movimento);
+        $nomiGestioni = $gestioniRighe !== null ? array_column($gestioniRighe, 'nome') : [$movimento->gestione?->nome ?? 'Generica'];
+        // Le gestioni coperte solo dal credito: la compensazione è una scrittura figlia, e le righe dell'incasso non le dicono.
+        $dettagliRate = $this->getDettagliRate($movimento, $versatoDaId ? (int) $versatoDaId : null, $versatoDa);
+        $nomiGestioni = array_values(array_unique([...$nomiGestioni, ...array_filter(array_column(array_filter($dettagliRate, fn (array $d) => $d['tipo'] === 'credito'), 'gestione'))]));
+
         $nomiPaganti = $righeAvereConAnagrafica
             ->map(fn($r) => $r->anagrafica->nome ?? null)
             ->filter()
@@ -129,7 +176,7 @@ class IncassoRateService
             'causale'                  => $movimento->causale,
             
             // Passiamo l'oggetto intero, non l'ID, per usare i dati in memoria
-            'dettagli_rate'            => $this->getDettagliRate($movimento, $versatoDaId ? (int) $versatoDaId : null, $versatoDa),
+            'dettagli_rate'            => $dettagliRate,
             
             'importo_totale_raw'       => $rigaCassa ? $rigaCassa->importo / 100 : 0,
             // I centesimi interi della riga di cassa, per chi deve fare i conti o formattare (la conferma dello storno): dagli euro
@@ -146,9 +193,34 @@ class IncassoRateService
             ],
             'cassa_nome'               => $rigaCassa?->cassa?->nome ?? 'N/D',
             'cassa_tipo_label'         => $this->getTipoRisorsaLabel($rigaCassa),
-            'gestione_nome'            => $movimento->gestione?->nome ?? 'Generica',
+            // Le gestioni delle rate che l'incasso paga, poi l'intestazione per le righe senza rata (`GestioniDellaScrittura`): con due gestioni il badge le dice tutte.
+            'gestione_nome'            => implode(', ', $nomiGestioni),
+            'gestioni_nomi'            => count($nomiGestioni) > 1 ? $nomiGestioni : [],
             'anagrafica_id_principale' => $rigaPagantePrinc?->anagrafica_id,
-        ];
+            // Decisione 1311: il versamento di chi non aveva ancora una rata nella gestione, registrato come acconto: nessuna rata pagata, e un AVERE sugli anticipi.
+            'acconto'                  => $dettagliRate === [] && \App\Services\Gestionale\AccontiDellePersone::eUnAcconto($movimento),
+        ] + $this->dellAcconto($movimento, $dettagliRate === [], $accontiDellaPagina);
+    }
+
+    /**
+     * Coda 1078: di un versamento-acconto, la gestione, la persona, se non ha quote nella gestione e il saldo dell'acconto ancora in piedi (centesimi),
+     * per «Sposta l'acconto…» e «Rimborsa l'acconto…». Dopo uno scalo, uno spostamento o un rimborso il saldo non è più l'importo dell'incasso.
+     *
+     * @param  array{saldi: array<int, array<int, array<string, mixed>>>, con_quote: array<int, list<int>>}|null  $accontiDellaPagina
+     * @return array{gestione_id: int|null, acconto_anagrafica_id: int|null, senza_quote: bool, acconto_saldo: int}
+     */
+    private function dellAcconto(ScritturaContabile $movimento, bool $senzaRate, ?array $accontiDellaPagina): array
+    {
+        $vuoto = ['gestione_id' => $movimento->gestione_id === null ? null : (int) $movimento->gestione_id, 'acconto_anagrafica_id' => null, 'senza_quote' => false, 'acconto_saldo' => 0];
+        $persona = $senzaRate ? $this->personaDellAcconto($movimento) : null;
+        if ($persona === null || $movimento->gestione_id === null) {
+            return $vuoto;
+        }
+        $pagina = $accontiDellaPagina ?? $this->accontiDellaPagina((int) $movimento->condominio_id, [$movimento]);
+        $gestione = (int) $movimento->gestione_id;
+
+        return ['acconto_anagrafica_id' => $persona, 'senza_quote' => ! in_array($gestione, $pagina['con_quote'][$persona] ?? [], true),
+            'acconto_saldo' => (int) ($pagina['saldi'][$persona][$gestione]['saldo'] ?? 0)] + $vuoto;
     }
 
     /**
@@ -211,6 +283,9 @@ class IncassoRateService
             if ($quota->importo <= 0) continue; // salta saldo_iniziale
 
             $dettagli->push([
+                // La rata e la sua gestione: due gestioni hanno tutte e due la «n. 1», e il numero da solo non le distingue.
+                'rata_id'           => $quota->rata_id,
+                'gestione'          => $quota->rata?->pianoRate?->gestione?->nome,
                 'numero'            => $quota->rata->numero_rata ?? '-',
                 'scadenza'          => $quota->rata->data_scadenza?->format('d/m/Y') ?? '-',
                 // `etichetta` e non `interno ?? null`: il `??` non scatta su stringa vuota, quindi
@@ -238,6 +313,8 @@ class IncassoRateService
                 if ($quota->pivot->importo_pagato <= 0) continue;
 
                 $dettagli->push([
+                    'rata_id'           => $quota->rata_id,
+                    'gestione'          => $quota->rata?->pianoRate?->gestione?->nome,
                     'numero'            => $quota->rata->numero_rata ?? '-',
                     'scadenza'          => $quota->rata->data_scadenza?->format('d/m/Y') ?? '-',
                     // `etichetta` e non `interno ?? null`: il `??` non scatta su stringa vuota, quindi

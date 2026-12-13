@@ -13,21 +13,27 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * (`PisteDellaBanca`): ognuna con la correzione consigliata, che apre l'azione che il programma ha già, e «Ignora» con una nota, che resta nel registro.
  */
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Deferred, Head, Link, router, usePage } from '@inertiajs/vue3';
+import vSelect from 'vue-select';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import MovimentiLayout from '@/layouts/gestionale/MovimentiLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import RendicontoControlliGuide from '@/components/guides/RendicontoControlliGuide.vue';
+import ProspettoChiusuraApertura from '@/components/gestionale/esercizi/ProspettoChiusuraApertura.vue';
 import RendicontoSchede from '@/components/gestionale/movimenti/rendiconto/RendicontoSchede.vue';
+import FinestraChiudiILavori from '@/components/gestionale/gestioni/FinestraChiudiILavori.vue';
+import Alert from '@/components/Alert.vue';
+import type { Flash } from '@/types/flash';
 import { usePermission } from '@/composables/permissions';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
+import { euroFermo } from '@/lib/euroFermo';
 import { Button } from '@/components/ui/button';
-import { CheckCircle2, XCircle, AlertTriangle, CircleDashed, ArrowRight, ListChecks, CalendarRange, Printer, Landmark, EyeOff, RotateCcw } from 'lucide-vue-next';
+import { CheckCircle2, XCircle, AlertTriangle, CircleDashed, Info, ArrowRight, ListChecks, CalendarRange, Printer, Landmark, EyeOff, RotateCcw } from 'lucide-vue-next';
 import type { Building } from '@/types/buildings';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 
 // «non_calcolato»: un controllo del conguaglio che la richiesta non ha calcolato (senza la sua lettura), o la banca senza l'estratto scritto.
-type Esito = 'quadra' | 'non_quadra' | 'segnalazione' | 'non_calcolato';
+type Esito = 'quadra' | 'non_quadra' | 'segnalazione' | 'non_calcolato' | 'per_sapere';
 interface Correzione { etichetta: string; rotta: string; parametri: Record<string, number | string>; query: Record<string, number | string> }
 interface Pista { chiave: string; tipo: string; frase: string; correzione: Correzione | null; ignorata: { quando: string; utente: string; nota: string } | null }
 interface ContoBanca { cassa_id: number; cassa: string; data: string; estratto: number | null; contabilita: number; sul_conto?: number; nei_fondi?: number; differenza: number | null; piste?: Pista[] }
@@ -54,17 +60,23 @@ interface AnnoACavallo {
 const props = defineProps<{
     condominio: Building; condomini: Building[]; esercizio: Esercizio; esercizi: Esercizio[];
     controlli: Controllo[]; esito: { frase: string; riga_fissa: string }; anno_a_cavallo: AnnoACavallo;
+    /** Il prospetto «chiusura e apertura» (decisione 1304): c'è finché l'esercizio è terminato o approvato e il nuovo esiste; arriva differito. */
+    con_il_prospetto?: boolean; prospetto?: InstanceType<typeof ProspettoChiusuraApertura>['$props']['prospetto'] | null;
 }>();
 
 const { generatePath, generateRoute } = usePermission();
 const { euro } = useCurrencyFormatter();
 const a = computed(() => props.anno_a_cavallo);
 const base = { condominio: props.condominio.id, esercizio: props.esercizio.id };
+// «Chiudi i lavori» dal promemoria dei lavori in corso (Coda 1037): la finestra con le cifre, e dopo il clic il messaggio in cima.
+const chiudiLavori = ref<number | null>(null);
+const pagina = usePage<{ flash?: { message?: Flash } }>();
+const messaggio = computed(() => pagina.props.flash?.message);
 const formatData = (iso: string) => { const [y, m, g] = iso.slice(0, 10).split('-'); return `${g}/${m}/${y}`; };
 
-const coloreEsito = (e: Esito) => ({ quadra: 'text-emerald-700 dark:text-emerald-400', non_quadra: 'text-rose-700 dark:text-rose-400', segnalazione: 'text-amber-700 dark:text-amber-400', non_calcolato: 'text-slate-500 dark:text-slate-400' }[e]);
-const iconaEsito = (e: Esito) => ({ quadra: CheckCircle2, non_quadra: XCircle, segnalazione: AlertTriangle, non_calcolato: CircleDashed }[e]);
-const testoEsito = (e: Esito) => ({ quadra: 'torna', non_quadra: 'non torna', segnalazione: 'da leggere', non_calcolato: 'non calcolato' }[e]);
+const coloreEsito = (e: Esito) => ({ quadra: 'text-emerald-700 dark:text-emerald-400', non_quadra: 'text-rose-700 dark:text-rose-400', segnalazione: 'text-amber-700 dark:text-amber-400', per_sapere: 'text-sky-700 dark:text-sky-400', non_calcolato: 'text-slate-500 dark:text-slate-400' }[e]);
+const iconaEsito = (e: Esito) => ({ quadra: CheckCircle2, non_quadra: XCircle, segnalazione: AlertTriangle, per_sapere: Info, non_calcolato: CircleDashed }[e]);
+const testoEsito = (e: Esito) => ({ quadra: 'torna', non_quadra: 'non torna', segnalazione: 'da leggere', per_sapere: 'per sapere', non_calcolato: 'non calcolato' }[e]);
 const conteggio = (c: Controllo): string | null => {
     // Una frase al posto delle due cifre, quando le cifre non dicono che cosa non torna (le righe di cassa senza la loro cassa).
     if (c.cifra_testo) return c.cifra_testo;
@@ -95,6 +107,9 @@ const hrefAzione = (c: Controllo): string | null => {
         case 'piano': return generatePath('gestionale/:condominio/esercizi/:esercizio/piani-rate/:pianoRate', { ...base, pianoRate: c.azione_parametro ?? '' });
         case 'anno-a-cavallo': return '#anno-a-cavallo';
         case 'nota': return generatePath('gestionale/:condominio/esercizi/:esercizio/rendiconto/nota', base);
+        case 'gestione': return generatePath('gestionale/:condominio/esercizi/:esercizio/gestioni/:gestione/edit', { ...base, gestione: c.azione_parametro ?? '' });
+        case 'gestione-nuova': return generatePath('gestionale/:condominio/esercizi/:esercizio/gestioni/create', base);
+        case 'tabella': return generatePath('gestionale/:condominio/tabelle/:tabella/quote', { condominio: props.condominio.id, tabella: c.azione_parametro ?? '' });
         default: return null;
     }
 };
@@ -102,7 +117,7 @@ const etichettaAzione = (az: string | null) => ({
     'libro-giornale': 'Apri il Libro Giornale', 'prima-nota': 'Apri il registro di contabilità', giroconti: 'Vai ai giroconti', casse: 'Vai alle casse',
     esercizio: 'Modifica l\'esercizio', cassa: 'Registra il saldo iniziale', riepilogo: 'Apri il riepilogo finanziario', condomini: 'Apri i condòmini',
     conguaglio: 'Apri il conguaglio', titolari: 'Apri i titolari dell\'unità', piano: 'Apri il piano rate',
-    'anno-a-cavallo': 'Vedi l\'elenco', nota: 'Apri la nota sintetica',
+    'anno-a-cavallo': 'Vedi l\'elenco', nota: 'Apri la nota sintetica', gestione: 'Correggi le date della gestione', 'gestione-nuova': 'Crea la gestione della stagione', tabella: 'Apri i millesimi della tabella',
 }[az ?? ''] ?? 'Vai');
 
 /* ─── Il controllo della banca: le possibili cause di una differenza, la correzione consigliata, «Ignora» con la nota ─── */
@@ -140,6 +155,9 @@ const hrefGiornale = (r: RigaConfine) => {
     return r.protocollo ? `${giornale}?search=${encodeURIComponent(r.protocollo)}` : generatePath('gestionale/:condominio/scritture/:scrittura', { condominio: props.condominio.id, scrittura: r.scrittura_id });
 };
 
+interface Voce { id: string; nome: string }
+const VERSI: Voce[] = [{ id: 'A', nome: 'Scritte qui, con la data fuori' }, { id: 'B', nome: 'Di quest\'anno, scritte in un altro' }];
+const COLORI: Voce[] = [{ id: 'rosso', nome: 'In rosso' }, { id: 'da_leggere', nome: 'Da leggere' }];
 const filtra = (chiave: 'verso' | 'tipo' | 'colore', valore: string | null) => {
     const filtri = { ...a.value.filtri, [chiave]: valore };
     const q = Object.fromEntries(Object.entries(filtri).filter(([, v]) => v !== null && v !== ''));
@@ -160,7 +178,9 @@ const dopoLUltima = computed(() => a.value.righe.length === 0 && a.value.pagine.
  * quella dell'esercizio in cui sta); le altre righe in rosso dicono che cambiano la competenza, le righe da leggere non hanno segno.
  */
 const segnoRiga = (r: RigaConfine) => (r.categoria === 'fattura_pregressa' ? 'pregressa' : r.rossa ? 'cambia la competenza' : null);
-const versoTesto = { A: 'scritte qui, con la data fuori', B: 'con la data di questo esercizio, scritte in un altro' } as const;
+const versoTesto = (v: 'A' | 'B', n: number) => (v === 'A' ? `${n === 1 ? 'scritta' : 'scritte'} qui, con la data fuori` : `con la data di questo esercizio, ${n === 1 ? 'scritta' : 'scritte'} in un altro`);
+/** Il PDF del solo prospetto «chiusura e apertura» di questo esercizio. */
+const indirizzoDellaStampaDelProspetto = route(generateRoute('gestionale.esercizi.rendiconto.prospetto.stampa'), base);
 const stampa = () => window.open(`${route(generateRoute('gestionale.esercizi.stato-patrimoniale.print'), base)}?parte=controlli`, '_blank');
 
 // La guida della scheda, che si apre di lato dal pulsante «Guida» dell'intestazione, come nelle altre pagine.
@@ -171,10 +191,12 @@ const headerBreadcrumbs = computed(() => [
     { title: 'Rendiconto' },
     { title: 'Controlli' },
 ]);
+/** «13 tornano, 1 non torna, 1 non calcolato»: l'esito del server senza gli zeri («0 da leggere»), che nel sottotitolo non dicono niente. */
+const esitoBreve = computed(() => props.esito.frase.split(', ').filter((x) => !/^0 /.test(x)).join(', '));
 const pageGuides = [
-    { title: 'I controlli, con i numeri veri', description: 'Uguaglianze e conteggi con i numeri del programma, non un semaforo. Quando uno non torna, la riga dice che cosa è successo, che cosa fare, e porta nella pagina dove si fa.', icon: ListChecks, colorVariant: 'amber' as const },
-    { title: 'Oltre il confine dell\'esercizio', description: 'Le registrazioni con la data del fatto in un esercizio e scritte in un altro. In rosso quelle che cambiano che cosa il riepilogo per competenza conta; da leggere il denaro che attraversa il confine. Una fattura registrata come pregressa è in rosso nell\'esercizio della sua data, dove cambia la competenza, e da leggere in quello in cui sta, che non la conta come costo; se ha una parte non coperta dai saldi iniziali, quella parte è un costo dell\'esercizio in cui sta, e la riga resta rossa anche lì. Un incasso di interessi o spese addebitati cambia le spese dell\'esercizio in cui sta: versato a gennaio con l\'anno prima ancora aperto, la riga è rossa.', icon: CalendarRange, colorVariant: 'blue' as const },
-    { title: 'Quello che resta a te', description: 'Il programma non vede l\'estratto conto della banca né le fatture che non hai registrato. Il saldo della banca si confronta nell\'ultimo controllo, se scrivi nella nota sintetica il saldo che dice la banca: quando non coincide, il controllo dice le possibili cause che trova nei movimenti, ognuna con la correzione consigliata, che confermi tu, o «Ignora» con una nota. La ricerca di ciò che manca resta un controllo tuo. Si parte dal registro di contabilità.', icon: Landmark, colorVariant: 'emerald' as const },
+    { title: 'I controlli', description: 'Ogni riga confronta due cifre. Se non torna, dice che cosa fare.', icon: ListChecks, colorVariant: 'amber' as const },
+    { title: 'Oltre il confine', description: 'Le registrazioni con la data in un anno e scritte in un altro.', icon: CalendarRange, colorVariant: 'blue' as const },
+    { title: 'Resta a te', description: 'L\'estratto conto della banca e le fatture non registrate.', icon: Landmark, colorVariant: 'emerald' as const },
 ];
 </script>
 
@@ -187,8 +209,11 @@ const pageGuides = [
                 text-guide-title="Guida"
                 @open-text-guide="mostraGuida = true"
                 page-title="Controlli del rendiconto"
-                :page-subtitle="`I controlli: ${props.esito.frase}.`"
+                :page-subtitle="`${props.esercizio.nome}: ${esitoBreve}.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -196,7 +221,7 @@ const pageGuides = [
                 :esercizi="(props.esercizi as any)"
             >
                 <template #actions>
-                    <Button variant="outline" class="h-8 px-3 gap-2" @click="stampa"><Printer class="w-4 h-4" /> Stampa</Button>
+                    <Button variant="outline" class="h-8 px-3 gap-2 rounded-lg text-xs shadow-sm" @click="stampa"><Printer class="w-3.5 h-3.5" /> Stampa</Button>
                 </template>
             </PageHeaderGuide>
 
@@ -205,10 +230,11 @@ const pageGuides = [
                     <MovimentiLayout>
                         <RendicontoSchede :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id" attiva="controlli" />
 
-                        <p class="mb-3 text-[12px] text-slate-600 dark:text-slate-400" data-test="riga-fissa"><b>{{ props.esito.frase }}.</b> {{ props.esito.riga_fissa }}</p>
+                        <div v-if="messaggio" class="mb-3" data-test="avviso"><Alert :message="messaggio.message" :type="messaggio.type" /></div>
+                        <p class="mb-3 text-[12px] text-slate-600 dark:text-slate-400" data-test="riga-fissa">{{ props.esito.riga_fissa }}</p>
 
                         <div class="rounded-md border bg-white dark:bg-slate-900 divide-y mb-6">
-                            <div v-for="c in props.controlli" :id="`controllo-${c.id}`" :key="c.id" class="px-4 py-2.5" :class="c.esito === 'quadra' || c.esito === 'non_calcolato' ? '' : (c.esito === 'non_quadra' ? 'bg-rose-50/60 dark:bg-rose-900/10' : 'bg-amber-50/60 dark:bg-amber-900/10')" :data-controllo="c.id">
+                            <div v-for="c in props.controlli" :id="`controllo-${c.id}`" :key="c.id" class="px-4 py-2.5" :class="c.esito === 'quadra' || c.esito === 'non_calcolato' || c.esito === 'per_sapere' ? '' : (c.esito === 'non_quadra' ? 'bg-rose-50/60 dark:bg-rose-900/10' : 'bg-amber-50/60 dark:bg-amber-900/10')" :data-controllo="c.id">
                                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-x-4 gap-y-1 items-center">
                                     <div class="lg:col-span-3 flex items-center justify-between gap-2 min-w-0">
                                         <div class="font-semibold text-[13px] text-slate-800 dark:text-slate-200 leading-snug">{{ c.nome }}</div>
@@ -219,15 +245,23 @@ const pageGuides = [
                                     <div class="lg:col-span-4 min-w-0">
                                         <div class="text-[13px] font-semibold tabular-nums text-slate-800 dark:text-slate-200">
                                             <template v-if="conteggio(c)">{{ conteggio(c) }}</template>
+                                            <template v-else-if="c.esito === 'per_sapere'"><span class="font-normal text-[12px] text-slate-500 dark:text-slate-400">Solo per sapere</span></template>
                                             <template v-else>{{ euro(c.sinistra) }} <span class="text-slate-400 dark:text-slate-500 font-normal">{{ c.segno ?? (c.esito === 'non_quadra' ? '≠' : '=') }}</span> {{ euro(c.destra) }}</template>
                                             <span v-for="b in senzaSaldo(c)" :key="b.cassa_id" class="ml-2 whitespace-nowrap"><Link :href="hrefScriviSaldo(b)" class="inline-flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline" :data-scrivi-saldo="b.cassa_id">{{ senzaSaldo(c).length > 1 ? `Scrivi il saldo della banca di «${b.cassa}»` : 'Scrivi il saldo della banca' }} <ArrowRight class="w-3 h-3" /></Link></span>
                                         </div>
                                         <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{{ c.titolo }}</div>
                                     </div>
-                                    <div class="lg:col-span-5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-400">{{ c.nota }}</div>
+                                    <div class="lg:col-span-5 text-[11.5px] leading-snug text-slate-600 dark:text-slate-400">{{ euroFermo(c.nota) }}</div>
+                                </div>
+                                <div v-if="c.esito === 'per_sapere' && c.azione === 'chiudi-lavori'" class="mt-1.5 text-[11.5px]" data-test="per-sapere-azione">
+                                    <button type="button" class="inline-flex items-center gap-1 font-semibold hover:underline whitespace-nowrap" :class="coloreEsito(c.esito)"
+                                        data-test="chiudi-lavori" @click="chiudiLavori = Number(c.azione_parametro)">Chiudi i lavori <ArrowRight class="w-3 h-3" /></button>
+                                </div>
+                                <div v-else-if="c.esito === 'per_sapere' && hrefAzione(c)" class="mt-1.5 text-[11.5px]" data-test="per-sapere-azione">
+                                    <Link :href="hrefAzione(c)!" class="inline-flex items-center gap-1 font-semibold hover:underline whitespace-nowrap" :class="coloreEsito(c.esito)">{{ etichettaAzione(c.azione) }} <ArrowRight class="w-3 h-3" /></Link>
                                 </div>
                                 <div v-if="c.rimedio" class="mt-2 pt-2 border-t border-dashed text-[11.5px] leading-snug flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1" :class="coloreEsito(c.esito)">
-                                    <div class="min-w-0"><span class="font-semibold">Come rimediare:</span> {{ c.rimedio }}</div>
+                                    <div class="min-w-0"><span class="font-semibold">Come rimediare:</span> {{ euroFermo(c.rimedio) }}</div>
                                     <a v-if="c.azione === 'anno-a-cavallo'" href="#anno-a-cavallo" class="inline-flex items-center gap-1 font-semibold hover:underline shrink-0 whitespace-nowrap">{{ etichettaAzione(c.azione) }} <ArrowRight class="w-3 h-3" /></a>
                                     <Link v-else-if="hrefAzione(c) && senzaSaldo(c).length === 0" :href="hrefAzione(c)!" class="inline-flex items-center gap-1 font-semibold hover:underline shrink-0 whitespace-nowrap">{{ etichettaAzione(c.azione) }} <ArrowRight class="w-3 h-3" /></Link>
                                 </div>
@@ -241,7 +275,7 @@ const pageGuides = [
                                     <template v-if="aperte(b).length">
                                         <p class="font-semibold text-amber-800 dark:text-amber-300">Può dipendere da:</p>
                                         <div v-for="p in aperte(b)" :key="p.chiave" class="pl-3 border-l-2 border-amber-200 dark:border-amber-900 space-y-1" :data-pista="p.chiave">
-                                            <p class="text-slate-700 dark:text-slate-300">{{ p.frase }}</p>
+                                            <p class="text-slate-700 dark:text-slate-300">{{ euroFermo(p.frase) }}</p>
                                             <div v-if="inIgnora !== `${b.cassa_id}:${p.chiave}`" class="flex flex-wrap items-center gap-2">
                                                 <Link v-if="p.correzione" :href="hrefCorrezione(p.correzione)" class="inline-flex items-center gap-1 font-semibold text-amber-800 dark:text-amber-300 hover:underline" data-test="correzione">{{ p.correzione.etichetta }} <ArrowRight class="w-3 h-3" /></Link>
                                                 <Button size="sm" variant="ghost" class="h-7 px-2 gap-1 text-[11.5px]" data-test="ignora" @click="apriIgnora(b, p)"><EyeOff class="w-3.5 h-3.5" /> Ignora</Button>
@@ -257,13 +291,19 @@ const pageGuides = [
                                         </div>
                                     </template>
                                     <div v-for="p in ignorate(b)" :key="p.chiave" class="pl-3 border-l-2 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400" :data-ignorata="p.chiave">
-                                        <p>{{ p.frase }}</p>
+                                        <p>{{ euroFermo(p.frase) }}</p>
                                         <p class="flex flex-wrap items-center gap-2"><span data-test="ignorata">Ignorata il {{ p.ignorata!.quando }}{{ p.ignorata!.utente ? ` da ${p.ignorata!.utente}` : '' }}: {{ p.ignorata!.nota }}</span>
                                             <Button size="sm" variant="ghost" class="h-7 px-2 gap-1 text-[11.5px]" data-test="riapri" @click="riapri(b, p)"><RotateCcw class="w-3.5 h-3.5" /> Riapri</Button></p>
                                     </div>
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Chiusura e apertura, una accanto all'altra: il 31/12 dal giornale dell'esercizio, il 01/01 dalle registrazioni per data. Avvisa, non ferma. -->
+                        <Deferred v-if="props.con_il_prospetto" data="prospetto">
+                            <template #fallback><p class="mb-6 text-xs text-slate-500 dark:text-slate-400" data-test="prospetto-in-arrivo">Sto leggendo il giornale dei due anni…</p></template>
+                            <ProspettoChiusuraApertura v-if="props.prospetto" :prospetto="props.prospetto" :stampa="indirizzoDellaStampaDelProspetto" />
+                        </Deferred>
 
                         <!-- Le registrazioni oltre il confine: niente da correggere da qui. -->
                         <div id="anno-a-cavallo" class="rounded-md border bg-white dark:bg-slate-900 mb-6" data-test="anno-a-cavallo">
@@ -273,22 +313,22 @@ const pageGuides = [
                             </div>
                             <div class="px-4 py-3 text-[12.5px] space-y-1">
                                 <p v-for="v in (['A', 'B'] as const)" :key="v" :data-verso="v">
-                                    <b>{{ a.versi[v].numero }}</b> {{ versoTesto[v] }}<template v-if="a.versi[v].numero">: {{ a.versi[v].rosse }} in rosso, {{ a.versi[v].da_leggere }} da leggere</template>.
+                                    <b>{{ a.versi[v].numero }}</b> {{ versoTesto(v, a.versi[v].numero) }}<template v-if="a.versi[v].numero">: {{ a.versi[v].rosse }} in rosso, {{ a.versi[v].da_leggere }} da leggere</template>.
                                     <span v-if="a.effetto[v].frase" class="text-slate-600 dark:text-slate-400"> {{ a.effetto[v].frase }}</span>
                                 </p>
-                                <p v-for="(r, i) in a.rimedi" :key="i" class="text-[12px] text-slate-600 dark:text-slate-400" data-test="rimedio">{{ r }}</p>
+                                <p v-for="(r, i) in a.rimedi" :key="i" class="text-[12px] text-slate-600 dark:text-slate-400" data-test="rimedio">{{ euroFermo(r) }}</p>
                             </div>
 
                             <div v-if="a.per_tipo.length" class="px-4 pb-3">
                                 <div class="rounded-md border overflow-x-auto"><table class="w-full text-[12.5px] min-w-[560px]" data-test="per-tipo">
                                     <thead>
                                         <tr class="bg-gray-50/50 dark:bg-slate-800/40 border-b text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                            <th class="text-left px-3 py-2 whitespace-nowrap">Verso</th><th class="text-left px-3 py-2 whitespace-nowrap">Tipo</th><th class="text-right px-3 py-2 whitespace-nowrap">Registrazioni</th><th class="text-right px-3 py-2 whitespace-nowrap">In rosso</th><th class="text-right px-3 py-2 whitespace-nowrap">Importo</th>
+                                            <th class="text-left px-3 py-2 whitespace-nowrap">Dove stanno</th><th class="text-left px-3 py-2 whitespace-nowrap">Tipo</th><th class="text-right px-3 py-2 whitespace-nowrap">Registrazioni</th><th class="text-right px-3 py-2 whitespace-nowrap">In rosso</th><th class="text-right px-3 py-2 whitespace-nowrap">Importo</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         <tr v-for="t in a.per_tipo" :key="t.verso + t.tipo" class="border-b last:border-0 border-slate-100 dark:border-slate-800">
-                                            <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{{ t.verso }}</td>
+                                            <td class="px-3 py-2 text-slate-500 dark:text-slate-400">{{ t.verso === 'A' ? 'Scritte qui' : 'In un altro esercizio' }}</td>
                                             <td class="px-3 py-2"><button type="button" class="hover:underline" @click="filtra('tipo', t.tipo)">{{ t.etichetta }}</button></td>
                                             <td class="px-3 py-2 text-right tabular-nums">{{ t.numero }}</td>
                                             <td class="px-3 py-2 text-right tabular-nums">{{ t.rosse }}</td>
@@ -299,15 +339,12 @@ const pageGuides = [
                             </div>
 
                             <div v-if="a.numero" class="px-4 pb-4">
-                                <div class="flex flex-wrap items-center gap-2 mb-2 text-[12px]" data-test="filtri">
-                                    <span class="text-slate-500 dark:text-slate-400">Filtri:</span>
-                                    <select :value="a.filtri.verso ?? ''" class="border rounded px-2 py-1 dark:bg-slate-900" data-filtro="verso" @change="filtra('verso', ($event.target as HTMLSelectElement).value || null)">
-                                        <option value="">tutti e due i versi</option><option value="A">verso A</option><option value="B">verso B</option>
-                                    </select>
-                                    <select :value="a.filtri.colore ?? ''" class="border rounded px-2 py-1 dark:bg-slate-900" data-filtro="colore" @change="filtra('colore', ($event.target as HTMLSelectElement).value || null)">
-                                        <option value="">rosse e da leggere</option><option value="rosso">in rosso</option><option value="da_leggere">da leggere</option>
-                                    </select>
-                                    <button v-if="a.filtri.tipo" type="button" class="underline" @click="filtra('tipo', null)">tutti i tipi</button>
+                                <div class="menu-campo flex flex-wrap items-center gap-2 mb-2 text-xs" data-test="filtri">
+                                    <v-select :options="VERSI" label="nome" :model-value="a.filtri.verso ?? null" :reduce="(v: Voce) => v.id" placeholder="Tutte le registrazioni" :searchable="false"
+                                        class="w-[250px] max-w-full" data-filtro="verso" @update:model-value="(v: string | null) => filtra('verso', v)" />
+                                    <v-select :options="COLORI" label="nome" :model-value="a.filtri.colore ?? null" :reduce="(v: Voce) => v.id" placeholder="In rosso e da leggere" :searchable="false"
+                                        class="w-[190px] max-w-full" data-filtro="colore" @update:model-value="(v: string | null) => filtra('colore', v)" />
+                                    <button v-if="a.filtri.tipo" type="button" class="inline-flex h-[30px] items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800" data-filtro="tipo" @click="filtra('tipo', null)">Tutti i tipi</button>
                                 </div>
                                 <div class="rounded-md border overflow-x-auto"><table class="w-full text-[12.5px]" data-test="elenco">
                                     <thead>
@@ -320,7 +357,7 @@ const pageGuides = [
                                             <td class="px-3 py-2 tabular-nums whitespace-nowrap">{{ formatData(r.data) }}</td>
                                             <td class="px-3 py-2">{{ r.esercizio }}</td>
                                             <td class="px-3 py-2 tabular-nums whitespace-nowrap">{{ r.protocollo ?? '—' }}</td>
-                                            <td class="px-3 py-2">{{ r.etichetta }}<span v-if="segnoRiga(r)" class="ml-1 text-[10px] uppercase" :class="r.rossa ? 'text-rose-700 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'">{{ segnoRiga(r) }}</span>
+                                            <td class="px-3 py-2">{{ r.etichetta }}<span v-if="segnoRiga(r)" class="ml-1 text-[11px]" data-test="segno" :class="r.rossa ? 'text-rose-700 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'">{{ segnoRiga(r) }}</span>
                                                 <div v-if="r.nota" class="text-[11px] text-slate-500 dark:text-slate-400">{{ r.nota }}</div></td>
                                             <td class="px-3 py-2 text-right tabular-nums">{{ euro(r.importo) }}</td>
                                             <td class="px-3 py-2 text-right whitespace-nowrap"><Link :href="hrefGiornale(r)" class="text-[11px] font-semibold text-primary hover:underline" data-test="apri-giornale">Apri nel Libro Giornale</Link></td>
@@ -341,5 +378,9 @@ const pageGuides = [
             </div>
         </div>
         <RendicontoControlliGuide v-model:open="mostraGuida" />
+        <FinestraChiudiILavori v-if="chiudiLavori !== null" :open="true" :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id" :gestione-id="chiudiLavori"
+            @update:open="(v: boolean) => { if (!v) chiudiLavori = null; }" />
     </GestionaleLayout>
 </template>
+
+<style src="vue-select/dist/vue-select.css"></style>

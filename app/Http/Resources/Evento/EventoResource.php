@@ -61,8 +61,15 @@ class EventoResource extends JsonResource
 
         // Meno quello già chiesto in segnalazioni ancora in verifica su altre rate: la pagina non lo propone due volte.
         $crediti = app(CreditoService::class);
-        $meta['credito_rata_zero'] = max(0, $crediti->creditoRataZeroSpendibile((int) $pianoRateId, (int) $anagraficaId)
+        $offerto = max(0, $crediti->creditoRataZeroSpendibile((int) $pianoRateId, (int) $anagraficaId)
             - $crediti->creditoGiaDichiarato((int) $pianoRateId, (int) $anagraficaId, (int) $this->id));
+        // Coda 1051 (decisione 1315): il credito va prima sulle rate che scadono prima. Su questa rata si offre solo la parte che avanza dopo le rate di
+        // prima ancora da pagare nello stesso piano, che `applyFinancialWaterfall` ha già messo nel promemoria come `storico_crediti`. Prima la stessa cifra si offriva su ogni
+        // rata, e chi le seguiva tutte versava meno del dovuto. Dove il calcolo non è passato (nessuna `storico_crediti`) la cifra resta quella di prima.
+        if (array_key_exists('storico_crediti', $meta)) {
+            $offerto = min($offerto, max(0, (int) $meta['storico_crediti']));
+        }
+        $meta['credito_rata_zero'] = $offerto;
 
         return $meta;
     }
@@ -102,6 +109,12 @@ class EventoResource extends JsonResource
             'is_approved'     => $this->is_approved,
             
             'meta'            => $this->metaAggiornato(),
+
+            // Coda 1027: un compito rimandato con «Ricordamelo» che l'agenda mostra nel giorno scelto. «Elimina» ne toglie solo il rinvio: la finestra di
+            // conferma lo dice, con il giorno a cui il compito torna. Solo per i nascosti (i compiti), così le liste dei condòmini non fanno una lettura per riga.
+            'rinvio_del_compito' => $this->visibility === 'hidden' && $this->resource instanceof \App\Models\Evento
+                && ($rinvio = \App\Services\Gestionale\RispostePromemoria::giornoDelRinvioTolto($this->resource)) !== null
+                ? ['torna_il' => $rinvio['giorno'], 'cambiato' => $rinvio['cambiato']] : null,
 
             'created_by'      => $this->whenLoaded('createdBy', function () {
                                     // Un promemoria del programma non ha un autore (§7 del registro delle modifiche).

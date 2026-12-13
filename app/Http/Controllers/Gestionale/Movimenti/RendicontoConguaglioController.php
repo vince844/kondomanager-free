@@ -12,6 +12,7 @@ use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\SceltaInquilinoSenzaRate;
 use App\Services\Gestionale\ConguaglioDelRendiconto;
+use App\Services\Gestionale\FiltriDelConguaglio;
 use App\Services\Gestionale\FogliDelConguaglio;
 use App\Services\Gestionale\InvioDeiFogli;
 use App\Services\Gestionale\RiepilogoPerCompetenza;
@@ -154,24 +155,22 @@ class RendicontoConguaglioController extends Controller
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
         $letto = $this->conguaglio->leggi($esercizio);
-        $scheda = $this->conguaglio->righe($condominio, $esercizio, $letto, $riepilogo->perEsercizio($condominio, $esercizio)['fuori_capitoli']);
-        $fogli = app(FogliDelConguaglio::class);
+        // Con la cifra «a oggi» delle stagioni in corso (decisione 1269): solo nella scheda, mai nelle stampe, nei fogli né nelle versioni.
+        $scheda = app(FogliDelConguaglio::class)->scheda($condominio, $esercizio, $letto, $riepilogo->perEsercizio($condominio, $esercizio)['fuori_capitoli']);
 
-        // Le righe di tutte le gestioni e quella da altre gestioni in un elenco solo, a pagine: i totali sono di tutte.
-        $elenco = [];
-        foreach ($scheda['gestioni'] as $g) {
-            foreach ($g['righe'] as $r) {
-                $elenco[] = $r + ['gestione_id' => $g['id']];
-            }
-        }
-        foreach ($scheda['da_altre_gestioni']['righe'] as $r) {
-            $elenco[] = $r + ['gestione_id' => 0];
-        }
+        // Le righe di tutte le gestioni e quella da altre gestioni in un elenco solo, a pagine: i totali sono di tutte. Con un filtro, le sole righe scelte.
+        $filtri = FiltriDelConguaglio::da($request->query());
+        $elenco = FiltriDelConguaglio::elenco($filtri->applica($scheda));
+        $perLaScheda = $filtri->perLaScheda($scheda, $elenco);
         $per = ConguaglioDelRendiconto::RIGHE_PER_PAGINA;
         $ultima = max(1, (int) ceil(count($elenco) / $per));
         $pagina = min($ultima, max(1, (int) $request->query('pagina', 1)));
         foreach ($scheda['gestioni'] as $i => $g) {
             unset($scheda['gestioni'][$i]['righe']);
+            // La cifra «a oggi» è già nella riga di ogni persona: l'elenco a parte non serve alla pagina.
+            if (isset($scheda['gestioni'][$i]['stagione']['a_oggi']['righe'])) {
+                unset($scheda['gestioni'][$i]['stagione']['a_oggi']['righe']);
+            }
         }
         unset($scheda['da_altre_gestioni']['righe']);
         $scheda['righe'] = array_slice($elenco, ($pagina - 1) * $per, $per);
@@ -185,30 +184,37 @@ class RendicontoConguaglioController extends Controller
             'stato_rendiconto' => \App\Services\Gestionale\VersioniDelRendiconto::statoInTesta($esercizio),
             'esercizi' => $condominio->esercizi()->orderByDesc('data_inizio')->get(),
             'conguaglio' => $scheda,
-            'frasi' => ['proposta' => ConguaglioDelRendiconto::FRASE_PROPOSTA, 'segno' => ConguaglioDelRendiconto::FRASE_SEGNO,
+            // Le parole del conguaglio seguono lo stato dell'esercizio (Coda 1050): proposta, approvato dall'assemblea, portato nel nuovo esercizio.
+            'stato_conguaglio' => $stato = \App\Services\Gestionale\Esercizi\StatoDelConguaglio::per($esercizio),
+            'frasi' => ['proposta' => $stato['frase'], 'segno' => ConguaglioDelRendiconto::FRASE_SEGNO,
                 'competenza' => ConguaglioDelRendiconto::FRASE_COMPETENZA, 'giorni' => ConguaglioDelRendiconto::FRASE_GIORNI,
                 'centesimi' => ConguaglioDelRendiconto::FRASE_CENTESIMI, 'colonne' => ConguaglioDelRendiconto::FRASE_COLONNE,
                 'non_emesse' => ConguaglioDelRendiconto::FRASE_NON_EMESSE],
-            'fogli' => $fogli->conteggi($letto, $elenco, $pagina, $per) + ['tetto' => ConguaglioDelRendiconto::FOGLI_PER_RICHIESTA,
-                'ricordata' => $request->session()->get(FogliDelConguaglio::chiaveScelta($condominio), 'tutte')],
+            'filtri' => $perLaScheda,
+            'fogli' => FogliDelConguaglio::conteggi($elenco, $pagina, $per) + ['tetto' => ConguaglioDelRendiconto::FOGLI_PER_RICHIESTA],
             // L'ultimo invio per email del foglio di ogni persona della pagina, e quante persone ne hanno uno da rimandare.
             'invio_fogli' => $this->invioDeiFogli($condominio, $esercizio, $scheda['righe']),
         ]);
     }
 
-    /** Il conguaglio per persona, A4 orizzontale, a blocchi di 100 righe. */
+    /** Il conguaglio per persona, A4 orizzontale, a blocchi di 100 righe; con i filtri della scheda, le sole righe scelte. */
     public function stampaPerPersona(Request $request, Condominio $condominio, Esercizio $esercizio, PdfService $pdf)
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
         $letto = $this->conguaglio->leggi($esercizio);
         $righe = $this->conguaglio->righe($condominio, $esercizio, $letto, app(RiepilogoPerCompetenza::class)->perEsercizio($condominio, $esercizio)['fuori_capitoli'], true);
-        $n = self::contaRighe($righe);
+        $filtri = FiltriDelConguaglio::da($request->query());
+        // Senza filtri la stampa è quella intera; con i filtri servono anche le righe della scheda, per dire di chi si vede lì e qui non ha cifre.
+        $perLaStampa = $filtri->attivi()
+            ? $filtri->perLaStampa($righe, app(FogliDelConguaglio::class)->scheda($condominio, $esercizio, $letto), $this->conguaglio->noteSenzaCifre($letto))
+            : ['conguaglio' => $righe];
+        $n = self::contaRighe($perLaStampa['conguaglio']);
         if ($n > self::righePerPersonaStampabiliCon(self::$limiteMemoria ?? ini_get('memory_limit'))) {
-            return $this->troppe($condominio, $esercizio, $n);
+            return $this->troppe($condominio, $esercizio, $n, null, $filtri->query());
         }
-        $mpdf = $pdf->generate('pdf.gestionale.conguaglio_per_persona', ['condominio' => $condominio, 'esercizio' => $esercizio, 'conguaglio' => $righe,
+        $mpdf = $pdf->generate('pdf.gestionale.conguaglio_per_persona', ['condominio' => $condominio, 'esercizio' => $esercizio, ...$perLaStampa,
             'titolo' => 'Conguaglio per persona', 'senza_firma' => true, 'gruppo_carta' => GruppoCarta::RENDICONTO_E_ASSEMBLEA], self::OPZIONI_STAMPA);
-        $nome = PdfService::nomeFile('conguaglio-per-persona', $condominio->nome, $esercizio->data_inizio->format('Y'), 'al-'.$letto['alla']);
+        $nome = PdfService::nomeFile('conguaglio-per-persona'.($filtri->attivi() ? '-scelte' : ''), $condominio->nome, $esercizio->data_inizio->format('Y'), 'al-'.$letto['alla']);
 
         return response($mpdf->Output($nome, \Mpdf\Output\Destination::STRING_RETURN))
             ->header('Content-Type', 'application/pdf')
@@ -253,17 +259,17 @@ class RendicontoConguaglioController extends Controller
             ->header('Content-Disposition', 'inline; filename="'.$nome.'"');
     }
 
-    /** I fogli delle persone scelte in un archivio .zip, al massimo 200 per richiesta; la scelta si ricorda per chi lavora. */
+    /** I fogli delle persone scelte in un archivio .zip, al massimo 200 per richiesta. */
     public function fogli(Request $request, Condominio $condominio, Esercizio $esercizio, FogliDelConguaglio $fogli)
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
         $chi = in_array($request->query('chi'), FogliDelConguaglio::SCELTE, true) ? (string) $request->query('chi') : 'tutte';
         $pagina = $request->query('pagina') !== null ? max(1, (int) $request->query('pagina')) : null;
-        $request->session()->put(FogliDelConguaglio::chiaveScelta($condominio), $chi);
+        $filtri = FiltriDelConguaglio::da($request->query());
         try {
-            $esito = $fogli->archivio($condominio, $esercizio, $chi, $pagina);
+            $esito = $fogli->archivio($condominio, $esercizio, $chi, $pagina, $filtri);
         } catch (\App\Exceptions\Gestionale\ConguaglioNonStampabileException $e) {
-            return redirect()->route('admin.gestionale.esercizi.rendiconto.conguaglio', [$condominio->id, $esercizio->id] + ($pagina ? ['pagina' => $pagina] : []))
+            return redirect()->route('admin.gestionale.esercizi.rendiconto.conguaglio', [$condominio->id, $esercizio->id] + $filtri->query() + ($pagina ? ['pagina' => $pagina] : []))
                 ->with($this->flashError($e->getMessage()));
         }
 
@@ -288,11 +294,12 @@ class RendicontoConguaglioController extends Controller
         return (int) array_sum(array_map(fn ($g) => count($g['righe']), $righe['gestioni'])) + count($righe['da_altre_gestioni']['righe']);
     }
 
-    private function troppe(Condominio $condominio, Esercizio $esercizio, int $righe, ?int $tabelle = null)
+    /** @param  array<string,string>  $query  i filtri della scheda, che restano */
+    private function troppe(Condominio $condominio, Esercizio $esercizio, int $righe, ?int $tabelle = null, array $query = [])
     {
         $quante = $tabelle === null ? $righe.' righe' : $righe.' righe su '.$tabelle.($tabelle === 1 ? ' tabella' : ' tabelle');
 
-        return redirect()->route('admin.gestionale.esercizi.rendiconto.conguaglio', [$condominio->id, $esercizio->id])->with($this->flashError(
+        return redirect()->route('admin.gestionale.esercizi.rendiconto.conguaglio', [$condominio->id, $esercizio->id] + $query)->with($this->flashError(
             'La stampa ha '.$quante.': più di quante il server riesce a stampare con la memoria che ha. Chiedi a chi gestisce il server di alzare il limite di memoria di PHP.'
         ));
     }

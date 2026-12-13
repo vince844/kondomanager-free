@@ -15,8 +15,12 @@ describe('la frase del promemoria a parte', () => {
         for (const tipo of ['segnalazione_guasto', 'verifica_pagamento']) expect(fraseDelPromemoriaAParte(tipo)).not.toContain('scadenza');
     });
 
-    test('un compito con la scadenza la nomina', () => {
+    test('un compito con la scadenza la nomina, e dice dove trovare il promemoria: il compito non è nell\'agenda (Coda 1027)', () => {
         expect(fraseDelPromemoriaAParte('pagamento_fornitore')).toContain('(la scadenza)');
+        expect(fraseDelPromemoriaAParte('pagamento_fornitore')).toBe('Il compito tiene il suo giorno (la scadenza): nell\'agenda trovi il promemoria.');
+        for (const tipo of ['pagamento_fornitore', 'commento', 'allegato', 'segnalazione_guasto', 'email_ferme', 'verifica_pagamento']) {
+            expect(fraseDelPromemoriaAParte(tipo)).not.toContain('Il compito resta nell\'agenda');
+        }
     });
 });
 
@@ -32,6 +36,10 @@ describe('il nome di un gesto nel registro del compito', () => {
         expect(testoDelGestoDelCompito('riapri')).toBe('Riaperto');
         expect(testoDelGestoDelCompito('fatto')).toBe('Fatto');
         expect(testoDelGestoDelCompito('ricordamelo', { giorno: '2026-12-15' })).toBe('Ricordamelo il 15/12/2026');
+    });
+
+    test('«Elimina» dall\'agenda su un compito rimandato si legge «Rinvio tolto», con il giorno a cui il compito è tornato (Coda 1027)', () => {
+        expect(testoDelGestoDelCompito('rinvio_tolto', { giorno: '2027-01-10', dal: '2027-01-20' })).toBe('Rinvio tolto: il compito torna al 10/01/2027');
     });
 });
 

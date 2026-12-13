@@ -5,8 +5,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * «Invia per email», accanto a «Scarica i fogli» nel riquadro del foglio di ogni persona della scheda «Conguaglio», con le stesse scelte delle
- * persone (`chi`: tutte, con il conguaglio a debito, con un indirizzo; `pagina`: solo quelle della pagina). La finestra: l'oggetto (l'ultimo usato
+ * L'invio per email del foglio di ogni persona che si vede nella scheda «Conguaglio», con gli stessi filtri: la scheda lo apre ({@link apri}) da «Invia per
+ * email», nel menu «Fogli per le persone». Fuori dalla finestra restano i fogli non partiti e quelli in coda da troppo. La finestra: l'oggetto (l'ultimo usato
  * nel condominio) e il testo dell'email, che parte dal testo del programma o da un modello dello studio come la finestra delle lettere (il menu, il
  * modello ricordato, «Salva come modello…» e «Aggiorna» per chi gestisce le impostazioni di stampa); i campi si riempiono per ogni persona; in fondo a
  * ogni email, fuori dal testo, la frase della proposta e l'ora del calcolo. Gli indirizzi (la primaria e la secondaria proposte, la PEC se si
@@ -21,29 +21,29 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
+import vSelect from 'vue-select';
 import { usePermission } from '@/composables/permissions';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle, Mail } from 'lucide-vue-next';
+import { AlertTriangle } from 'lucide-vue-next';
 import FermaNelRegistro from '@/components/coda/FermaNelRegistro.vue';
 import { FOGLI, testoDelleFerme } from '@/lib/coda/emailFerme';
 import { AVVISO_PEC, TIPI_INDIRIZZO, frasePerErrore } from '@/lib/gestionale/incassi/ricevute';
 import { FRASE_MODELLI_SENZA_PERMESSO, modelliDelTipo, testoAggiorna, testoAggiornato, testoSalvato, type ModelloDellaFinestra, type ModelloRicordato } from '@/lib/gestionale/lettere/modelli';
 import {
     CON_LE_CIFRE_DI_OGGI, FRASE_CAMPI, FRASE_CONSERVATO, FRASE_FATTO, chiaveDegliInvii, email, fraseDellErroreDiInvio, fraseFissa, partonoOra, persone as quantePersone,
-    rileggiStato, statoCorrente, testoDelRinvio, testoEsito, testoInCodaDaTempo, testoTetto, testoUltimoInvio, type PersonaDellAnteprima, type Scelta, type StatoDegliInvii,
+    rileggiStato, statoCorrente, testoDelRinvio, testoEsito, testoInCodaDaTempo, testoTetto, testoUltimoInvio, type PersonaDellAnteprima, type StatoDegliInvii,
 } from '@/lib/gestionale/rendiconto/invioDeiFogli';
 
 const props = defineProps<{
     condominioId: number;
     esercizioId: number;
-    /** Le persone scelte nel riquadro, e la pagina se sono solo quelle della pagina. */
-    chi: Scelta;
-    pagina: number | null;
-    /** Quante sono, per il pulsante. */
+    /** I filtri della scheda, come nell'indirizzo: le persone sono quelle che si vedono. */
+    filtri?: Record<string, string>;
+    /** Quante sono. */
     quante: number;
 }>();
 
@@ -134,7 +134,7 @@ function invalida() {
     anteprima.value = null;
     numeroAnteprima++;
 }
-watch(() => [props.chi, props.pagina], invalida);
+watch(() => JSON.stringify(props.filtri ?? {}), invalida);
 
 // ── Il testo e i modelli ─────────────────────────────────────────────
 const modelli = computed(() => modelliDelTipo(opzioni.value?.modelli ?? [], TIPO));
@@ -149,8 +149,15 @@ function partiDalRicordato() {
     testo.value = testoDelModello(modelloId.value);
     testoToccato.value = false;
 }
-function scegliModello(valore: string) {
-    modelloId.value = valore === '' ? null : Number(valore);
+interface VoceDelModello { valore: number | null; nome: string; gruppo: string | null }
+/** Le voci del menu: il testo del programma, poi i modelli del condominio e quelli per tutti, con il gruppo sotto il nome, come nella finestra delle lettere. */
+const vociDelModello = computed<VoceDelModello[]>(() => [
+    { valore: null, nome: 'Testo del programma', gruppo: null },
+    ...modelli.value.delCondominio.map((m) => ({ valore: m.id, nome: m.nome, gruppo: 'Per questo condominio' })),
+    ...modelli.value.perTutti.map((m) => ({ valore: m.id, nome: m.nome, gruppo: 'Per tutti i condomini' })),
+]);
+function scegliModello(valore: number | null) {
+    modelloId.value = valore;
     mancante.value = null;
     testo.value = testoDelModello(modelloId.value);
     testoToccato.value = false;
@@ -239,7 +246,7 @@ const alternaIndirizzo = (t: string) => {
     invalida();
 };
 
-const scelte = () => ({ chi: props.chi, pagina: props.pagina, indirizzi: indirizzi.value, oggetto: oggetto.value, testo: testo.value, modello_id: modelloId.value });
+const scelte = () => ({ ...props.filtri, indirizzi: indirizzi.value, oggetto: oggetto.value, testo: testo.value, modello_id: modelloId.value });
 
 async function chiediAnteprima() {
     errore.value = null;
@@ -316,13 +323,14 @@ async function rimandaTutti() {
         inCorso.value = false;
     }
 }
+
+defineExpose({ apri });
 </script>
 
 <template>
-    <span class="inline-flex flex-wrap items-center gap-2" data-test="invio-fogli">
-        <Button variant="outline" class="h-8 px-3 gap-2" :disabled="quante === 0" data-test="invia-per-email" @click="apri"><Mail class="w-4 h-4" /> Invia per email</Button>
-        <Button v-if="daRimandare > 0" variant="outline" class="h-8 px-3" :disabled="inCorso" data-test="rimanda-non-partiti" @click="rimandaTutti">
-            Rimanda i fogli non partiti, {{ CON_LE_CIFRE_DI_OGGI }} ({{ daRimandare }})
+    <span v-if="daRimandare > 0" class="inline-flex flex-wrap items-center gap-2" data-test="invio-fogli">
+        <Button variant="outline" class="h-8 px-3" :disabled="inCorso" data-test="rimanda-non-partiti" @click="rimandaTutti">
+            Rimanda i fogli non partiti{{ Object.keys(props.filtri ?? {}).length ? ' di tutto l\'esercizio' : '' }}, {{ CON_LE_CIFRE_DI_OGGI }} ({{ daRimandare }})
         </Button>
     </span>
     <p v-if="inCodaDaTempo" class="text-xs text-amber-900 dark:text-amber-100" data-test="in-coda-da-tempo">{{ inCodaDaTempo }}</p>
@@ -333,7 +341,7 @@ async function rimandaTutti() {
         <DialogContent class="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
                 <DialogTitle>Invia i fogli per email</DialogTitle>
-                <DialogDescription>Il foglio di ogni persona scelta nel riquadro ({{ quante }}), in PDF, a ognuno dei suoi indirizzi spuntati qui sotto.</DialogDescription>
+                <DialogDescription>{{ quante === 1 ? 'Il suo foglio' : `Il foglio di ognuna delle ${quante} persone che vedi nella scheda` }}, in PDF, agli indirizzi spuntati qui sotto.</DialogDescription>
             </DialogHeader>
 
             <div v-if="opzioni" class="space-y-4 text-sm">
@@ -341,19 +349,13 @@ async function rimandaTutti() {
                     <label class="block text-xs text-slate-500 dark:text-slate-400" for="oggetto-fogli">Oggetto</label>
                     <Input id="oggetto-fogli" v-model="oggetto" maxlength="200" class="h-8 text-xs" data-test="oggetto" @update:model-value="invalida()" />
 
-                    <label class="block space-y-1 pt-1">
-                        <span class="text-xs text-slate-500 dark:text-slate-400">Modello del testo</span>
-                        <select :value="modelloId === null ? '' : String(modelloId)" class="h-8 w-full max-w-md rounded-md border px-2 bg-transparent text-xs" data-test="modello"
-                            @change="scegliModello(($event.target as HTMLSelectElement).value)">
-                            <option value="">Testo del programma</option>
-                            <optgroup v-if="modelli.delCondominio.length" label="Per questo condominio">
-                                <option v-for="m in modelli.delCondominio" :key="m.id" :value="String(m.id)">{{ m.nome }}</option>
-                            </optgroup>
-                            <optgroup v-if="modelli.perTutti.length" label="Per tutti i condomini">
-                                <option v-for="m in modelli.perTutti" :key="m.id" :value="String(m.id)">{{ m.nome }}</option>
-                            </optgroup>
-                        </select>
-                    </label>
+                    <div class="menu-campo space-y-1 pt-1">
+                        <label class="block text-xs text-slate-500 dark:text-slate-400" for="modello-fogli">Modello del testo</label>
+                        <v-select input-id="modello-fogli" :options="vociDelModello" label="nome" :model-value="modelloId" :reduce="(v: VoceDelModello) => v.valore" :clearable="false" :searchable="false"
+                            class="w-full max-w-md text-xs" data-test="modello" @update:model-value="scegliModello">
+                            <template #option="v">{{ v.nome }}<span v-if="v.gruppo" class="block text-[11px] text-slate-500 dark:text-slate-400">{{ v.gruppo }}</span></template>
+                        </v-select>
+                    </div>
                     <p v-if="mancante !== null" class="text-xs text-amber-800 dark:text-amber-300" data-test="modello-mancante">{{ testoMancante(mancante) }}</p>
 
                     <label class="block text-xs text-slate-500 dark:text-slate-400" for="testo-fogli">Testo</label>
@@ -483,3 +485,5 @@ async function rimandaTutti() {
         </DialogContent>
     </Dialog>
 </template>
+
+<style src="vue-select/dist/vue-select.css"></style>

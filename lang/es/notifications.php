@@ -283,7 +283,6 @@ return [
     // Common strings for all notifications
     'common' => [
         'regards'             => 'Un saludo',
-        'copyright'           => 'Todos los derechos reservados.',
         'trouble_with_button' => 'Si no consigues pulsar el botón ":actionText", copia y pega en tu navegador la siguiente dirección:',
         'no_reply'            => 'No respondas a este correo.',
         'auto_generated'      => 'Este correo se ha generado automáticamente.',

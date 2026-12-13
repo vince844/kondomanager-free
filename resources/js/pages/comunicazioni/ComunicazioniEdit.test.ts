@@ -197,10 +197,11 @@ describe('ComunicazioniEdit — i destinatari che non sono più nel palazzo', ()
 });
 
 describe('ComunicazioniEdit — dopo un salvataggio rifiutato a palazzi cambiati', () => {
-    // Dopo un errore di validazione Inertia tiene lo stato: la pagina non si rimonta, riceve di nuovo la
-    // comunicazione salvata e il modulo torna ai palazzi e ai destinatari salvati. Tornare ai palazzi
-    // salvati non è sceglierne altri: i destinatari salvati restano, come all'apertura, anche chi nel
-    // frattempo non è più nel palazzo. Chi è stato scelto in un palazzo poi tolto si toglie, come sempre.
+    // Dopo un errore di validazione Inertia tiene lo stato: la pagina non si rimonta e riceve di nuovo la
+    // comunicazione salvata. Chi ha cambiato qualcosa ritrova tutto come l'aveva lasciato, palazzi e
+    // destinatari compresi (Coda 1065); chi non ha toccato niente vede i dati salvati, anche i destinatari
+    // che nel frattempo non sono più nel palazzo. Tornare a mano ai palazzi salvati non è sceglierne altri: i
+    // destinatari salvati restano, chi è stato scelto in un palazzo poi tolto si toglie, come sempre.
     const ANNA = { id: 41, nome: 'Anna Neri' };
     const BRUNO = { id: 42, nome: 'Bruno Galli' };
     const CARLA = { id: 43, nome: "Carla D'Amico" };
@@ -242,8 +243,20 @@ describe('ComunicazioniEdit — dopo un salvataggio rifiutato a palazzi cambiati
         return pagina;
     }
 
-    test('il server rimanda la pagina salvata: inviata senza toccare niente, il corpo è uguale ai dati ricevuti', async () => {
+    test('il server rimanda la pagina salvata: i palazzi e i destinatari scelti restano quelli scelti', async () => {
         const pagina = await rifiutatoAPalazziCambiati();
+
+        stato(pagina).submit();
+
+        expect(corpo()).toMatchObject({ condomini_ids: [3], anagrafiche: [41] });
+        expect(stato(pagina).anagraficheOptions).toEqual([ANNA]);
+    });
+
+    test('il server rimanda la pagina salvata a chi non ha toccato niente: il corpo è uguale ai dati ricevuti', async () => {
+        const pagina = monta(scomoda);
+        await flushPromises();
+        await pagina.setProps({ comunicazione: comunicazione(scomoda) as never });
+        await flushPromises();
 
         stato(pagina).submit();
 
@@ -254,10 +267,38 @@ describe('ComunicazioniEdit — dopo un salvataggio rifiutato a palazzi cambiati
         });
     });
 
-    test('il server rimanda la pagina salvata: nell\'elenco il destinatario uscito dal palazzo si vede come scelto', async () => {
+    test('rimettendo a mano il palazzo tolto, nell\'elenco torna chi ci abita e chi era già uscito non si sceglie da solo', async () => {
         const pagina = await rifiutatoAPalazziCambiati();
 
-        expect(stato(pagina).anagraficheOptions).toEqual([ANNA, CARLA, BRUNO]);
+        stato(pagina).form.condomini_ids = [3, 4];
+        await flushPromises();
+
+        expect(stato(pagina).form.anagrafiche).toEqual([41]);
+        expect(stato(pagina).anagraficheOptions).toEqual([ANNA, CARLA]);
+    });
+
+    test('dopo un errore, oggetto e testo scritti restano anche se «creata 5 minuti fa» è cambiato', async () => {
+        const pagina = monta({ ...scomoda, created_at: '5 minuti fa' });
+        await flushPromises();
+        Object.assign(stato(pagina).form, { subject: '', description: 'Testo riscritto' });
+        await flushPromises();
+
+        await pagina.setProps({ comunicazione: comunicazione({ ...scomoda, created_at: '6 minuti fa' }) as never });
+        await flushPromises();
+
+        expect(stato(pagina).form).toMatchObject({ subject: '', description: 'Testo riscritto', condomini_ids: [3, 4] });
+    });
+
+    test('chi non ha toccato niente vede ogni aggiornamento, non solo il primo', async () => {
+        const pagina = monta(scomoda);
+        await flushPromises();
+
+        await pagina.setProps({ comunicazione: comunicazione({ ...scomoda, subject: 'Primo cambio' }) as never });
+        await flushPromises();
+        await pagina.setProps({ comunicazione: comunicazione({ ...scomoda, subject: 'Secondo cambio' }) as never });
+        await flushPromises();
+
+        expect(stato(pagina).form.subject).toBe('Secondo cambio');
     });
 
     test('tornando ai palazzi salvati, chi è stato scelto in un palazzo poi tolto si toglie; i destinatari salvati restano', async () => {
@@ -279,9 +320,9 @@ describe('ComunicazioniEdit — dopo un salvataggio rifiutato a palazzi cambiati
         expect(stato(pagina).anagraficheOptions).toEqual([ANNA, CARLA]);
     });
 
-    test('la risposta dei palazzi di prima, arrivata dopo che il server ha rimandato la pagina, non toglie destinatari', async () => {
-        // La richiesta per i palazzi scelti da chi modifica parte e resta in sospeso; intanto il salvataggio si
-        // rifiuta e il server rimanda la pagina. Vale l'elenco dei palazzi di adesso, non quello di prima.
+    test('la risposta dei palazzi di prima, arrivata dopo che si è tornati a quelli salvati, non toglie destinatari', async () => {
+        // La richiesta per il palazzo scelto da chi modifica parte e resta in sospeso; intanto si torna ai palazzi
+        // salvati. Vale l'elenco dei palazzi di adesso, non quello di prima.
         const pagina = monta(scomoda);
         await flushPromises();
 
@@ -290,7 +331,7 @@ describe('ComunicazioniEdit — dopo un salvataggio rifiutato a palazzi cambiati
         stato(pagina).form.condomini_ids = [3];
         await flushPromises();
 
-        await pagina.setProps({ comunicazione: comunicazione(scomoda) as never });
+        stato(pagina).form.condomini_ids = [3, 4];
         await flushPromises();
         rispondi(rispostaDeiPalazzi([3]));
         await flushPromises();

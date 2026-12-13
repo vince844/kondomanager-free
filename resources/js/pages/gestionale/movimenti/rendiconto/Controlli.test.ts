@@ -10,11 +10,16 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import vSelect from 'vue-select';
 
 const get = vi.fn();
 const post = vi.fn();
 vi.mock('@inertiajs/vue3', () => ({
     Head: { template: '<span />' },
+    // Il prospetto «chiusura e apertura» arriva differito: nella prova la fascia c'è e mostra subito il suo contenuto.
+    Deferred: { props: ['data'], template: '<div><slot /></div>' },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     router: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
     usePage: () => ({ props: {} }),
@@ -82,6 +87,24 @@ const banca = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('la scheda «Controlli»', () => {
+    test('il prospetto «chiusura e apertura» c\'è con il nuovo esercizio e il rendiconto terminato o approvato; senza, la scheda è quella di prima', () => {
+        const prospetto = { da: { id: 9, nome: 'Esercizio 2026', anno: '2026', al: '2026-12-31' }, a: { id: 10, nome: 'Esercizio 2027', anno: '2027', dal: '2027-01-01' }, portato: false, da_guardare: 0,
+            voci: [{ chiave: 'fornitori', etichetta: 'Fornitori, debiti aperti', prima: 245000, dopo: 245000, differenza: 0, torna: true, frase: null, href: null }], condomini: null };
+        const con = monta({}, false, controlli);
+        expect(con.find('[data-test="prospetto-chiusura-apertura"]').exists()).toBe(false);
+
+        w?.unmount();
+        const slot = { template: '<div><slot /></div>' };
+        w = mount(Pagina, {
+            props: { condominio: { id: 3, nome: 'Via Roma' }, condomini: [], esercizio: { id: 9, nome: 'Esercizio 2026' }, esercizi: [], controlli, esito: { frase: '', riga_fissa: '' },
+                anno_a_cavallo: anno(), con_il_prospetto: true, prospetto } as any,
+            global: { stubs: { GestionaleLayout: slot, MovimentiLayout: slot, PageHeaderGuide: true } },
+        });
+        expect(w.find('[data-test="prospetto-chiusura-apertura"]').text()).toContain('Fornitori, debiti aperti');
+        // «Stampa» porta alla stampa del solo prospetto di questo esercizio.
+        expect(w.get('[data-test="prospetto-stampa"]').attributes('href')).toBe('/gestionale.esercizi.rendiconto.prospetto.stampa/3/9');
+    });
+
     test('i controlli: un\'uguaglianza con i suoi due numeri, un conteggio dove il controllo conta, il rimedio con il suo collegamento', () => {
         const p = monta();
         expect(testo(p.find('[data-controllo="R2"]').html())).toContain('€ 7.500,00 = € 7.500,00');
@@ -93,6 +116,22 @@ describe('la scheda «Controlli»', () => {
         expect(p.find('[data-test="riga-fissa"]').text()).toContain('I controlli verificano');
     });
 
+    test('una riga «per sapere»: il suo esito, la frase, senza i due numeri né il fondo colorato, e il collegamento alla gestione, alla nuova gestione e ai millesimi della tabella', () => {
+        const riga = (id: string, azione: string, parametro: string | null) => ({ id, nome: 'Le rate vanno oltre l\'esercizio', titolo: 'Le rate vanno oltre l\'esercizio', sinistra: 0, destra: 0, esito: 'per_sapere',
+            nota: 'La gestione «Riscaldamento» non ha le date: le rate arrivano fino al 15/03/2027 e il conguaglio è − € 2.100,00 a testa.', breve: null, rimedio: null, azione, azione_parametro: parametro });
+        const p = monta({}, false, [riga('PD-7', 'gestione', '7'), riga('PD-8', 'gestione-nuova', null), riga('PT-4', 'tabella', '4')]);
+        const r = testo(p.find('[data-controllo="PD-7"]').html());
+        expect(r).toContain('per sapere');
+        expect(r).toContain('Solo per sapere');
+        expect(r).toContain('le rate arrivano fino al 15/03/2027');
+        expect(r).not.toContain('=');
+        expect(p.find('[data-controllo="PD-7"]').classes()).not.toContain('bg-amber-50/60');
+        expect(p.find('[data-controllo="PD-7"] [data-test="per-sapere-azione"] a').attributes('href')).toBe('/gestionale/3/esercizi/9/gestioni/7/edit');
+        expect(testo(p.find('[data-controllo="PD-7"] [data-test="per-sapere-azione"]').html())).toContain('Correggi le date della gestione');
+        expect(p.find('[data-controllo="PD-8"] a').attributes('href')).toBe('/gestionale/3/esercizi/9/gestioni/create');
+        expect(p.find('[data-controllo="PT-4"] a').attributes('href')).toBe('/gestionale/3/tabelle/4/quote');
+    });
+
     test('oltre il confine: i due versi, la tabella per tipo, la norma detta una volta, i rimedi; nessun pulsante «correggi»', () => {
         const a = monta().find('[data-test="anno-a-cavallo"]');
         expect(testo(a.find('[data-verso="B"]').html())).toContain('2 con la data di questo esercizio, scritte in un altro: 1 in rosso, 1 da leggere.');
@@ -100,7 +139,7 @@ describe('la scheda «Controlli»', () => {
         expect(testo(a.find('[data-verso="B"]').html())).toContain('non contiene € 1.000,00 di costi');
         expect(a.findAll('[data-test="norma"]')).toHaveLength(1);
         expect(a.findAll('[data-test="rimedio"]')).toHaveLength(2);
-        expect(testo(a.find('[data-test="per-tipo"]').html())).toContain('B Fatture registrate come pregresse 1 1 € 1.000,00');
+        expect(testo(a.find('[data-test="per-tipo"]').html())).toContain('In un altro esercizio Fatture registrate come pregresse 1 1 € 1.000,00');
         expect(a.text().toLowerCase()).not.toContain('correggi');
     });
 
@@ -128,7 +167,7 @@ describe('la scheda «Controlli»', () => {
             riga({ scrittura_id: 12, verso: 'B', data: '2026-12-20', categoria: 'fattura', etichetta: 'Fatture', rossa: true, nota: 'costo del 2027 con la data del 2026' }),
             riga({ scrittura_id: 13, verso: 'B', data: '2026-12-28' }),
         ] });
-        const segno = (id: number) => p.find(`[data-scrittura="${id}"] span.uppercase`);
+        const segno = (id: number) => p.find(`[data-scrittura="${id}"] [data-test="segno"]`);
         const daLeggere = p.find('[data-scrittura="10"]');
         const inRosso = p.find('[data-scrittura="11"]');
 
@@ -151,17 +190,32 @@ describe('la scheda «Controlli»', () => {
         expect(segno(10).classes()).toEqual(expect.arrayContaining(['text-slate-500', 'dark:text-slate-400']));
     });
 
-    test('la guida dice dove la fattura registrata come pregressa è in rosso e dove è da leggere', () => {
-        const guida = monta({}, true).findAll('[data-guida]').map((g) => g.text()).find((t) => t.startsWith('Oltre il confine dell\'esercizio'));
-        expect(guida).toBe('Oltre il confine dell\'esercizio: Le registrazioni con la data del fatto in un esercizio e scritte in un altro. In rosso quelle che cambiano che cosa il riepilogo per competenza conta; '
-            + 'da leggere il denaro che attraversa il confine. Una fattura registrata come pregressa è in rosso nell\'esercizio della sua data, dove cambia la competenza, '
-            + 'e da leggere in quello in cui sta, che non la conta come costo; se ha una parte non coperta dai saldi iniziali, quella parte è un costo dell\'esercizio in cui sta, e la riga resta rossa anche lì. '
-            + 'Un incasso di interessi o spese addebitati cambia le spese dell\'esercizio in cui sta: versato a gennaio con l\'anno prima ancora aperto, la riga è rossa.');
+    test('i riquadri dicono in breve; dove la fattura registrata come pregressa è in rosso e dove è da leggere lo dice la guida', () => {
+        const riquadri = monta({}, true).findAll('[data-guida]').map((g) => g.text());
+        expect(riquadri).toEqual(['I controlli: Ogni riga confronta due cifre. Se non torna, dice che cosa fare.',
+            'Oltre il confine: Le registrazioni con la data in un anno e scritte in un altro.', 'Resta a te: L\'estratto conto della banca e le fatture non registrate.']);
+        const guida = readFileSync(resolve(process.cwd(), 'resources/js/components/guides/RendicontoControlliGuide.vue'), 'utf8');
+        expect(guida).toContain('Una fattura registrata come pregressa è in rosso nell\'esercizio della sua data e da leggere in quello in cui sta, che non la conta come costo.');
+        expect(guida).toContain('Un incasso di interessi o spese addebitati cambia le spese dell\'esercizio in cui sta');
+    });
+
+    test('il sottotitolo dice l\'esito senza gli zeri', () => {
+        w?.unmount();
+        const slot = { template: '<div><slot /></div>' };
+        w = mount(Pagina, { props: { condominio: { id: 3, nome: 'Via Roma' }, condomini: [], esercizio: { id: 9, nome: 'Esercizio 2026' }, esercizi: [], controlli,
+            esito: { frase: '13 tornano, 1 non torna, 0 da leggere, 1 non calcolato', riga_fissa: '…' }, anno_a_cavallo: anno({}) } as any,
+        global: { stubs: { GestionaleLayout: slot, MovimentiLayout: slot, PageHeaderGuide: { props: ['pageSubtitle'], template: '<p data-sotto>{{ pageSubtitle }}</p>' } } } });
+        expect(w.find('[data-sotto]').text()).toBe('Esercizio 2026: 13 tornano, 1 non torna, 1 non calcolato.');
     });
 
     test('i filtri chiedono al server le righe; quando sono più di una pagina, le pagine con i filtri scelti', async () => {
         const p = monta({ righe_filtrate: 120, filtri: { verso: 'A', tipo: 'incasso', colore: null }, pagine: { current_page: 2, last_page: 3, per_page: 50, total: 120, from: 51, to: 100, nome: 'pagina_confine' } });
-        await p.find('[data-filtro="colore"]').setValue('rosso');
+        // I due filtri sono `v-select`: si sceglie con il loro evento, come fanno il mouse e la tastiera. Le voci dicono dove stanno, non «verso A».
+        const menu = (nome: string) => p.findAllComponents(vSelect).find((c) => c.attributes('data-filtro') === nome)!;
+        expect((menu('verso').props('options') as { nome: string }[]).map((v) => v.nome)).toEqual(['Scritte qui, con la data fuori', 'Di quest\'anno, scritte in un altro']);
+        expect(menu('verso').text()).toContain('Scritte qui, con la data fuori');
+        expect((menu('colore').props('options') as { nome: string }[]).map((v) => v.nome)).toEqual(['In rosso', 'Da leggere']);
+        menu('colore').vm.$emit('update:modelValue', 'rosso');
         expect(get).toHaveBeenCalledWith('/gestionale/3/esercizi/9/rendiconto/controlli', { verso: 'A', tipo: 'incasso', colore: 'rosso' }, expect.objectContaining({ only: ['anno_a_cavallo'] }));
         const pagine = p.find('[data-test="pagine-confine"]');
         expect(testo(pagine.html())).toContain('Righe 51–100 di 120');
@@ -201,9 +255,9 @@ describe('la scheda «Controlli»', () => {
     });
 
     test('Coda 561 — la guida dei controlli non dice che alcuni non compaiono: sono sempre tutti', () => {
-        const guida = testo(monta({}, true).findAll('[data-guida]').map((g) => g.text()).find((t) => t.startsWith('I controlli, con i numeri veri')) ?? '');
+        const guida = testo(monta({}, true).findAll('[data-guida]').map((g) => g.text()).find((t) => t.startsWith('I controlli:')) ?? '');
 
-        expect(guida).toContain('Quando uno non torna, la riga dice che cosa è successo, che cosa fare, e porta nella pagina dove si fa.');
+        expect(guida).toContain('Ogni riga confronta due cifre. Se non torna, dice che cosa fare.');
         expect(guida).not.toContain('non può eseguire');
         expect(guida).not.toContain('non compaiono');
     });

@@ -14,12 +14,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
-const utente = vi.hoisted(() => ({ permissions: [] as string[], roles: [] as string[] }));
+const utente = vi.hoisted(() => ({ permissions: [] as string[], roles: [] as string[], url: '/admin/dashboard' }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ url: '/admin/dashboard', props: { auth: { user: { id: 1, name: 'Studio', roles: utente.roles, permissions: utente.permissions } }, system_update: null, allegati_in_attesa: 0 } }),
+    usePage: () => ({ url: utente.url, props: { auth: { user: { id: 1, name: 'Studio', roles: utente.roles, permissions: utente.permissions } }, system_update: null, allegati_in_attesa: 0 } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string) => chiave,
@@ -32,14 +32,17 @@ vi.mock('laravel-vue-i18n', () => ({
 const AppHeader = (await import('./AppHeader.vue')).default;
 
 function voci(permessi: string[], ruoli: string[] = []): string[] {
+    return monta(permessi, ruoli).findAll('a').map((a) => a.attributes('href') ?? '');
+}
+
+function monta(permessi: string[], ruoli: string[] = [], altri: Record<string, unknown> = {}) {
     utente.permissions = permessi;
     utente.roles = ruoli;
-    const w = mount(AppHeader, {
+    return mount(AppHeader, {
         global: {
-            stubs: { Sheet: true, SheetContent: true, SheetTrigger: true, DropdownMenu: true, HoverCard: true, Tooltip: { template: '<div><slot /></div>' }, TooltipTrigger: { template: '<div><slot /></div>' }, TooltipContent: true, TooltipProvider: { template: '<div><slot /></div>' }, Breadcrumbs: true, UserMenuContent: true, AppLogo: true, AppLogoIcon: true },
+            stubs: { Sheet: true, SheetContent: true, SheetTrigger: true, DropdownMenu: true, HoverCard: true, Tooltip: { template: '<div><slot /></div>' }, TooltipTrigger: { template: '<div><slot /></div>' }, TooltipContent: true, TooltipProvider: { template: '<div><slot /></div>' }, Breadcrumbs: true, UserMenuContent: true, AppLogo: true, AppLogoIcon: true, ...altri },
         },
     });
-    return w.findAll('a').map((a) => a.attributes('href') ?? '');
 }
 
 describe('AppHeader — la voce «Impostazioni»', () => {
@@ -57,5 +60,39 @@ describe('AppHeader — la voce «Impostazioni»', () => {
         expect(voci(['Accesso pannello amministratore', 'Visualizza condomini'], ['osservatore'])).not.toContain('/impostazioni');
         // Il registro non vale per i ruoli del portale, come nella sua pagina.
         expect(voci(['Vede il registro delle modifiche'], ['utente'])).not.toContain('/impostazioni');
+    });
+});
+
+describe('AppHeader — la voce accesa (Coda 1069)', () => {
+    const passa = { template: '<div><slot /></div>' };
+    /** Gli indirizzi delle voci accese: il colore sta sul collegamento, o sul pulsante tondo dell'ingranaggio che lo contiene. */
+    const accese = (url: string, permessi = ['Accesso pannello amministratore', 'Visualizza condomini', 'Visualizza segnalazioni', 'Visualizza documenti archivio'], ruoli = ['amministratore']) => {
+        utente.url = url;
+        const w = monta(permessi, ruoli,
+            { HoverCard: passa, HoverCardTrigger: passa, HoverCardContent: passa });
+        utente.url = '/admin/dashboard';
+        const acceso = (e: Element | null) => !!e && e.classList.contains('bg-accent') && e.classList.contains('text-accent-foreground');
+        return w.findAll('a').filter((a) => acceso(a.element) || acceso(a.element.closest('button'))).map((a) => a.attributes('href'));
+    };
+
+    test.each([
+        ['/admin/segnalazioni?priority[]=alta&page=2', '/admin/segnalazioni'],
+        ['/admin/segnalazioni/66/edit', '/admin/segnalazioni'],
+        ['/condomini/create', '/condomini'],
+        ['/admin/inbox', '/admin/dashboard'],
+        ['/impostazioni/generali', '/impostazioni'],
+        ['/utenti?page=2', '/impostazioni'],
+    ])('in %s è accesa %s, e solo quella', (url, voce) => {
+        expect([...new Set(accese(url))]).toEqual([voce]);
+    });
+
+    // Nel portale «Documenti» porta alle categorie, e «Nuovo» e «Modifica» hanno un indirizzo loro.
+    test.each([
+        ['/user/dashboard', '/user/dashboard'],
+        ['/user/segnalazioni/66', '/user/segnalazioni'],
+        ['/user/categorie-documenti/3?page=2', '/user/categorie-documenti'],
+        ['/user/documenti/12/edit', '/user/categorie-documenti'],
+    ])('per il condòmino, in %s è accesa %s, e solo quella', (url, voce) => {
+        expect([...new Set(accese(url, ['Visualizza segnalazioni', 'Visualizza documenti archivio'], ['utente']))]).toEqual([voce]);
     });
 });

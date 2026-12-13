@@ -45,3 +45,9 @@ describe('statoRigaEstratto', () => {
         expect(statoRigaEstratto('annullata')).toBeNull();
     });
 });
+
+describe('l\'acconto nell\'estratto conto (decisione 1311)', () => {
+    test('il bollino ACCONTO è ambra', () => {
+        expect(statoRigaEstratto('acconto')).toEqual({ etichetta: 'ACCONTO', tono: 'ambra' });
+    });
+});

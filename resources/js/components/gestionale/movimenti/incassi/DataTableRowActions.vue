@@ -17,7 +17,9 @@ import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEs
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire'
 import { usePermission } from "@/composables/permissions";
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
-import { RotateCcw, MoreHorizontal, Eye, Printer, AlertTriangle } from 'lucide-vue-next'
+import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue'
+import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue'
+import { RotateCcw, MoreHorizontal, Eye, Printer, AlertTriangle, ArrowLeftRight, Banknote } from 'lucide-vue-next'
 
 const props = defineProps<{
   incasso: any,
@@ -107,6 +109,13 @@ function confirmStorno() {
 // bollo, la nota, i destinatari e i pulsanti per stampare e per inviare (Vincenzo, 05/11: due voci per la stessa finestra non servono).
 const isRicevutaOpen = ref(false)
 const apriRicevuta = () => { isRicevutaOpen.value = true }
+
+// «Sposta l'acconto…» e «Rimborsa l'acconto…» (Coda 1078): su un acconto senza quote con un saldo ancora in piedi, e non stornato. Le due finestre leggono i
+// loro dati dal server; qui basta dire di chi e di quale gestione.
+const accontoDaTrattare = computed(() => props.incasso.acconto === true && props.incasso.senza_quote === true && !stornato.value
+  && (props.incasso.acconto_saldo ?? 0) > 0 && !!props.incasso.acconto_anagrafica_id && !!props.incasso.gestione_id)
+const isSpostaOpen = ref(false)
+const isRimborsaOpen = ref(false)
 </script>
 
 <template>
@@ -129,8 +138,18 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
         <Printer class="w-4 h-4 mr-2" /> {{ stornato ? 'Stampa o invia ricevuta (annullato)' : 'Stampa o invia ricevuta' }}
       </DropdownMenuItem>
 
+      <!-- Coda 1078: l'acconto dove la persona non ha quote non si scala mai: si sposta dove ha quote, o si rimborsa. Prima di «Storna». -->
+      <template v-if="accontoDaTrattare">
+        <DropdownMenuItem class="whitespace-nowrap" data-testid="voce-sposta-acconto" @click="isSpostaOpen = true">
+          <ArrowLeftRight class="w-4 h-4 mr-2" /> Sposta l'acconto…
+        </DropdownMenuItem>
+        <DropdownMenuItem class="whitespace-nowrap" data-testid="voce-rimborsa-acconto" @click="isRimborsaOpen = true">
+          <Banknote class="w-4 h-4 mr-2" /> Rimborsa l'acconto…
+        </DropdownMenuItem>
+      </template>
+
       <DropdownMenuSeparator />
-      
+
       <DropdownMenuItem 
         v-if="!stornato" 
         @click="handleStorno" 
@@ -158,7 +177,7 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
     <span class="mt-3 block font-medium text-slate-800 dark:text-slate-100">Perché lo storni?</span>
     <span class="mt-1 block space-y-2" role="radiogroup" aria-label="Perché lo storni">
       <label v-for="s in scelte" :key="s.valore" class="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-xs" :class="natura === s.valore ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30' : 'border-slate-200 dark:border-slate-700'">
-        <input v-model="natura" type="radio" name="natura_storno" :value="s.valore" class="mt-0.5" />
+        <input v-model="natura" type="radio" name="natura_storno" :value="s.valore" class="mt-0.5 shrink-0 accent-neutral-950 dark:accent-white" />
         <span>
           <span class="block text-slate-800 dark:text-slate-100">{{ s.titolo }}</span>
           <span v-if="valeDalDellaNatura(anteprima, s.valore)" class="block text-slate-500 dark:text-slate-400">{{ valeDalDellaNatura(anteprima, s.valore) }}</span>
@@ -179,6 +198,11 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
       <span>{{ conferma.avviso }}</span>
     </span>
+    <!-- L'acconto già scalato da una rata (decisione 1311): lo storno toglie lo scalo e la rata torna da pagare; se la quota è stata portata nel nuovo da una chiusura, lo storno non si fa. -->
+    <span v-if="anteprima?.scalo?.frase" data-avviso-scalo class="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+      <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <span>{{ anteprima.scalo.frase }}</span>
+    </span>
     <!-- La ricevuta già uscita: la persona ha in mano la ricevuta di un versamento che non risulterà più. -->
     <span v-if="anteprima?.ricevuta" class="mt-3 flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800">
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
@@ -187,4 +211,7 @@ const apriRicevuta = () => { isRicevutaOpen.value = true }
   </ConfirmDialog>
 
   <RicevutaDialog v-model:open="isRicevutaOpen" :condominio-id="condominioId" :incasso-id="incasso.id" />
+
+  <FinestraSpostaAcconto v-if="accontoDaTrattare && isSpostaOpen" v-model:open="isSpostaOpen" :condominio-id="condominioId" :anagrafica-id="incasso.acconto_anagrafica_id" :gestione-id="incasso.gestione_id" />
+  <FinestraRimborsaAcconto v-if="accontoDaTrattare && isRimborsaOpen" v-model:open="isRimborsaOpen" :condominio-id="condominioId" :anagrafica-id="incasso.acconto_anagrafica_id" :gestione-id="incasso.gestione_id" />
 </template>

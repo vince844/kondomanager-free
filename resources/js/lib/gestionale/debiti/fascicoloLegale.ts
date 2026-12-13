@@ -35,6 +35,8 @@ export interface AnteprimaDelFascicolo {
     pezzi: Pezzo[];
     fatti: Fatto[];
     mancanze: Mancanza[];
+    /** Per chi prepara il fascicolo, non per il legale (decisione 1313): il riparto che il verbale non dice. */
+    avvisi: Fatto[];
     ultimo: { giorno: string; utente: string } | null;
 }
 

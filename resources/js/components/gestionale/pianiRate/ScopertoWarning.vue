@@ -45,6 +45,8 @@ export interface ScopertoCents {
     motivo?: string | null;
     /** `giorni_senza_titolare` (decisione 22): i giorni del periodo in cui nessuno del ruolo era in vigore. */
     giorni?: number | null;
+    /** Un'opera si divide con i millesimi di un anno solo, quello della delibera: l'unità allora li aveva e oggi no (divisa in due dopo). */
+    della_delibera?: { anno: string; millesimi: string } | null;
 }
 
 const props = defineProps<{
@@ -84,6 +86,14 @@ const totaleScoperto = computed(() => nonRipartibili.value.reduce((acc, curr) =>
  * deve nominare i capitoli e dire cosa fare, altrimenti la telefonata si sposta, non si toglie»*.
  */
 const descrizione = (s: ScopertoCents): { cosa: string; azione: string } => {
+    if (s.della_delibera) {
+        return {
+            cosa: `${s.immobile_nome ?? 'Un\'unità'}: nel ${s.della_delibera.anno} aveva ${s.della_delibera.millesimi} millesimi, e oggi non ne ha`,
+            azione: `L'opera si divide con i millesimi del ${s.della_delibera.anno}. Per dividerla con quelli di oggi apri la tabella e premi «Usa questi anche per il ${s.della_delibera.anno}»; `
+                + 'se no scrivi nell\'unità chi paga la sua quota',
+        };
+    }
+
     if (s.motivo === 'millesimo_non_compilato') {
         return {
             cosa: s.tabella_nome

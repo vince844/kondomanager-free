@@ -405,7 +405,9 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                                 <ul class="ml-4 list-disc space-y-1">
                                     <li>rate emesse in contabilità;</li>
                                     <li>un movimento su una quota (un incasso, un credito usato o rimborsato);</li>
-                                    <li>il conguaglio di un passaggio.</li>
+                                    <li>il conguaglio di un passaggio;</li>
+                                    <li>una quota portata nel nuovo esercizio dalla chiusura (si annulla prima l'approvazione dell'esercizio);</li>
+                                    <li>il conguaglio di un'opera già portato nel nuovo esercizio.</li>
                                 </ul>
                                 <p class="font-bold">Conviene decidere il calendario adesso.</p>
                             </div>

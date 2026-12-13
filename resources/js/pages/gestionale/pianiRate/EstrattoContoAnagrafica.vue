@@ -7,6 +7,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 import { computed, nextTick, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import axios from 'axios';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide, { type GuideItem } from '@/components/PageHeaderGuide.vue';
 import { usePermission } from "@/composables/permissions";
@@ -33,7 +34,7 @@ import type { Building } from '@/types/buildings';
 import type { Anagrafica } from '@/types/anagrafiche';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 import { statoRigaEstratto, type TonoStato } from '@/lib/gestionale/pianiRate/statoRigaEstratto';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import LettereDialog from '@/components/gestionale/lettere/LettereDialog.vue';
 import RegistroLettere, { type LetteraDelRegistro } from '@/components/gestionale/lettere/RegistroLettere.vue';
 import FascicoliDellaPersona, { type FascicoloPreparato } from '@/components/gestionale/fascicolo/FascicoliDellaPersona.vue';
@@ -44,6 +45,9 @@ import AddebitaSpesaDialog from '@/components/gestionale/addebiti/AddebitaSpesaD
 import FinestraStampaEstratto, { type SaldoDellaStampa } from '@/components/gestionale/pianiRate/FinestraStampaEstratto.vue';
 import RigaRapidaAnniPrima, { type RigaRapida } from '@/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue';
 import EstrattoContoGuide from '@/components/guides/EstrattoContoGuide.vue';
+import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue';
+import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue';
+import { fraseDelloSposta } from '@/lib/gestionale/incassi/acconto';
 import { riepilogoAddebiti, testoRiepilogoAddebiti } from '@/lib/gestionale/addebiti/addebiti';
 import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -73,6 +77,18 @@ const props = defineProps<{
   conguaglio_fuori_dal_saldo?: number;
   /** Le chiusure degli esercizi che la pagina non mostra, per la finestra di stampa: arrivano solo quando si apre. */
   saldi_per_stampa?: SaldoDellaStampa[];
+  /** Decisione 1311: gli acconti ancora da scalare dalle rate, uno per gestione, con la frase già scritta dal server. */
+  acconti?: Array<{
+    gestione_id: number; gestione: string; saldo: number; saldo_formattato: string; data: string | null; data_formattata: string | null; quanti: number; frase: string;
+    /** Coda 1078: la parte «per l'anno dopo» (centesimi), che si rimborsa soltanto. */
+    anno_dopo?: number;
+    /** Coda 1078: la parte che si può spostare (centesimi, saldo meno l'anno dopo). */
+    utile?: number;
+    /** Coda 1078: la persona non ha quote nella gestione dell'acconto: «Sposta…» e «Rimborsa…». */
+    senza_quote?: boolean;
+    /** Coda 1078: come è nato il saldo, per le parole. */
+    origine?: 'versamento' | 'spostamento' | 'chiusura';
+}>;
   /** La riga quando il condominio non ha un esercizio aperto (si legge l'ultimo) o non ne ha nessuno. */
   avviso_esercizio?: string | null;
   /** Movimenti in un esercizio dopo quello di oggi non scelto nel menu: le cifre di oggi non li contano, e la riga lo dice. */
@@ -225,17 +241,21 @@ async function apriCorrispondenza() {
     await nextTick();
     schede.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 }
-const oggiDellaPagina = props.oggi ?? oggiLocale();
+const oggiDellaPagina = props.oggi ?? oggiDiRoma();
 
 // --- Rimborso del credito (B2, S6, voce 9) ------------------------------------------------------------
 const rimborsoAperto = ref(false);
+
+// --- Sposta e rimborsa l'acconto senza quote (Coda 1078): la gestione dell'acconto di cui si apre la finestra, e la finestra sta montata finché non si chiude.
+const accontoDaSpostare = ref<number | null>(null);
+const accontoDaRimborsare = ref<number | null>(null);
 const formRimborso = useForm({
     rata_quote_id: (props.rimborso?.quote[0]?.id ?? null) as number | null,
     cassa_id: (props.rimborso?.casse.length === 1 ? props.rimborso.casse[0].id : null) as number | null,
     // Non `data`: `useForm()` espone già un metodo `data()`, e un campo con quel nome lo copre — il
     // v-model legava una funzione e il campo restava vuoto.
     // Oggi nel calendario di chi usa la pagina (1.12.0-beta.3), non il giorno di Greenwich.
-    data_rimborso: oggiLocale(),
+    data_rimborso: oggiDiRoma(),
     importo: props.rimborso?.quote[0]?.credito_euro ?? '',
     nota: '',
 });
@@ -296,7 +316,21 @@ const stornoDaConfermare = ref<any | null>(null);
 const stornoAperto = ref(false);
 /** Il rifiuto «apri il 2027» dello storno del rimborso (decisione 1125): lo storno vale da oggi. Il riquadro comune in testa, con il pulsante. */
 const rifiutoDelloStorno = ref<string | null>(null);
-const chiediStorno = (riga: any) => { stornoDaConfermare.value = riga; stornoAperto.value = true; };
+/**
+ * Lo storno dello spostamento di un acconto (Coda 1078): prima del clic la conferma dice che cosa fa, o perché si rifiuta, con la frase dell'anteprima
+ * dello storno (la stessa della lista degli incassi). Finché la frase non c'è, o se si rifiuta, «Storna» resta spento.
+ */
+const scaloDelloStorno = ref<{ frase: string | null; blocca: boolean } | null>(null);
+const chiediStorno = (riga: any) => {
+    stornoDaConfermare.value = riga;
+    scaloDelloStorno.value = null;
+    stornoAperto.value = true;
+    if (riga.storno_di !== 'spostamento') return;
+    axios.get(route(generateRoute('gestionale.movimenti-rate.storno.anteprima'), { condominio: props.condominio.id, scrittura: riga.scrittura_id }))
+        .then((r) => { scaloDelloStorno.value = r.data?.scalo ?? { frase: null, blocca: false }; })
+        .catch(() => { scaloDelloStorno.value = { frase: 'Non sono riuscito a leggere che cosa fa lo storno: chiudi e riprova.', blocca: true }; });
+};
+const stornoDelloSpostamento = computed(() => stornoDaConfermare.value?.storno_di === 'spostamento');
 const stornaRimborso = () => {
     const riga = stornoDaConfermare.value;
     stornoAperto.value = false;
@@ -832,6 +866,22 @@ const getImportoStyle = (riga: any) => {
                                 </Tooltip>
                             </TooltipProvider>
                         </div>
+                        <!-- Decisione 1311: l'acconto di chi ha versato senza avere ancora una rata, da scalare dalla prima. -->
+                        <template v-for="a in acconti ?? []" :key="a.gestione_id">
+                            <!-- Coda 1078: dove la persona non ha quote l'acconto non si scala mai: la frase, e «Sposta…» o «Rimborsa…». -->
+                            <p v-if="a.senza_quote" data-testid="acconto-senza-quote" class="mt-2 text-xs font-semibold text-slate-900 dark:text-slate-100">{{ fraseDelloSposta(a.gestione) }}</p>
+                            <p data-testid="acconto-della-persona" class="text-xs font-medium text-amber-800 dark:text-amber-300" :class="a.senza_quote ? 'mt-0.5' : 'mt-1'">{{ a.frase }}</p>
+                            <div v-if="a.senza_quote" class="mt-1.5 flex flex-wrap gap-1.5" data-testid="azioni-dell-acconto">
+                                <button type="button" data-testid="sposta-acconto" @click="accontoDaSpostare = a.gestione_id"
+                                    class="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50">
+                                    <ArrowLeftRight class="w-3.5 h-3.5" /> Sposta…
+                                </button>
+                                <button type="button" data-testid="rimborsa-acconto" @click="accontoDaRimborsare = a.gestione_id"
+                                    class="inline-flex h-7 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50">
+                                    <Banknote class="w-3.5 h-3.5" /> Rimborsa…
+                                </button>
+                            </div>
+                        </template>
                         <!-- Il conguaglio di un passaggio, già dentro la cifra: una riga in più. -->
                         <p v-if="stats.credito_conguaglio && !stats.credito_conguaglio_origine" data-testid="credito-conguaglio" class="mt-0.5 text-xs text-muted-foreground">compreso il conguaglio del passaggio: {{ stats.credito_conguaglio }}</p>
                         <!-- Con credito e debito su gestioni diverse, una riga per gestione, a vista: il credito di una gestione copre da sé solo le rate
@@ -1112,7 +1162,7 @@ const getImportoStyle = (riga: any) => {
                                         @click="chiediStorno(riga)"
                                         class="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline mb-1"
                                     >
-                                        <RotateCcw class="w-3 h-3" /> Storna il rimborso
+                                        <RotateCcw class="w-3 h-3" /> {{ riga.storno_di === 'spostamento' ? 'Storna lo spostamento' : 'Storna il rimborso' }}
                                     </button>
                                     <div v-if="riga.dettagli && riga.dettagli.length > 0" class="flex flex-col gap-1 mt-1">
                                         <div v-for="(item, index) in riga.dettagli" :key="index" class="flex items-center flex-wrap gap-2">
@@ -1346,6 +1396,10 @@ const getImportoStyle = (riga: any) => {
             @fatto="router.reload({ only: ['lettere', 'ultima_lettera'] })" />
 
         <!-- Le due finestre degli addebiti, una volta sola: le aprono il menu «Azioni», la card «Addebiti personali» e l'elenco degli addebiti. -->
+        <FinestraSpostaAcconto v-if="accontoDaSpostare !== null" :open="true" :condominio-id="Number(condominio.id)" :anagrafica-id="anagrafica.id" :gestione-id="accontoDaSpostare"
+            @update:open="(v: boolean) => { if (!v) accontoDaSpostare = null; }" />
+        <FinestraRimborsaAcconto v-if="accontoDaRimborsare !== null" :open="true" :condominio-id="Number(condominio.id)" :anagrafica-id="anagrafica.id" :gestione-id="accontoDaRimborsare"
+            @update:open="(v: boolean) => { if (!v) accontoDaRimborsare = null; }" />
         <NuovoAddebitoDialog v-model:open="finestraAddebito" :condominio-id="Number(condominio.id)" :origine="origineAddebito" @fatto="dopoUnAddebito" />
         <AddebitaSpesaDialog v-model:open="finestraSpese" :condominio-id="Number(condominio.id)" :persone="personaDelleSpese" @fatto="dopoUnAddebito" />
 
@@ -1385,15 +1439,30 @@ const getImportoStyle = (riga: any) => {
         </ConfirmDialog>
         <ConfirmDialog
             :model-value="stornoAperto"
-            title="Stornare il rimborso?"
+            :title="stornoDelloSpostamento ? 'Stornare lo spostamento?' : 'Stornare il rimborso?'"
             confirm-text="Storna"
             cancel-text="Lascia com'è"
             variant="destructive"
+            :disabled="stornoDelloSpostamento && (scaloDelloStorno === null || scaloDelloStorno.blocca)"
             @update:model-value="(v: boolean) => { stornoAperto = v }"
             @confirm="stornaRimborso"
         >
-            Il rimborso <strong>{{ stornoDaConfermare?.protocollo }}</strong> viene annullato con una scrittura di rettifica: nei libri il denaro
-            torna in cassa e il credito torna disponibile sulla quota. Il movimento originale resta nel giornale come annullato.
+            <span v-if="stornoDelloSpostamento" data-testid="conferma-storno-spostamento">
+                <template v-if="scaloDelloStorno?.blocca">{{ scaloDelloStorno.frase }}</template>
+                <template v-else>
+                    Lo spostamento <strong>{{ stornoDaConfermare?.protocollo }}</strong> viene annullato con una scrittura di rettifica.
+                    {{ scaloDelloStorno === null ? 'Leggo che cosa fa lo storno…' : scaloDelloStorno.frase }}
+                    Il movimento originale resta nel giornale come annullato.
+                </template>
+            </span>
+            <span v-else-if="stornoDaConfermare?.storno_di === 'rimborso_acconto'" data-testid="conferma-storno-rimborso-acconto">
+                Il rimborso <strong>{{ stornoDaConfermare?.protocollo }}</strong> viene annullato con una scrittura di rettifica: nei libri il denaro
+                torna in cassa e l'acconto torna nella {{ stornoDaConfermare?.gestione_detta }}. Il movimento originale resta nel giornale come annullato.
+            </span>
+            <template v-else>
+                Il rimborso <strong>{{ stornoDaConfermare?.protocollo }}</strong> viene annullato con una scrittura di rettifica: nei libri il denaro
+                torna in cassa e il credito torna disponibile sulla quota. Il movimento originale resta nel giornale come annullato.
+            </template>
         </ConfirmDialog>
     </GestionaleLayout>
 </template>

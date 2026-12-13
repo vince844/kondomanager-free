@@ -7,7 +7,6 @@ namespace App\Http\Requests\Gestionale\PianoConto\Conto;
 
 use App\Services\Gestionale\LettureDiFineAnno;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -57,8 +56,8 @@ class SalvaLettureDiFineAnnoRequest extends FormRequest
                 return;
             }
             $conto = $this->route('conto');
-            $tabelle = DB::table('conto_tabella_millesimale as ctm')->join('tabelle as t', 't.id', '=', 'ctm.tabella_id')->where('ctm.conto_id', $conto->id)
-                ->orderBy('ctm.id')->pluck('t.nome', 'ctm.tabella_id')->all();
+            // Le tabelle della voce in quell'esercizio (Coda 956): la fotografia se c'è, altrimenti quelle di oggi.
+            $tabelle = LettureDiFineAnno::tabelleDellaVoce($conto, $this->route('esercizio'))->pluck('nome', 'tabella_id')->all();
             $date = collect($this->input('tabelle'))->keyBy(fn ($t) => (int) $t['tabella_id']);
             if (count($tabelle) < 2) {
                 $validator->errors()->add('letture', 'Le letture di fine anno dividono una voce fra più tabelle: questa voce ne ha una sola.');

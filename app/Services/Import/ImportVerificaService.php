@@ -275,8 +275,9 @@ final class ImportVerificaService
                     'esercizio.straordinario_in_gestione_dedicata',
                     sprintf('Il file è di un esercizio straordinario: «%s».', $esercizio->etichetta),
                     'Da noi ordinario e straordinario sono due gestioni dentro lo stesso esercizio, '
-                    .'mentre nel tuo gestionale sono due esercizi distinti: lo metterò nella '
-                    .'gestione straordinaria del condominio, senza aprire un secondo esercizio. '
+                    .'mentre nel tuo gestionale sono due esercizi distinti: lo metterò in una '
+                    .'gestione straordinaria sua, con il nome e le date del file, senza aprire un secondo esercizio; '
+                    .'se una gestione straordinaria con le stesse date c\'è già, è lo stesso straordinario e uso quella. '
                     .'Serve che l\'esercizio che copre quel periodo sia già stato importato.',
                 ));
         }

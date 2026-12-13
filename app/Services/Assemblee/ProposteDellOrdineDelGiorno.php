@@ -336,7 +336,8 @@ final class ProposteDellOrdineDelGiorno
         // Lo sforo (in attesa della ratifica) e la spesa urgente sbloccata per l'urgenza, senza il collegamento alla delibera (decisione 561).
         $collegate = DB::table('delibere_collegamenti')->where('condominio_id', $condominio->id)->where('oggetto_tipo', 'fattura_passiva')
             ->where('ruolo', 'ratifica')->pluck('oggetto_id')->map(fn ($id) => (int) $id)->all();
-        $fatture = FatturaPassiva::query()->where('condominio_id', $condominio->id)
+        // Rilievo M2 dello scettico delle correzioni: una fattura stornata non è un punto da proporre (la registrata di nuovo ha il suo).
+        $fatture = FatturaPassiva::query()->where('condominio_id', $condominio->id)->where('stato_pagamento', '!=', \App\Enums\StatoPagamentoFattura::STORNATA->value)
             ->where(fn ($q) => $q->where('stato_approvazione', 'sforo_motivato')
                 ->orWhere(fn ($w) => $w->where('stato_approvazione', 'approvata')->whereNotNull('dati_extra->ratifica_assembleare')))
             ->orderBy('id')->get();
@@ -428,7 +429,7 @@ final class ProposteDellOrdineDelGiorno
         return $punti;
     }
 
-    /** I fatti della nota che chiedono un voto, con la chiave del fatto (`FattiDellaNota.php:118`); un fatto tolto dall'amministratore no. @return array<string, string> */
+    /** I fatti della nota che chiedono un voto, con la chiave del fatto (`FattiDellaNota.php:119`); un fatto tolto dall'amministratore no. @return array<string, string> */
     private static function fattiConIlVoto(Condominio $condominio, Esercizio $esercizio, array $contenuto): array
     {
         try {

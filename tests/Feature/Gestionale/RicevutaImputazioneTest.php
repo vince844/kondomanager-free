@@ -65,19 +65,19 @@ it('una riga per ogni criterio: la nota di chi ha versato sì, quella dell\'ammi
 
     $frase = fn (int $id) => app(RicevutaIncasso::class)->per(ScritturaContabile::findOrFail($id))['imputazione'];
 
-    expect($frase($ordine))->toBe('Imputazione: secondo l\'ordine delle scadenze.')
-        ->and($frase($indicata))->toBe('Imputazione: indicata da chi ha versato: «Bonifico per la rata di febbraio».')
-        ->and($frase($scelta))->toBe('Imputazione: scelta dall\'amministratore.')
-        ->and($frase($compensazione))->toBe('Imputazione: compensazione con il credito.')
+    expect($frase($ordine))->toBe('Pagate in ordine di scadenza, dalla più vecchia.')
+        ->and($frase($indicata))->toBe('Rate indicate da chi ha versato: «Bonifico per la rata di febbraio».')
+        ->and($frase($scelta))->toBe('Rate scelte dall\'amministratore.')
+        ->and($frase($compensazione))->toBe('Pagate con il credito.')
         ->and($frase($fuori))->toBeNull()
         // Nel PDF il testo passa da `e()`, come ogni testo della vista.
-        ->and(rimHtml($s, $indicata))->toContain(e('Imputazione: indicata da chi ha versato: «Bonifico per la rata di febbraio».'))
-        ->and(rimHtml($s, $ordine))->toContain(e('Imputazione: secondo l\'ordine delle scadenze.'))
-        ->and(rimHtml($s, $scelta))->toContain(e('Imputazione: scelta dall\'amministratore.'))
+        ->and(rimHtml($s, $indicata))->toContain(e('Rate indicate da chi ha versato: «Bonifico per la rata di febbraio».'))
+        ->and(rimHtml($s, $ordine))->toContain(e('Pagate in ordine di scadenza, dalla più vecchia.'))
+        ->and(rimHtml($s, $scelta))->toContain(e('Rate scelte dall\'amministratore.'))
         ->and(rimHtml($s, $scelta))->not->toContain('lite in corso')
         ->and(rimHtml($s, $fuori))->not->toContain('Imputazione:')
         ->and($this->actingAs($this->user)->getJson(route('admin.gestionale.ricevute.opzioni', [$s['c'], $indicata]))->assertOk()->json('imputazione'))
-        ->toBe('Imputazione: indicata da chi ha versato: «Bonifico per la rata di febbraio».');
+        ->toBe('Rate indicate da chi ha versato: «Bonifico per la rata di febbraio».');
 
     // Nessuna parola di effetto legale.
     foreach (['quietanza liberatoria', 'moroso', 'esigibile', 'diffidato', 'ingiungibile'] as $parola) {

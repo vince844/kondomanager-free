@@ -6,9 +6,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 
 import { computed } from 'vue';
-import { Link, Head, useForm } from '@inertiajs/vue3';
+import { Link, Head, useForm, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import Alert from '@/components/Alert.vue';
 import { usePermission } from "@/composables/permissions";
 import CondominioDropdown from '@/components/CondominioDropdown.vue';
 import { Button } from '@/components/ui/button';
@@ -23,9 +24,11 @@ import vSelect from "vue-select";
 import VueDatePicker from '@vuepic/vue-datepicker';
 import '@vuepic/vue-datepicker/dist/main.css';
 import type { Building } from '@/types/buildings';
+import type { Flash } from '@/types/flash';
 import type { BreadcrumbItem } from '@/types';
 import type { DropdownType } from '@/types/dropdown';
 import type { Esercizio } from '@/types/gestionale/esercizi';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 const props = defineProps<{
   condominio: Building;
@@ -58,7 +61,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Date di competenza',
-    description: 'Le date definiscono il periodo contabile della gestione. Di norma coincidono con quelle dell\'esercizio, ma per gestioni straordinarie puoi impostare un intervallo diverso legato alla durata dei lavori.',
+    description: 'Le date definiscono il periodo contabile della gestione. Di norma coincidono con quelle dell\'esercizio. Per una straordinaria la fine è facoltativa: se non sai quando finiscono i lavori lasciala vuota, e la scrivi con «Chiudi i lavori» quando sono finiti.',
     icon: CalendarRange,
     colorVariant: 'emerald' as const
   },
@@ -68,6 +71,9 @@ const tipologie = [
   { label: 'Ordinaria',     id: 'ordinaria' },
   { label: 'Straordinaria', id: 'straordinaria' },
 ];
+
+const page = usePage<{ flash: { message?: Flash } }>();
+const avviso = computed(() => page.props.flash?.message);
 
 const form = useForm({
   nome: '',
@@ -83,8 +89,9 @@ const submit = () => {
     form.data_fine   = toBackend(form.data_fine);
 
     form.post(route(...generateRoute('gestionale.esercizi.gestioni.store', { condominio: props.condominio.id, esercizio: props.esercizio.id })), {
-        preserveScroll: true,
-        onSuccess: () => form.reset()
+        // Con un errore in un campo la pagina resta ferma; con un rifiuto torna in cima, dove c'è l'avviso, e quello che si è scritto non si perde.
+        preserveScroll: 'errors',
+        onSuccess: () => { if (avviso.value?.type !== 'error') form.reset(); }
     });
 };
 </script>
@@ -107,6 +114,11 @@ const submit = () => {
                 :back-url="generatePath('gestionale/:condominio/esercizi/:esercizio/gestioni', { condominio: props.condominio.id, esercizio: props.esercizio.id })"
                 back-text="Torna all'elenco"
             />
+
+            <!-- Il rifiuto del server (per esempio le date che lascerebbero fuori una spesa): senza, «Salva» non direbbe niente. -->
+            <div v-if="avviso" data-test="avviso">
+                <Alert :message="avviso.message" :type="avviso.type" />
+            </div>
 
             <form @submit.prevent="submit" class="space-y-6">
 
@@ -177,7 +189,11 @@ const submit = () => {
                             </div>
 
                             <div class="sm:col-span-3">
-                                <Label for="data_fine">Data fine</Label>
+                                <!-- Coda 1037 (decisione 1348): la fine di una straordinaria si può lasciare vuota, i lavori restano in corso. -->
+                                <div class="flex items-center gap-1.5">
+                                    <Label for="data_fine">Data fine <span v-if="form.tipo === 'straordinaria'" class="font-normal text-muted-foreground">(facoltativa)</span></Label>
+                                    <SuggerimentoDellaI v-if="form.tipo === 'straordinaria'" testo="Lasciala vuota se non sai quando finiscono i lavori: restano in corso finché non premi «Chiudi i lavori», e il conguaglio si fa allora." testid="fine-facoltativa" />
+                                </div>
                                 <VueDatePicker
                                     v-model="form.data_fine"
                                     class="w-full mt-1"
@@ -186,7 +202,7 @@ const submit = () => {
                                     :enable-time-picker="false"
                                     auto-apply
                                     @update:modelValue="form.clearErrors('data_fine')"
-                                    placeholder="Seleziona data"
+                                    :placeholder="form.tipo === 'straordinaria' ? 'Lavori in corso' : 'Seleziona data'"
                                 />
                                 <InputError :message="form.errors.data_fine" />
                             </div>

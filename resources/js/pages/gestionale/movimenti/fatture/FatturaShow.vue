@@ -20,10 +20,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ShieldCheck, FileText, Download, Building2, Calendar, FileSignature, Landmark, Banknote, Stamp, Tags, Paperclip, Repeat2, CircleCheckBig, Trash2, Upload, Lock, Zap, AlertTriangle } from "lucide-vue-next";
+import BadgeOltreIlPreventivo from '@/components/gestionale/movimenti/fatture/BadgeOltreIlPreventivo.vue';
+import { ShieldCheck, FileText, Download, Building2, Calendar, FileSignature, Landmark, Banknote, Stamp, Tags, Paperclip, Repeat2, CircleCheckBig, Trash2, Upload, Lock, Zap, AlertTriangle, CalendarPlus, ChevronDown } from "lucide-vue-next";
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue';
 import RatificaDellaSpesa from '@/components/assemblee/RatificaDellaSpesa.vue';
 import PulsanteDaPortareInAssemblea from '@/components/assemblee/PulsanteDaPortareInAssemblea.vue';
+import FinestraDelMemo from '@/components/assemblee/FinestraDelMemo.vue';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useToast } from '@/components/ui/toast';
 import EsitiDellaScheda from '@/components/assemblee/seguito/EsitiDellaScheda.vue';
 import FattureGuide from '@/components/guides/FattureGuide.vue';
 import { Permission } from '@/enums/Permission';
@@ -41,6 +45,8 @@ const props = defineProps<{
     motivoBloccoModifica: string | null;
     /** 1.12.0-beta.13 (R12, decisione 561): la ratifica dell'assemblea come la legge la pagina; `null` se non è mai servita. */
     ratifica?: RatificaDellaPagina | null;
+    /** Il rendiconto dell'esercizio della fattura è approvato (dopo «Approva il …»): il giorno della delibera, o `il: null`; `null` se no. */
+    approvazione_del_rendiconto?: { il: string | null } | null;
     /** Coda 689: «Le rate», con «Metti a rate questa spesa» solo se resta qualcosa da mettere a rate; `null` per una nota, una stornata, senza gestione. */
     mettere_a_rate?: SpesaDaMettereARate | null;
     /** Le righe sui dati già scritti che le regole di oggi non lascerebbero scrivere, ognuna con la via d'uscita (`FatturaPassivaController::avvisiSulDato`). */
@@ -68,6 +74,11 @@ const { generateRoute, generatePath, hasPermission } = usePermission();
 // La spesa urgente oltre il preventivo si paga subito e si riferisce alla prima assemblea; la ratifica arriva con la sua delibera, con il giorno della
 // riunione. Il riquadro dice in che punto è: da ratificare (ferma in sforo, o pagata per l'urgenza con il motivo), o ratificata con la delibera.
 const gestisceLeAssemblee = computed(() => hasPermission([Permission.MANAGE_ASSEMBLEE]));
+// Decisione 1335 (2): «Da portare in assemblea» sta nel menu «Azioni» dell'intestazione, come nella dashboard del condominio (decisione 574), così la fila
+// dei pulsanti resta su una riga. La finestra del memo sta fuori dal menu e si apre quando il menu si chiude.
+const { toast } = useToast();
+const memoAperto = ref(false);
+const classeAzioni = 'inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
 const perLeFinestre = computed(() => fatturaDellaRatifica(props.fattura));
 const finestraUrgenza = ref(false);
 const finestraRatifica = ref(false);
@@ -93,7 +104,39 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 ]);
 
 // Stato Approvazione
+// Coda 1014: lo sforo di una spesa ordinaria resta «Approvata» e si approva con il rendiconto: nessuna ratifica.
+// Una fattura stornata non ha più niente da approvare: la pagina non lo dice, come l'elenco.
+const eStornata = computed(() => props.fattura.stato_pagamento === 'stornata' || !!props.fattura.dati_extra?.is_stornata);
+const isOltreIlPreventivo = computed(() => !eStornata.value && props.fattura.dati_extra?.override_budget?.strada === 'rendiconto');
+// Decisione 1274 (1): la fattura mista ha la spesa urgente da ratificare e una parte oltre il preventivo che si approva con il rendiconto. La pagina dice
+// tutte e due le cose: lo stato resta «Da ratificare» (la spesa urgente), e un secondo badge dice la parte con il rendiconto.
+const parteConIlRendiconto = computed(() => (eStornata.value ? null : props.fattura.dati_extra?.override_budget?.parte_con_il_rendiconto ?? null));
+// La nota facoltativa scritta nella finestra dello sforo, per la parte che si approva con il rendiconto.
+const notaConIlRendiconto = computed(() => {
+    const nota = isOltreIlPreventivo.value ? props.fattura.dati_extra?.override_budget?.motivazione : parteConIlRendiconto.value?.nota;
+
+    return (nota ?? '').trim();
+});
+// La cifra della spesa ordinaria oltre il preventivo (tutta la fattura, o la parte della fattura mista) e come si approva.
+const fraseOltreIlPreventivo = computed(() => {
+    const importo = Number(parteConIlRendiconto.value?.importo ?? (isOltreIlPreventivo.value ? props.fattura.dati_extra?.override_budget?.importo_sforo : 0) ?? 0);
+
+    if (importo <= 0) {
+        return null;
+    }
+    // Dopo «Approva il …» la frase non è più al futuro: lo dice lo stato dell'esercizio, e «Annulla l'approvazione» la rimette com'era.
+    if (props.approvazione_del_rendiconto) {
+        const il = props.approvazione_del_rendiconto.il;
+        const nota = notaConIlRendiconto.value;
+
+        return `${euroDaiCentesimi(importo)} oltre il preventivo, approvati con il rendiconto${il ? ` il ${il}` : ''}.${nota ? ` Nota: «${nota}».` : ''}`;
+    }
+
+    return `${euroDaiCentesimi(importo)} oltre il preventivo: si approvano con il rendiconto`;
+});
 const isSforoRatificato = computed(() => props.fattura.stato_approvazione === 'approvata' && props.fattura.dati_extra?.ratifica_assembleare);
+// Tutta la fattura è spesa ordinaria oltre il preventivo: al posto di «Approvata» c'è il badge con la cifra, e il suggerimento dice come si approva.
+const soloOltreIlPreventivo = computed(() => isOltreIlPreventivo.value && props.fattura.stato_approvazione === 'approvata');
 const statoApprovazioneVariant = computed(() => {
     switch (props.fattura.stato_approvazione) {
         case 'approvata': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
@@ -260,13 +303,30 @@ const eliminaDocumento = () => {
                 has-text-guide
                 text-guide-title="Guida"
                 una-fila
+                una-fila-sempre
+                una-fila-col-percorso
                 @open-text-guide="mostraGuida = true"
             >
             <!-- «Guida» con il suo cassetto e una fila sola di pulsanti alti uguali: prima «Torna all'elenco» era un pulsante più alto dentro la fila, e la fila
-                 andava a capo. -->
+                 andava a capo. Con «Azioni» (decisione 1335 (2)) la fila comprende anche il percorso, come nella pagina del piano rate: «Torna all'elenco»
+                 resta una freccia se il testo non ci sta, e il nome del condominio si accorcia. -->
             <template #actions>
-                <PulsanteDaPortareInAssemblea v-if="!ratifica && fattura.tipo_documento !== 'nota_credito'" :condominio-id="condominio.id" origine-tipo="fattura_passiva"
-                    :origine-id="fattura.id" />
+                <template v-if="gestisceLeAssemblee && !ratifica && fattura.tipo_documento !== 'nota_credito'">
+                    <DropdownMenu :modal="false">
+                        <DropdownMenuTrigger as-child>
+                            <button type="button" :class="classeAzioni" data-testid="menu-azioni">
+                                <Zap class="h-3.5 w-3.5 text-slate-500" /> Azioni <ChevronDown class="h-3.5 w-3.5 text-slate-400" />
+                            </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" class="w-60">
+                            <DropdownMenuItem class="text-xs" data-testid="azione-da-portare" @select="memoAperto = true">
+                                <CalendarPlus class="h-3.5 w-3.5" /> Da portare in assemblea
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    <FinestraDelMemo v-model:open="memoAperto" :condominio-id="condominio.id" origine-tipo="fattura_passiva" :origine-id="fattura.id"
+                        @salvato="(frase: string) => toast({ title: 'Da portare in assemblea', description: frase })" />
+                </template>
             </template>
             </PageHeaderGuide>
             <FattureGuide v-model:open="mostraGuida" />
@@ -356,7 +416,8 @@ const eliminaDocumento = () => {
                     <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                         <span class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Importo</span>
                         <span class="block text-lg font-bold tabular-nums text-slate-900 dark:text-white">{{ euroDaiCentesimi(fattura.totale_documento) }}</span>
-                        <span v-if="sforo.oltre" class="block text-xs text-slate-500 dark:text-slate-400">{{ euroDaiCentesimi(sforo.oltre) }} oltre il preventivo della voce</span>
+                        <!-- Rilievo B3 dello scettico delle correzioni: nella fattura mista la cifra da ratificare è la spesa urgente fuori preventivo, non una voce oltre il preventivo. -->
+                        <span v-if="sforo.oltre" class="block text-xs text-slate-500 dark:text-slate-400">{{ euroDaiCentesimi(sforo.oltre) }} {{ parteConIlRendiconto ? 'di spesa urgente fuori preventivo' : 'oltre il preventivo della voce' }}</span>
                     </div>
                     <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
                         <span class="block text-xs font-semibold text-slate-500 dark:text-slate-400">Pagamento</span>
@@ -421,7 +482,8 @@ const eliminaDocumento = () => {
                         <p class="text-slate-800 dark:text-slate-200" data-testid="stato-della-ratifica">
                             <template v-if="ratifica.sbloccata">La paghi adesso; la riferisci alla prima assemblea e la ratifica arriva con la sua delibera.</template>
                             <template v-else>
-                                Serve una decisione dell'assemblea: la spesa supera il preventivo{{ sforo.voce ? ` della voce «${sforo.voce}»` : '' }}{{ sforo.oltre ? ` di ${euroDaiCentesimi(sforo.oltre)}` : '' }}.
+                                <template v-if="parteConIlRendiconto && sforo.oltre">Serve una decisione dell'assemblea: {{ euroDaiCentesimi(sforo.oltre) }} di spesa urgente fuori preventivo.</template>
+                                <template v-else>Serve una decisione dell'assemblea: la spesa supera il preventivo{{ sforo.voce ? ` della voce «${sforo.voce}»` : '' }}{{ sforo.oltre ? ` di ${euroDaiCentesimi(sforo.oltre)}` : '' }}.</template>
                             </template>
                         </p>
                         <dl v-if="datiMostrati.length" class="space-y-2 pt-1" data-testid="dati-della-ratifica">
@@ -523,10 +585,12 @@ const eliminaDocumento = () => {
                         </div>
                         
                         <div class="mt-6 flex flex-wrap gap-2">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider border shadow-sm" :class="statoApprovazioneVariant">
+                            <BadgeOltreIlPreventivo v-if="soloOltreIlPreventivo" :importo="Number(props.fattura.dati_extra?.override_budget?.importo_sforo ?? 0)" :approvata="!!props.approvazione_del_rendiconto" :approvata-il="props.approvazione_del_rendiconto?.il" data-testid="stato-approvazione" />
+                            <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider border shadow-sm" :class="statoApprovazioneVariant" data-testid="stato-approvazione">
                                 <Stamp class="w-3.5 h-3.5" />
                                 {{ getStatoApprovazioneLabel() }}
                             </span>
+                            <BadgeOltreIlPreventivo v-if="parteConIlRendiconto" :importo="Number(parteConIlRendiconto.importo ?? 0)" con-spesa-urgente :approvata="!!props.approvazione_del_rendiconto" :approvata-il="props.approvazione_del_rendiconto?.il" data-testid="parte-con-il-rendiconto" />
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider border shadow-sm" :class="statoPagamentoVariant">
                                 <Landmark class="w-3.5 h-3.5" />
                                 {{ props.fattura.stato_pagamento === 'pagata' ? 'Saldato (Pagata)' : (props.fattura.stato_pagamento === 'aperta' ? 'Da Pagare (Aperta)' : 'Pagamento: ' + props.fattura.stato_pagamento) }}
@@ -546,6 +610,9 @@ const eliminaDocumento = () => {
                                 <Banknote class="w-3 h-3" /> Paga fattura
                             </Button>
                         </div>
+                        <!-- Decisione 1335 (1): il badge è corto come nell'elenco; la cifra e la nota stanno sotto, in minuscolo. -->
+                        <p v-if="fraseOltreIlPreventivo" class="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="frase-oltre-il-preventivo">{{ fraseOltreIlPreventivo }}</p>
+                        <p v-if="notaConIlRendiconto && !props.approvazione_del_rendiconto" class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="nota-con-il-rendiconto">Nota per il rendiconto: «{{ notaConIlRendiconto }}»</p>
                     </CardContent>
                 </Card>
 

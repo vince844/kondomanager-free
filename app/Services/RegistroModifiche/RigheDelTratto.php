@@ -5,9 +5,10 @@
 
 namespace App\Services\RegistroModifiche;
 
+use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\GestioniDellaScrittura;
 use App\Services\RegistroModifiche\Schede\SchedaNelRegistro;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use WeakMap;
@@ -277,10 +278,12 @@ final class RigheDelTratto
 
         // Decisione 556: «Scrittura registrata: Incasso rata, € 120,00». All'evento della testata le righe non ci sono ancora: la riga si scrive alla fine
         // della transazione che registra, con la cifra delle righe in dare (in centesimi, come le scrive il programma). Senza righe, senza cifra.
+        // Un incasso con interessi dice il denaro versato, come l'elenco delle scritture: il dare intero li conterebbe due volte (Coda 1059).
         $riga = $gesto->perLaRiga() + ['autore' => ContestoDelRegistro::autore(), 'avvenuta_il' => now()];
         $id = (int) $scrittura->getKey();
         RigheRimandate::rimanda('scrittura_contabile:' . $id, function () use ($riga, $id): array {
-            $cifra = (int) DB::table('righe_scritture')->where('scrittura_id', $id)->where('tipo_riga', 'dare')->sum('importo');
+            $registrata = ScritturaContabile::withTrashed()->with(['righe', 'padre'])->find($id);
+            $cifra = $registrata === null ? 0 : (GestioniDellaScrittura::importoVersato($registrata) ?? (int) $registrata->righe->where('tipo_riga', 'dare')->sum('importo'));
             if ($cifra !== 0) {
                 $riga['riepilogo'] = trim((string) $riga['riepilogo']) . ', ' . FormatoDelValore::testo($cifra, 'euro');
             }

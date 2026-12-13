@@ -146,7 +146,7 @@ defineEmits(['update:open']);
                                 </div>
                                 <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
                                     <p class="font-medium text-slate-900 dark:text-slate-100">La <strong>parte in più</strong></p>
-                                    <p class="sm:col-span-3">Va su una rata di chi ha versato: è già proposta la prima ancora da pagare nella gestione dell'incasso, o l'ultima
+                                    <p class="sm:col-span-3">Va su una rata di chi ha versato: è già proposta la prima ancora da pagare nella gestione che intesta l'incasso (la più pagata), o l'ultima
                                     se sono tutte pagate (lì diventa un suo credito); se in quella gestione non ne ha, la scegli tu, anche di un'altra gestione.</p>
                                 </div>
                             </div>
@@ -259,6 +259,20 @@ defineEmits(['update:open']);
                         </div>
 
                         <section>
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Rate di più gestioni e rate con la stessa scadenza</h3>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-4 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100">Denaro in più</p>
+                                    <p class="sm:col-span-3">Con rate di più gestioni il modulo chiede a quale va, e l'ordinaria è già scelta. Resta a credito della persona, per le rate di quella gestione.</p>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-4 sm:gap-3">
+                                    <p class="font-medium text-slate-900 dark:text-slate-100"><strong>«Dividi in proporzione»</strong></p>
+                                    <p class="sm:col-span-3">Compare quando i soldi non bastano per tutte le rate della stessa scadenza: € 150,00 su € 120,00 e € 80,00 diventano € 90,00 e € 60,00. Le scadenze precedenti si pagano prima, per intero. «Torna alla proposta» annulla. Non c'è con il credito, con un accordo di rientro o in manuale.</p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Quando il versamento non segue l'ordine delle scadenze</h3>
                             <p>
                                 Prima di confermare il modulo chiede al programma se la distribuzione segue l'ordine. Se una
@@ -281,6 +295,7 @@ defineEmits(['update:open']);
                             </p>
                             <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-500">
                                 <li>Nel modulo il pulsante «Conferma incasso» si accende quando hai scelto.</li>
+                                <li>Dividere i soldi in proporzione fra rate con la stessa scadenza non è un salto nell'ordine: la domanda non compare.</li>
                                 <li>Il programma però non rifiuta l'incasso: se la scelta non arriva (la verifica dell'ordine non è riuscita, o la
                                 richiesta non viene da questo modulo) lo segna «fuori ordine, non dichiarata» nella pagina dell'incasso.</li>
                                 <li>Una dichiarazione sbagliata si corregge stornando l'incasso (menu della riga, «Storna», «Registrazione
@@ -333,15 +348,57 @@ defineEmits(['update:open']);
                                 ancora scaduto. «Paga scadute» prende le stesse righe.
                             </p>
                             <p class="mt-2">
-                                Il menu <strong>«Gestione»</strong> filtra l'elenco, ma non è solo un filtro: il
-                                valore viene salvato e diventa la gestione della scrittura contabile. Lasciandolo su
-                                «Tutte», se le rate pagate sono di una gestione sola l'incasso va a quella; se sono di
-                                più gestioni compare <strong>«Gestione dell'incasso»</strong> e la scegli tu: finché
-                                manca, «Conferma incasso» resta spento.
+                                Il menu <strong>«Gestione»</strong> mostra solo le rate di quella gestione, e l'incasso va lì.
+                                Lasciato su «Tutte», un versamento può pagare rate di più gestioni: il modulo chiede solo dove va la parte in più, se avanza.
                             </p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li>Ogni rata porta i soldi alla sua gestione: € 200,00 su € 120,00 di ordinaria e € 80,00 di tetto vanno € 120,00 e € 80,00.</li>
+                                <li>Quanto va a ognuna lo dicono la striscia sotto «Anteprima registrazione», il registro, l'estratto conto e la ricevuta.</li>
+                            </ul>
                             <p class="mt-2 text-xs text-slate-500">
                                 Toccare uno dei due ricostruisce l'elenco da capo: le allocazioni fatte a mano si
                                 perdono. In automatico la distribuzione si rifà da sola, in manuale no.
+                            </p>
+                        </section>
+
+                        <!-- Tappa 7 della 1.13.0-beta.3, decisioni 1351 (2) e 1352 (2): il versamento per le rate dell'anno dopo. -->
+                        <section data-testid="guida-versamento-anno-dopo">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Il versamento per l'anno dopo</h3>
+                            <p>
+                                <strong>«In anticipo, per le rate del 2027»</strong> compare sotto «Gestione» quando la persona ha un'ordinaria. Acceso,
+                                il versamento non va sulle rate del 2026: diventa un <strong>acconto</strong> di quella persona sull'ordinaria.
+                            </p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li>Spento di partenza: senza il tuo clic il versamento va sulle rate, dalla più vecchia.</li>
+                                <li>L'acconto ha il badge «Acconto 2027» e un segno suo: l'emissione di una rata del 2026 non lo propone, la prima rata del 2027 sì.</li>
+                                <li>Non tocca le rate del 2026, il conguaglio e il riporto; nella stampa del riporto ha una riga sua.</li>
+                                <li>Se la persona ha ancora rate del 2026 da pagare, la pagina lo dice con il numero e la cifra: decidi tu. Chi paga può dire quale debito salda (art. 1193 c.c.).</li>
+                            </ul>
+                            <p class="mt-2">
+                                <strong>Il caso.</strong> Il 12/12/2026 Mario Rossi versa € 120,00 «per la rata di gennaio 2027» e ha ancora 9 rate del 2026
+                                da pagare, € 1.238,99. Accendi «In anticipo»: € 120,00 restano da parte come acconto per il 2027. A gennaio l'emissione
+                                della prima rata del 2027 propone di scalarli; le 9 rate del 2026 restano com'erano.
+                            </p>
+                        </section>
+
+                        <!-- Coda 1078, decisioni 1354 e 1358: il versamento di chi non ha quote nella gestione. -->
+                        <section data-testid="guida-acconto-senza-quote">
+                            <!-- prova: resources/js/lib/gestionale/incassi/acconto.ts:105 «non ha quote» -->
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Il versamento di chi non ha quote nella gestione</h3>
+                            <p>
+                                Scegli la persona e la «Gestione»: se la persona non ha quote in quella gestione, sotto il campo compare in arancio
+                                <em>Paola Galli non ha quote nella gestione Cortile.</em> Nessuna rata della gestione può ricevere il denaro.
+                            </p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li>Il riquadro a destra dice «Senza quote» accanto ad «Acconto»: il versamento resta un acconto lì, e nessuna rata lo scalerà.</li>
+                                <li>Se era per un'altra gestione, la scegli in «Gestione». Se no, registri l'acconto.</li>
+                                <li>Dopo, lo sposti in una gestione dove la persona ha quote, o lo rimborsi: con «Sposta l'acconto…» e «Rimborsa l'acconto…» dal menu della riga dell'incasso, e con «Sposta…» e «Rimborsa…» dalla dashboard o dall'estratto conto.</li>
+                                <li>Nell'elenco degli incassi la riga ha il segno «Senza quote» accanto ad «Acconto».</li>
+                                <li>Chi ha quote nella gestione ma nessuna rata da pagare vede il riquadro di prima: il versamento resta un acconto, e la prima emissione propone di scalarlo.</li>
+                            </ul>
+                            <p class="mt-2">
+                                <strong>Il caso.</strong> Paola Galli versa € 80,00 per il cortile, ma nel Cortile non ha millesimi. Il versamento resta un acconto
+                                di € 80,00: lo rimborsi dalla banca, oppure lo sposti dove ha quote.
                             </p>
                         </section>
                     </TabsContent>
@@ -563,7 +620,7 @@ defineEmits(['update:open']);
                             <p class="mt-2">Se l'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è, la registrazione sbagliata va nell'esercizio in corso, dal suo primo giorno; il versamento tornato vale da oggi.</p>
                             <p class="mt-2">Poi scrive lo specchio dell'incasso e della sua compensazione, sugli stessi conti, e le rate tornano da pagare.</p>
                             <!-- 1.13.0-beta.2: lo stornato con il predicato dello storno, nell'elenco e nel giornale. -->
-                            <p class="mt-2" data-testid="guida-stornato-nell-elenco"><!-- prova: app/Services/Gestionale/IncassoRateService.php:64 «stornataSql» -->Nell'elenco l'incasso stornato dice «Stornato» e non offre più «Storna», anche quando è di un esercizio approvato o bloccato e lì resta com'era; il filtro «Stornata», la card degli stornati e il giornale lo contano, e «Fuori ordine, non dichiarata» non lo mostra.</p>
+                            <p class="mt-2" data-testid="guida-stornato-nell-elenco"><!-- prova: app/Services/Gestionale/IncassoRateService.php:65 «stornataSql» -->Nell'elenco l'incasso stornato dice «Stornato» e non offre più «Storna», anche quando è di un esercizio approvato o bloccato e lì resta com'era; il filtro «Stornata», la card degli stornati e il giornale lo contano, e «Fuori ordine, non dichiarata» non lo mostra.</p>
                             <p class="mt-2">Se il credito usato era riportato da una rata ancora in bozza e nel frattempo quella rata è stata emessa, una
                                 seconda scrittura, legata all'emissione, porta il credito restituito fra i crediti verso condomini, come l'avrebbe
                                 portato l'emissione.</p>

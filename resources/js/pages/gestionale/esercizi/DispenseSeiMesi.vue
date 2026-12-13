@@ -211,7 +211,7 @@ const breadcrumbs = computed(() => [
                         :vuoto="`Nessuna assemblea di ${condominio.nome} ha ancora deliberato la dispensa dei sei mesi.`"
                         testo-proposto="Dispensa dall'agire entro sei mesi per la riscossione dei crediti (art. 1129 c. 9 c.c.)" />
                     <p class="text-xs text-slate-600 dark:text-slate-300" data-testid="data-dalla-delibera">
-                        Data della delibera: <strong v-if="delibera">{{ giorno(delibera.deliberata_il) }}</strong><span v-else class="text-slate-500">dalla delibera</span>
+                        Data della delibera: <strong v-if="delibera">{{ giorno(delibera.deliberata_il) }}</strong><span v-else class="text-slate-500">arriva dalla delibera che scegli</span>
                         <span class="block text-slate-500 dark:text-slate-400">Si compila dal giorno della riunione quando scegli la delibera; il verbale è quello della riunione.</span>
                     </p>
                 </div>

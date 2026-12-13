@@ -158,6 +158,19 @@ class CreatePianoRateRequest extends FormRequest
             $esercizio = $this->route('esercizio');
             $inizio = $esercizio?->data_inizio ? substr((string) $esercizio->data_inizio, 0, 10) : null;
             $fine = $esercizio?->data_fine ? substr((string) $esercizio->data_fine, 0, 10) : null;
+            // Una stagione a cavallo di due esercizi (Coda 984, scettico M5): i tratti possono arrivare fino alla fine della stagione, e per il piano di un esercizio
+            // dopo il primo cominciare con la stagione. Il motore porta fino a lì il tratto che si ferma al confine dell'esercizio.
+            $perStagione = false;
+            $gestioneId = $this->input('gestione_id');
+            if ($esercizio !== null && is_numeric($gestioneId)) {
+                $gestione = \App\Models\Gestione::where('condominio_id', $this->idDelCondominio())->whereKey($gestioneId)->first();
+                $stagione = $gestione === null ? null : \App\Services\Riparto\StagioneDelPiano::riconosci($gestione, $esercizio);
+                if ($stagione !== null && $inizio !== null && $fine !== null && $stagione['periodo']->dal->toDateString() <= $fine && $stagione['periodo']->al->toDateString() >= $inizio) {
+                    $inizio = min($inizio, $stagione['periodo']->dal->toDateString());
+                    $fine = max($fine, $stagione['periodo']->al->toDateString());
+                    $perStagione = true;
+                }
+            }
 
             // Sullo straordinario la competenza è il giorno della delibera, o quella dichiarata sulla fattura
             // (decisioni 12 e 20): le voci non hanno un periodo proprio, e i tratti si rifiutano invece di
@@ -184,7 +197,7 @@ class CreatePianoRateRequest extends FormRequest
                         break;
                     }
                     if ($inizio !== null && $fine !== null && ($t['dal'] < $inizio || $t['al'] > $fine)) {
-                        $validator->errors()->add("competenze_capitoli.{$i}", sprintf('I tratti di competenza devono stare dentro l\'esercizio (%s – %s): il piano conta i giorni di quell\'anno, non di un altro.', $this->giorno($inizio), $this->giorno($fine)));
+                        $validator->errors()->add("competenze_capitoli.{$i}", sprintf($perStagione ? 'I tratti di competenza devono stare dentro la stagione (%s – %s).' : 'I tratti di competenza devono stare dentro l\'esercizio (%s – %s): il piano conta i giorni di quell\'anno, non di un altro.', $this->giorno($inizio), $this->giorno($fine)));
                         break;
                     }
                     if ($precedente !== null && $t['dal'] <= $precedente) {
@@ -279,7 +292,12 @@ class CreatePianoRateRequest extends FormRequest
             }
 
             $importo = \App\Helpers\MoneyHelper::toCents($conf['importo'] ?? '');
-            if ($importo <= 0) {
+            // Una spesa che una chiusura ha già portato nel nuovo esercizio non si mette a rate un'altra volta (tappa 4a, 3.8): la frase dice l'anno.
+            if ($riga['portata'] > 0 && ($riga['residuo'] <= 0 || $importo > $riga['residuo'])) {
+                $validator->errors()->add("fatture_config.{$i}.importo", "La fattura n. {$f->numero_documento} ha già "
+                    . \App\Helpers\MoneyHelper::format($riga['portata']) . ' riportati ' . $riga['portata_frase'] . ': '
+                    . ($riga['residuo'] <= 0 ? 'non resta niente da mettere a rate.' : 'metti al massimo ' . \App\Helpers\MoneyHelper::format($riga['residuo']) . '.'));
+            } elseif ($importo <= 0) {
                 $validator->errors()->add("fatture_config.{$i}.importo", ParoleDelPiano::importoFatturaAZero((string) $f->numero_documento, $riga['residuo']));
             } elseif ($importo > $riga['residuo']) {
                 $validator->errors()->add("fatture_config.{$i}.importo", ParoleDelPiano::importoFatturaOltre((string) $f->numero_documento, $riga['netto'], $riga['gia'], $riga['residuo']));
@@ -413,9 +431,17 @@ class CreatePianoRateRequest extends FormRequest
             // quella parte, mai oltre il netto (R2 della Fase 1-bis — lo stesso numero di `chiestoDaiPiani`).
             $chiesto = $importo > 0 ? $importo : max(0, min($netto['parte_piano'] - $netto['rettificato_piano'], $netto['netto']));
             $gia = $f->chiestoDaiPiani();
-            $resta = max(0, $netto['netto'] - $gia);
+            // Ciò che una chiusura ha già portato nel nuovo esercizio non si mette a rate di nuovo (tappa 4a, 3.8).
+            $portata = \App\Services\Gestionale\SpesePersonaliPortate::perFatture($this->idDelCondominio(), [(int) $f->id])[(int) $f->id] ?? null;
+            $resta = max(0, $netto['netto'] - $gia - (int) ($portata['importo'] ?? 0));
             $inPiu = $chiesto - $resta;
             if ($inPiu <= 0) {
+                continue;
+            }
+            if ($portata !== null) {
+                $validator->errors()->add("fatture_config.{$i}.importo", "La fattura n. {$f->numero_documento} ha già " . \App\Helpers\MoneyHelper::format($portata['importo'])
+                    . ' riportati ' . $portata['frase'] . ': ' . ($resta <= 0 ? 'non resta niente da mettere a rate.' : 'metti al massimo ' . \App\Helpers\MoneyHelper::format($resta) . '.'));
+
                 continue;
             }
 
@@ -605,7 +631,17 @@ class CreatePianoRateRequest extends FormRequest
             
             // Configurazione personalizzata dei saldi (Riparto manuale Art. 63)
             'saldi_config'                             => ['nullable', 'array', $this->ripartoManualeQuadra()],
-            'saldi_config.*.saldo_id'                  => ['required', 'integer', Rule::exists('saldi', 'id')->where('condominio_id', $condominioId)],
+            'saldi_config.*.saldo_id'                  => ['required', 'integer', Rule::exists('saldi', 'id')->where('condominio_id', $condominioId),
+                // La riga del riporto di una chiusura è nominale (tappa 4a): il piano la prende com'è, come ogni saldo libero, ma non si divide a mano né si
+                // sposta ad altri titolari, perché l'importo e la persona sono quelli del conguaglio approvato.
+                function ($attribute, $value, $fail) use ($condominioId) {
+                    $saldo = \App\Models\Saldo::where('condominio_id', $condominioId)->whereNotNull('chiusura_id')->find($value);
+                    if ($saldo !== null) {
+                        $da = \App\Models\Esercizio::find($saldo->esercizio_origine_id);
+                        $fail('Questa riga viene dalla chiusura ' . ($da === null ? 'dell\'esercizio' : \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($da, 'del'))
+                            . ': il piano la prende com\'è, senza dividerla a mano. Per cambiarla si usa «Annulla l\'approvazione» o «Rifai le scelte».');
+                    }
+                }],
             // Issue 58 (Coda 174, decisione 674 (2)): un saldo dell'unità che tocca un passaggio si dà ai titolari di un altro giorno
             // (`alla_data`) o si divide a mano (`ripartizioni`); senza nessuno dei due segue la regola, e non si scrive.
             'saldi_config.*.ripartizioni'              => ['required_without:saldi_config.*.alla_data', 'array'],

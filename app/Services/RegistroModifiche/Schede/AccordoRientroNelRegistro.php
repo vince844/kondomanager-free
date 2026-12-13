@@ -54,7 +54,7 @@ final class AccordoRientroNelRegistro extends SchedaNelRegistro
     public const ESCLUSI = ['condominio_id', 'anagrafica_id'];
 
     /** Chi l'ha registrato e chiuso, i segnali della decadenza, la storia delle scelte (ha già il suo registro). */
-    public const DEL_PROGRAMMA = ['registrato_da', 'chiuso_da', 'segnali', 'registro'];
+    public const DEL_PROGRAMMA = ['registrato_da', 'chiuso_da', 'segnali', 'registro', 'chiusura_id'];
 
     public const DATI_DELLA_PERSONA = ['nota', 'nota_chiusura'];
 

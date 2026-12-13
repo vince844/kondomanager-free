@@ -169,7 +169,7 @@ return [
     'dialogs' => [
         'no_users_created'         => 'Ainda não foi criado nenhum utilizador',
         'delete_user_title'        => 'Tem a certeza de que pretende eliminar este utilizador?',
-        'delete_user_description'  => 'Esta ação é irreversível. As suas ocorrências e comunicações ficam, com autor «utilizador eliminado».',
+        'delete_user_description'  => 'Esta ação é irreversível. As suas ocorrências e comunicações ficam, com os seus anexos e com autor «utilizador eliminado».',
         'invite_user_title'        => 'Tem a certeza de que pretende reenviar o convite a este utilizador?',
         'invite_user_description'  => 'O utilizador receberá um email com um novo link para criar uma nova palavra-passe.',
     ],

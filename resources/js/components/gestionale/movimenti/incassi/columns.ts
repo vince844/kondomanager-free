@@ -93,19 +93,24 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
     cell: ({ row }) => {
       const gestione   = row.original.gestione_nome || 'Generica'
       const dettagli   = row.original.dettagli_rate || []
-      const rateUniche = new Set(dettagli.map((d: any) => d.numero)).size
+      // Per rata e non per numero: con due gestioni le rate «n. 1» sono due.
+      const rateUniche = new Set(dettagli.map((d: any) => d.rata_id ?? d.numero)).size
+      const piuGestioni = new Set(dettagli.map((d: any) => d.gestione).filter(Boolean)).size > 1
       const haCredito  = dettagli.some((d: any) => d.tipo === 'credito')
 
       const riassuntoRate = dettagli.length > 0
         ? `${rateUniche} ${rateUniche === 1 ? 'rata' : 'rate'}` + (haCredito ? ' · credito usato' : '')
         : 'Acconto / Generico'
 
-      const gestioneBadge = h('span', {
+      // Un badge per gestione: l'incasso che paga rate di due gestioni le dice tutte e due, come oggi dice quella dell'intestazione.
+      const nomiGestioni: string[] = row.original.gestioni_nomi?.length ? row.original.gestioni_nomi : [gestione]
+      const gestioneBadge = h('span', { class: 'inline-flex flex-wrap items-center gap-1' }, nomiGestioni.map((nome: string) => h('span', {
+        key: nome,
         class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0 max-w-[200px]',
       }, [
         h(CalendarDays, { class: 'w-3 h-3 shrink-0' }),
-        h('span', { class: 'truncate' }, gestione),
-      ])
+        h('span', { class: 'truncate' }, nome),
+      ])))
 
       const dettaglioBadge = dettagli.length > 0
         ? h(HoverCard, null, {
@@ -140,7 +145,7 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
                             h('span', { class: 'font-medium text-gray-700 dark:text-slate-200' },
                               `Rata n.${rata.numero}` + (rata.immobile ? ` · ${rata.immobile}` : '') // `immobile` è già l'etichetta («Int. 3» o il nome)
                             ),
-                            h('span', { class: 'text-[9px] text-gray-400 dark:text-slate-400' }, rata.scadenza),
+                            h('span', { class: 'text-[9px] text-gray-400 dark:text-slate-400' }, piuGestioni && rata.gestione ? `${rata.gestione} · ${rata.scadenza}` : rata.scadenza),
                             // Coda 167 (R6): la rata di chi ha versato che riceve la parte in più.
                             rata.credito_di
                               ? h('span', { class: 'text-[9px] text-sky-700 dark:text-sky-400' }, `parte in più, sulla rata di ${rata.credito_di}`)
@@ -162,13 +167,31 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
           })
         : null
 
+      // Decisione 1311: il versamento senza rata nella gestione è un acconto, da scalare dalle rate quando nascono.
+      const accontoBadge = row.original.acconto
+        ? h('span', {
+            'data-testid': 'badge-acconto',
+            class: 'inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-900 shrink-0',
+          }, 'Acconto')
+        : null
+
+      // Coda 1078: la persona non ha quote nella gestione dell'acconto, e nessuna rata lo scalerà: il segno grigio accanto a «Acconto».
+      const senzaQuoteBadge = row.original.acconto && row.original.senza_quote
+        ? h('span', {
+            'data-testid': 'badge-senza-quote',
+            class: 'inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shrink-0',
+          }, 'Senza quote')
+        : null
+      const accontoSegni = [accontoBadge, senzaQuoteBadge].filter(Boolean)
+      const accontoRiga = accontoSegni.length > 0 ? h('div', { class: 'flex flex-wrap items-center gap-1.5' }, accontoSegni) : null
+
       return h('div', { class: 'flex flex-col gap-1 overflow-hidden' }, [
         h('span', { class: 'font-bold text-sm text-slate-900 dark:text-slate-100 truncate' }, row.getValue('causale')),
         // Sempre impilate verticalmente (mai affiancate): con "flex-wrap" un
         // badge corto come "1 RATA" finiva sulla stessa riga della gestione,
         // mentre uno più lungo come "1 RATA · CREDITO USATO" andava a capo —
         // stesso layout, resa incoerente in base alla sola lunghezza del testo.
-        h('div', { class: 'flex flex-col items-start gap-1 min-w-0' }, [gestioneBadge, dettaglioBadge].filter(Boolean)),
+        h('div', { class: 'flex flex-col items-start gap-1 min-w-0' }, [gestioneBadge, dettaglioBadge, accontoRiga].filter(Boolean)),
       ])
     },
   },

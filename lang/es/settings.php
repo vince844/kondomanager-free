@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Proceed with caution, this action is irreversible.',
         'button' => 'Delete Account',
         'confirm_title' => 'Are you sure you want to delete your account?',
-        'confirm_description' => 'Tus incidencias y comunicaciones se quedan, con autor «usuario eliminado». Introduce tu contraseña para confirmar.',
+        'confirm_description' => 'Tus incidencias y comunicaciones se quedan, con sus adjuntos y con autor «usuario eliminado». Introduce tu contraseña para confirmar.',
         'password' => 'Password',
         'password_placeholder' => 'Password',
         'cancel' => 'Cancel',

@@ -32,14 +32,21 @@ class CreateGestioneRequest extends FormRequest
     {
         return [
             'nome'                => 'required|string|max:255', 
-            'descrizione'         => 'required|string|max:255',
+            'descrizione'         => 'nullable|string|max:255',
             'data_inizio'         => 'required|date',
-            'data_fine'           => 'required|date|after_or_equal:data_inizio',
+            // Coda 1037 (decisioni 1298 e 1348): la fine di una straordinaria si può lasciare vuota, e i lavori restano in corso finché non si chiudono.
+            'data_fine'           => 'nullable|required_if:tipo,ordinaria|date|after_or_equal:data_inizio',
             'tipo'                => 'required|string|in:ordinaria,straordinaria',
             'attiva'              => 'required|boolean',
             'note'                => 'sometimes|nullable|string',
             'condominio_id'       => ['required', 'integer', Rule::exists('condomini', 'id')],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['data_fine.required_if' => 'La gestione ordinaria ha una data di fine: quella dell\'anno che copre.'];
     }
 
     /**

@@ -10,12 +10,14 @@
  * - Togliendo «privata», il corpo porta `is_private` falso: il server stacca allora il collegamento
  *   dell'autore, perché la segnalazione sia del condominio come la guida «Chi la vede» dice (Coda 304,
  *   `tests/Feature/Portale/AutoreTogliePrivataTest.php`).
+ * - Dopo un salvataggio rifiutato il server rimanda la pagina, e «creata 5 minuti fa» può essere diventato «6 minuti fa»: ciò che si è scritto resta
+ *   (Coda 1065). Chi non ha toccato niente vede i dati aggiornati, ogni volta.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { shallowMount } from '@vue/test-utils';
+import { flushPromises, shallowMount } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -94,5 +96,45 @@ describe('SegnalazioniEdit del portale — che cosa manda', () => {
         stato(pagina).submit();
 
         expect(corpoInviato().dati).toMatchObject({ is_private: false, subject: "Muffa nella camera «grande» dell'ingresso", condominio_id: 3 });
+    });
+});
+
+describe('SegnalazioniEdit del portale — quando il server rimanda la pagina', () => {
+    test('dopo un errore, ciò che si è scritto resta anche se «creata 5 minuti fa» è cambiato', async () => {
+        const pagina = monta({ created_at: '5 minuti fa' });
+        Object.assign(stato(pagina).form, { subject: '', description: "L'acqua scende dal soffitto", condominio_id: 4, is_private: false });
+        await flushPromises();
+        stato(pagina).submit();
+
+        await pagina.setProps({ segnalazione: segnalazione({ created_at: '6 minuti fa' }) as never });
+        await flushPromises();
+        stato(pagina).submit();
+
+        expect(corpoInviato().dati).toEqual({
+            subject: '', description: "L'acqua scende dal soffitto", priority: 'alta', stato: 'in lavorazione', condominio_id: 4, is_private: false,
+        });
+    });
+
+    test('chi non ha toccato niente vede ogni aggiornamento, non solo il primo', async () => {
+        const pagina = monta();
+        await pagina.setProps({ segnalazione: segnalazione({ stato: 'aperta', is_private: false }) as never });
+        await flushPromises();
+        expect(stato(pagina).form).toMatchObject({ stato: 'aperta', is_private: false });
+
+        await pagina.setProps({ segnalazione: segnalazione({ stato: 'chiusa', subject: 'Muffa, risolta', is_private: false }) as never });
+        await flushPromises();
+        expect(stato(pagina).form).toMatchObject({ stato: 'chiusa', subject: 'Muffa, risolta' });
+    });
+
+    test('chi scrive dopo un aggiornamento non perde niente a quello dopo', async () => {
+        const pagina = monta();
+        await pagina.setProps({ segnalazione: segnalazione({ stato: 'aperta' }) as never });
+        await flushPromises();
+        stato(pagina).form.description = 'Scritta dopo';
+        await flushPromises();
+        await pagina.setProps({ segnalazione: segnalazione({ stato: 'chiusa' }) as never });
+        await flushPromises();
+
+        expect(stato(pagina).form).toMatchObject({ description: 'Scritta dopo', stato: 'aperta' });
     });
 });

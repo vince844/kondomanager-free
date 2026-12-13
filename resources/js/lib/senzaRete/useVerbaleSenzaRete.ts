@@ -4,7 +4,7 @@
 
 import axios from 'axios';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue';
-import type { NodoDelVerbale } from '@/lib/assemblee/verbale/struttura';
+import { testo as testoSemplice, type NodoDelVerbale } from '@/lib/assemblee/verbale/struttura';
 import type { PaginaDelVerbale } from '@/types/verbale';
 import { CodaDeiGesti, type EsitoDiUnGesto, type FotoDellaCoda } from './coda';
 import { apriDepositoIndexedDb, type Deposito, DepositoInMemoria, type VoceInCoda } from './deposito';
@@ -45,7 +45,13 @@ import {
  * - **Chi scrive** ({@link dispositivoDellUtente}, {@link schedaDelBrowser}): il dispositivo è di chi usa il browser, lo stesso della sala; la scheda va nei
  *   dati di ogni testo e nella chiave di fusione, così due schede sono due scrittori e non si sostituiscono il testo in coda.
  * - **Un salvataggio non accettato** (la revisione che il verbale non ha più, la forma) non si perde: resta su questo computer fra `daRivedere`, e
- *   `riprendi()` lo rimette nell'editor, dalla revisione di adesso. Quando il verbale cambia (la registrazione annullata, un verbale nuovo) le basi ripartono.
+ *   `riprendi()` lo rimette nell'editor, dalla revisione di adesso, e `togli()` lo toglie da questo computer (come «Togli» della sala). Quando il verbale
+ *   cambia (la registrazione annullata, un verbale nuovo) le basi ripartono.
+ * - **Dopo un testo non accettato** (Coda 1026, correzioni della tappa 2b, M1 e M2): il testo arrivato dopo conta solo se contiene la frase rifiutata (ogni
+ *   paragrafo del testo non accettato è nel testo di adesso della parte); se non la contiene, «Registra» aspetta finché la frase non si rimette o non si toglie,
+ *   e la pagina non rimette nell'editor il testo del server ({@link inSospeso}). L'ordine dell'ultimo testo arrivato sta nel deposito (`<ambito>:arrivati`):
+ *   ricaricando la pagina un testo già sostituito non ferma più. Per i testi rimasti da prima dell'aggiornamento (niente `<ambito>:arrivati`) un testo non
+ *   accettato più vecchio dell'ultima scrittura della stessa parte sul server non ferma.
  */
 export interface OpzioniDelVerbaleSenzaRete {
     nomeUtente?: string;
@@ -93,6 +99,10 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
     const inMemoria = shallowRef<Record<string, NodoDelVerbale>>({});
     /** L'ultimo testo arrivato dalle risposte, per parte. */
     const arrivati = shallowRef<Record<string, { documento: NodoDelVerbale; revisione: number }>>({});
+    /** L'ordine dell'ultimo testo arrivato, per parte: un testo non accettato prima di quello non conta più. */
+    const ultimoArrivato = shallowRef<Record<string, number>>({});
+    /** I testi non accettati che un salvataggio arrivato dopo ha sostituito e che non si controllano più (quelli di prima dell'aggiornamento, più vecchi dell'ultima scrittura). */
+    const superati = ref<string[]>([]);
     const modifiche = shallowRef<ModificheInAttesa>({ modifiche: [], ferma: false });
     const partite = ref<{ quante: number; alle: string } | null>(null);
     const salvatoAlle = ref<string | null>(null);
@@ -128,9 +138,43 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
 
         return { ...lavoro, frasi: fraseDelLavoroRitrovato(lavoro, punti.value, fuso) };
     });
-    const scritta = computed(() => scrittaDelSalvataggio({ stato: foto.value.stato, serverFermo: foto.value.serverFermo,
+    /**
+     * I testi di questo verbale che il server non ha accettato e che nessun salvataggio arrivato dopo ha sostituito: il server ha ancora il testo di prima.
+     * Finché ce n'è uno la scritta non dice «tutto sul server», e «Stampa la bozza», «Genera» e «Registra» aspettano ({@link salvaOra}).
+     */
+    const nonArrivati = computed(() => foto.value.daRivedere.filter((d) => {
+        if (d.voce.tipo !== 'testo') return false;
+        const { parte, verbale_id: suo } = d.voce.dati as { parte?: string; verbale_id?: number };
+        const adesso = stato.value.verbale?.id;
+        if (typeof suo === 'number' && typeof adesso === 'number' && suo !== adesso) return false;
+
+        if (superati.value.includes(d.voce.gesto)) return false;
+        if (d.voce.ordine > (ultimoArrivato.value[parte ?? ''] ?? -1)) return true;
+        // Il testo arrivato dopo non basta: se la frase rifiutata non c'è, il server non l'ha mai avuta e «Registra» aspetta (M2).
+        return !contieneLeFrasi(vista.value[parte ?? '']?.documento ?? null, (d.voce.dati as { documento?: NodoDelVerbale }).documento ?? null);
+    }));
+    const scritta = computed(() => scrittaDelSalvataggio({ nonAccettati: nonArrivati.value.length, stato: foto.value.stato, serverFermo: foto.value.serverFermo,
         daMandare: Object.keys(inMemoria.value).length > 0 || testiInCoda.value.length > 0, inAttesa: Math.max(modifiche.value.modifiche.length,
             foto.value.stato === 'in_linea' || foto.value.stato === 'invio' ? 0 : testiInCoda.value.length), salvatoAlle: salvatoAlle.value, partite: partite.value, fuso }));
+
+    /** I paragrafi del testo, senza gli spazi in più: «la frase» che il server ha rifiutato. */
+    const frasiDel = (d: NodoDelVerbale | null): string[] => (d ? testoSemplice(d).split('\n').map((f) => f.replace(/\s+/g, ' ').trim()).filter((f) => f !== '') : []);
+    /** Il testo di adesso ha ogni paragrafo di quello rifiutato (anche se ci si è scritto di seguito). */
+    function contieneLeFrasi(adesso: NodoDelVerbale | null, rifiutato: NodoDelVerbale | null): boolean {
+        const testoDiAdesso = frasiDel(adesso).join('\n');
+
+        return frasiDel(rifiutato).every((f) => testoDiAdesso.includes(f));
+    }
+
+    /** La parte ha un testo non accettato in sospeso: la pagina non rimette nell'editor il testo del server, e «Registra» aspetta. */
+    function inSospeso(parte: string): boolean {
+        return nonArrivati.value.some((d) => (d.voce.dati as { parte?: string }).parte === parte);
+    }
+
+    /** Il deposito tiene l'ordine dell'ultimo testo arrivato: ricaricando la pagina un testo non accettato già sostituito non ferma più. */
+    async function tieniGliArrivati(): Promise<void> {
+        await deposito?.scrivi(`${ambito}:arrivati`, { ordini: ultimoArrivato.value, superati: superati.value });
+    }
 
     /** La parte è ferma: due versioni da scegliere, o il verbale non si scrive più. */
     function bloccata(parte: string): boolean {
@@ -161,6 +205,7 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
         const nuovi = esiti.filter((e) => e.tipo === 'testo' && !esitiVisti.has(e.gesto));
         if (nuovi.length === 0) return;
         const prima = { ...arrivati.value };
+        const ultimi = { ...ultimoArrivato.value };
         for (const e of nuovi) {
             esitiVisti.add(e.gesto);
             const r = (e.risposta ?? {}) as { parte?: string; revisione?: number | null; verbale_id?: number | null; esito_di_allora?: string };
@@ -172,6 +217,7 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
             if (arrivato && typeof r.revisione === 'number' && d.documento) {
                 prima[parte] = { documento: d.documento, revisione: r.revisione };
                 if (basi.has(parte)) basi.set(parte, Math.max(basi.get(parte)!, r.revisione));
+                ultimi[parte] = Math.max(ultimi[parte] ?? -1, e.voce.ordine);
                 salvatoAlle.value = e.arrivato_il;
             } else if (e.esito === 'in_conflitto') {
                 // Niente si sovrascrive: la parte si ferma finché non si sceglie, e la base resta quella di prima.
@@ -179,6 +225,8 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
             }
         }
         arrivati.value = prima;
+        ultimoArrivato.value = ultimi;
+        void tieniGliArrivati();
     }
 
     /** Una parte senza niente qui (né in memoria né in coda) torna a seguire il server. */
@@ -273,6 +321,11 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
             await deposito.scrivi(`${ambito}:stato`, stato.value);
         }
         modifiche.value = (await deposito.leggi<ModificheInAttesa>(`${ambito}:modifiche`)) ?? { modifiche: [], ferma: false };
+        const tenutiArrivati = await deposito.leggi<{ ordini?: Record<string, number>; superati?: string[] }>(`${ambito}:arrivati`);
+        if (tenutiArrivati) {
+            ultimoArrivato.value = { ...(tenutiArrivati.ordini ?? {}), ...ultimoArrivato.value };
+            superati.value = [...new Set([...(tenutiArrivati.superati ?? []), ...superati.value])];
+        }
         ritrovatoAllApertura.value = { modifiche: [...modifiche.value.modifiche] };
 
         coda = new CodaDeiGesti({ deposito, ambito, dispositivo: dispositivo.value, invia: o.invia ?? inviaA(stato.value.rotte.gesti), numero: o.numero,
@@ -321,6 +374,18 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
                 .then((r) => (registrazione = r));
         }
         await coda.avvia();
+        // Un testo non accettato rimasto da prima dell'aggiornamento (niente `arrivati` nel deposito) più vecchio dell'ultima scrittura della stessa parte sul
+        // server non ferma: quel testo il server l'ha già sostituito. Da qui in poi l'ordine dell'ultimo arrivato sta nel deposito.
+        if (!tenutiArrivati) {
+            const sulServer = stato.value.verbale?.parti ?? {};
+            const vecchi = foto.value.daRivedere.filter((d) => {
+                const il = sulServer[String((d.voce.dati as { parte?: string }).parte ?? '')]?.scritta_il;
+
+                return d.voce.tipo === 'testo' && !!il && Date.parse(d.voce.segnato_il) < Date.parse(il);
+            }).map((d) => d.voce.gesto);
+            if (vecchi.length > 0) superati.value = [...new Set([...superati.value, ...vecchi])];
+            await tieniGliArrivati();
+        }
         await forseCancella();
     }
 
@@ -341,14 +406,15 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
 
     /**
      * Salva adesso e aspetta la risposta (prima di «Stampa la bozza», «Genera», «Registra»): vero se il testo è arrivato tutto, falso se resta qui (senza
-     * rete, la sessione scaduta, due versioni).
+     * rete, la sessione scaduta, due versioni, un testo che il server non ha accettato).
      */
     async function salvaOra(): Promise<boolean> {
         if (!coda) await quandoPronta;
         await scrittore!.mandaOra();
         await coda!.prova();
 
-        return !foto.value.inCoda.some((v) => v.tipo === 'testo') && !scrittore!.haDaMandare && conflittiNuovi.value.length === 0;
+        return !foto.value.inCoda.some((v) => v.tipo === 'testo') && !scrittore!.haDaMandare && conflittiNuovi.value.length === 0
+            && nonArrivati.value.length === 0;
     }
 
     /** I testi non accettati dal server, ancora su questo computer: la parte, il testo, il perché. */
@@ -369,6 +435,11 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
         if (scritto) await coda.lascia(gesto);
 
         return scritto;
+    }
+
+    /** «Togli»: il testo non accettato si toglie da questo computer, per scelta (la pagina lo chiede prima). */
+    async function togli(gesto: string): Promise<void> {
+        await coda?.lascia(gesto);
     }
 
     /** «Rientra»: l'accesso in un'altra scheda, così questa resta com'è; il testo parte da solo al tentativo dopo. */
@@ -426,6 +497,6 @@ export function useVerbaleSenzaRete(pagina: Ref<PaginaDelVerbale>, o: OpzioniDel
     });
 
     return { pronta, tenuta, dispositivo, scheda, pagina: stato, foto, vista, scritta, ritrovato, dueVersioni, riapertaSenzaRete, cancellato, scrivi, salvaOra,
-        bloccata, base, rientra, aggiorna, daRivedere, riprendi, chiudiIlRitrovato: () => (ritrovatoChiuso.value = true), prova: () => coda?.prova(),
+        bloccata, base, rientra, aggiorna, daRivedere, riprendi, togli, inSospeso, chiudiIlRitrovato: () => (ritrovatoChiuso.value = true), prova: () => coda?.prova(),
         avviata: () => quandoPronta ?? Promise.resolve(), voci: (): VoceInCoda[] => foto.value.inCoda };
 }

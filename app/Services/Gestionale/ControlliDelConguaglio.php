@@ -5,7 +5,11 @@
 
 namespace App\Services\Gestionale;
 
+use App\Models\Esercizio;
+use App\Models\Gestione;
 use App\Models\Immobile;
+use App\Support\PeriodoCompetenza;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * ({@see ConguaglioDelRendiconto::leggi()}): nessuna seconda lettura del consuntivo.
  *
  * - **CG, il conguaglio divide le spese dell'esercizio**: le spese divise fra le persone + il già versato delle unità tolto dalle loro spese + le
- *   uscite che nessuno paga (+ le gestioni che non si calcolano, le opere in corso, − le spese di esercizi prima delle opere finite in questo) = le
+ *   uscite che nessuno paga (+ le gestioni che non si calcolano, le opere o stagioni in corso, − le spese di esercizi prima delle opere o stagioni finite in questo) = le
  *   spese per capitolo meno le entrate del riepilogo; e i costi tornano con il riepilogo (il controllo «I costi tornano con il riepilogo», chiamato e non rifatto:
  *   quando non tornano la 8.3 lo dice e rimanda a lui, e l'esito non conta la stessa differenza due volte).
  *   Il motore toglie le uscite che nessuno paga e divide il resto al centesimo: costa poco e resta, ma non trova una spesa data alla persona sbagliata.
@@ -117,12 +121,23 @@ final class ControlliDelConguaglio
         $eq = 'Spese divise fra le persone '.self::euro($t['diviso']).' + già versato delle unità tolto dalle loro spese '.self::euro($t['gia_versato_unita'])
             .' + spese non attribuite '.self::euro($t['non_attribuite'])
             .($t['non_calcolabili'] !== 0 ? ' + spese delle gestioni che non si calcolano '.self::euro($t['non_calcolabili']) : '')
-            .($t['in_corso'] !== 0 ? ' + spese delle opere in corso, non divise '.self::euro($t['in_corso']) : '')
-            .($t['esercizi_prima'] !== 0 ? ' − spese di esercizi prima delle opere finite in questo '.self::euro($t['esercizi_prima']) : '')
+            .($t['in_corso'] !== 0 ? ' + spese delle opere o stagioni in corso, non divise '.self::euro($t['in_corso']) : '')
+            .($t['esercizi_prima'] !== 0 ? ' − spese di esercizi prima delle opere o stagioni finite in questo '.self::euro($t['esercizi_prima']) : '')
             .($torna ? ' = ' : ' ≠ ').'spese per capitolo meno entrate '.self::euro($destra).'.';
         // I costi del riepilogo: se tornano, la loro uguaglianza completa questa; se no, la differenza è del controllo dei costi, che la dice con il perché.
         // Qui si rimanda a lui, senza contarla una seconda volta nell'esito.
         $costiTornano = $costi['esito'] === 'quadra';
+        // Le gestioni con le date da correggere: l'uguaglianza torna, ma il conguaglio non si proporrebbe come l'amministratore si aspetta (Coda 984, M8 e il
+        // caso della gestione annuale che finisce dopo il suo esercizio).
+        $date = $torna ? self::gestioniDaCorreggere($letto) : [];
+        if ($date !== []) {
+            return [
+                'id' => 'CG', 'nome' => self::NOMI['CG'][0], 'titolo' => self::NOMI['CG'][1], 'sinistra' => $sinistra, 'destra' => $destra, 'segno' => '=', 'esito' => 'segnalazione',
+                'nota' => $eq.' '.($costiTornano ? $costi['nota'] : self::COSTI_NON_TORNANO).' '.implode(' ', array_column($date, 'frase')),
+                'breve' => count($date) === 1 ? 'una gestione ha le date da correggere' : count($date).' gestioni hanno le date da correggere',
+                'rimedio' => implode(' ', array_column($date, 'frase')), 'azione' => 'gestione', 'azione_parametro' => (string) $date[0]['gestione_id'],
+            ];
+        }
 
         return [
             'id' => 'CG',
@@ -138,6 +153,41 @@ final class ControlliDelConguaglio
                 : 'La differenza è una spesa che il conguaglio non legge come il riepilogo: una voce senza la sua gestione nell\'esercizio, o una spesa registrata dopo la lettura. Apri la scheda «Conguaglio» e il riepilogo.',
             'azione' => $torna ? null : 'conguaglio',
         ];
+    }
+
+    /**
+     * Le gestioni con le date da correggere (Coda 984): una stagione in corso che finisce in un esercizio a cui la gestione non è legata (il conguaglio non si
+     * proporrebbe mai, scettico M8), e un'ordinaria annuale che comincia con l'esercizio ma finisce dopo la sua fine (di solito l'esercizio è stato accorciato
+     * e la gestione no, o il contrario). Ognuna con la frase che dice la strada.
+     *
+     * @return list<array{gestione_id:int, frase:string}>
+     */
+    public static function gestioniDaCorreggere(array $letto): array
+    {
+        $esercizio = isset($letto['esercizio_id']) ? Esercizio::find((int) $letto['esercizio_id']) : null;
+        $fuori = [];
+        foreach ($letto['gestioni'] as $gid => $g) {
+            $s = $g['stagione'] ?? null;
+            if ($s !== null && ($g['in_corso']['legata_alla_fine'] ?? true) === false && ($s['esercizio_della_fine'] ?? null) !== null) {
+                $fuori[] = ['gestione_id' => (int) $gid, 'frase' => 'La gestione «'.$g['nome'].'» finisce in «'.ConguaglioDelRendiconto::annoBreve((string) $s['esercizio_della_fine']).'», a cui non è legata: il conguaglio non si propone. '
+                    .'Agganciala a quell\'esercizio dalla sua pagina.'];
+
+                continue;
+            }
+            if ($esercizio === null || ($g['tipo'] ?? '') !== 'ordinaria') {
+                continue;
+            }
+            $gestione = Gestione::find((int) $gid);
+            $periodo = $gestione === null ? null : PeriodoCompetenza::daGestione($gestione);
+            if ($periodo === null || $periodo->giorni() > 366 || $periodo->dal->toDateString() > substr((string) $esercizio->data_inizio, 0, 10)
+                || $periodo->al->toDateString() <= substr((string) $esercizio->data_fine, 0, 10)) {
+                continue;
+            }
+            $fuori[] = ['gestione_id' => (int) $gid, 'frase' => 'La gestione «'.$g['nome'].'» finisce il '.$periodo->al->format('d/m/Y').', e l\'esercizio '.ConguaglioDelRendiconto::annoBreve((string) $esercizio->nome).' finisce il '
+                .CarbonImmutable::parse($esercizio->data_fine)->format('d/m/Y').'. Se è una gestione annuale, correggi la sua data di fine (o quella dell\'esercizio).'];
+        }
+
+        return $fuori;
     }
 
     /**
@@ -167,9 +217,24 @@ final class ControlliDelConguaglio
                     }
                 }
             }
-            foreach (self::pesiDelleUnita(array_keys($g['uscite']), array_map(fn (array $l) => $l['consuntivo'], $g['letture'] ?? [])) as $cid => $pesi) {
-                foreach ($pesi as $iid => $peso) {
-                    $esatta[$gid][$iid] = ($esatta[$gid][$iid] ?? 0.0) + (int) $g['uscite'][$cid] * $peso;
+            // Una stagione finita su più anni (Coda 984, scettico A5): ogni anno ha le sue uscite e i suoi millesimi, e la parte esatta è la somma degli anni.
+            // Con le uscite totali e i millesimi dell'ultimo anno il controllo direbbe che il 2026, diviso con i suoi millesimi, non torna.
+            $fonti = [];
+            foreach (($g['anni'] ?? []) as $eid => $anno) {
+                $fonti[] = [(array) ($anno['uscite'] ?? []), (array) ($anno['letture'] ?? []), (int) $eid];
+            }
+            if ($fonti === []) {
+                $fonti[] = [(array) $g['uscite'], (array) ($g['letture'] ?? []), isset($letto['esercizio_id']) ? (int) $letto['esercizio_id'] : null];
+            }
+            foreach ($fonti as [$uscite, $letture, $eid]) {
+                if ($uscite === []) {
+                    continue;
+                }
+                $lettore = MillesimiDellEsercizio::per($eid, (int) $gid);
+                foreach (self::pesiDelleUnita(array_keys($uscite), array_map(fn (array $l) => $l['consuntivo'], $letture), $lettore) as $cid => $pesi) {
+                    foreach ($pesi as $iid => $peso) {
+                        $esatta[$gid][$iid] = ($esatta[$gid][$iid] ?? 0.0) + (int) $uscite[$cid] * $peso;
+                    }
                 }
             }
         }
@@ -238,7 +303,8 @@ final class ControlliDelConguaglio
         $somme = ['non_chieste' => 0, 'senza_titolare' => 0, 'non_emesse' => 0];
         $fuori = [];
         foreach ($per as $iid => $u) {
-            $dette = (int) $u['non_chieste'] + (int) $u['senza_titolare'] + (int) $u['non_emesse'];
+            // Le spese già portate nel nuovo esercizio da una chiusura restano aperte sul giornale finché le scritture della 4b non lo muovono: contano come dette.
+            $dette = (int) $u['non_chieste'] + (int) $u['senza_titolare'] + (int) $u['non_emesse'] + (int) ($u['portate'] ?? 0);
             $sinistra += $dette;
             $destra += (int) $u['aperte'];
             foreach ($somme as $k => $_) {
@@ -253,7 +319,9 @@ final class ControlliDelConguaglio
             ->mapWithKeys(fn (Immobile $i) => [(int) $i->id => (string) $i->etichetta])->all();
         $righe = array_map(fn ($f) => ($nomi[$f['immobile_id']] ?? 'Unità '.$f['immobile_id']).': spese '.self::euro($f['dette']).', anticipazioni aperte '.self::euro($f['aperte'])
             .($f['dette'] < $f['aperte'] ? ', mancano '.self::euro($f['aperte'] - $f['dette']) : ', in più '.self::euro($f['dette'] - $f['aperte'])), array_slice($fuori, 0, self::UNITA_NELLA_NOTA));
+        $portate = (int) array_sum(array_column($per, 'portate'));
         $termini = 'non ancora chieste '.self::euro($somme['non_chieste']).' + chieste con rate non emesse '.self::euro($somme['non_emesse'])
+            .($portate !== 0 ? ' + già portate dalla chiusura '.self::euro($portate) : '')
             .($somme['senza_titolare'] !== 0 ? ' + senza un titolare '.self::euro($somme['senza_titolare']) : '');
         $c = count($nonCalcolabili);
         $nota = $n === 0
@@ -313,16 +381,18 @@ final class ControlliDelConguaglio
      * @param  array<int, array<int, float>>  $letture
      * @return array<int, array<int, float>> conto => unità => peso
      */
-    public static function pesiDelleUnita(array $conti, array $letture = []): array
+    public static function pesiDelleUnita(array $conti, array $letture = [], ?MillesimiDellEsercizio $millesimi = null): array
     {
-        $legami = DB::table('conto_tabella_millesimale')->whereIn('conto_id', $conti)->orderBy('id')->get(['conto_id', 'tabella_id', 'coefficiente'])
-            ->map(function ($r) use ($letture) {
-                if (isset($letture[(int) $r->conto_id][(int) $r->tabella_id])) {
-                    $r->coefficiente = $letture[(int) $r->conto_id][(int) $r->tabella_id];
-                }
+        // Le tabelle delle voci e i millesimi delle unità com'erano in quell'esercizio (Coda 956); senza il lettore di un esercizio, quelli di oggi.
+        $millesimi ??= MillesimiDellEsercizio::per(null);
+        $legami = collect($millesimi->legami(array_map('intval', $conti)))->flatten(1)->map(function ($l) use ($letture) {
+            $r = (object) ['conto_id' => $l->conto_id, 'tabella_id' => $l->tabella_id, 'coefficiente' => $l->coefficiente];
+            if (isset($letture[(int) $r->conto_id][(int) $r->tabella_id])) {
+                $r->coefficiente = $letture[(int) $r->conto_id][(int) $r->tabella_id];
+            }
 
-                return $r;
-            })->groupBy('conto_id');
+            return $r;
+        })->groupBy('conto_id');
         $perFirma = [];
         $esito = [];
         foreach ($legami as $cid => $righe) {
@@ -334,7 +404,7 @@ final class ControlliDelConguaglio
                     if ($coeff <= 0) {
                         continue;
                     }
-                    $valori = DB::table('quote_tabella')->where('tabella_id', $r->tabella_id)->pluck('valore', 'immobile_id');
+                    $valori = collect($millesimi->valori([(int) $r->tabella_id])[(int) $r->tabella_id] ?? [])->map(fn (array $q) => $q['valore']);
                     $somma = (float) $valori->sum();
                     if ($somma <= 0.0) {
                         continue;

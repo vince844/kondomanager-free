@@ -39,7 +39,7 @@ import ModalOverrideBudget from '@/components/gestionale/movimenti/fatture/Modal
 import ModalCreaFornitoreDaXml from '@/components/gestionale/movimenti/fatture/ModalCreaFornitoreDaXml.vue';
 import ModalImportaXml from '@/components/gestionale/movimenti/fatture/ModalImportaXml.vue';
 import MoneyInput from '@/components/MoneyInput.vue';
-import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from '@/lib/gestionale/fatture/budget';
+import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget, sforoLordoDellaVoceCents } from '@/lib/gestionale/fatture/budget';
 import { erroreDelPeriodoPregressa } from '@/lib/gestionale/fatture/periodoPregressa';
 import { fraseSceltaGestione, gestioneProposta, inizioPerLaPregressa } from '@/lib/gestionale/fatture/gestioneProposta';
 import { dataCheDecide, esercizioDellaData } from '@/lib/gestionale/fatture/esercizioDellaFattura';
@@ -53,7 +53,7 @@ import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 import type { DeliberaDelMenu } from '@/types/assemblee';
-import { oggiLocale, piuGiorni } from '@/lib/giorno';
+import { oggiDiRoma, piuGiorni } from '@/lib/giorno';
 import { lavoriUrgentiDelleVoci } from '@/lib/gestionale/pianiRate/urgenza';
 
 // ---------------------------------------------------------------------------
@@ -865,7 +865,7 @@ const form = useForm({
     imposta_pregressa:          null as number | null,
     riepiloghi:                 null as RiepilogoIva[] | null,
     numero_documento:   '',
-    data_documento:     oggiLocale(),
+    data_documento:     oggiDiRoma(),
     data_scadenza:      '',
     // La competenza (B2, S6): due estremi sulla testata, entrambi o nessuno. «Deliberata il» = stessa
     // data nei due campi. Non sta più in `dati_extra`: il service scrive le colonne.
@@ -1635,7 +1635,7 @@ watchDebounced(
 );
 
 const sforoBudgetTotaleCents = computed(() =>
-    budgetImpacts.value.filter(i => !i.isOk).reduce((acc, i) => acc + (i.speso_cents - i.residuo_cents), 0)
+    budgetImpacts.value.filter(i => !i.isOk).reduce((acc, i) => acc + sforoLordoDellaVoceCents(i), 0)
 );
 
 // Dettaglio per voce delle sole voci in sforo: una fattura può toccare più
@@ -1648,7 +1648,7 @@ const vociInSforo = computed(() =>
         .map(i => ({
             id: i.id,
             nome: i.nome,
-            sforoLordoCents: i.speso_cents - i.residuo_cents,
+            sforoLordoCents: sforoLordoDellaVoceCents(i),
             giaVersatoCents: i.gia_versato_cents,
             residuoNettoStimatoCents: i.residuoNettoStimatoCents,
         }))
@@ -2152,10 +2152,13 @@ const handleSpesaImprevistaConfirm = (payload: any) => {
 /**
  * Chiamato da ModalOverrideBudget al confirm.
  */
-const handleOverrideConfirm = (payload: { strategia: string; fondoId: number | null; motivazione: string }) => {
+const handleOverrideConfirm = (payload: { strada: 'urgente' | 'rendiconto'; strategia: string; fondoId: number | null; motivazione: string }) => {
     // Coda 693 (d): con l'urgenza lo sforo è di tutta la fattura, l'imprevisto e le voci; la strategia scelta qui è quella delle voci.
     form.dati_extra.override_budget = giustificazioneDelloSforo(
         {
+            // Coda 1014: la strada scelta nella finestra; la spesa ordinaria si approva con il rendiconto, senza compiti né ratifica. Con una spesa urgente
+            // fuori preventivo nella stessa fattura (decisione 1274 (1)) quella si ratifica comunque, e la parte oltre il preventivo va a parte.
+            strada:       payload.strada,
             motivazione:  payload.motivazione,
             importoCents: sforoBudgetTotaleCents.value,
             strategia:    payload.strategia as StrategiaDelloSforo,
@@ -2216,7 +2219,7 @@ function resettaFormPerNuovoDocumento() {
     pregressoComeImportato.value = null;
     form.riepiloghi = null;
     form.numero_documento = '';
-    form.data_documento = oggiLocale();
+    form.data_documento = oggiDiRoma();
     form.data_scadenza = '';
     form.competenza_dal = '';
     form.competenza_al = '';
@@ -2405,7 +2408,7 @@ const breadcrumbs = computed<Breadcrumb[]>(() => [
 const pageGuides = [
     { title: 'Panel + Ledger',   description: 'I dati principali a sinistra, le voci a destra come un registro contabile. Tutto visibile in un\'unica schermata.', icon: ArrowRightLeft, colorVariant: 'blue' as const },
     { title: 'Controllo Budget', description: 'Il sistema verifica il residuo per ogni capitolo di spesa in tempo reale, riga per riga.',                          icon: Zap,            colorVariant: 'amber' as const },
-    { title: 'Audit Trail',      description: 'Ogni sforamento deve essere giustificato con motivazione legale prima della registrazione.',                         icon: ShieldAlert,    colorVariant: 'emerald' as const },
+    { title: 'Oltre il preventivo', description: 'Se una voce supera il preventivo scegli tu: lavori urgenti, con la ratifica, o spesa ordinaria, che si approva con il rendiconto (dopo l\'approvazione il badge lo dice).', icon: ShieldAlert,    colorVariant: 'emerald' as const },
 ];
 
 const pageTitle = 'Registrazione fattura passiva';
@@ -2530,7 +2533,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                     <TriangleAlert v-else class="w-5 h-5 shrink-0" />
                     <p class="text-sm font-medium">
                         {{ transactionStatus === 'CRITICAL_BUDGET'
-                            ? 'Sforamento budget rilevato — sarà necessaria una motivazione al momento della registrazione.'
+                            ? 'Una voce supera il preventivo: quando registri scegli se sono lavori urgenti o una spesa ordinaria.'
                             : (isNotaCredito
                                 ? 'Il conto selezionato ha già un saldo negativo — indipendente da questo documento, che non genera nessuna uscita.'
                                 : 'Liquidità insufficiente sul conto selezionato.') }}
@@ -2542,7 +2545,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
 
                 <!-- ── Pannello sinistro ── -->
                 <div class="lg:col-span-4 h-full flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 shrink-0">
+                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
                         <div class="space-y-3 mb-4">
                             <!-- Toggle Fattura / Nota Credito -->
                             <div class="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
@@ -3611,6 +3614,7 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
             :has-spese-private="hasSpesePrivate"
             :fondi-riserva="fondi_riserva"
             :is-processing="form.processing"
+            :imprevisto-urgente-cents="form.is_pregresso ? 0 : (imprevistoDaGiustificare()?.importoCents ?? 0)"
             @confirm="handleOverrideConfirm"
         />
 

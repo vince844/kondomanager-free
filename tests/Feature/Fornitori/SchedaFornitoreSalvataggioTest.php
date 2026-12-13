@@ -587,3 +587,12 @@ it('la scheda salvata con la nazione svuotata torna in Italia; senza il campo la
         ->assertSessionHasNoErrors()->assertSessionHas('message', fn ($m) => $m['type'] === 'success');
     expect($fornitore->fresh()->nazione)->toBe('Italia');
 });
+
+it('un capitale sociale mandato come elenco si rifiuta sul campo, e non diventa € 1,00 (Coda 893)', function () {
+    $this->post(route('admin.fornitori.store'), payloadFornitore(['capitale_sociale' => ['10.000,00']]))->assertSessionHasErrors('capitale_sociale');
+    expect(Fornitore::query()->count())->toBe(0);
+
+    $fornitore = creaFornitore(['capitale_sociale' => 1000000]);
+    $this->put(route('admin.fornitori.update', $fornitore), payloadFornitore(['capitale_sociale' => ['5']]))->assertSessionHasErrors('capitale_sociale');
+    expect((int) $fornitore->fresh()->capitale_sociale)->toBe(1000000);
+});

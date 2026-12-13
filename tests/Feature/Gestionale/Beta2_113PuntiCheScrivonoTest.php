@@ -224,7 +224,7 @@ it('B2: le forme che il lettore non vede (alias, from, tabella in una variabile,
     expect($trovate)->toBe([]);
 });
 
-it('B10: app/ non usa l\'uscita delle scritture di chiusura, fino alla beta.3', function () {
+it('B10: l\'uscita delle scritture di chiusura la usa solo chi le scrive', function () {
     $chi = [];
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
     foreach ($it as $f) {
@@ -235,5 +235,5 @@ it('B10: app/ non usa l\'uscita delle scritture di chiusura, fino alla beta.3', 
         }
     }
 
-    expect($chi)->toBe([]);
+    expect($chi)->toBe(['app/Services/Gestionale/Esercizi/ScrittureDiChiusura.php']);
 });

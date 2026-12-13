@@ -412,15 +412,15 @@ test('la ricevuta non porta «Documento emesso il …» nel piè di pagina, ma l
         ->and($altra)->toContain('Condominio Via dei Pini');
 });
 
-test('la tabella delle quote ha titoli brevi (Quota, Già versato, Imputato, Resta), il codice fiscale si legge e il bollo sta vicino alla sua etichetta', function () {
+test('la tabella delle quote ha titoli brevi (Quota, Già versato, Pagato ora, Resta), il codice fiscale si legge e il bollo sta vicino alla sua etichetta', function () {
     $s = scenarioRicevutaIncasso();
     $incasso = incassaPerRicevuta($s, $s->anna, [[$s->anna1, 150.00]], '2026-02-01', 150.00);
     $html = View::make('pdf.gestionale.ricevute_incasso', ['condominio' => $s->condominio, 'ricevute' => [[
         'contenuto' => app(RicevutaIncasso::class)->per($incasso->fresh()), 'bollo' => 'non_dovuta', 'nota' => null, 'emessa_il' => '05/11/2026', 'indirizzo_per_posta' => false]]])->render();
     $cf = $s->anna->codice_fiscale;
 
-    expect($html)->toContain('>Quota</th>')->toContain('>Già versato</th>')->toContain('>Imputato</th>')->toContain('>Resta</th>')
-        ->and($html)->not->toContain('Importo della quota')->not->toContain('Già versato prima')->not->toContain('Imputato con questo incasso')->not->toContain('Residuo dopo')
+    expect($html)->toContain('>Quota</th>')->toContain('>Già versato</th>')->toContain('>Pagato ora</th>')->toContain('>Resta</th>')
+        ->and($html)->not->toContain('Importo della quota')->not->toContain('Già versato prima')->not->toContain('Imputato con questo incasso')->not->toContain('>Imputato</th>')->not->toContain('Residuo dopo')
         // Il codice fiscale è scritto con la stessa grandezza e lo stesso colore delle altre righe: non grigio e piccolo.
         ->and($html)->toContain('C.F. ' . $cf)
         ->and($html)->not->toMatch('/font-size: 8pt;">\s*— C\.F\./');

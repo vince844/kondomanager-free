@@ -30,7 +30,7 @@ import { usePermission } from '@/composables/permissions';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import { ritenuteDellaDelega, motivoUscitaNonRegistrabile, type EsercizioDellaFinestra } from '@/lib/gestionale/f24/versataFuori';
 
 interface Banca { id: number; cassa_id: number; nome: string; tipo: string }
@@ -154,7 +154,7 @@ const sceltaUscita = (attiva: boolean) => ['min-h-8 rounded-md px-3 py-1 text-sm
                     <p :class="TITOLO_GRUPPO">Il versamento già fatto</p>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1.6fr]">
                         <label class="block min-w-0"><span :class="etichetta">Data del versamento</span>
-                            <CampoGiorno v-model="form.data_versamento" :max="oggiLocale()" class="h-9 text-sm" data-testid="data-versamento-fuori" />
+                            <CampoGiorno v-model="form.data_versamento" :max="oggiDiRoma()" class="h-9 text-sm" data-testid="data-versamento-fuori" />
                             <span v-if="form.errors.data_versamento" :class="erroreCampo" class="block">{{ form.errors.data_versamento }}</span>
                         </label>
                         <label class="block min-w-0"><span :class="etichetta">Riferimento dell'F24 (facoltativo)</span>

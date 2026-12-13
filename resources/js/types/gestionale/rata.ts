@@ -59,6 +59,10 @@ export interface Rata {
     tipologia?: string;
     /** Nome della gestione */
     gestione: string;
+    /** Il tipo della gestione («ordinaria», «straordinaria»...): a parità di cifra l'incasso su più gestioni è intestato all'ordinaria. */
+    gestione_tipo?: string | null;
+    /** Il giorno della scadenza (aaaa-mm-gg), con cui il server mette le rate in ordine: le rate con lo stesso giorno sono alla pari. */
+    scadenza_giorno?: string | null;
     /** Identificativo dell'unità immobiliare */
     unita: string;
     /** Importo totale originale della rata */

@@ -14,6 +14,7 @@ use App\Exceptions\Gestionale\FogliNonInviatiException;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\StatoDelConguaglio;
 use App\Models\Gestionale\RegistroInvio;
 use App\Models\User;
 use App\Notifications\Gestionale\FoglioConguaglioNotification;
@@ -125,7 +126,7 @@ final class InvioDeiFogli
      *
      * @return array<string, mixed>
      */
-    public function opzioni(Condominio $condominio, ?User $utente): array
+    public function opzioni(Condominio $condominio, ?User $utente, ?Esercizio $esercizio = null): array
     {
         $ultimo = RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', self::TIPO)->whereNull('dati->rifatto_da')->orderByDesc('id')->first()?->dati;
         $indirizzi = $utente === null ? null : RegistroInvio::where('condominio_id', $condominio->id)->where('tipo', self::TIPO)->where('emesso_da', $utente->id)
@@ -138,7 +139,8 @@ final class InvioDeiFogli
             'modelli'              => $this->modelli->delCondominio($condominio, [self::TIPO]),
             'modello_ricordato'    => $this->modelli->ricordati($condominio, [self::TIPO])[self::TIPO],
             'puo_salvare_il_testo' => $utente?->can(\App\Enums\Permission::MANAGE_GENERAL_SETTINGS->value) === true,
-            'frase_proposta'       => self::FRASE_PROPOSTA,
+            // Le parole di oggi del conguaglio (Coda 1050): proposta, approvato dall'assemblea, portato nel nuovo esercizio.
+            'frase_proposta'       => self::fraseDelMessaggio($esercizio),
             'campi'                => self::CAMPI,
             'indirizzi'            => is_array($indirizzi) ? array_values($indirizzi) : EmissioneRicevute::TIPI_PROPOSTI,
             'senza_server_posta'   => EmissioneRicevute::senzaServerPosta(),
@@ -159,7 +161,7 @@ final class InvioDeiFogli
     {
         $scelte = $this->scelte($condominio, $input + ['oggetto' => self::OGGETTO_DI_SERIE, 'testo' => self::TESTO_DI_SERIE]);
         $letto = $this->conguaglio->leggi($esercizio, [], true);
-        $persone = $this->persone($condominio, $esercizio, $letto, $scelte['chi'], $scelte['pagina']);
+        $persone = $this->persone($condominio, $esercizio, $letto, $scelte['chi'], $scelte['pagina'], $scelte['filtri']);
         $ultimi = $this->ultimi($condominio, $esercizio, array_keys($persone));
         $nonDisponibili = self::conRigheNonDisponibili($letto);
         [$righe, $gruppi, $senza] = $this->gruppi($persone, $scelte['tipi']);
@@ -225,7 +227,7 @@ final class InvioDeiFogli
                 : Anagrafica::delCondominio((int) $condominio->id)->whereIn('anagrafiche.id', $estranee)->count();
             abort_unless($delCondominio === count($estranee), 404);
         }
-        $persone = $this->persone($condominio, $esercizio, $letto, $scelte['chi'], $scelte['pagina']);
+        $persone = $this->persone($condominio, $esercizio, $letto, $scelte['chi'], $scelte['pagina'], $scelte['filtri']);
         $aggiunte = 0;
         $uscite = 0;
         if ($viste !== null) {
@@ -324,7 +326,8 @@ final class InvioDeiFogli
                 $dati = (array) $g['prima']->dati;
                 // Il testo e il modello di allora: il modello cambiato o cancellato dopo non cambia il foglio rifatto.
                 $scelte = ['oggetto' => (string) ($dati['oggetto_modello'] ?? self::OGGETTO_DI_SERIE), 'testo' => (string) ($dati['testo_modello'] ?? self::TESTO_DI_SERIE),
-                    'chi' => (string) ($dati['chi'] ?? 'tutte'), 'pagina' => $dati['pagina'] ?? null, 'tipi' => (array) ($dati['tipi_scelti'] ?? []),
+                    'chi' => (string) ($dati['chi'] ?? 'tutte'), 'pagina' => $dati['pagina'] ?? null, 'filtri' => FiltriDelConguaglio::da((array) ($dati['filtri'] ?? [])),
+                    'tipi' => (array) ($dati['tipi_scelti'] ?? []),
                     'modello_scelto' => isset($dati['modello_id']) ? ['id' => (int) $dati['modello_id'], 'nome' => (string) ($dati['modello_nome'] ?? '')] : null];
                 $righe = $this->scriviFoglio($condominio, $esercizio, $letto, $contesto, $g['persona'], $scelte, $data, $g['destinazioni'], $utente, $adesso, (int) $g['prima']->id);
                 if ($righe === null) {
@@ -571,7 +574,7 @@ final class InvioDeiFogli
      * tutta la richiesta; uno che non c'è più non è il modello di questo invio.
      *
      * @param  array<string, mixed>  $input
-     * @return array{chi: string, pagina: ?int, tipi: list<string>, oggetto: string, testo: string, modello_scelto: ?array{id: int, nome: string}}
+     * @return array{chi: string, pagina: ?int, filtri: FiltriDelConguaglio, tipi: list<string>, oggetto: string, testo: string, modello_scelto: ?array{id: int, nome: string}}
      */
     private function scelte(Condominio $condominio, array $input): array
     {
@@ -597,7 +600,7 @@ final class InvioDeiFogli
             throw new FogliNonInviatiException(self::CAMPI_CHE_NON_CI_SONO);
         }
 
-        return ['chi' => $chi, 'pagina' => $pagina, 'tipi' => $tipi, 'oggetto' => $oggetto, 'testo' => $testo,
+        return ['chi' => $chi, 'pagina' => $pagina, 'filtri' => FiltriDelConguaglio::da($input), 'tipi' => $tipi, 'oggetto' => $oggetto, 'testo' => $testo,
             'modello_scelto' => ModelliLettere::scelto($condominio, self::TIPO, $input['modello_id'] ?? null)];
     }
 
@@ -633,10 +636,10 @@ final class InvioDeiFogli
      *
      * @return array<int, Anagrafica>
      */
-    private function persone(Condominio $condominio, Esercizio $esercizio, array $letto, string $chi, ?int $pagina): array
+    private function persone(Condominio $condominio, Esercizio $esercizio, array $letto, string $chi, ?int $pagina, FiltriDelConguaglio $filtri): array
     {
         $persone = [];
-        foreach (array_chunk($this->fogli->scelte($condominio, $esercizio, $letto, $chi, $pagina), 1000) as $pezzo) {
+        foreach (array_chunk($this->fogli->scelte($condominio, $esercizio, $letto, $chi, $pagina, $filtri), 1000) as $pezzo) {
             foreach (Anagrafica::whereIn('id', $pezzo)->get() as $a) {
                 $persone[(int) $a->id] = $a;
             }
@@ -719,6 +722,7 @@ final class InvioDeiFogli
             'allegato'        => $allegato,
             'chi'             => $scelte['chi'],
             'pagina'          => $scelte['pagina'],
+            'filtri'          => $scelte['filtri']->query() ?: null,
             'tipi_scelti'     => $scelte['tipi'],
             'rifatto_da'      => $rifattoDa,
         ];
@@ -779,7 +783,18 @@ final class InvioDeiFogli
             'alla'         => (string) $data['alla'],
             'finito'       => (bool) $data['finito'],
             'calcolato_il' => $data['calcolato_il'],
+            // Ferma nel registro dell'invio: l'email di un invio rimesso in coda dice ciò che diceva quando è partita.
+            'frase_proposta' => self::fraseDelMessaggio($esercizio),
         ];
+    }
+
+    /** La frase che il messaggio dice del conguaglio, secondo lo stato di oggi ({@see StatoDelConguaglio}); senza esercizio, quella della proposta. */
+    public static function fraseDelMessaggio(?Esercizio $esercizio): string
+    {
+        $stato = $esercizio === null ? null : StatoDelConguaglio::per($esercizio);
+
+        return $stato === null || $stato['caso'] === StatoDelConguaglio::PROPOSTA ? self::FRASE_PROPOSTA
+            : $stato['frase_invio'].' Questa email non è una richiesta di pagamento. Le rate già chieste restano da versare come sempre.';
     }
 
     /**

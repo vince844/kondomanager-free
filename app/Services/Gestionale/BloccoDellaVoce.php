@@ -32,6 +32,16 @@ final class BloccoDellaVoce
     /** Che cosa di una voce che un piano approvato tiene non si cambia: quello che il motore legge per ripartirla. */
     public const COSA_NON_SI_CAMBIA = 'l\'importo, il padre, il tipo, la tabella e le percentuali';
 
+    /** Come sopra, per la voce che può salire (`LaVoceSale`, Coda 962): l'importo non c'è, si alza. */
+    public const COSA_NON_SI_CAMBIA_SE_SALE = 'il padre, il tipo, la tabella e le percentuali';
+
+    /** La frase che dice come sale una voce: il piano non cambia e sotto ciò che chiede non si scende. */
+    public static function fraseDellaVoceCheSale(int $minimo): string
+    {
+        return 'L\'importo si può alzare: il piano resta com\'è e le sue rate non cambiano. Sotto ' . \App\Helpers\MoneyHelper::format($minimo)
+            . ', quanto chiedono le rate, non si scende.';
+    }
+
     /**
      * Il rifiuto della modifica di una voce che un piano approvato tiene, o del suo spostamento sotto un capitolo che un piano approvato tiene: lo
      * stesso per l'importo, il padre, il tipo, la tabella e le percentuali; per il capitolo che torna voce dice che non torna voce.
@@ -41,19 +51,20 @@ final class BloccoDellaVoce
      * @param  list<array{id: int, nome: string, capitolo: ?string, movimenti?: list<string>}>  $tengonoIlCapitolo  `Conto::pianiCheBloccanoLaVoce` del capitolo
      * @param  bool  $tornaVoce  la modifica porta un capitolo a essere una voce
      */
-    public static function rifiutoDellaModifica(array $tengonoLaVoce, ?string $capitolo = null, array $tengonoIlCapitolo = [], bool $tornaVoce = false): string
+    public static function rifiutoDellaModifica(array $tengonoLaVoce, ?string $capitolo = null, array $tengonoIlCapitolo = [], bool $tornaVoce = false, ?int $minimoSale = null): string
     {
         $premesse = [];
         if ($tengonoLaVoce !== []) {
             $premesse[] = $tornaVoce
                 ? 'il capitolo non torna una voce finché ' . self::chi($tengonoLaVoce, 'il capitolo', false) . ' ' . self::nelPiano($tengonoLaVoce)
-                : self::COSA_NON_SI_CAMBIA . ' della voce non si cambiano finché ' . self::chi($tengonoLaVoce) . ' ' . self::nelPiano($tengonoLaVoce);
+                : ($minimoSale !== null ? self::COSA_NON_SI_CAMBIA_SE_SALE : self::COSA_NON_SI_CAMBIA) . ' della voce non si cambiano finché ' . self::chi($tengonoLaVoce) . ' ' . self::nelPiano($tengonoLaVoce);
         }
         if ($capitolo !== null && $tengonoIlCapitolo !== []) {
             $premesse[] = "la voce non si sposta sotto «{$capitolo}» finché il capitolo è " . self::nelPiano($tengonoIlCapitolo);
         }
 
-        return self::frase('Modifica inibita: ' . implode(', e ', $premesse), array_merge($tengonoLaVoce, $tengonoIlCapitolo), 'modifica la voce', 'la voce resta com\'è');
+        return self::frase('Modifica inibita: ' . implode(', e ', $premesse), array_merge($tengonoLaVoce, $tengonoIlCapitolo), 'modifica la voce', 'la voce resta com\'è')
+            . ($minimoSale !== null ? ' ' . self::fraseDellaVoceCheSale($minimoSale) : '');
     }
 
     /**
@@ -63,6 +74,10 @@ final class BloccoDellaVoce
     public static function rifiutoPerLaVoce(Conto $voce): ?string
     {
         $tengonoLaVoce = Conto::pianiCheBloccanoLaVoce([(int) $voce->id])[(int) $voce->id] ?? [];
+        // Coda 956 (scettico B1): per la tabella, il coefficiente e le percentuali conta solo il piano dell'esercizio in corso. Un piano di un esercizio che
+        // ha la fotografia di questa voce legge le tabelle di quell'anno, e il cambio non lo tocca.
+        $fuori = MillesimiDellEsercizio::pianiFuoriDalBlocco((int) $voce->id, array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce));
+        $tengonoLaVoce = array_values(array_filter($tengonoLaVoce, fn (array $p) => ! in_array((int) $p['id'], $fuori, true)));
 
         return $tengonoLaVoce === [] ? null : self::rifiutoDellaModifica($tengonoLaVoce);
     }
@@ -204,10 +219,12 @@ final class BloccoDellaVoce
      *
      * @param  list<array{id: int, nome: string, capitolo: ?string, movimenti?: list<string>}>  $tengonoLaVoce  `Conto::pianiCheBloccanoLaVoce`
      */
-    public static function dellaScheda(array $tengonoLaVoce): string
+    public static function dellaScheda(array $tengonoLaVoce, ?int $minimoSale = null): string
     {
-        return self::frase(ucfirst(self::COSA_NON_SI_CAMBIA) . ' della voce non si cambiano finché ' . self::chi($tengonoLaVoce) . ' ' . self::nelPiano($tengonoLaVoce),
-            $tengonoLaVoce, 'modifica la voce', 'la voce resta com\'è');
+        $frase = self::frase(ucfirst($minimoSale !== null ? self::COSA_NON_SI_CAMBIA_SE_SALE : self::COSA_NON_SI_CAMBIA) . ' della voce non si cambiano finché '
+            . self::chi($tengonoLaVoce) . ' ' . self::nelPiano($tengonoLaVoce), $tengonoLaVoce, 'modifica la voce', 'la voce resta com\'è');
+
+        return $minimoSale !== null ? $frase . ' ' . self::fraseDellaVoceCheSale($minimoSale) : $frase;
     }
 
     /**
@@ -355,8 +372,12 @@ final class BloccoDellaVoce
         $con = fn (array $tipi) => array_values(array_filter($piani, fn (array $p) => array_intersect($p['movimenti'] ?? [], $tipi) !== []));
         $conMovimenti = $con(['incasso', 'credito']);
         $conPassaggi = $con(['passaggio']);
+        // 1.13.0-beta.3: una quota portata nel nuovo esercizio dalla chiusura si riapre solo annullando l'approvazione: viene prima di tutto il resto.
+        $conRiporto = $con(['riporto']);
+        $testa = $conRiporto === [] ? '' : 'prima va annullata l\'approvazione dell\'esercizio, che ha portato nel nuovo le quote '
+            . (count($conRiporto) === count($piani) ? 'delle rate' : 'delle rate di ' . self::nomi($conRiporto)) . '; poi ';
         if ($conMovimenti === [] && $conPassaggi === []) {
-            return 'prima vanno annullate le emissioni';
+            return $conRiporto === [] ? 'prima vanno annullate le emissioni' : $testa . 'vanno annullate le emissioni';
         }
 
         $movimenti = null;
@@ -376,7 +397,7 @@ final class BloccoDellaVoce
             default => " {$movimenti} e, {$passaggi}",
         };
 
-        return "prima vanno annullati{$cosaAnnullare} (da registrare di nuovo dopo), poi le emissioni"
+        return ($conRiporto === [] ? 'prima ' : $testa) . "vanno annullati{$cosaAnnullare} (da registrare di nuovo dopo), poi le emissioni"
             . ($passaggi === null ? '' : '; se dopo un passaggio sono state emesse altre rate, il suo annullamento chiede di annullare prima quelle');
     }
 

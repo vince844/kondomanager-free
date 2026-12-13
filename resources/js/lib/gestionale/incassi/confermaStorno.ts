@@ -34,6 +34,8 @@ export interface AnteprimaStorno {
     ricevuta?: string | null;
     /** Da quale data vale ognuna delle due nature (1.12.0-beta.3). */
     natura?: DateDelloStorno;
+    /** L'acconto già scalato da una rata (1.13.0-beta.3, decisione 1311): che cosa fa lo storno agli scali, o perché si rifiuta (`blocca`). */
+    scalo?: { frase: string | null; blocca: boolean };
 }
 
 /** Una scelta della natura nella conferma: il valore e la frase che la descrive, con da quando vale. */
@@ -155,5 +157,6 @@ export function confermaDelloStorno(stato: StatoAnteprimaStorno, anteprima: Ante
         return { confermabile: true, avviso: AVVISO_ANTEPRIMA_FALLITA };
     }
 
-    return { confermabile: true, avviso: avvisoDelloStorno(anteprima) };
+    // Lo storno che il server rifiuterebbe (la quota dello scalo è stata portata nel nuovo da una chiusura) non si offre: la frase sta accanto.
+    return { confermabile: anteprima?.scalo?.blocca !== true, avviso: avvisoDelloStorno(anteprima) };
 }

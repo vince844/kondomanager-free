@@ -23,6 +23,10 @@ use Tests\Support\RegistroModifiche\LettoreDelleScritture;
 /** File e metodo => [quante scritture fuori dal lavoro di una chiamata del registro, la ragione]. */
 const GDR_ECCEZIONI = [
     // Dentro un gesto di un altro metodo (la catena di chiamate la dice la ragione).
+    // Il legame con la quota lo scrive la metà dello scalo che porta l'acconto sulla quota (Coda 1078), chiamata dall'emissione e dallo spostamento dell'acconto.
+    'app/Services/Gestionale/ScaloDegliAcconti.php::scriviLaQuota' => [1, 'dentro il gesto di EmissioneRateController::store (lo scalo dell\'acconto) e di SpostaAccontoAction (lo spostamento sulle rate): la scrittura di compensazione si lega alla quota'],
+    'app/Services/Gestionale/ScaloDegliAcconti.php::toglieDallaRata' => [2, 'dentro il gesto di EmissioneRateController::destroy (emissione annullata): lo scalo si toglie con l\'emissione e l\'acconto torna alla persona'],
+    'app/Services/Gestionale/ScaloDegliAcconti.php::toglieDellaPersona' => [3, 'dentro il gesto di StornoIncassoController (storno dell\'incasso di un acconto già scalato): lo scalo si toglie con lo storno e la rata torna da pagare'],
     'app/Services/Gestionale/VerificaDegliIncassi.php::togliQuellaAperta' => [1, 'dentro il gesto di EmissioneRateController::destroy (emissione annullata)'],
     'app/Actions/PianoRate/GenerateRateQuotesAction.php::execute' => [3, 'dentro il gesto di GeneratePianoRateAction::execute (gesto 2): le quote nascono a blocchi'],
     'app/Actions/PianoRate/GenerateRateQuotesAction.php::scriviDettaglio' => [1, 'dentro il gesto di GeneratePianoRateAction::execute (gesto 2)'],
@@ -36,6 +40,7 @@ const GDR_ECCEZIONI = [
     'app/Actions/Subentro/RegistraSubentroAction.php::riassegnaBozze' => [2, 'dentro il gesto di RegistraSubentroAction::execute (gesto 4)'],
     'app/Services/Subentro/VociDaSpostare.php::sposta' => [2, 'dentro il gesto di RegistraSubentroAction::execute (gesto 4)'],
     'app/Services/Gestionale/Esercizi/RegistrazioniDelNuovoPeriodo.php::scrivi' => [2, 'dentro il gesto di AperturaDellEsercizio::apri: le registrazioni e le fatture che passano nel nuovo esercizio, con gli id nel lotto del gesto'],
+    'app/Services/Riparto/LavoriDellOpera.php::scriviLaFine' => [1, 'con il clic di «Chiudi i lavori» o «Riapri i lavori» passa da RegistroModifiche::legame; senza registro solo nell\'anteprima delle cifre, che si annulla'],
     'app/Services/Gestionale/Esercizi/PianiDelNuovoPeriodo.php::sposta' => [1, 'dentro il gesto di AperturaDellEsercizio::apri: i piani rate che passano nel nuovo esercizio, con gli id nel lotto del gesto'],
     'app/Services/Subentro/AccessoriAgliEredi.php::annulla' => [3, 'dentro il gesto di AnnullaPassaggioAction::execute (gesto 4)'],
     'app/Services/Gestionale/ScritturaDiEmissione.php::scrivi' => [1, 'dentro il gesto dell\'emissione (EmissioneRateController::store, gesto 2)'],
@@ -82,7 +87,6 @@ const GDR_ECCEZIONI = [
     'app/Http/Controllers/Eventi/Utenti/EventoController.php::destroy' => [1, 'decisione di Vincenzo del 19/11: l\'agenda personale del condòmino non entra nel registro (decisione 555)'],
     'app/Services/Allegati/AllegatoService.php::completaPuliziaPerCondominio' => [1, 'gli allegati tolti con l\'elemento (decisione 547 (2), rischio 12)'],
     'app/Services/Allegati/AllegatoService.php::completaPuliziaPerElemento' => [1, 'gli allegati tolti con l\'elemento (decisione 547 (2), rischio 12)'],
-    'app/Services/Allegati/AllegatoService.php::completaPuliziaPerUtente' => [1, 'gli allegati tolti con l\'utente (decisione 547 (2), rischio 12)'],
     'app/Services/Gestionale/VersioniDelRendiconto.php::elimina' => [1, 'i PDF che il programma genera, fuori dal tratto (P8): le versioni hanno il loro registro'],
     'app/Services/Gestionale/Debiti/AccordiRientro.php::segnali' => [1, 'campo del programma (`segnali`, P8)'],
     'app/Services/Gestionale/SaldoEsercizioService.php::sincronizzaLucchetti' => [2, 'campi del programma (`is_applicato`, `piano_rate_id`, P8), dentro la generazione del piano'],

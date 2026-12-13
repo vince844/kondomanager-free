@@ -63,6 +63,7 @@ final class EmailFerme
         \App\Notifications\Gestionale\RicevutaIncassoNotification::class => 'Ricevuta',
         \App\Notifications\Gestionale\LetteraNotification::class => 'Lettera',
         \App\Notifications\Gestionale\FoglioConguaglioNotification::class => 'Foglio di conguaglio',
+        \App\Notifications\Gestionale\StampaDelRiportoNotification::class => 'Stampa del riporto',
         \App\Notifications\Gestionale\AvvisoCompensazioneNotification::class => 'Avviso di compensazione',
         \App\Notifications\Assemblee\ConvocazioneDaSpedireNotification::class => 'Promemoria della convocazione da spedire',
         \App\Notifications\Assemblee\PromemoriaDellAssembleaNotification::class => 'Promemoria dell\'assemblea',

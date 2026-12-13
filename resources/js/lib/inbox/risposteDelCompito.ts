@@ -84,6 +84,11 @@ export function testoDelGestoDelCompito(tipo: string, dati?: Record<string, unkn
         return `Ricordamelo il ${giornoItaliano(dati.giorno)}`;
     }
 
+    // «Elimina» dall'agenda su un compito rimandato (Coda 1027): il giorno è quello a cui il compito è tornato.
+    if (tipo === 'rinvio_tolto' && typeof dati?.giorno === 'string') {
+        return `Rinvio tolto: il compito torna al ${giornoItaliano(dati.giorno)}`;
+    }
+
     // «Riaperto»: un compito chiuso torna aperto (Coda 947).
     return ({ fatto: 'Fatto', non_serve: 'Non serve', ricordamelo: 'Ricordamelo', riapri: 'Riaperto' } as Record<string, string>)[tipo] ?? tipo;
 }
@@ -114,7 +119,7 @@ export function fraseDelPromemoriaAParte(tipo: string): string {
     if (tipo === 'email_ferme') return 'Il compito resta al giorno dell\'email ferma più vecchia: il promemoria è un evento a parte, nell\'agenda.';
     if (tipo === 'verifica_pagamento') return 'Il bonifico resta segnalato dal giorno in cui è arrivato: il promemoria è un evento a parte, nell\'agenda.';
 
-    return 'Il compito resta nell\'agenda al suo giorno (la scadenza): il promemoria è un evento a parte.';
+    return 'Il compito tiene il suo giorno (la scadenza): nell\'agenda trovi il promemoria.';
 }
 
 /** Il giorno scelto viene dopo la scadenza: fino a quel giorno il compito non si vede. */

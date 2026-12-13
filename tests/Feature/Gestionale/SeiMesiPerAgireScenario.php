@@ -48,6 +48,8 @@ function smaViaVerdi($test): array
     lcdEmetti($test, $s, range(1, 12), '2026-01-02');
     // L'emissione crea il compito «Verifica incassi» di ogni rata: qui non c'entra, e l'agenda dello scenario parte vuota.
     \App\Models\Evento::where('tipo', \App\Enums\EventoTipo::CONTROLLO_INCASSI->value)->delete();
+    // E i promemoria delle rate, uno per persona e per rata: li scrive l'emissione, quando l'approvazione non li ha ancora scritti (Coda 873).
+    \App\Models\Evento::where('tipo', \App\Enums\EventoTipo::SCADENZA_RATA_CONDOMINO->value)->delete();
     smaSposta($s, 1, '2025-11-05');
     smaSposta($s, 2, '2025-12-05');
     $test->travelTo('2026-05-20 10:00:00');

@@ -7,10 +7,13 @@ namespace App\Services\Gestionale\Ricevute;
 
 use App\Actions\Gestionale\Movimenti\StornoIncassoRateAction;
 use App\Enums\TipoMovimentoContabile;
+use App\Helpers\MoneyHelper;
 use App\Models\Anagrafica;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\RigaScrittura;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\AccontiDellePersone;
+use App\Services\Gestionale\GestioniDellaScrittura;
 use App\Services\Gestionale\Incassi\OrdineImputazione;
 use Illuminate\Support\Facades\DB;
 
@@ -52,6 +55,9 @@ class RicevutaIncasso
     /** Sopra questa somma la ricevuta è «sopra € 77,47» per la finestra e per i filtri: il programma mostra il dato, non dice se il bollo è dovuto. */
     public const SOGLIA_BOLLO_CENTS = 7747;
 
+    /** Il segno delle ricevute con le parole nuove della tabella (1.13.0-beta.3); un contenuto salvato senza il segno si stampa con le parole di prima. */
+    public const FORMA = 2;
+
     private const ETICHETTE_CASSA = [
         'banca'    => 'Conto corrente',
         'contanti' => 'Cassa contanti',
@@ -67,6 +73,7 @@ class RicevutaIncasso
         $incasso->loadMissing([
             'condominio',
             'gestione',
+            ...GestioniDellaScrittura::RELAZIONI,
             'righe.cassa',
             'righe.anagrafica',
             'quotePagate.rata.pianoRate.gestione',
@@ -225,9 +232,16 @@ class RicevutaIncasso
                 'nome' => $rigaCassa->cassa->nome,
                 'tipo' => self::ETICHETTE_CASSA[$rigaCassa->cassa->tipo] ?? ucfirst((string) $rigaCassa->cassa->tipo),
             ] : null,
-            'gestione'        => $incasso->gestione?->nome,
+            // Con il denaro tutto su una gestione, è quella delle righe: l'intestazione la sceglie il programma contando anche il credito, e può essere un'altra.
+            // L'intestazione resta solo per l'incasso senza denaro (tutto coperto dal credito), dove l'elenco è vuoto.
+            'gestione'        => count($gestioniDelVersamento = GestioniDellaScrittura::elenco($incasso)) === 1 ? $gestioniDelVersamento[0]['nome'] : $incasso->gestione?->nome,
+            // Il segno della forma: le ricevute emesse con le parole nuove (la tabella «Le rate pagate…», «Di cui» per gestione) lo portano; una copia
+            // di un originale senza il segno resta com'era, parole comprese (la vista e la finestra guardano questo campo, mai il resto).
+            'forma'           => self::FORMA,
+            // Le gestioni a cui va il versamento, quando sono più d'una (la testa «Di cui»); con una gestione sola resta «Gestione».
+            'gestioni'        => count($gestioniDelVersamento) > 1 ? $gestioniDelVersamento : [],
             // A che cosa va il versamento, con quale criterio (decisione 218, punto 4): una riga, o niente.
-            'imputazione'     => self::fraseImputazione($incasso->imputazione, $incasso->imputazione_nota),
+            'imputazione'     => self::fraseImputazione($incasso->imputazione, $incasso->imputazione_nota, true),
             'quote'           => $righeQuote,
             'totali'          => [
                 'importo'  => array_sum(array_column($righeQuote, 'importo')),
@@ -239,11 +253,36 @@ class RicevutaIncasso
             'crediti'         => $crediti,
             'eccedenza'       => array_sum(array_column($parteInPiu, 'importo')),
             'eccedenze'       => $parteInPiu,
+            // Decisione 1311: il versamento di chi non ha ancora una rata nella gestione è un acconto; la ricevuta lo dice con le parole che usa la pagina.
+            'acconto'         => $this->accontoDell($incasso),
             'compensazioni_escluse' => $escluse,
             // Le persone dell'incasso quando sono più d'una e nessuno ha versato per conto di altri: non c'è una ricevuta sola da fare.
             'piu_persone'     => $piuPersone,
             'sopra_soglia'    => self::sopraSoglia($importoVersato),
         ];
+    }
+
+    /**
+     * L'acconto che l'incasso ha registrato: «Acconto, da scalare dalle rate della gestione …: € 200,00». Null se l'incasso paga rate.
+     *
+     * @return array{importo:int, gestione:string, frase:string}|null
+     */
+    private function accontoDell(ScritturaContabile $incasso): ?array
+    {
+        if ($incasso->quotePagate->isNotEmpty() || ! AccontiDellePersone::eUnAcconto($incasso)) {
+            return null;
+        }
+        $conti = AccontiDellePersone::contiDegliAnticipi((int) $incasso->condominio_id);
+        $righe = $incasso->righe->filter(fn (RigaScrittura $r) => $r->tipo_riga === 'avere' && in_array((int) $r->conto_contabile_id, $conti, true));
+        $importo = (int) $righe->sum('importo');
+        $gestione = (string) ($incasso->gestione?->nome ?? '');
+        // Senza quote nella gestione nessuna rata lo scalerà (Coda 1078): la ricevuta, che va al condòmino, non lo promette.
+        $persona = $righe->first()?->anagrafica_id;
+        $senzaQuote = $persona !== null && $incasso->gestione_id !== null
+            && app(AccontiDellePersone::class)->senzaQuote((int) $incasso->condominio_id, (int) $persona, (int) $incasso->gestione_id);
+
+        return ['importo' => $importo, 'gestione' => $gestione,
+            'frase' => ($senzaQuote ? 'Acconto nella ' : 'Acconto, da scalare dalle rate della ') . \App\Services\Subentro\FrasiObbligati::gestione($gestione) . ': ' . MoneyHelper::format($importo)];
     }
 
     /**
@@ -381,13 +420,14 @@ class RicevutaIncasso
         return array_filter($esito, fn (array $p) => $p['quota'] > 0);
     }
 
-    /** @return array{importo: int, persona: ?string, rata: string, riduce: int, a_credito: int, di_chi_ha_versato: bool} */
+    /** @return array{importo: int, persona: ?string, rata: string, gestione: ?string, riduce: int, a_credito: int, di_chi_ha_versato: bool} */
     private function parteInPiu(int $importo, RataQuote $q, int $riduce, int $aCredito, bool $diChiHaVersato): array
     {
         return [
             'importo'           => $importo,
             'persona'           => $q->anagrafica?->nome,
             'rata'              => $this->nomeRataEPiano($q),
+            'gestione'          => $q->rata?->pianoRate?->gestione?->nome,
             'riduce'            => $riduce,
             'a_credito'         => $aCredito,
             'di_chi_ha_versato' => $diChiHaVersato,
@@ -399,9 +439,20 @@ class RicevutaIncasso
      * dichiarazione di chi ha versato con la sua nota (è sua), la scelta dell'amministratore **senza** la sua nota (può essere interna, come
      * la causale: decisione 202.1), la compensazione. Niente per «fuori ordine» e per gli incassi di prima. Nessuna frase di effetto legale.
      */
-    public static function fraseImputazione(?string $imputazione, ?string $nota): ?string
+    public static function fraseImputazione(?string $imputazione, ?string $nota, bool $paroleNuove = false): ?string
     {
         $nota = trim((string) $nota);
+
+        if ($paroleNuove) {
+            return match ($imputazione) {
+                \App\Services\Gestionale\Incassi\OrdineImputazione::ORDINE_SCADENZE => 'Pagate in ordine di scadenza, dalla più vecchia.',
+                \App\Services\Gestionale\Incassi\OrdineImputazione::INDICATA_DAL_VERSANTE => 'Rate indicate da chi ha versato' . ($nota !== '' ? ": «{$nota}»." : '.'),
+                \App\Services\Gestionale\Incassi\OrdineImputazione::SCELTA_AMMINISTRATORE => 'Rate scelte dall\'amministratore.',
+                \App\Services\Gestionale\Incassi\OrdineImputazione::COMPENSAZIONE => 'Pagate con il credito.',
+                \App\Services\Gestionale\Incassi\OrdineImputazione::ACCORDO_RIENTRO => 'Versamento dell\'accordo di rientro.',
+                default => null,
+            };
+        }
 
         return match ($imputazione) {
             \App\Services\Gestionale\Incassi\OrdineImputazione::ORDINE_SCADENZE => 'Imputazione: secondo l\'ordine delle scadenze.',

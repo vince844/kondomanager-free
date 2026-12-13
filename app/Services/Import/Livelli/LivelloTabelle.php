@@ -234,14 +234,17 @@ final class LivelloTabelle implements LivelloImport
             $ctx->registra(self::CHIAVE, ImportBatchItem::AZIONE_CREATO, $tabella);
             $creati++;
 
-            if ($dati->partecipanti() < count($unita)) {
+            // Le unità vere, non le chiavi: la stessa unità scritta in due file ne ha due, e una tabella intera risultava parziale (Coda 1033).
+            $quante = count(array_unique(array_map(fn ($i) => $i->getKey(), $unita)));
+
+            if ($dati->partecipanti() < $quante) {
                 $avvisi[] = Rilievo::avviso(
                     'tabella.parziale',
                     sprintf(
                         '«%s» riguarda %d unità su %d.',
                         $nome,
                         $dati->partecipanti(),
-                        count($unita),
+                        $quante,
                     ),
                     'Le unità senza valore non vi partecipano: è una tabella parziale, non un '
                     .'dato mancante.',

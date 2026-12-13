@@ -39,3 +39,30 @@ describe('il rendiconto e il riparto votati a parte', () => {
         expect(telefono).toEqual(['1Rendiconto 2025 e stato di riparto · il rendiconto', '1Rendiconto 2025 e stato di riparto · il riparto', '4Portone: Serramenti Marino, € 14.500,00']);
     });
 });
+
+describe('«Approva il 2026 ›» nel punto del rendiconto approvato', () => {
+    const monta = (approva: unknown) => {
+        w = mount(TabellaDelleDelibere, { attachTo: document.body, props: { condominioId: 3, condominioNome: 'Via Roma 12', assembleaId: 9, puoGestire: false,
+            righe: [rigaDelPasso({ delibera_id: 1, oggetto: 'rendiconto', approva_esercizio: approva } as never)] } });
+    };
+
+    test('con l\'esercizio terminato è un collegamento alla pagina; con l\'esercizio approvato è una riga senza collegamento; senza niente non c\'è', async () => {
+        monta({ stato: 'da_approvare', frase: 'Approva il 2026', href: '/admin/gestionale/3/esercizi/5/approva' });
+        await flushPromises();
+        const link = document.body.querySelector('[data-testid="tabella-grande"] [data-testid="approva-esercizio"] a');
+        expect(testo(link)).toBe('Approva il 2026 ›');
+        expect(link!.getAttribute('href')).toBe('/admin/gestionale/3/esercizi/5/approva');
+        expect(testo(document.body.querySelector('[data-testid="approva-esercizio-al-telefono"] a'))).toBe('Approva il 2026 ›');
+        w!.unmount();
+
+        monta({ stato: 'approvato', frase: 'Il 2026 è approvato dal 15/04/2027', href: null });
+        await flushPromises();
+        expect(testo(document.body.querySelector('[data-testid="tabella-grande"] [data-testid="approva-esercizio"]'))).toBe('Il 2026 è approvato dal 15/04/2027');
+        expect(document.body.querySelector('[data-testid="approva-esercizio"] a')).toBeNull();
+        w!.unmount();
+
+        monta(null);
+        await flushPromises();
+        expect(document.body.querySelector('[data-testid="approva-esercizio"]')).toBeNull();
+    });
+});

@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue';
 import { Building2, PlayCircle, Calendar, ChevronRight, ChevronDown, CornerLeftUp, ArrowLeft, BookOpen, Menu } from 'lucide-vue-next';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuPortal } from '@/components/ui/dropdown-menu';
@@ -57,6 +57,12 @@ const props = defineProps<{
   unaFila?: boolean;
 
   /**
+   * I riquadri bassi, di due righe: titolo in minuscolo e una frase breve accanto all'icona. Li chiedono le schede del rendiconto, dove sopra ai riquadri ci sono
+   * già i pulsanti e sotto le schede: il resto lo dice la guida. Le altre pagine non li chiedono e restano come sono.
+   */
+  riquadriBrevi?: boolean;
+
+  /**
    * Con `unaFila`, la fila non va a capo già da `md` e il nome del condominio si accorcia di più sotto `xl` (decisione 574): la dashboard del condominio,
    * dove il nome lungo e i pulsanti stanno su un portatile di 1.000 pixel. Le altre pagine non lo chiedono e restano come sono.
    */
@@ -66,7 +72,7 @@ const props = defineProps<{
   esercizioBreve?: boolean;
 
   /**
-   * Con `unaFila`, la fila comprende anche il percorso, per la pagina del piano rate e per la modifica dell'esercizio: da `xl` non va a capo, nel percorso un nome lungo (oltre 20 caratteri)
+   * Con `unaFila`, la fila comprende anche il percorso, per la pagina del piano rate, la modifica dell'esercizio e le schede del rendiconto: da `xl` non va a capo, nel percorso un nome lungo (oltre 20 caratteri)
    * si accorcia, ma non sotto 9rem, con il nome intero nel `title`, e «indietro» ha il testo solo se la fila ci sta per intero (si misura: il contenitore
    * delle pagine è largo al massimo 80rem, quindi la larghezza dello schermo non basta a saperlo); altrimenti è la sola freccia, con il testo nel `title`.
    * Sotto `xl` i pulsanti vanno a capo. Le altre pagine, la dashboard del condominio compresa, non la chiedono e restano come sono.
@@ -199,6 +205,13 @@ const nomeDellEsercizio = (nome: string | null | undefined, comeOggi: string): s
 };
 const showEsercizioDropdown = computed(() => (props.esercizi?.length ?? 0) > 1);
 const hasBreadcrumbs = computed(() => props.breadcrumbs && props.breadcrumbs.length > 0);
+/**
+ * Con `unaFilaSempre` e il titolo nella riga, senza percorso (la dashboard del condominio): da `xl` il titolo e i pulsanti stanno sulla stessa riga, e quando
+ * non ci stanno va a capo il sottotitolo, non la fila dei pulsanti (12/12/2026: con «Azioni» la fila scendeva sotto il titolo per 30 pixel). Sotto `xl`
+ * la riga va a capo come prima. Le pagine con il percorso restano come sono.
+ */
+const slots = useSlots();
+const titoloInFila = computed(() => !!props.unaFilaSempre && !props.unaFilaColPercorso && !hasBreadcrumbs.value && !slots.breadcrumb);
 const { generatePath } = usePermission();
 const isMobileMenuOpen = ref(false);
 
@@ -234,7 +247,7 @@ function selectEsercizio(esercizioId: number | string) {
 
     <!-- La riga del percorso e dei pulsanti va a capo quando non ci sta (un tablet con «Indietro», il condominio, «Guida» e la dashboard):
          prima i pulsanti uscivano dallo schermo e la pagina scorreva di lato. Quando ci sta, resta com'era. -->
-    <div ref="rigaDellIntestazione" class="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-4" :class="unaFilaColPercorso ? 'xl:flex-nowrap' : ''">
+    <div ref="rigaDellIntestazione" class="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-4" :class="unaFilaColPercorso || titoloInFila ? 'xl:flex-nowrap' : ''">
 
       <div class="min-w-0 max-w-full">
         <slot name="breadcrumb">
@@ -268,7 +281,7 @@ function selectEsercizio(esercizioId: number | string) {
           <h1 v-else class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none break-words">
               {{ pageTitle }}
           </h1>
-          <p v-if="pageSubtitle" class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed max-w-2xl">
+          <p v-if="pageSubtitle" class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed max-w-2xl" :class="titoloInFila ? 'text-balance' : ''">
               {{ pageSubtitle }}
           </p>
         </div>
@@ -414,7 +427,24 @@ function selectEsercizio(esercizioId: number | string) {
     </div>
 
     <div
-      v-if="guides.length > 0"
+      v-if="guides.length > 0 && riquadriBrevi"
+      data-testid="riquadri-brevi"
+      class="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3 px-4 py-3 rounded-xl border border-slate-200/60 bg-slate-50/50 dark:border-slate-800/50 dark:bg-slate-900/20"
+    >
+      <div v-for="(guide, index) in guides" :key="index" class="flex items-start gap-2.5">
+        <div class="p-1 rounded-md border shrink-0" :class="colorStyles[guide.colorVariant] || colorStyles.slate">
+          <component :is="guide.icon" class="w-3.5 h-3.5" />
+        </div>
+        <div class="min-w-0">
+          <div class="text-[13px] font-semibold leading-5 text-slate-900 dark:text-white">{{ guide.title }}</div>
+          <p class="text-xs leading-[1.45] text-slate-600 dark:text-slate-400">{{ guide.description }}</p>
+          <Link v-if="guide.link" :href="guide.link.href" class="text-xs font-semibold text-primary hover:underline">{{ guide.link.label }}</Link>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-else-if="guides.length > 0"
       class="grid grid-cols-1 md:grid-cols-3 gap-6 p-6 rounded-2xl border border-slate-200/60 bg-slate-50/50 dark:border-slate-800/50 dark:bg-slate-900/20"
     >
       <div v-for="(guide, index) in guides" :key="index" class="space-y-3 relative" :class="{ 'md:px-6 md:border-l border-slate-200 dark:border-slate-800': index > 0 }">

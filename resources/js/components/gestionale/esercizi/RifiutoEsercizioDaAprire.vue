@@ -27,7 +27,7 @@ import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { CalendarCheck, CalendarOff, CalendarPlus, FileDown } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
-import { giornoItaliano, oggiLocale } from '@/lib/giorno';
+import { giornoItaliano, oggiDiRoma } from '@/lib/giorno';
 import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import type { EsercizioAperto, FlashDellApertura, PulsanteEsercizioDaAprire } from '@/types/gestionale/esercizi';
 
@@ -56,7 +56,7 @@ const dati = computed<PulsanteEsercizioDaAprire | null>(() => props.pulsante ?? 
 const etichetta = computed(() => (dati.value?.da_aprire ? `Apri il ${dati.value.da_aprire}` : 'Apri il nuovo esercizio'));
 
 /** Prima del giorno dopo la fine dell'in corso l'apertura non si fa (1094): il giorno di oggi è quello di chi usa la pagina. */
-const primaDelGiorno = computed(() => !!dati.value?.dal && oggiLocale() < dati.value.dal.slice(0, 10));
+const primaDelGiorno = computed(() => !!dati.value?.dal && oggiDiRoma() < dati.value.dal.slice(0, 10));
 
 /** La riga verde del ritorno: solo senza un rifiuto nuovo, e non dentro una finestra. */
 const aperto = computed<EsercizioAperto | null>(() => {

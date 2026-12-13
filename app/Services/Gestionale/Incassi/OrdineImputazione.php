@@ -142,7 +142,8 @@ final class OrdineImputazione
      *   lo manda il modulo): contato, sarebbe una parte «in più» davanti alla prima rata aperta dell'erede, e l'incasso «fuori ordine».
      * - `ordine_scadenze`: ogni rata che riceve **denaro** (la parte che il credito non copre, come la dice il pianificatore) ha davanti
      *   nell'ordine solo rate che l'incasso salda, col denaro o col credito; e la parte in più che diventa credito non lascia rate
-     *   aperte dopo nell'ordine.
+     *   aperte dopo nell'ordine. Le rate con la stessa scadenza (e lo stesso posto) stanno alla pari: il denaro diviso fra loro in proporzione al
+     *   residuo, al centesimo con i resti più grandi come lo calcola la pagina («Dividi in proporzione»), segue l'ordine; ogni altra divisione no.
      * - `fuori_ordine` altrimenti, con la rata più vecchia che resta aperta dopo l'incasso e se a scostarsi è la parte in più.
      * - Con un accordo di rientro in corso l'ordine è la parte delle rate **fuori** dall'accordo; con `$versamentoAccordo` prima la parte **dentro**
      *   l'accordo e poi quella fuori, e l'esito che segue l'ordine è `accordo_rientro`. Senza la scelta, denaro sulla parte coperta è fuori ordine
@@ -197,26 +198,47 @@ final class OrdineImputazione
             $parti[] = ['fuori', $fuoriParte, $c - $suDentro];
             foreach ($parti as [$fase, $perimetro, $sopra]) {
                 if ($perimetro > 0) {
+                    // Il gruppo: le rate che l'ordine mette alla pari, cioè la stessa fase, la stessa scadenza e lo stesso posto a pari scadenza (la rata 0, le
+                    // emesse, le bozze; gli accessori già scaduti stanno a parte, in testa a tutto). Dividere un versamento in proporzione fra loro non è uno scostamento dall'ordine: l'art. 1193, secondo comma, c.c. dice che
+                    // quando i debiti sono uguali sotto ogni aspetto l'imputazione si fa proporzionalmente a ciascuno.
+                    $gruppo = $fase . '|' . (self::inTesta($r['accessorio'], $r['scadenza']) ? 'testa' : 'rate') . '|' . $r['scadenza'] . '|' . ($r['numero_rata'] === 0 ? 0 : ($r['emessa'] ? 1 : 2));
                     $fila[$fase === 'dentro' ? 0 : 1][] = ['rata' => $r, 'fase' => $fase, 'perimetro' => $perimetro, 'coperto' => $sopra,
-                        'denaro' => $sopra > 0 && ($denaro[$r['rata_id']] ?? 0) > 0];
+                        'denaro' => $sopra > 0 && ($denaro[$r['rata_id']] ?? 0) > 0, 'gruppo' => $gruppo];
                 }
             }
         }
         $fila = [...($fila[0] ?? []), ...($fila[1] ?? [])];
 
+        // Un gruppo di rate alla pari divide il denaro «in ordine» solo se lo divide in proporzione al residuo (la divisione di serie, una rata dopo l'altra,
+        // non lascia denaro dopo una rata aperta). Ogni altra divisione, anche fra rate con la stessa scadenza, è uno scostamento come prima.
+        $coperti = [];
+        $perimetri = [];
+        foreach ($fila as $voce) {
+            $coperti[$voce['gruppo']][] = min($voce['coperto'], $voce['perimetro']);
+            $perimetri[$voce['gruppo']][] = $voce['perimetro'];
+        }
+        $proporzionali = [];
+        foreach ($coperti as $gruppo => $parti) {
+            $proporzionali[$gruppo] = $parti === self::ripartisciInProporzione(array_sum($parti), $perimetri[$gruppo]);
+        }
+
         // La prima parte che l'incasso lascia aperta, e se dopo di lei qualcosa riceve denaro.
         $primaAperta = null;
+        $gruppoAperto = null;
         $faseAperta = null;
         $denaroDopo = false;
         $denaroFuori = false;
         foreach ($fila as $voce) {
             $r = $voce['rata'];
             $resta = $voce['perimetro'] - min($voce['coperto'], $voce['perimetro']);
-            if ($primaAperta !== null && $voce['denaro']) {
+            // Denaro «dopo» la prima parte lasciata aperta: non lo è se sta nello stesso gruppo e il gruppo è diviso in proporzione (la divisione di serie
+            // non lascia denaro dopo una parte aperta).
+            if ($primaAperta !== null && $voce['denaro'] && ($voce['gruppo'] !== $gruppoAperto || ! $proporzionali[$voce['gruppo']])) {
                 $denaroDopo = true;
                 $denaroFuori = $denaroFuori || $voce['fase'] === 'fuori';
             }
             if ($primaAperta === null && $resta > 0) {
+                $gruppoAperto = $voce['gruppo'];
                 $faseAperta = $voce['fase'];
                 $primaAperta = ['rata_id' => $r['rata_id'], 'numero_rata' => $r['numero_rata'], 'descrizione' => $r['descrizione'], 'scadenza' => $r['scadenza'],
                     'emessa' => $r['emessa'], 'gestione' => $r['gestione'], 'unita' => $r['unita'], 'resta' => $resta];
@@ -266,6 +288,41 @@ final class OrdineImputazione
             MoneyHelper::toCents($validated['importo_totale']),
             filter_var($validated['versamento_accordo'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
+    }
+
+    /**
+     * Divide `$totale` in parti intere proporzionali ai `$pesi`: a ognuno la sua parte intera, e i centesimi che avanzano ai resti più grandi, a parità al primo
+     * della fila. È lo stesso conto della pagina (`ripartisciConResti` in `incassoPiuGestioni.ts`). Gli importi sono centesimi di un condominio, e il prodotto
+     * di due resta nei numeri interi.
+     *
+     * @param  list<int>  $pesi
+     * @return list<int>
+     */
+    public static function ripartisciInProporzione(int $totale, array $pesi): array
+    {
+        $somma = array_sum($pesi);
+        if ($totale <= 0 || $somma <= 0) {
+            return array_map(fn () => 0, $pesi);
+        }
+
+        $parti = [];
+        $resti = [];
+        foreach ($pesi as $i => $peso) {
+            $parti[$i] = intdiv($totale * $peso, $somma);
+            $resti[$i] = ($totale * $peso) % $somma;
+        }
+        $avanzo = $totale - array_sum($parti);
+        $ordine = array_keys($resti);
+        usort($ordine, fn ($a, $b) => [$resti[$b], $a] <=> [$resti[$a], $b]);
+        foreach ($ordine as $i) {
+            if ($avanzo <= 0) {
+                break;
+            }
+            $parti[$i]++;
+            $avanzo--;
+        }
+
+        return $parti;
     }
 
     /** Come la pagina dell'incasso dice l'imputazione; per gli incassi di prima, che non l'hanno, lo dice. */

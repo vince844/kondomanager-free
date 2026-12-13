@@ -148,13 +148,15 @@ defineEmits(['update:open']);
                             </p>
 
                             <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Quando è bloccato</h4>
-                            <p>È <strong>bloccato</strong> in tre casi:</p>
+                            <p>È <strong>bloccato</strong> in questi casi:</p>
                             <ul class="ml-5 mt-1 list-disc space-y-1">
                                 <li>se qualche rata è già a giornale;</li>
                                 <li>se su una sua quota c'è un incasso, un credito usato o un rimborso, anche su una rata in bozza;</li>
                                 <li>se un <strong>passaggio di titolarità</strong> ha preso il piano nel suo conguaglio o lo tiene fermo
                                 (una successione o una fine locazione con il conguaglio non scritto), perché ricalcolarlo rifarebbe per
-                                giorni ciò che il conguaglio ha già regolato, o la posizione che il passaggio ha lasciato com'era.</li>
+                                giorni ciò che il conguaglio ha già regolato, o la posizione che il passaggio ha lasciato com'era;</li>
+                                <li>se la <strong>chiusura dell'esercizio</strong> ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l'approvazione» o «Rifai le scelte»;</li>
+                                <li>se il piano è nel conguaglio di un'<strong>opera</strong> già portato nel nuovo esercizio: le sue quote non cambiano più, ma il piano si emette e si incassa.</li>
                             </ul>
                             <p class="mt-3">Il messaggio dice quale, e la strada. Per un passaggio:</p>
                             <ol class="mt-2 space-y-2">
@@ -424,13 +426,24 @@ defineEmits(['update:open']);
                                         { si: false, rata: 'Rata vuota, o con il credito già usato o rimborsato per intero', come: 'Non ha niente da portare.' },
                                         { si: false, rata: 'Solo quote a credito o a zero senza il dettaglio del calcolo', come: 'Piani di prima della 1.8.0: vedi sotto.' },
                                         { si: false, rata: 'Rata «emessa» senza scritture', come: 'L\'ha presa così un passaggio registrato con una versione di prima.' },
+                                        { si: false, rata: 'Quota riportata dalla chiusura dell\'esercizio', come: 'Il suo importo è già nel conguaglio o nel saldo del nuovo esercizio. Una rata fatta solo di quote riportate non si emette e resta com\'è.' },
                                     ]" :key="r.rata" class="flex gap-3 border-b border-slate-100 p-3 last:border-b-0 dark:border-slate-800">
                                     <span class="mt-0.5 inline-flex h-5 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold"
                                           :class="r.si ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'">{{ r.si ? 'Sì' : 'No' }}</span>
                                     <div><p class="font-medium text-slate-900 dark:text-slate-100">{{ r.rata }}</p><p class="text-xs text-slate-600 dark:text-slate-400">{{ r.come }}</p></div>
                                 </div>
                             </div>
-                            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Non vanno a giornale solo le rate dei tre casi con «No», e l'esito dell'emissione dice perché.</p>
+                            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Non vanno a giornale le rate e le quote dei casi con «No», e l'esito dell'emissione dice perché.</p>
+                        </section>
+
+                        <section>
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">L'acconto, scalato all'emissione</h3>
+                            <ul class="ml-5 list-disc space-y-1.5">
+                                <li><strong>Che cosa mostra:</strong> se fra le persone delle rate scelte qualcuno ha un acconto, la finestra «Emetti» lo dice: «2 persone hanno un acconto, € 270,00 in tutto: lo scalo dalle loro rate?», con una riga per persona.</li>
+                                <li><strong>Di serie è spuntato:</strong> chi ha versato in anticipo si aspetta di trovarlo scalato. Togli la casella di chi non deve.</li>
+                                <li><strong>Che cosa scrive:</strong> una compensazione con la data dell'emissione. Rossi ha € 120,00 di acconto e la rata chiede € 400,00: restano € 280,00 da pagare.</li>
+                                <li><strong>Come si annulla:</strong> annullando l'emissione; lo scalo non la blocca, e l'acconto torna alla persona.</li>
+                            </ul>
                         </section>
 
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
@@ -479,9 +492,11 @@ defineEmits(['update:open']);
                                 <strong>si blocca se su quella rata ci sono incassi</strong>, o un credito già usato in
                                 compensazione (anche per pagare un'altra rata) o rimborsato: va prima stornato quel movimento.
                             </p>
-                            <p class="mt-2">
-                                Senza un esercizio in corso l'emissione non si annulla, come non si emette.
-                            </p>
+                            <ul class="mt-2 ml-5 list-disc space-y-1">
+                                <li>Senza un esercizio in corso l'emissione non si annulla, come non si emette.</li>
+                                <li>Una rata con una quota riportata dalla chiusura dell'esercizio non si annulla: si annulla prima l'approvazione dell'esercizio.</li>
+                                <li>Un acconto scalato all'emissione non blocca: annullata l'emissione, torna alla persona.</li>
+                            </ul>
                             <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
                                 <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
                                     <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100">Un <strong>passaggio di titolarità</strong>, registrato da una versione più vecchia, che ha preso il piano nel conguaglio dopo l'emissione</p>
@@ -521,7 +536,7 @@ defineEmits(['update:open']);
                                 <li><strong>Crediti (Anticipi)</strong> — vedi la scheda «Colori e crediti»:
                                     somma sia i saldi iniziali negativi sia gli strapagamenti.</li>
                                 <li><strong>Saldo Netto</strong> — quanto resta dovuto (rosso) o quanto il
-                                    condominio deve ai condòmini nel complesso (blu), al netto di tutto.</li>
+                                    condominio deve ai condòmini nel complesso (blu), al netto di tutto. Toglie anche ciò che la chiusura ha portato nel nuovo esercizio, e lo dice sotto: «€ 300,00 portati nel nuovo esercizio».</li>
                             </ul>
                         </section>
                     </TabsContent>
@@ -554,6 +569,10 @@ defineEmits(['update:open']);
                                 <li class="flex items-start gap-2.5">
                                     <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-gray-200 bg-gray-50 text-gray-400"><Ban class="h-3 w-3" /></span>
                                     <span><strong class="text-slate-800 dark:text-slate-100">Annullata</strong> — l'emissione è stata annullata, la rata non conta più.</span>
+                                </li>
+                                <li class="flex items-start gap-2.5">
+                                    <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-sky-200 bg-sky-50 text-sky-700"><ArrowRightLeft class="h-3 w-3" /></span>
+                                    <span><strong class="text-slate-800 dark:text-slate-100">Riportata</strong> — la chiusura dell'esercizio l'ha portata nel nuovo: «riportata nel 2027», o «€ 100,00 pagati, € 200,00 riportati nel 2027». Nella riga della persona, «Riportato» al posto di «Ok».</span>
                                 </li>
                             </ul>
                         </section>
@@ -677,6 +696,19 @@ defineEmits(['update:open']);
                                 <li>Non si sposta in un esercizio dove un altro piano chiede già le stesse voci per intero: il menu lo dice accanto all'esercizio, con la voce e quanto resta.</li>
                                 <li>Dopo lo spostamento ricalcola il piano: il ricalcolo toglie il già versato dell'esercizio nuovo.</li>
                                 <li>Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.</li>
+                            </ul>
+                        </section>
+
+                        <section data-testid="guida-ridividi-con-il-preventivo">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Ridividi con il preventivo 2026»</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li>Compare sotto «Esercizio del piano» quando le rate sono tutte nel nuovo anno, ma il piano è rimasto in quello vecchio e un capitolo si divide in modo diverso con il preventivo del nuovo.</li>
+                                <li>Il riquadro dice le cifre di oggi e quelle del preventivo; la finestra mostra le sottovoci e, per condòmino, il piano intero prima e dopo.</li>
+                                <li>Un solo gesto, «Ridividi e porta nel 2026»: il piano passa nel nuovo esercizio e le rate si ricalcolano. Il totale del piano non cambia, cambia chi paga quanto.</li>
+                                <li>Solo senza rate emesse e senza incassi: il server rifiuta altrimenti. Il perché, se lo scrivi, resta nella storia del piano con le cifre di prima e di dopo.</li>
+                                <li>Un acconto versato «in anticipo, per il 2027» non si scala da questo piano finché è nell'anno vecchio: si propone allo scalo dopo la ridivisione, quando il piano è del 2027.</li>
+                                <li>Il piano che ha saldi senza il suo nome, passaggi, crediti residui o voci tecniche non si ridivide, e nemmeno quello di una stagione del riscaldamento che continua nel nuovo anno o il conguaglio di un'opera già portato: il riquadro non compare e, come all'apertura, il piano resta dov'è.</li>
+                                <li>Un caso: «Manutenzione» di € 1.000,00 è diviso fra Ascensorino € 600,00 e Cancello € 400,00. Con il preventivo 2026 sono € 500,00 e € 500,00: Rossi passa da € 440,00 a € 400,00 e Verdi da € 560,00 a € 600,00.</li>
                             </ul>
                         </section>
 

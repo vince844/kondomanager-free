@@ -52,9 +52,14 @@ Schedule::call(function () {
 // ============================================================================
 // 3. CONTROLLO AGGIORNAMENTI IP CRON-JOB.ORG
 // ============================================================================
+// Coda 1007 (1.13.0-beta.3): la richiesta a cron-job.org serve solo al webhook del cron esterno, che risponde solo con il cron esterno acceso
+// (`CheckExternalCron`) e dove il pianificatore non lo gestisce chi ospita l'installazione. Altrove non parte: è una richiesta verso l'esterno che il
+// programma faceva ogni giorno senza motivo. Prima dell'installazione la tabella delle impostazioni non c'è, e la richiesta non parte.
 Schedule::call(function () {
     Artisan::call('cronjob:update-ips');
-})->name('update-cron-ips')->dailyAt('05:00')->withoutOverlapping(); 
+})->name('update-cron-ips')->dailyAt('05:00')->withoutOverlapping()
+    ->when(fn () => ! (bool) config('kondomanager.pianificatore_dell_installazione', false)
+        && (bool) rescue(fn () => app(\App\Settings\GeneralSettings::class)->external_cron_enabled, false, false));
 
 // ============================================================================
 // 4. WORKER PER HOSTING CONDIVISI (Logica "Svuota e Spegni")

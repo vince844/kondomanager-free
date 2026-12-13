@@ -42,7 +42,8 @@ class PianoStraordinarioController extends Controller
             'gestione_nome' => ['required', 'string', 'max:255'],
             'esercizio_id' => ['required', 'integer'],
             'data_inizio' => ['required', 'date_format:Y-m-d'],
-            'data_fine' => ['required', 'date_format:Y-m-d', 'after_or_equal:data_inizio'],
+            // Coda 1037: la fine si può lasciare vuota, e i lavori restano in corso finché non si chiudono.
+            'data_fine' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:data_inizio'],
             'voce_nome' => ['required', 'string', 'max:255'],
             'importo' => ['required', 'string', 'max:30', 'regex:/^[0-9.,\s€]*$/u'],
             'tabella_id' => ['required', 'integer'],

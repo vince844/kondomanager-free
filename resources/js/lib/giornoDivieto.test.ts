@@ -10,7 +10,7 @@ import { describe, expect, test } from 'vitest';
  * Il giorno di oggi, nel browser, non si ricava dall'ora di Greenwich (1.12.0-beta.3, decisione 217, D5). `new Date().toISOString()` tagliato
  * ai primi dieci caratteri, o diviso alla «T», dà il giorno UTC: fra le 00:00 e le 02:00 di Roma è ancora ieri, e una data proposta in un modulo
  * (l'incasso, l'emissione di una rata, una fattura) nasceva nel giorno prima, o nell'anno prima il 01/01. `toJSON()` è lo stesso giorno.
- * Le date si fanno con `resources/js/lib/giorno.ts` (`oggiLocale`, `piuGiorni`, `giornoDelCalendario`, `giornoItaliano`).
+ * Le date si fanno con `resources/js/lib/giorno.ts` (`oggiDiRoma`, `piuGiorni`, `giornoDelCalendario`, `giornoItaliano`).
  *
  * Questo test fallisce se uno dei modi vecchi torna in un file `.vue` o `.ts` fuori dai test. Le esenzioni sono scritte qui sotto, con il perché.
  */

@@ -12,6 +12,8 @@ use App\Exceptions\Gestionale\CreditoInsufficienteException;
 use App\Exceptions\Gestionale\CreditoFraGestioniDaScegliereException;
 use App\Exceptions\Gestionale\CreditoNonPiuDisponibileException;
 use App\Exceptions\Gestionale\GestioneIncassoDaScegliereException;
+use App\Exceptions\Gestionale\GestioneParteInPiuDaScegliereException;
+use App\Exceptions\Gestionale\GestioneParteInPiuNonValidaException;
 use App\Exceptions\Gestionale\DebitoNonDelPaganteException;
 use App\Exceptions\Gestionale\ParteInPiuSenzaRateException;
 use App\Exceptions\Gestionale\RataDellaParteInPiuDaScegliereException;
@@ -212,6 +214,33 @@ class StoreIncassoRateAction
         return (int) $prima->id;
     }
 
+    /**
+     * La gestione che intesta l'incasso quando l'amministratore non ha scelto il filtro: quella che riceve di più, in centesimi (il denaro e la parte
+     * coperta dal credito, cioè le righe a importo positivo); a parità l'ordinaria, poi la gestione con l'id più basso. La regola è una sola: la pagina
+     * la ripete (`resources/js/lib/gestionale/incassi/incassoPiuGestioni.ts`) per proporre la rata della parte in più.
+     *
+     * @param  array<int, int>  $centesimiPerGestione  per id di gestione, quanto riceve
+     * @param  array<int, string|null>  $tipi  per id di gestione, il tipo («ordinaria», «straordinaria»...)
+     */
+    public static function gestioneDellIntestazione(array $centesimiPerGestione, array $tipi): ?int
+    {
+        if ($centesimiPerGestione === []) {
+            return null;
+        }
+
+        $ids = array_keys($centesimiPerGestione);
+        usort($ids, fn ($a, $b) => [-$centesimiPerGestione[$a], ($tipi[$a] ?? null) === 'ordinaria' ? 0 : 1, (int) $a]
+            <=> [-$centesimiPerGestione[$b], ($tipi[$b] ?? null) === 'ordinaria' ? 0 : 1, (int) $b]);
+
+        return (int) $ids[0];
+    }
+
+    /** La quota più grande del pagante su una rata (le sue unità sono più d'una: il motore paga la più grande per prima). */
+    private function quotaPiuGrandeDelPagante(int $rataId, int $paganteId): ?RataQuote
+    {
+        return RataQuote::where('rata_id', $rataId)->where('anagrafica_id', $paganteId)->where('importo', '>', 0)->orderByDesc('importo')->first();
+    }
+
     private static function perimetroDelPagante(int $condominioId, int $paganteId, bool $versamentoAccordo): \Closure
     {
         $parti = app(\App\Services\Gestionale\Debiti\AccordiRientro::class)->partiInCorso($condominioId, [$paganteId], \App\Helpers\DateHelper::oggiUtente())[$paganteId] ?? [];
@@ -311,8 +340,8 @@ class StoreIncassoRateAction
         // adesso, **prima** dei soldi versati («Si usa adesso»), o resta suo («Resta a X»: prima i soldi, il credito solo
         // sullo scoperto — il motore di sempre). Senza «Versato da» l'ordine è sempre quello di sempre (`pianoDelCredito`).
 
-        // La gestione di ogni riga, per le decisioni 30.11 e 30.12. Si legge una volta, prima della transazione.
-        $quoteRighe = RataQuote::with('rata.pianoRate.gestione:id,nome')
+        // La gestione di ogni riga, per il credito fra gestioni (30.11) e per l'intestazione dell'incasso. Si legge una volta, prima della transazione.
+        $quoteRighe = RataQuote::with('rata.pianoRate.gestione:id,nome,tipo')
             ->whereIn('id', collect($validated['dettaglio_pagamenti'])->pluck('rata_id'))
             ->get()
             ->keyBy('id');
@@ -330,13 +359,11 @@ class StoreIncassoRateAction
         }
         $nomiGestioni = fn ($ids) => collect($ids)->map(fn ($g) => $quoteRighe->first(fn ($q) => $q->rata?->pianoRate?->gestione_id === $g)?->rata?->pianoRate?->gestione?->nome ?? "gestione #{$g}")->unique()->values()->all();
 
-        // Decisione 30.12: la gestione dell'incasso. Con il filtro «Gestione» il modulo la manda; senza, se le rate che
-        // l'incasso paga — col denaro o coperte dal credito: sono le righe a importo positivo — sono di una gestione sola
-        // è quella, se sono di più gestioni la sceglie l'amministratore. Contano anche le rate coperte dal credito perché
-        // la gestione intesta tutte e due le scritture, l'incasso e la compensazione (SCRITTURA 2): leggere solo le rate
-        // del denaro intesterebbe la compensazione in silenzio (reperto T4 del terzo giro). Prima si prendeva la gestione
-        // della quota con l'id più basso — un criterio casuale, diverso da quello che il modulo mostrava (reperto S2 del
-        // rigiro della Fase 1-bis).
+        // La gestione dell'incasso, che intesta la scrittura dell'incasso e la compensazione. Con il filtro «Gestione» il modulo la manda, e deve essere una
+        // di quelle delle rate pagate. Senza, la sceglie il programma, e non si chiede niente: vale la gestione che riceve di più, col denaro e con la parte
+        // coperta dal credito (le righe a importo positivo, in centesimi); a parità l'ordinaria, poi la gestione con l'id più basso (`gestioneDellIntestazione`).
+        // Non resta mai vuota: il saldo per gestione, i debiti e le scritture di chiusura la leggono per le righe che non hanno una rata. Quanto va a ogni
+        // gestione lo dicono le righe, che portano la loro rata: il registro e l'estratto conto lo leggono da lì.
         // Decisione 529: il debito ereditato che l'erede versa, letto prima della transazione: per ogni successione chiesta, le righe ancora aperte e non in un
         // piano (`VersamentoDegliEredi::apertiDi`), al più la sua parte. Le sue gestioni contano come quelle delle rate pagate.
         $versamentoDegliEredi = app(\App\Services\Gestionale\Accessori\VersamentoDegliEredi::class);
@@ -367,13 +394,30 @@ class StoreIncassoRateAction
 
         $gestioniRighe = collect($pagamentiOrdinari)->map($gestioneDi)->merge(array_map(fn ($x) => (int) $x[0]['gestione_id'], $ereditatoDaScrivere))->filter()->unique()->values();
         $gestioneId = ! empty($validated['gestione_id']) ? (int) $validated['gestione_id'] : null;
-        if ($gestioneId === null && $gestioniRighe->count() > 1) {
+        if ($gestioneId !== null && $gestioniRighe->isNotEmpty() && ! $gestioniRighe->contains($gestioneId)) {
             throw new GestioneIncassoDaScegliereException($nomiGestioni($gestioniRighe));
         }
-        if ($gestioneId !== null && $gestioniRighe->isNotEmpty() && ! $gestioniRighe->contains($gestioneId)) {
-            throw new GestioneIncassoDaScegliereException($nomiGestioni($gestioniRighe), sceltaFuori: true);
+        // La parte in più senza «Versato da»: la gestione su cui va, se l'amministratore l'ha scelta. Resta credito del pagante su una sua quota che l'incasso
+        // ha pagato, quindi vale solo una gestione delle sue rate pagate: quella del debito ereditato (che non ha una sua rata dove far nascere il credito) e una
+        // gestione che l'incasso non paga non valgono, e non si scrive niente.
+        $gestioneParteInPiuId = ! empty($validated['gestione_parte_in_piu_id']) ? (int) $validated['gestione_parte_in_piu_id'] : null;
+        $gestioniRatePagante = collect($pagamentiOrdinari)->map($gestioneDi)->filter()->unique()->values();
+        if ($gestioneParteInPiuId !== null && ! $gestioniRatePagante->contains($gestioneParteInPiuId)) {
+            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante));
         }
-        $gestioneId ??= $gestioniRighe->first();
+        if ($gestioneId === null && $gestioniRighe->isNotEmpty()) {
+            $centesimiPerGestione = [];
+            foreach ($pagamentiOrdinari as $p) {
+                if (($g = $gestioneDi($p)) !== null) {
+                    $centesimiPerGestione[(int) $g] = ($centesimiPerGestione[(int) $g] ?? 0) + MoneyHelper::toCents($p['importo']);
+                }
+            }
+            foreach ($ereditatoDaScrivere as [$voce, $y]) {
+                $centesimiPerGestione[(int) $voce['gestione_id']] = ($centesimiPerGestione[(int) $voce['gestione_id']] ?? 0) + $y;
+            }
+            $tipi = \App\Models\Gestione::whereIn('id', array_keys($centesimiPerGestione))->pluck('tipo', 'id')->all();
+            $gestioneId = self::gestioneDellIntestazione($centesimiPerGestione, $tipi);
+        }
 
         // Decisione 529: un versamento in denaro sulle rate del defunto, sulle unità di una successione con l'arretrato agli eredi non ancora in un piano. Il
         // debito non è più suo: il programma chiede se copre quello degli eredi (`agli_eredi`), e decide l'amministratore.
@@ -456,7 +500,12 @@ class StoreIncassoRateAction
             $paganteId,
             $versatoDaId,
             $piano,
-            $gestioneId
+            $gestioneId,
+            $gestioniRighe,
+            $gestioneParteInPiuId,
+            $quoteRighe,
+            $nomiGestioni,
+            $gestioniRatePagante
         ) {
             $nomePagante   = Anagrafica::find($paganteId)->nome;
             $nomeVersatoDa = $versatoDaId !== null ? Anagrafica::find($versatoDaId)->nome : null;
@@ -483,7 +532,7 @@ class StoreIncassoRateAction
                                 ->whereNull('deleted_at')
                                 ->first();
 
-            // La gestione è stata stabilita prima della transazione (30.12); senza nessuna riga a importo positivo (solo
+            // La gestione è stata stabilita prima della transazione (il filtro, o quella che riceve di più); senza nessuna riga a importo positivo (solo
             // parte in più, o rate senza gestione), quella che `gestioneSenzaRighe` sceglie con una regola scritta.
             if (!$gestioneId) {
                 $gestioneId = self::gestioneSenzaRighe($esercizio, (string) $validated['data_pagamento']);
@@ -528,6 +577,8 @@ class StoreIncassoRateAction
             // Quota di appoggio per l'eventuale eccedenza: l'ultima quota del
             // pagante toccata dall'incasso (vedi blocco eccedenza più sotto).
             $quotaPerEccedenza = null;
+            // L'ultima quota toccata in ogni gestione: dove va la parte in più quando l'amministratore sceglie la gestione.
+            $ultimaQuotaPerGestione = [];
             $ultimaQuotaFaro   = null;
             $versatoAlDebitoCents = 0;
 
@@ -595,6 +646,9 @@ class StoreIncassoRateAction
                         $quota->ricalcolaStato();
 
                         $quotaPerEccedenza = $quota;
+                        if (($gestioneDellaQuota = $quota->rata?->pianoRate?->gestione_id) !== null) {
+                            $ultimaQuotaPerGestione[(int) $gestioneDellaQuota] = $quota;
+                        }
 
                         $importoDaDistribuireCents -= $importoDaVersareQui;
                         $budgetCashCents -= $importoDaVersareQui;
@@ -655,21 +709,36 @@ class StoreIncassoRateAction
                         ? "Anticipo / Eccedenza, dal versamento per conto di {$nomePagante}"
                         : 'Anticipo / Eccedenza';
 
-                    // In un'altra gestione ci si arriva solo scegliendo la rata: la riga lo dice, come la compensazione
-                    // fra gestioni dice di essere stata confermata.
+                    // In una gestione che l'incasso non paga ci si arriva solo scegliendo la rata: la riga lo dice, come la compensazione
+                    // fra gestioni dice di essere stata confermata. In una delle gestioni pagate, anche se non è quella che intesta l'incasso, è il
+                    // risultato di un incasso che le paga tutte, e la nota non c'è.
                     $gestioneAccredito = $quotaAccredito->rata?->pianoRate?->gestione;
-                    if ($gestioneAccredito && (int) $gestioneAccredito->id !== (int) $gestioneId) {
+                    $gestioniDelPagamento = $gestioniRighe->isNotEmpty() ? $gestioniRighe : collect([(int) $gestioneId]);
+                    if ($gestioneAccredito && ! $gestioniDelPagamento->contains((int) $gestioneAccredito->id)) {
                         $noteEccedenza .= ' — ' . FrasiObbligati::gestione($gestioneAccredito->nome) . ", scelta dall'amministratore";
                     }
                 } else {
-                    $quotaAccredito = $quotaPerEccedenza;
+                    // Senza «Versato da» la parte in più va sull'ultima quota del pagante toccata nella gestione scelta (`gestione_parte_in_piu_id`);
+                    // con una gestione sola, sull'ultima quota toccata. La scelta o va lì o è un errore: mai un ripiego su un'altra gestione.
+                    if ($gestioneParteInPiuId !== null) {
+                        $quotaAccredito = $ultimaQuotaPerGestione[$gestioneParteInPiuId] ?? null;
 
-                    if (!$quotaAccredito && $ultimaQuotaFaro) {
-                        $quotaAccredito = RataQuote::where('rata_id', $ultimaQuotaFaro->rata_id)
-                            ->where('anagrafica_id', $validated['pagante_id'])
-                            ->where('importo', '>', 0)
-                            ->orderByDesc('importo')
-                            ->first();
+                        // Se del denaro avanza, ogni riga ne ha ricevuto: una gestione scelta senza una quota toccata non si presenta, e se succedesse l'incasso si ferma.
+                        if (! $quotaAccredito) {
+                            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante));
+                        }
+                    } else {
+                        // Con le rate di più gestioni la gestione della parte in più la sceglie l'amministratore (decisione 1317 (2)): la pagina
+                        // fa la domanda e manda la scelta, e il server non sceglie al suo posto. Senza (una richiesta che non viene dalla pagina, o
+                        // una pagina che non ha visto la parte in più) l'incasso si ferma, e la transazione non lascia niente (lente «decide», R1).
+                        if (count($ultimaQuotaPerGestione) > 1) {
+                            throw new GestioneParteInPiuDaScegliereException($eccedenzaCassaCents, $nomiGestioni(collect(array_keys($ultimaQuotaPerGestione))->sort()->values()));
+                        }
+                        $quotaAccredito = $quotaPerEccedenza;
+
+                        if (! $quotaAccredito && $ultimaQuotaFaro) {
+                            $quotaAccredito = $this->quotaPiuGrandeDelPagante((int) $ultimaQuotaFaro->rata_id, (int) $validated['pagante_id']);
+                        }
                     }
                 }
 
@@ -1003,6 +1072,9 @@ class StoreIncassoRateAction
             ->when($quotaFaro->immobile_id, fn ($q) => $q->where('immobile_id', $quotaFaro->immobile_id))
             ->orderBy('id')->get();
 
+        // La rata del pagante portata nel nuovo esercizio dalla chiusura (1.13.0-beta.3): la frase lo dice, invece di «non deve più niente».
+        $riportata = RataQuote::with('chiusura.nuovoEsercizio')->where('rata_id', $quotaFaro->rata_id)->where('anagrafica_id', $paganteId)->whereNotNull('chiusura_id')->first();
+
         return new \App\Exceptions\Gestionale\IncassoOltreLaQuotaException(
             $nomePagante,
             $quotaFaro->rata->numero_rata ?? '?',
@@ -1011,6 +1083,7 @@ class StoreIncassoRateAction
             $altre->map(fn ($q) => $q->anagrafica?->nome)->filter()->unique()->values()->all(),
             (int) $altre->sum(fn ($q) => (int) $q->importo - (int) $q->importo_pagato),
             $nomeVersatoDa,
+            $riportata === null ? null : (string) $riportata->riportataNel(),
         );
     }
 }

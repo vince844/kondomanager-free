@@ -180,6 +180,16 @@ final class ImportRunner
             $ctx->batch->update(['livello_corrente' => $livello->chiave()]);
         }
 
+        // Le tabelle e le voci sono entrate: gli esercizi che nascono già terminati o chiusi ne fotografano i millesimi (Coda 956). Dopo il loop e non nei
+        // livelli: la fotografia ha bisogno di tutto insieme (tabelle, unità, collegamenti delle voci). Un lotto parziale non la scrive: la ripresa passa di qui.
+        if ($ctx->batch->condominio_id !== null) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($ctx) {
+                foreach (\App\Models\Esercizio::where('condominio_id', $ctx->batch->condominio_id)->where('stato', '!=', \App\Models\Esercizio::IN_CORSO)->get() as $esercizio) {
+                    \App\Services\Gestionale\MillesimiDellEsercizio::scattaCioCheManca($esercizio, \App\Services\Gestionale\MillesimiDellEsercizio::IMPORTAZIONE);
+                }
+            });
+        }
+
         $ctx->batch->update([
             'stato' => ImportBatch::STATO_COMPLETATO,
             'completato_at' => now(),

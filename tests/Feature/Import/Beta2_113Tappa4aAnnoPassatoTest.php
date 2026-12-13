@@ -541,8 +541,8 @@ it('N1: un esercizio che nasce non in corso prende la copia ferma del preventivo
     $nuova = Conto::create(['piano_conto_id' => $piano->id, 'conto_contabile_id' => $mastro, 'parent_id' => null, 'is_capitolo' => false, 'nome' => 'Giardino', 'tipo' => 'spesa', 'importo' => 40000]);
     expect(ImportoDellaVoce::nellEsercizio($nuova->id, $e2025))->toBe(0);
 
-    // La frase dice una cosa vera: fermo dal giorno di nascita, copiato.
-    expect(ImportoDellaVoce::fraseDelTerminato($e2025))->toContain('fermo dal '.$e2025->created_at->format('d/m/Y'))->toContain('copiato dal preventivo dell\'«Esercizio 2026» di quel giorno')
+    // La frase dice una cosa vera: fermo dal giorno di nascita, copiato. Il giorno è quello dell'amministratore, non dell'UTC: fra mezzanotte e l'una sono due.
+    expect(ImportoDellaVoce::fraseDelTerminato($e2025))->toContain('fermo dal '.$e2025->created_at->copy()->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y'))->toContain('copiato dal preventivo dell\'«Esercizio 2026» di quel giorno')
         ->not->toContain('fermato all\'apertura');
 
     // Un anno appena creato, senza registrazioni, si elimina ancora: la copia della nascita non lo trattiene.

@@ -175,7 +175,7 @@ describe('la situazione patrimoniale alla data', () => {
     test('Coda 561 — la guida dei controlli non dice che alcuni non compaiono: sono sempre tutti', () => {
         const guida = testo(conGuide().findAll('[data-guida]').map((g) => g.text()).find((t) => t.startsWith('I controlli, con i numeri veri')) ?? '');
 
-        expect(guida).toContain('porta nella pagina dove si fa.');
+        expect(guida).toContain('Quando uno non torna, la riga dice che cosa fare.');
         expect(guida).not.toContain('non può eseguire');
     });
 
@@ -249,7 +249,7 @@ describe('la situazione patrimoniale alla data', () => {
         expect(aperto).not.toContain('esercizio finito: fotografia');
         // La guida della fotografia usa la stessa parola.
         const guida = testo(conGuide().findAll('[data-guida]').map((g) => g.text()).find((t) => t.startsWith('Una fotografia, non un flusso')) ?? '');
-        expect(guida).toContain('per uno finito, la sua data di fine');
+        expect(guida).toContain('la data di fine per uno finito');
         expect(guida).not.toContain('per uno chiuso');
     });
 
@@ -268,7 +268,8 @@ describe('la situazione patrimoniale alla data', () => {
         expect(testoPagina).toContain('scrivilo nella nota sintetica, nell\'elenco «Altri debiti certi»: compare qui sotto la riga, fuori dal giornale e dai totali.');
         expect(testoPagina).toContain('Cosa questa pagina non fa');
         expect(testoPagina).toContain('Il programma non ha la riconciliazione bancaria; il saldo alla fine dell\'esercizio si confronta nella nota sintetica, se scrivi il saldo che dice la banca.');
-        expect(testoPagina).toContain('Il programma non ha una chiusura guidata dell\'esercizio: la fotografia al 31/12 di un esercizio finito si rifà a ogni lettura, con le registrazioni che ci sono.');
+        expect(testoPagina).toContain('La chiusura si fa dalla pagina «Approva»; la fotografia al 31/12 di un esercizio finito si rifà a ogni lettura, con le registrazioni che ci sono.');
+        expect(testoPagina).not.toContain('chiusura guidata');
     });
 });
 

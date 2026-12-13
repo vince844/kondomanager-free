@@ -119,7 +119,17 @@ class StoreIncassoRateRequest extends FormRequest
                     ->where('condominio_id', $this->route('condominio')?->id)
                     ->whereIn('tipo', ['banca', 'contanti', 'virtuale']),
             ],
+            // L'acconto sta in una gestione: la scelta si chiede, e la gestione la dice la pagina.
             'gestione_id' => [
+                \Illuminate\Validation\Rule::requiredIf(fn () => $this->boolean('acconto')),
+                'nullable',
+                'integer',
+                \Illuminate\Validation\Rule::exists('gestioni', 'id')
+                    ->where('condominio_id', $this->route('condominio')?->id),
+            ],
+            // La gestione su cui va la parte in più senza «Versato da», quando l'incasso paga rate di più gestioni. Che sia una delle gestioni pagate lo
+            // controlla l'azione, sulle righe: qui basta che sia una gestione di questo condominio.
+            'gestione_parte_in_piu_id' => [
                 'nullable',
                 'integer',
                 \Illuminate\Validation\Rule::exists('gestioni', 'id')
@@ -129,12 +139,18 @@ class StoreIncassoRateRequest extends FormRequest
             
             // MODIFICA 1: Permettiamo importo_totale a 0. 
             // Se una rata è coperta al 100% dal credito, in cassa entrano 0 contanti!
-            'importo_totale' => 'required|numeric|min:0', 
+            // L'acconto è denaro che entra: più di zero.
+            'importo_totale' => $this->boolean('acconto') ? 'required|numeric|gt:0' : 'required|numeric|min:0', 
             
             'descrizione' => 'nullable|string|max:255',
             'eccedenza' => 'nullable|numeric|min:0',
             // Decisione 529: un incasso dell'erede può avere solo il debito ereditato (`debito_ereditato`), senza righe sulle sue quote.
-            'dettaglio_pagamenti' => ['array', 'required_without:debito_ereditato'],
+            // Decisione 1311: il versamento di chi non ha nessuna rata nella gestione si registra come acconto (`acconto`), senza righe. Che la persona non abbia
+            // rate lo ricontrolla l'azione sul database: il flag da solo non basta.
+            'acconto' => ['nullable', 'boolean'],
+            // Tappa 7, decisione 1352 (2): il versamento «in anticipo, per le rate dell'esercizio dopo»: un acconto sull'ordinaria anche con rate dell'esercizio in corso.
+            'acconto_anno_dopo' => ['nullable', 'boolean'],
+            'dettaglio_pagamenti' => $this->boolean('acconto') ? ['nullable', 'array', 'max:0'] : ['array', 'required_without:debito_ereditato'],
 
             // Decisione 529: il versamento dell'erede sul suo debito ereditato, per successione (e gestione), in euro come gli altri importi: l'azione lo
             // porta in centesimi una volta sola (`MoneyHelper::toCents`). Fuori da `dettaglio_pagamenti`, perché il debito ereditato non è una quota dell'erede.
@@ -180,6 +196,9 @@ class StoreIncassoRateRequest extends FormRequest
             'credito_prima.required' => 'Il pagante ha un credito e il versamento è di un\'altra persona: scegli se il credito si usa adesso o resta suo.',
             'quota_parte_in_piu_id.exists' => 'La rata scelta per la parte in più deve essere di chi ha versato, emessa e di questo condominio.',
             'imputazione_nota.max' => 'La nota sull\'imputazione sta in 255 caratteri.',
+            'dettaglio_pagamenti.max' => 'Un acconto non ha righe da pagare: se ci sono rate da pagare, registra un incasso.',
+            'importo_totale.gt' => 'Per l\'acconto scrivi una cifra più grande di zero.',
+            'gestione_id.required' => 'Scegli la gestione dell\'acconto.',
             'dettaglio_pagamenti.required_without' => 'Scegli almeno una rata da pagare, o il debito ereditato da coprire.',
             'debito_ereditato.*.importo.gt' => 'Per il debito ereditato scrivi una cifra più grande di zero.',
             'debito_ereditato.*.subentro_id.exists' => 'La successione del debito ereditato non è di questo condominio.',

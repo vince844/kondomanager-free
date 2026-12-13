@@ -29,7 +29,7 @@ import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import FinestraContanti from '@/components/gestionale/movimenti/pagamenti/FinestraContanti.vue';
 import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import type { DatiContanti } from '@/lib/gestionale/pagamenti/finestreDelPagamento';
@@ -133,7 +133,7 @@ const form = useForm({
     esercizio_id:                   props.esercizio?.id || null,
     conto_corrente_id:              props.pagamento.conto_corrente?.id,
     // La data del server è un giorno (aaaa-mm-gg, o con l'ora a mezzanotte): se ne leggono i primi dieci caratteri; senza, oggi locale (1.12.0-beta.3).
-    data_pagamento:                 props.pagamento.data_pagamento ? String(props.pagamento.data_pagamento).slice(0, 10) : oggiLocale(),
+    data_pagamento:                 props.pagamento.data_pagamento ? String(props.pagamento.data_pagamento).slice(0, 10) : oggiDiRoma(),
     metodo_pagamento:               props.pagamento.metodo_pagamento || 'bonifico',
     iban_beneficiario:              props.pagamento.iban_beneficiario || '',
     // La prop arriva dalla Resource ed è già in centesimi, come importo_lordo/ritenuta/netto
@@ -623,7 +623,7 @@ const pageGuides: never[] = [];
             <div class="relative z-10">
 
                 <div class="flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 shrink-0">
+                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
                         <h3 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Disposizione Pagamento</h3>
                     </div>
 

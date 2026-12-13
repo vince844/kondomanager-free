@@ -34,6 +34,7 @@ use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/../Gestionale/GestionaleTestHelpers.php';
 require_once __DIR__.'/../Gestionale/LetturaDebitiProva.php';
+require_once __DIR__.'/OperaSuPiuAnniScenario.php';
 
 uses(RefreshDatabase::class);
 
@@ -45,74 +46,6 @@ beforeEach(function () {
     $this->user->assignRole($ruolo);
     $this->withoutVite();
 });
-
-/**
- * Via Roma con l'opera «Facciata»: l'esercizio 2026 e la sua ordinaria (di `lcdScenario`), l'esercizio 2027, la gestione straordinaria legata ai due, il suo
- * piano del 2026 emesso e gli incassi, le fatture. `$fine` è la data di fine della gestione (null: vuota).
- */
-function opxCaso($test, ?string $fine = '2027-06-30', bool $legataAl2027 = true): array
-{
-    $test->travelTo('2026-03-15 10:00:00');
-    $s = lcdScenario(['A' => ['neri', 500], 'B' => ['verdi', 500]], 2, 'tutte_rate');
-    $e27 = Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
-    $g = Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Facciata', 'tipo' => 'straordinaria', 'descrizione' => 'Facciata', 'attiva' => true,
-        'data_inizio' => '2026-01-01', 'data_fine' => $fine]);
-    legaAEsercizio($s['e'], $g->id);
-    if ($legataAl2027) {
-        legaAEsercizio($e27, $g->id);
-    }
-    $pc = PianoConto::create(['condominio_id' => $s['c']->id, 'gestione_id' => $g->id, 'nome' => 'PC Facciata']);
-    $voce = Conto::create(['piano_conto_id' => $pc->id, 'nome' => 'Facciata', 'tipo' => 'spesa', 'natura_spesa' => 'straordinaria', 'importo' => 6000000]);
-    $tabella = (int) DB::table('tabelle')->where('condominio_id', $s['c']->id)->value('id');
-    $ctm = DB::table('conto_tabella_millesimale')->insertGetId(['conto_id' => $voce->id, 'tabella_id' => $tabella, 'coefficiente' => 100, 'created_at' => now(), 'updated_at' => now()]);
-    DB::table('conto_tabella_ripartizioni')->insert(['conto_tabella_millesimale_id' => $ctm, 'soggetto' => 'proprietario', 'percentuale' => 100, 'created_at' => now(), 'updated_at' => now()]);
-
-    $piano = PianoRate::create(['gestione_id' => $g->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $s['e']->id, 'nome' => 'Facciata 2026', 'stato' => 'approvato', 'tipo' => 'ordinario',
-        'numero_rate' => 2, 'giorno_scadenza' => 10, 'data_prima_scadenza' => '2026-03-10', 'metodo_distribuzione' => 'tutte_rate', 'applica_saldi' => false,
-        'data_delibera_assemblea' => '2026-02-01']);
-    DB::table('piano_rate_capitoli')->insert(['piano_rate_id' => $piano->id, 'conto_id' => $voce->id, 'importo' => 6000000, 'created_at' => now(), 'updated_at' => now()]);
-    app(\App\Actions\PianoRate\GeneratePianoRateAction::class)->execute($piano, accettaDestinatari: true, notaDestinatari: 'Prova', esercizio: $s['e']);
-    $rate = DB::table('rate')->where('piano_rate_id', $piano->id)->orderBy('numero_rata')->pluck('id')->all();
-    $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $piano]), ['rate_ids' => $rate, 'data_emissione' => '2026-02-10', 'invia_notifiche' => false])
-        ->assertSessionHasNoErrors();
-    $quota = fn (string $chi, int $rata) => (int) DB::table('rate_quote')->where('rata_id', $rate[$rata])->where('anagrafica_id', $s['persone'][$chi]->id)->value('id');
-    foreach ([['neri', [$quota('neri', 0) => 1500000, $quota('neri', 1) => 1500000]], ['verdi', [$quota('verdi', 0) => 1500000]]] as [$chi, $righe]) {
-        $test->actingAs($test->user)->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
-            'pagante_id' => $s['persone'][$chi]->id, 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-03-10', 'importo_totale' => number_format(array_sum($righe) / 100, 2, '.', ''),
-            'descrizione' => 'Bonifico', 'eccedenza' => '0.00', 'gestione_id' => $g->id,
-            'dettaglio_pagamenti' => array_map(fn ($id, $c) => ['rata_id' => $id, 'importo' => number_format($c / 100, 2, '.', '')], array_keys($righe), array_values($righe)),
-        ])->assertSessionHasNoErrors();
-    }
-
-    $giornale = ['costi' => DB::table('conti_contabili')->insertGetId(['condominio_id' => $s['c']->id, 'codice' => '60.10', 'nome' => 'Costi', 'tipo' => 'costo', 'categoria' => 'costi',
-        'created_at' => now(), 'updated_at' => now()]),
-        'debiti' => DB::table('conti_contabili')->insertGetId(['condominio_id' => $s['c']->id, 'codice' => '40.10', 'nome' => 'Debiti verso fornitori', 'tipo' => 'passivo',
-            'ruolo' => 'debiti_fornitori', 'categoria' => 'debiti', 'created_at' => now(), 'updated_at' => now()])];
-    opxSpesa($s, $s['e'], $g, $voce, $giornale, 4000000, '2026-09-15');
-    opxSpesa($s, $e27, $g, $voce, $giornale, 2500000, '2027-05-15');
-
-    return $s + ['e27' => $e27, 'facciata' => $g, 'voce' => $voce, 'piano_facciata' => $piano, 'giornale' => $giornale];
-}
-
-/** Una spesa dell'opera sul giornale dell'esercizio dato: DARE costi con la voce, AVERE i debiti. */
-function opxSpesa(array $s, Esercizio $e, Gestione $g, Conto $voce, array $giornale, int $importo, string $giorno): void
-{
-    $sc = DB::table('scritture_contabili')->insertGetId(['condominio_id' => $s['c']->id, 'gestione_id' => $g->id, 'esercizio_id' => $e->id, 'data_registrazione' => $giorno,
-        'data_competenza' => $giorno, 'numero_protocollo' => 'OPX-'.$giorno, 'causale' => 'fattura', 'tipo_movimento' => 'fattura_acquisto', 'stato' => 'registrata',
-        'created_at' => now(), 'updated_at' => now()]);
-    DB::table('righe_scritture')->insert([
-        ['scrittura_id' => $sc, 'conto_contabile_id' => $giornale['costi'], 'voce_spesa_id' => $voce->id, 'tipo_riga' => 'dare', 'importo' => $importo, 'created_at' => now(), 'updated_at' => now()],
-        ['scrittura_id' => $sc, 'conto_contabile_id' => $giornale['debiti'], 'voce_spesa_id' => null, 'tipo_riga' => 'avere', 'importo' => $importo, 'created_at' => now(), 'updated_at' => now()],
-    ]);
-}
-
-/** La riga di una persona sulla gestione dell'opera. */
-function opxRiga(array $letto, array $s, string $chi): ?array
-{
-    $righe = $letto['persone'][$s['facciata']->id][$s['persone'][$chi]->id] ?? [];
-
-    return $righe === [] ? null : reset($righe);
-}
 
 it('2026, l\'opera in corso: lo speso e il chiesto, nessun conguaglio per la Facciata, e il saldo di Verdi è la sua rata non pagata', function () {
     $s = opxCaso($this);
@@ -155,7 +88,8 @@ it('senza la data di fine l\'opera resta in corso anche nel 2027, e la scheda di
     $facciata = collect($righe['gestioni'])->firstWhere('id', $s['facciata']->id);
 
     expect($letto['gestioni'][$s['facciata']->id]['in_corso'])->toMatchArray(['spesi' => 6500000, 'chiesti' => 6000000, 'speso_esercizio' => 2500000, 'data_fine' => null])
-        ->and($facciata['in_corso']['frase'])->toBe('Opera in corso: spesi € 65.000,00, chiesti € 60.000,00. Il conguaglio si propone quando l\'opera è finita: scrivi la data di fine della gestione.')
+        ->and($facciata['in_corso']['frase'])->toBe('Spesi € 65.000,00, chiesti € 60.000,00. Il conguaglio si propone quando chiudi i lavori.')
+        ->and($facciata['in_corso']['lavori_in_corso'])->toBeTrue()
         ->and($facciata['in_corso']['gestione_id'])->toBe($s['facciata']->id)
         ->and(opxRiga($letto, $s, 'neri'))->toBeNull()
         ->and(opxRiga($letto, $s, 'verdi'))->toMatchArray(['conguaglio' => 0, 'posizione' => 1500000, 'saldo' => 1500000, 'in_corso' => true]);
@@ -170,37 +104,32 @@ it('la scheda del 2026 dice l\'opera in corso con lo speso e il chiesto, e la da
     expect($facciata['in_corso']['frase'])->toBe('Opera in corso fino al 30/06/2027: spesi € 40.000,00, chiesti € 60.000,00. Il conguaglio si propone quando l\'opera è finita.');
 });
 
-/** Un piano della «Facciata» nell'esercizio dato, con la sua delibera, generato dal programma (le rate non emesse). */
-function opxPiano(array $s, Esercizio $e, string $nome, int $importo, string $delibera, string $scadenza): void
-{
-    $piano = PianoRate::create(['gestione_id' => $s['facciata']->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $e->id, 'nome' => $nome, 'stato' => 'approvato', 'tipo' => 'ordinario',
-        'numero_rate' => 1, 'giorno_scadenza' => 10, 'data_prima_scadenza' => $scadenza, 'metodo_distribuzione' => 'tutte_rate', 'applica_saldi' => false,
-        'data_delibera_assemblea' => $delibera]);
-    DB::table('piano_rate_capitoli')->insert(['piano_rate_id' => $piano->id, 'conto_id' => $s['voce']->id, 'importo' => $importo, 'created_at' => now(), 'updated_at' => now()]);
-    app(\App\Actions\PianoRate\GeneratePianoRateAction::class)->execute($piano, accettaDestinatari: true, notaDestinatari: 'Prova', esercizio: $e);
-}
+it('l\'opera in corso nella Sintesi, nella stampa e nel foglio: il riquadro dice quale spesa manca, la stampa «a fine opera» al posto di una proposta a zero, il foglio che non c\'è niente da versare', function () {
+    $s = opxCaso($this);
+    $this->travelTo('2027-01-10 10:00:00');
+    $servizio = app(ConguaglioDelRendiconto::class);
+    $letto = $servizio->leggi($s['e']->fresh(), [], true);
 
-/** Il passaggio di B da Verdi a Gialli (il 01/07/2026, o il giorno dato nell'esercizio dato), con la coppia di ± € 1.000,00 sulla «Facciata» non ancora in un piano. */
-function opxPassaggioConCoppia(array $s, ?Esercizio $esercizio = null, string $giorno = '2026-07-01'): \App\Models\Anagrafica
-{
-    $esercizio ??= $s['e'];
-    $vigilia = \Carbon\CarbonImmutable::parse($giorno)->subDay()->format('Y-m-d');
-    $b = $s['immobili']['B'];
-    $verdi = $s['persone']['verdi'];
-    $gialli = \App\Models\Anagrafica::forceCreate(['nome' => 'Gialli', 'email' => 'gialli-opx'.$s['c']->id.'@test.it', 'indirizzo' => 'Via Roma 1', 'codice_fiscale' => 'GLLOPX'.str_pad((string) $s['c']->id, 10, '0', STR_PAD_LEFT)]);
-    $rV = DB::table('anagrafica_immobile')->where('immobile_id', $b->id)->where('anagrafica_id', $verdi->id)->value('id');
-    DB::table('anagrafica_immobile')->where('id', $rV)->update(['data_fine' => $vigilia]);
-    $rG = DB::table('anagrafica_immobile')->insertGetId(['anagrafica_id' => $gialli->id, 'immobile_id' => $b->id, 'tipologia' => 'proprietario', 'quota' => 100, 'attivo' => true,
-        'data_inizio' => $giorno, 'data_fine' => null, 'created_at' => now(), 'updated_at' => now()]);
-    $sub = DB::table('subentri')->insertGetId(['condominio_id' => $s['c']->id, 'immobile_id' => $b->id, 'anagrafica_uscente_id' => $verdi->id, 'anagrafica_entrante_id' => $gialli->id,
-        'riga_uscente_id' => $rV, 'riga_entrante_id' => $rG, 'tipologia' => 'proprietario', 'tipo_passaggio' => 'vendita', 'decorrenza' => $giorno, 'created_at' => now(), 'updated_at' => now()]);
-    foreach ([[$verdi->id, -100000], [$gialli->id, 100000]] as [$aid, $imp]) {
-        DB::table('saldi')->insert(['condominio_id' => $s['c']->id, 'esercizio_id' => $esercizio->id, 'gestione_id' => $s['facciata']->id, 'anagrafica_id' => $aid, 'immobile_id' => $b->id,
-            'subentro_id' => $sub, 'saldo_iniziale' => $imp, 'is_applicato' => false, 'origine' => 'manuale', 'created_at' => now(), 'updated_at' => now()]);
-    }
+    // Le spese del riquadro sono meno dei costi dell'esercizio di quanto dice la frase: € 40.000,00 della facciata.
+    $riquadro = $servizio->riquadro($s['e']->fresh(), $letto);
+    expect($riquadro['in_corso'])->toBe('Senza «'.$s['facciata']->nome.'» (€ 40.000,00): il conguaglio si propone quando finisce.')
+        ->and($riquadro['anni_prima'])->toBeNull();
 
-    return $gialli;
-}
+    $righe = $servizio->righe($s['c'], $s['e']->fresh(), $letto, null, true);
+    $testo = fn (string $html) => html_entity_decode(trim(preg_replace('/\s+/u', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', str_replace('<', ' <', $html))))), ENT_QUOTES);
+    $stampa = $testo(view('pdf.gestionale.conguaglio_per_persona', ['condominio' => $s['c'], 'esercizio' => $s['e'], 'conguaglio' => $righe])->render());
+    expect($stampa)->toContain('a fine opera')->not->toContain('a fine stagione');
+
+    $f = app(\App\Services\Gestionale\FogliDelConguaglio::class)->datiDelFoglio($s['c'], $s['e']->fresh(), $letto, $s['persone']['verdi']->id);
+    $foglio = $testo(view('pdf.gestionale.foglio_conguaglio', ['condominio' => $s['c'], 'esercizio' => $s['e'], 'foglio' => $f])->render());
+    expect($foglio)->toContain('Opera in corso fino al 30/06/2027. Il conguaglio si propone quando l\'opera è finita: adesso non c\'è niente da versare né da ricevere, oltre alle rate.');
+
+    // Nel 2027 l'opera è finita: il suo conguaglio è sull'intera gestione, e il riquadro dice le spese degli anni prima che conta.
+    $this->travelTo('2028-01-10 10:00:00');
+    $dopo = $servizio->riquadro($s['e27']->fresh(), $servizio->leggi($s['e27']->fresh()));
+    expect($dopo['in_corso'])->toBeNull()
+        ->and($dopo['anni_prima'])->toBe('Con le spese degli anni prima di «'.$s['facciata']->nome.'» (€ 40.000,00): il conguaglio è sull\'intera gestione.');
+});
 
 it('l\'opera con un secondo piano nel 2027, deliberato da un\'altra assemblea: nell\'anno in cui finisce si calcola, ogni spesa senza competenza con la delibera che ha approvato l\'opera', function () {
     $s = opxCaso($this);
@@ -402,12 +331,17 @@ it('la coppia di un passaggio del 2026 non ancora in un piano: nel 2026 l\'opera
         ->and([$di($l27, $gialli->id)['conguaglio'], $di($l27, $gialli->id)['fuori_dalle_rate'], $di($l27, $gialli->id)['saldo']])->toBe([-100000, 100000, 0]);
 });
 
-it('l\'opera che finisce in un esercizio a cui la gestione non è legata: la frase dice di legarla, o il conguaglio non si propone mai', function () {
+it('l\'opera che finisce in un esercizio a cui la gestione non è legata: la frase dice con che pulsante portarcela, o il conguaglio non si propone mai', function () {
     $s = opxCaso($this, '2027-06-30', false);
     $this->travelTo('2027-01-10 10:00:00');
     $servizio = app(\App\Services\Gestionale\ConguaglioDelRendiconto::class);
     $facciata = collect($servizio->righe($s['c'], $s['e']->fresh(), $servizio->leggi($s['e']->fresh()))['gestioni'])->firstWhere('id', $s['facciata']->id);
 
     expect($facciata['in_corso']['frase'])->toBe('Opera in corso fino al 30/06/2027: spesi € 40.000,00, chiesti € 60.000,00. Il conguaglio si propone quando l\'opera è finita. '
-        .'La gestione non è legata all\'esercizio in cui finisce: salvala dalla sua pagina quando quell\'esercizio è aperto, e il conguaglio si propone nel suo rendiconto.');
+        .'La gestione non è in «Esercizio 2027», dove i lavori finiscono: portala lì con «Aggancia al 2027», nell\'elenco delle gestioni, e il conguaglio si propone nel suo rendiconto.');
+
+    // Se quell'esercizio non c'è ancora non c'è niente da fare: quando nasce, l'apertura propone la gestione.
+    $s['e27']->delete();
+    $facciata = collect($servizio->righe($s['c'], $s['e']->fresh(), $servizio->leggi($s['e']->fresh()))['gestioni'])->firstWhere('id', $s['facciata']->id);
+    expect($facciata['in_corso']['frase'])->toBe('Opera in corso fino al 30/06/2027: spesi € 40.000,00, chiesti € 60.000,00. Il conguaglio si propone quando l\'opera è finita.');
 });

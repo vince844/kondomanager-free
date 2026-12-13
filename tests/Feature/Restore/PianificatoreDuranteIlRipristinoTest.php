@@ -29,6 +29,10 @@ function pdrEventiCheSiEseguono(): array
 }
 
 test('durante un ripristino nessun evento del pianificatore si esegue; a ripristino chiuso tutti', function (bool $workerDalPianificatore) {
+    // Con il cron esterno acceso, perché la richiesta a cron-job.org (Coda 1007) parte solo lì: così «tutti» sono davvero tutti.
+    $impostazioni = app(\App\Settings\GeneralSettings::class);
+    $impostazioni->external_cron_enabled = true;
+    $impostazioni->save();
     if ($workerDalPianificatore) {
         // Il worker degli hosting condivisi si registra solo con la sua impostazione, letta quando si caricano gli eventi.
         config(['app.scheduler_queue_worker' => true]);

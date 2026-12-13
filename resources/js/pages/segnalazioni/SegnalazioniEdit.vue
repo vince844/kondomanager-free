@@ -106,6 +106,9 @@ onMounted(() => {
 watch(
     () => props.segnalazione,
     (newSegnalazione) => {
+        // Anche dopo un errore la pagina torna dal server, e un «creata 5 minuti fa» cambiato basta a far scattare questa copia: chi ha
+        // già scritto qualcosa tiene tutto com'è, condominio e destinatari compresi.
+        if (form.isDirty) return;
         if(newSegnalazione) {
             form.subject = newSegnalazione.subject;
             form.description = newSegnalazione.description;

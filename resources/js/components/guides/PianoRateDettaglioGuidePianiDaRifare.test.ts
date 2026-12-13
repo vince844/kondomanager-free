@@ -83,11 +83,14 @@ describe('PianoRateDettaglioGuide — i piani nati con le versioni più vecchie 
         expect(testo()).toContain('Per la stessa ragione l\'ultima voce di un piano, anche in bozza, non si elimina dal piano dei conti.');
     });
 
-    test('controprova — il pulsante resta bloccato nei tre casi di prima, che la pagina vede da sola', () => {
+    test('controprova — il pulsante resta bloccato nei casi di prima, che la pagina vede da sola, e in quelli della chiusura e delle opere', () => {
         const t = testo();
-        expect(t).toContain('È bloccato in tre casi:');
+        expect(t).toContain('È bloccato in questi casi:');
         expect(t).toContain('se qualche rata è già a giornale;');
         expect(t).toContain('se su una sua quota c\'è un incasso, un credito usato o un rimborso, anche su una rata in bozza;');
         expect(t).toContain('se un passaggio di titolarità ha preso il piano nel suo conguaglio o lo tiene fermo');
+        // prova: app/Models/Gestionale/PianoRate.php «public function fraseDelRiporto»
+        expect(t).toContain('se la chiusura dell\'esercizio ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l\'approvazione» o «Rifai le scelte»;');
+        expect(t).toContain('se il piano è nel conguaglio di un\'opera già portato nel nuovo esercizio: le sue quote non cambiano più, ma il piano si emette e si incassa.');
     });
 });

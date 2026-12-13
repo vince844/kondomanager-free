@@ -19,7 +19,7 @@ vi.mock('@inertiajs/vue3', () => ({
 }));
 vi.mock('@/composables/permissions', () => ({ usePermission: () => ({ generatePath: (p: string, v: Record<string, unknown>) => `/admin/${p}`.replace(':condominio', String(v.condominio)) }) }));
 const oggi = vi.hoisted(() => ({ giorno: '2027-01-05' }));
-vi.mock('@/lib/giorno', async (originale) => ({ ...(await originale<typeof import('@/lib/giorno')>()), oggiLocale: () => oggi.giorno }));
+vi.mock('@/lib/giorno', async (originale) => ({ ...(await originale<typeof import('@/lib/giorno')>()), oggiDiRoma: () => oggi.giorno }));
 
 const Rifiuto = (await import('./RifiutoEsercizioDaAprire.vue')).default;
 const FormErrorSummary = (await import('@/components/FormErrorSummary.vue')).default;

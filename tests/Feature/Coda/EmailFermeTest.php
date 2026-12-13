@@ -202,7 +202,7 @@ test('«Non mandare» toglie la riga: il registro degli invii dice chi l\'ha dec
     expect(efMessaggi())->toBe(0)
         ->and(EmailFerma::count())->toBe(0)
         ->and($riga->stato)->toBe('non_partita')
-        ->and($riga->errore)->toBe('Non mandata: deciso da Giulia Neri il ' . now()->format('d/m/Y'))
+        ->and($riga->errore)->toBe('Non mandata: deciso da Giulia Neri il ' . \App\Helpers\DateHelper::adessoComeSiLegge()->format('d/m/Y'))
         ->and(Evento::where('tipo', 'email_ferme')->sole()->is_completed)->toBeTrue()
         ->and(DB::table('registro_modifiche')->where('oggetto_tipo', 'email_ferme')->value('riepilogo'))->toBe('Email ferme: 1 non mandata');
 });

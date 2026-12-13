@@ -41,6 +41,8 @@ class FatturaPassiva extends Model
     //   approvata      → ratificata dall'amministratore o dall'assemblea
     //   contestata     → il condominio ha sollevato obiezioni
     //   sforo_motivato → registrata con override budget, ratifica assembleare pendente
+    //   Coda 1014 (decisione 1264 (2)): lo sforo di una spesa ordinaria («si approva con il rendiconto») NON è uno stato: la fattura resta `approvata`,
+    //   si paga come ogni spesa ordinaria e porta `dati_extra.override_budget.strada = 'rendiconto'`. Nessun compito, nessuna ratifica.
     protected $casts = [
         'data_documento'                => 'date',
         'data_scadenza'                 => 'date',
@@ -1095,6 +1097,138 @@ class FatturaPassiva extends Model
     public function scopeSforiPendenti(Builder $query): Builder
     {
         return $query->where('stato_approvazione', 'sforo_motivato');
+    }
+
+    /** Coda 1014: il valore di `dati_extra.override_budget.strada` per lo sforo di una spesa ordinaria, che si approva con il rendiconto. */
+    public const STRADA_RENDICONTO = 'rendiconto';
+
+    /**
+     * Coda 1014: la fattura ha sforato il preventivo con la strada «Spesa ordinaria oltre il preventivo: si approva con il rendiconto», per intero (resta
+     * `approvata`, senza ratifica). La fattura mista, con una spesa urgente fuori preventivo da ratificare e una parte oltre il preventivo da approvare con il
+     * rendiconto, è `sforo_motivato` e questa domanda dice no: per quella c'è {@see self::haLaParteConIlRendiconto()}.
+     */
+    public function eSforoOrdinario(): bool
+    {
+        return (((array) ($this->dati_extra ?? []))['override_budget']['strada'] ?? null) === self::STRADA_RENDICONTO;
+    }
+
+    /**
+     * Decisione 1274 (1): la parte della fattura mista che si approva con il rendiconto (`override_budget.parte_con_il_rendiconto`: `importo`, `nota`,
+     * `budget_residuo_al_momento`, in centesimi), o `null`. La spesa urgente fuori preventivo della stessa fattura resta in `importo_sforo`, con la sua
+     * motivazione e la sua strategia: è la sola cifra che l'assemblea ratifica.
+     *
+     * @return array{importo: int, nota: string, budget_residuo_al_momento: int}|null
+     */
+    public function parteConIlRendiconto(): ?array
+    {
+        $parte = ((array) ($this->dati_extra ?? []))['override_budget']['parte_con_il_rendiconto'] ?? null;
+        if (! is_array($parte) || (int) ($parte['importo'] ?? 0) <= 0) {
+            return null;
+        }
+
+        return ['importo' => (int) $parte['importo'], 'nota' => trim((string) ($parte['nota'] ?? '')),
+            'budget_residuo_al_momento' => (int) ($parte['budget_residuo_al_momento'] ?? -(int) $parte['importo'])];
+    }
+
+    /**
+     * Gli stati in cui una parte della fattura conta come «si approva con il rendiconto»: la regola unica di questa lettura (rilievo B4 dello scettico
+     * delle correzioni). Conta la fattura **approvata** (la spesa ordinaria oltre il preventivo, e la mista dopo «Paga per l'urgenza» o la ratifica) e la
+     * mista **in sforo** (aspetta la ratifica della sua spesa urgente, la sua parte ordinaria è già del rendiconto). Non conta la `contestata` né la
+     * `da_approvare` scelta a mano: non è ancora una spesa registrata come buona, e il registro, il badge, lo scope e la copertura delle voci tacciono
+     * tutti. Non conta nemmeno la stornata ({@see self::eStornata()}).
+     */
+    public const STATI_CHE_CONTANO_PER_IL_RENDICONTO = ['approvata', 'sforo_motivato'];
+
+    /** Coda 1014 e decisione 1274 (1): una parte della fattura, o tutta, si approva con il rendiconto (lo sforo ordinario puro e la fattura mista). */
+    public function haLaParteConIlRendiconto(): bool
+    {
+        return ($this->eSforoOrdinario() || $this->parteConIlRendiconto() !== null)
+            && in_array((string) $this->stato_approvazione, self::STATI_CHE_CONTANO_PER_IL_RENDICONTO, true)
+            && ! $this->eStornata();
+    }
+
+    /** Lo storno mette `stato_pagamento = stornata`: la fattura non è più una spesa viva, e non conta come sforo da ratificare o da approvare. */
+    public function eStornata(): bool
+    {
+        $stato = $this->stato_pagamento instanceof \BackedEnum ? $this->stato_pagamento->value : (string) $this->stato_pagamento;
+
+        return $stato === StatoPagamentoFattura::STORNATA->value;
+    }
+
+    /**
+     * La strategia di una riga nella copertura virtuale della voce. La parte con il rendiconto della fattura mista è l'attesa del conguaglio, e conta una
+     * volta sola: la riga della spesa urgente fuori preventivo ha la strategia della sua finestra (che il server ha scritto in `strategia_rientro`),
+     * le altre righe hanno il conguaglio. Senza la parte con il rendiconto, come prima: la strategia dello sforo.
+     *
+     * @param  array<string, mixed>  $datiExtra
+     */
+    public static function strategiaDellaRigaInSforo(array $datiExtra, bool $rigaDellImprevisto = false): string
+    {
+        $override = (array) ($datiExtra['override_budget'] ?? []);
+        // Rilievo M3 dello scettico delle correzioni: la riga «Fuori preventivo» ha la strategia della sua finestra (`log_legale_sopravvenienza`), in tutti i
+        // lettori della copertura. La strategia dell'`override_budget` è quella dello sforo delle voci, e il server la forza al conguaglio sull'intero con la
+        // strada ordinaria: la voce dell'imprevisto risultava coperta dal conguaglio nel selettore e in deficit con la rata integrativa nella Dashboard.
+        if ($rigaDellImprevisto) {
+            $dellaFinestra = (string) (((array) ($datiExtra['log_legale_sopravvenienza'] ?? []))['strategia_rientro'] ?? '');
+            if ($dellaFinestra !== '') {
+                return $dellaFinestra;
+            }
+        }
+        if (! $rigaDellImprevisto && is_array($override['parte_con_il_rendiconto'] ?? null)) {
+            return 'conguaglio_fine_anno';
+        }
+
+        return (string) ($override['strategia_rientro'] ?? 'conguaglio_fine_anno');
+    }
+
+    /**
+     * Coda 1014: gli sfori ordinari, quelli che si approvano con il rendiconto: la spesa ordinaria oltre il preventivo, e la fattura mista per la sua parte
+     * (decisione 1274 (1)). Non le fatture contestate, e non le stornate: lo storno non toglie lo sforo dall'originale, e la fattura registrata di nuovo lo
+     * conterebbe una seconda volta (rilievo A1 dello scettico della tappa 2). Lo leggono la copertura virtuale delle voci e, dalla tappa 4, le righe che
+     * informano prima di «Approva il …».
+     */
+    public function scopeSforiOrdinari(Builder $query): Builder
+    {
+        return $query
+            ->where(fn ($q) => $q->where('dati_extra->override_budget->strada', self::STRADA_RENDICONTO)
+                ->orWhereNotNull('dati_extra->override_budget->parte_con_il_rendiconto'))
+            ->whereIn('stato_approvazione', self::STATI_CHE_CONTANO_PER_IL_RENDICONTO)
+            ->where('stato_pagamento', '!=', StatoPagamentoFattura::STORNATA->value);
+    }
+
+    /**
+     * Coda 1014: le fatture di un esercizio con lo sforo di una spesa ordinaria, da approvare con il rendiconto.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, FatturaPassiva>
+     */
+    public static function sforiOrdinariDellEsercizio(int $esercizioId): \Illuminate\Database\Eloquent\Collection
+    {
+        return static::query()->where('esercizio_id', $esercizioId)->sforiOrdinari()->orderBy('id')->get();
+    }
+
+    /**
+     * Coda 1014: la condizione delle query sulle righe (`DB::table('righe_fattura')` unita a `fatture_passive`) che leggono gli sfori per la copertura
+     * virtuale della voce: lo sforo in attesa della ratifica e quello ordinario, che si approva con il rendiconto (la sua strategia è l'attesa del
+     * conguaglio). Senza il secondo, la spesa ordinaria oltre il preventivo comparirebbe come un buco da ripianare.
+     *
+     * **Una fattura stornata non conta, in tutti e due i rami** (rilievo A1 dello scettico della tappa 2, deciso da chi coordina). Lo storno mette solo
+     * `stato_pagamento = stornata`: le righe dell'originale restano con la voce, e la fattura registrata di nuovo ne porta altre, quindi lo sforo si
+     * sommava due volte (FT-12 da € 600,00 stornata e FT-12bis da € 650,00: copertura € 1.250,00 invece di € 650,00). Per lo sforo urgente era un difetto
+     * che c'era già con la vecchia condizione sul solo stato, e si corregge qui.
+     */
+    public static function condizioneSforoPerLaCopertura(): \Closure
+    {
+        return fn ($q) => $q->where('fatture_passive.stato_pagamento', '!=', StatoPagamentoFattura::STORNATA->value)
+            ->where(fn ($e) => $e->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                ->orWhere(fn ($w) => $w->where('fatture_passive.dati_extra->override_budget->strada', self::STRADA_RENDICONTO)
+                    ->whereIn('fatture_passive.stato_approvazione', self::STATI_CHE_CONTANO_PER_IL_RENDICONTO))
+                // Rilievo A1 dello scettico delle correzioni: la fattura mista resta coperta dopo «Paga per l'urgenza» e dopo la ratifica (da `sforo_motivato`
+                // ad `approvata`), per la sua parte con il rendiconto, che aspetta il conguaglio come lo sforo ordinario. Lo stesso dice `scopeSforiOrdinari`.
+                // La riga della spesa urgente fuori preventivo (`is_sopravvenienza`) no: come per l'urgente puro dopo lo stesso passo, non è più in attesa
+                // della ratifica e non si conta come un buco da ripianare. Finché la fattura è `sforo_motivato`, la prima condizione le prende tutte.
+                ->orWhere(fn ($w) => $w->whereNotNull('fatture_passive.dati_extra->override_budget->parte_con_il_rendiconto')
+                    ->whereIn('fatture_passive.stato_approvazione', self::STATI_CHE_CONTANO_PER_IL_RENDICONTO)
+                    ->where(fn ($r) => $r->where('righe_fattura.is_sopravvenienza', false)->orWhereNull('righe_fattura.is_sopravvenienza'))));
     }
 
     public function scopePregresse(Builder $query): Builder

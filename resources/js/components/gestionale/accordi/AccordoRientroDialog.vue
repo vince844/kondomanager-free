@@ -527,7 +527,7 @@ const nomeRata = (r: { numero_rata: number; piano: string; unita: string | null;
                         <div v-if="modulo.autorizzato === '1' && conLaDelibera" class="space-y-1" data-testid="accordo-con-la-delibera">
                             <ScegliLaDelibera v-model="modulo.delibera" :condominio-id="condominioId" :condominio-nome="condominioNome" ruolo="autorizzazione"
                                 :parla-di="persona ? [['anagrafica', persona.id]] : []" per-questo="questo accordo" />
-                            <p class="text-slate-500">Data della delibera: <strong v-if="modulo.delibera" class="text-slate-800 dark:text-slate-200">{{ giorno(modulo.delibera.deliberata_il) }}</strong><span v-else>dalla delibera</span>; il verbale è quello della riunione.</p>
+                            <p class="text-slate-500">Data della delibera: <strong v-if="modulo.delibera" class="text-slate-800 dark:text-slate-200">{{ giorno(modulo.delibera.deliberata_il) }}</strong><span v-else>arriva dalla delibera che scegli</span>; il verbale è quello della riunione.</p>
                         </div>
                         <div v-if="modulo.autorizzato === '1' && !conLaDelibera" class="flex flex-wrap gap-3">
                             <label class="space-y-1"><span class="block text-slate-500">Data della delibera</span>

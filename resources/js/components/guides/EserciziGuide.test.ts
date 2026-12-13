@@ -59,6 +59,7 @@ describe('«Guida: gli esercizi»', () => {
         expect(t).toContain('«Riepilogo dell\'apertura», sotto il nome del nuovo: il PDF di com\'erano le cose al clic.');
         expect(t).toContain('«Crea il piano rate del 2027», subito dopo il clic: già compilato, nasce con «Salva il piano».');
         expect(t).toContain('art. 1129 c. 9 c.c.');
+        expect(t).toContain('«Le stampe della chiusura», sotto il nome dell\'anno approvato: riepilogo della chiusura, stampa del riporto, fascicolo della versione e rate non pagate');
     });
 
     test('senza un esercizio in corso non dice un anno', () => {

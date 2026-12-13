@@ -10,12 +10,18 @@ import GestionaleLayout from "@/layouts/GestionaleLayout.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import InputError from '@/components/InputError.vue';
-import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import QuoteMillesimiGuide from '@/components/guides/QuoteMillesimiGuide.vue';
+import DaQuandoValgonoDialog from '@/components/gestionale/DaQuandoValgonoDialog.vue';
+import DaQuandoRiga from '@/components/gestionale/DaQuandoRiga.vue';
+import { useDaQuando } from '@/composables/useDaQuando';
+import { cifreDelTelefono, unitaDiversa, valoreDellAnno } from '@/lib/gestionale/daQuando/daQuando';
+import type { ValoreDellaScelta, RigaDaQuando } from '@/lib/gestionale/daQuando/daQuando';
 import IncollaMillesimi from '@/components/gestionale/tabelle/IncollaMillesimi.vue';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { azzeratiDalRiporto, fraseRiportaAZeroInGriglia, puoRiportare, riportaA1000 as riportaValoriA1000 } from '@/lib/gestionale/tabelle/tabellaConAlcuneUnita';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Plus, LoaderCircle, Trash2, Table as TableIcon, Info, Hash, Home, Check, Search, ArrowUp, ArrowDown, ArrowUpDown, X, Layers, ClipboardPaste, Building2, DoorOpen, Shapes } from 'lucide-vue-next';
+import { Plus, LoaderCircle, Trash2, Table as TableIcon, Info, Hash, Home, Check, Search, ArrowUp, ArrowDown, ArrowUpDown, X, Layers, ClipboardPaste, ArrowLeftRight, Building2, DoorOpen, Shapes } from 'lucide-vue-next';
 import { usePermission } from "@/composables/permissions";
 import { Permission } from "@/enums/Permission";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -36,6 +42,8 @@ const props = defineProps<{
   tabella: Tabella;
   millesimi: Millesimo[];
   immobili: Immobile[];
+  /** Coda 956: «Il 2026 ha i suoi millesimi», se un anno già fatto ha una fotografia diversa da oggi. */
+  daQuandoRiga?: RigaDaQuando | null;
 }>()
 
 const showNoImmobiliDialog = ref(false);
@@ -235,10 +243,13 @@ const onInputValore = (evento: Event, quota: { valore: string }): void => {
 let contatoreChiavi = 0;
 const prossimaChiave = () => `riga-${++contatoreChiavi}`;
 
-// Decisione 1116: con un esercizio terminato, se i millesimi nuovi cambiano il suo conguaglio, il server non salva e lo dice con le cifre; la pagina
-// lo mostra e, con «Salva lo stesso», manda di nuovo con la conferma.
-const fraseDelTerminato = ref<string | null>(null);
-const confermatoIlTerminato = ref(false);
+// Coda 956: con un esercizio non in corso, se i millesimi nuovi cambiano il suo conguaglio (o sono consumi), il server non salva e risponde con la
+// finestra «Da quando valgono?»; la pagina la mostra e rimanda la stessa richiesta con la scelta. Annulla lascia la griglia com'era.
+const daQuando = useDaQuando();
+const sceltaDelDaQuando = ref<ValoreDellaScelta | null>(null);
+// La colonna degli anni fatti (in sola lettura, prima della colonna «Dal 2027»): «Nascondi il 2026» la toglie e lascia la frase.
+const mostraGliAnni = ref(true);
+const anniFatti = computed(() => (props.daQuandoRiga && mostraGliAnni.value ? props.daQuandoRiga.righe : []));
 
 const form = useForm({
   quote: rawMillesimi.map((q: Millesimo) => {
@@ -260,10 +271,21 @@ const form = useForm({
 form.transform((dati: any) => ({
   ...dati,
   quote: (dati.quote ?? []).map(({ chiave, ...resto }: any) => resto),
-  ...(confermatoIlTerminato.value ? { conferma_terminato: true } : {}),
+  ...(sceltaDelDaQuando.value ? { dal: sceltaDelDaQuando.value } : {}),
 }));
 
 const { generatePath, generateRoute, hasPermission } = usePermission();
+// La misura della tabella, con le parole di «Nuova tabella»: la colonna e la frase sopra l'elenco dicono che cosa si scrive.
+const MISURE: Record<string, { nome: string; frase: string }> = {
+  millesimi: { nome: 'Millesimi', frase: 'Scrivi i millesimi di ogni unità.' },
+  persone: { nome: 'Persone', frase: 'Scrivi le persone di ogni unità.' },
+  quote: { nome: 'Quote', frase: 'Scrivi le quote di ogni unità.' },
+  kwatt: { nome: 'Kilowatt', frase: 'Scrivi il consumo di ogni unità, in kilowatt.' },
+  mtcubi: { nome: 'Metri cubi', frase: 'Scrivi il consumo di ogni unità, in metri cubi.' },
+};
+const nomeDellaMisura = computed(() => MISURE[props.tabella.quota]?.nome ?? props.tabella.quota);
+const cosaSiScrive = computed(() => MISURE[props.tabella.quota]?.frase ?? MISURE.quote.frase);
+
 // I millesimi si salvano con «Modifica condomini» (TabellaQuotaController::update): senza, la pagina si legge e «Salva quote» non c'è.
 const puoModificare = hasPermission([Permission.EDIT_CONDOMINI]);
 
@@ -792,6 +814,53 @@ const applicaIncolla = (righe: { immobileId: number; valore: string }[]) => {
   ricerca.value = "";
 };
 
+/**
+ * «Riporta a 1000» (Coda 1016, decisione 1275): i valori della griglia in proporzione, con il totale di 1000 esatti ai decimali della tabella; il resto va
+ * a chi ha il resto più grande (`lib/gestionale/tabelle/tabellaConAlcuneUnita.ts`, la regola che usa anche la finestra «Con alcune unità»).
+ * **Cambia la griglia e non salva da solo**: i valori si vedono, si correggono e partono con «Salva quote», come ogni altra modifica. Le caselle vuote o a
+ * zero restano come sono. Con il totale a zero, o già a 1000, il pulsante è spento e il suggerimento dice perché.
+ */
+const valoriDellaGriglia = computed<string[]>(() => form.quote.map((q: any) => (q.immobile ? String(q.valore ?? '') : '')));
+const riportabile = computed(() => puoRiportare(valoriDellaGriglia.value));
+/**
+ * I decimali sono quelli della tabella: con zero decimali i valori si arrotondano a interi e le quote possono cambiare di molto, e un valore piccolo può
+ * andare a zero. Il suggerimento lo dice invece di promettere «qualche centesimo» (scettico 2b, M3).
+ */
+const decimaliDellaTabella = computed(() => Math.max(0, props.tabella.numero_decimali ?? 2));
+const suggerimentoRiporta = computed(() => (decimaliDellaTabella.value === 0
+  ? 'Porta i valori a 1000 in proporzione, arrotondati a interi: la tabella non ha decimali, quindi le quote possono cambiare. Non salva: i valori cambiano nella griglia e si salvano con «Salva quote».'
+  : 'Porta i valori a 1000 in proporzione, con i decimali della tabella. Non salva: i valori cambiano nella griglia e si salvano con «Salva quote».'));
+
+/** La frase quando «Riporta a 1000» porterebbe a zero un valore maggiore di zero: la griglia non cambia e si dice quale unità. */
+const avvisoRiporta = ref<string | null>(null);
+watch(valoriDellaGriglia, () => { avvisoRiporta.value = null; });
+
+const nomeDellUnitaInGriglia = (immobile: any): string => {
+  const nome = String(immobile?.nome ?? '').trim();
+  if (nome !== '') return nome;
+  const interno = String(immobile?.interno ?? '').trim();
+
+  return interno !== '' ? `Interno ${interno}` : 'Un\'unità senza nome';
+};
+
+const riportaAMille = () => {
+  if (!riportabile.value.si) return;
+  const prima = valoriDellaGriglia.value;
+  const nuovi = riportaValoriA1000(prima, decimaliDellaTabella.value);
+  const azzerate = azzeratiDalRiporto(prima, nuovi);
+  if (azzerate.length > 0) {
+    // Con i decimali della tabella un valore piccolo andrebbe a zero e non pagherebbe niente: la griglia resta com'è.
+    const nomi = azzerate.map((i) => nomeDellUnitaInGriglia((form.quote[i] as any)?.immobile));
+    avvisoRiporta.value = fraseRiportaAZeroInGriglia(nomi);
+
+    return;
+  }
+  avvisoRiporta.value = null;
+  form.quote.forEach((q: any, i: number) => {
+    if (q.immobile) q.valore = nuovi[i];
+  });
+};
+
 const righeAssociate = computed(() => form.quote.filter((q: any) => q.immobile).length);
 
 /**
@@ -868,7 +937,7 @@ const submit = () => {
   // Una virgola battuta per abitudine viene normalizzata all'uscita dal campo, quindi non
   // arriva fin qui; e se il campo non viene mai lasciato, `numeric` la rifiuta con il suo
   // messaggio invece di far passare un valore ambiguo.
-  confermatoIlTerminato.value = false;
+  sceltaDelDaQuando.value = null;
   invia();
 };
 
@@ -880,17 +949,14 @@ const invia = () => {
     }),
     {
       preserveScroll: true,
-      onError: (errori: Record<string, string>) => {
-        if (errori.conferma_terminato) fraseDelTerminato.value = errori.conferma_terminato;
+      onSuccess: (page: any) => {
+        daQuando.apri(page, (dal: ValoreDellaScelta) => {
+          sceltaDelDaQuando.value = dal;
+          invia();
+        });
       },
     }
   );
-};
-
-const salvaLoStesso = () => {
-  fraseDelTerminato.value = null;
-  confermatoIlTerminato.value = true;
-  invia();
 };
 
 </script>
@@ -917,6 +983,12 @@ const salvaLoStesso = () => {
 
       <form @submit.prevent="submit" class="space-y-6">
         
+        <DaQuandoRiga
+          v-model:mostra="mostraGliAnni"
+          :riga="props.daQuandoRiga"
+          :url="route('admin.gestionale.tabelle.quote.usa-anche', { condominio: props.condominio.id, tabella: props.tabella.id })"
+        />
+
         <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
           <!--
             ⚠️ `flex-wrap` e non `flex-row` secco: a 375 px il contatore più il pulsante non ci
@@ -927,7 +999,7 @@ const salvaLoStesso = () => {
           <CardHeader class="pb-3 border-b border-dashed mb-0 flex flex-row flex-wrap items-center justify-between gap-y-3">
             <div class="space-y-1">
               <CardTitle class="text-base font-semibold">Elenco Unità Associate</CardTitle>
-              <CardDescription>Specifica i valori millesimali per ogni unità immobiliare.</CardDescription>
+              <CardDescription>{{ cosaSiScrive }}</CardDescription>
             </div>
             <!--
               Il contatore sta **accanto al pulsante e non dentro l'avviso**: il limite di questa
@@ -1070,6 +1142,29 @@ const salvaLoStesso = () => {
                   Incolla da un foglio
                 </Button>
 
+                <!-- Coda 1016: lo stesso gesto della finestra «Con alcune unità», per ogni tabella. Il suggerimento sta sul contenitore: un pulsante spento non lo mostrerebbe. -->
+                <TooltipProvider v-if="puoModificare" :delay-duration="300">
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <span class="inline-flex" data-test="riporta-contenitore">
+                        <Button
+                          type="button"
+                          :disabled="!riportabile.si"
+                          @click="riportaAMille"
+                          data-test="riporta-a-1000"
+                          class="h-8 px-4 text-[11px] font-bold uppercase tracking-widest gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 shadow-sm"
+                        >
+                          <ArrowLeftRight class="w-3.5 h-3.5" />
+                          Riporta a 1000
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" class="max-w-[280px] text-xs" data-test="riporta-suggerimento">
+                      {{ riportabile.si ? suggerimentoRiporta : riportabile.perche }}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
                 <Button
                   type="button"
                   @click="addImmobile"
@@ -1080,6 +1175,8 @@ const salvaLoStesso = () => {
                 </Button>
               </div>
             </div>
+
+            <p v-if="avvisoRiporta" class="mt-2 text-xs font-medium text-red-600" data-test="riporta-avviso">{{ avvisoRiporta }}</p>
           </CardHeader>
           <CardContent class="p-0">
             <div class="overflow-x-auto">
@@ -1108,6 +1205,9 @@ const salvaLoStesso = () => {
                         <ArrowUpDown v-else class="h-3 w-3" />
                       </button>
                     </TableHead>
+                    <TableHead v-for="anno in anniFatti" :key="'anno-' + anno.id" class="hidden w-[90px] text-right sm:table-cell" data-testid="colonna-anno">
+                      {{ anno.nome }}
+                    </TableHead>
                     <TableHead class="p-0">
                       <button
                         type="button"
@@ -1117,7 +1217,7 @@ const salvaLoStesso = () => {
                           colonnaOrdinata === 'valore' ? 'font-semibold text-slate-900 dark:text-slate-100' : '',
                         ]"
                       >
-                        {{ props.tabella.quota.charAt(0).toUpperCase() + props.tabella.quota.slice(1) }}
+                        {{ props.daQuandoRiga ? `Dal ${props.daQuandoRiga.prossimo}` : nomeDellaMisura }}
                         <ArrowUp v-if="colonnaOrdinata === 'valore' && versoOrdinamento === 'asc'" class="h-3 w-3" />
                         <ArrowDown v-else-if="colonnaOrdinata === 'valore'" class="h-3 w-3" />
                         <ArrowUpDown v-else class="h-3 w-3" />
@@ -1135,7 +1235,13 @@ const salvaLoStesso = () => {
                     È quell'array a partire con il `put`, e a server il salvataggio comincia
                     cancellando le righe non presenti nella richiesta.
                   -->
-                  <TableRow v-for="{ q, idx } in righeVisibili" :key="q.chiave" :data-chiave="q.chiave" class="border-b border-dashed last:border-0">
+                  <TableRow
+                    v-for="{ q, idx } in righeVisibili"
+                    :key="q.chiave"
+                    :data-chiave="q.chiave"
+                    class="border-b border-dashed last:border-0"
+                    :class="unitaDiversa(props.daQuandoRiga, q.immobile?.id) ? 'bg-slate-100/70 dark:bg-slate-800/40' : ''"
+                  >
 
                     <!-- Immobile -->
                     <TableCell>
@@ -1148,6 +1254,10 @@ const salvaLoStesso = () => {
                           <template v-if="q.immobile?.interno != null">Interno: {{ q.immobile.interno }} |</template>
                           <template v-if="q.immobile?.piano != null">Piano: {{ q.immobile.piano }} |</template>
                           Sup: {{ q.immobile?.superficie ?? "—" }} m²
+                        </div>
+                        <!-- Sul telefono la colonna degli anni fatti non c'è: la cifra sta sotto il nome, «2026: 100.00». -->
+                        <div v-if="anniFatti.length" class="mt-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:hidden" data-testid="anno-telefono">
+                          <span v-for="cifra in cifreDelTelefono({ ...props.daQuandoRiga!, righe: anniFatti }, q.immobile?.id)" :key="cifra" class="mr-3">{{ cifra }}</span>
                         </div>
                       </div>
                       
@@ -1189,6 +1299,11 @@ const salvaLoStesso = () => {
                         </v-select>
                         <InputError :message="(form.errors as Record<string, string>)[`quote.${idx}.immobile.id`]" />
                       </div>
+                    </TableCell>
+
+                    <!-- Gli anni già fatti: sola lettura -->
+                    <TableCell v-for="anno in anniFatti" :key="'anno-' + anno.id" class="hidden text-right tabular-nums text-slate-500 dark:text-slate-400 sm:table-cell">
+                      {{ valoreDellAnno(anno, q.immobile?.id) }}
                     </TableCell>
 
                     <!-- Millesimi -->
@@ -1283,7 +1398,7 @@ const salvaLoStesso = () => {
                     «ultima riga» a cui appendere il «+».
                   -->
                   <TableRow v-if="righeVisibili.length === 0 && form.quote.length > 0" class="hover:bg-transparent">
-                    <TableCell colspan="3" class="py-8 text-center">
+                    <TableCell :colspan="3 + anniFatti.length" class="py-8 text-center">
                       <p class="text-sm text-slate-600 dark:text-slate-400">
                         Nessuna unità corrisponde a «{{ ricerca }}».
                       </p>
@@ -1335,6 +1450,8 @@ const salvaLoStesso = () => {
                         </template>
                       </div>
                     </TableCell>
+
+                    <TableCell v-for="anno in anniFatti" :key="'anno-' + anno.id" class="hidden sm:table-cell"></TableCell>
 
                     <!--
                       Stessa geometria delle caselle della colonna (`h-9 w-28 rounded-md px-3`),
@@ -1538,15 +1655,7 @@ const salvaLoStesso = () => {
 
   <QuoteMillesimiGuide v-model:open="showGuide" />
 
-  <ConfirmDialog
-    :model-value="fraseDelTerminato !== null"
-    title="Cambia anche il conguaglio dell'esercizio terminato"
-    :description="(fraseDelTerminato ?? '').replace(/€ /g, '€\u00a0')"
-    confirm-text="Salva lo stesso"
-    variant="warning"
-    @update:model-value="(aperta: boolean) => { if (!aperta) fraseDelTerminato = null }"
-    @confirm="salvaLoStesso"
-  />
+  <DaQuandoValgonoDialog :finestra="daQuando.finestra.value" @scelta="daQuando.scegli" @annulla="daQuando.annulla" />
 
   <AlertDialog v-model:open="showNoImmobiliDialog">
     <AlertDialogContent>

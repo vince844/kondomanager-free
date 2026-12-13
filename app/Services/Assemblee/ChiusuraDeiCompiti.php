@@ -7,6 +7,7 @@ namespace App\Services\Assemblee;
 
 use App\Models\Evento;
 use App\Models\Gestionale\FatturaPassiva;
+use App\Models\Gestionale\RispostaPromemoria;
 use App\Services\Gestionale\Inbox\TipiDeiCompiti;
 use App\Services\Gestionale\RispostePromemoria;
 
@@ -19,6 +20,9 @@ final class ChiusuraDeiCompiti
 {
     /** I compiti dello sforo di una fattura: l'unica chiave è `meta.context.fattura_id` (`SyncScadenziarioWithFattura`). */
     public const TIPI_DELLO_SFORO = ['convocazione_urgenza', 'ratifica_sforo'];
+
+    /** La frase con cui lo storno chiude i compiti dello sforo della fattura stornata. */
+    public const FRASE_STORNATA = 'Chiuso: la fattura è stata stornata.';
 
     /** Chiude un compito con la frase; uno già chiuso resta com'è. Rende se l'ha chiuso. */
     public static function chiudi(?Evento $compito, string $frase): bool
@@ -50,5 +54,32 @@ final class ChiusuraDeiCompiti
         }
 
         return array_values($chiusi);
+    }
+
+    /**
+     * La nota di credito eliminata riporta in vita la fattura stornata: i compiti dello sforo che **il programma** aveva chiuso con la frase dello storno
+     * ({@see FRASE_STORNATA}) si riaprono, se la fattura aspetta ancora la ratifica (correzione M4 della tappa 2b). Quelli chiusi da una persona («Fatto»,
+     * «Non serve») restano com'erano: l'ultima riga del registro della risposta dice chi li ha chiusi. Rende i nomi dei compiti riaperti.
+     *
+     * @return list<string>
+     */
+    public static function riapriDelloSforo(FatturaPassiva $fattura, string $fraseDellaChiusura, string $fraseDellaRiapertura): array
+    {
+        $riaperti = [];
+        foreach (self::TIPI_DELLO_SFORO as $tipo) {
+            $compiti = Evento::query()->where('meta->type', $tipo)->where('meta->context->fattura_id', (int) $fattura->id)
+                ->where('is_completed', true)->orderBy('id')->get();
+            foreach ($compiti as $compito) {
+                $risposta = RispostaPromemoria::where('argomento', RispostePromemoria::COMPITO)->where('evento_id', $compito->id)->first();
+                $ultima = collect((array) ($risposta?->registro ?? []))->last();
+                $delProgramma = is_array($ultima) && ($ultima['tipo'] ?? null) === RispostePromemoria::FATTO && ($ultima['dati']['dal_programma'] ?? false) === true
+                    && ($ultima['nota'] ?? null) === $fraseDellaChiusura;
+                if ($delProgramma && app(RispostePromemoria::class)->riapriDalProgramma($compito, $fraseDellaRiapertura) !== null) {
+                    $riaperti[$tipo] = TipiDeiCompiti::nome($tipo);
+                }
+            }
+        }
+
+        return array_values($riaperti);
     }
 }

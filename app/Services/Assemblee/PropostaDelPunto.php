@@ -135,6 +135,22 @@ final class PropostaDelPunto
         };
     }
 
+    /**
+     * Rilievo B2 dello scettico delle correzioni: nella fattura mista il «per …» del punto è la descrizione della riga «Fuori preventivo» (la spesa urgente
+     * che si ratifica), non quella della prima riga, che può essere la voce ordinaria («per manutenzione ordinaria» sotto una ratifica di € 300,00 per la
+     * colonna rotta). Senza la riga dell'imprevisto, la prima riga come prima.
+     */
+    private static function perDellImprevisto(FatturaPassiva $fattura): string
+    {
+        $descrizione = trim((string) DB::table('righe_fattura')->where('fattura_passiva_id', $fattura->getKey())->where('is_sopravvenienza', true)->whereNull('immobile_id')
+            ->orderBy('id')->value('descrizione'));
+        if ($descrizione === '') {
+            $descrizione = trim((string) DB::table('righe_fattura')->where('fattura_passiva_id', $fattura->getKey())->orderBy('id')->value('descrizione'));
+        }
+
+        return $descrizione !== '' ? ' per ' . mb_strtolower(mb_substr($descrizione, 0, 1)) . mb_substr($descrizione, 1) : '';
+    }
+
     /** @param list<array{0: string, 1: int, 2: string}> $oggetti @return array{0: string, 1: string, 2: string} */
     private static function dellaFattura(Model $fattura, array &$oggetti, ?int &$importo): array
     {
@@ -154,6 +170,15 @@ final class PropostaDelPunto
             // Uno sforo non è per forza urgente: è una spesa oltre il preventivo, e il «per …» è la descrizione della prima riga, non il motivo.
             // Se oltre il preventivo è solo una parte, la frase dice il totale e la parte (Coda 774): non tutta la spesa è fuori preventivo.
             $oltre = $fattura instanceof FatturaPassiva ? RatificaPerLePagine::sforo($fattura)['oltre'] : null;
+            // Decisione 1274 (1): la fattura mista chiede la ratifica della sola spesa urgente fuori preventivo; la parte oltre il preventivo di una voce
+            // ordinaria si approva con il rendiconto. La cifra del punto è quella da ratificare.
+            if ($fattura instanceof FatturaPassiva && $fattura->parteConIlRendiconto() !== null && $oltre !== null) {
+                $importo = $oltre;
+                $inizio = 'Ratifica della spesa urgente fuori preventivo di ' . MoneyHelper::format($oltre);
+                $perMista = self::perDellImprevisto($fattura);
+
+                return [$inizio . $perMista . $estremi, $inizio . $perMista, MateriaPunto::RATIFICA->value];
+            }
             $inizio = $oltre !== null && $oltre < $importo
                 ? 'Ratifica della spesa di ' . $euro . ', di cui ' . MoneyHelper::format($oltre) . ' oltre il preventivo' . ($per !== '' ? ',' : '')
                 : 'Ratifica della spesa oltre il preventivo di ' . $euro;
@@ -161,6 +186,17 @@ final class PropostaDelPunto
             return [$inizio . $per . $estremi, $inizio . $per, MateriaPunto::RATIFICA->value];
         }
         if ($conLaNota) {
+            // Rilievo A2 dello scettico delle correzioni: la fattura mista dopo «Paga per l'urgenza» chiede ancora la ratifica della sola spesa urgente
+            // fuori preventivo (€ 300,00), non del totale della fattura (€ 520,00): i € 220,00 della voce ordinaria sono spesa ordinaria, e la parte oltre
+            // il preventivo si approva con il rendiconto. È il caso più comune della mista, perché l'urgente si paga prima dell'assemblea.
+            $oltre = $fattura instanceof FatturaPassiva ? RatificaPerLePagine::sforo($fattura)['oltre'] : null;
+            if ($fattura instanceof FatturaPassiva && $fattura->parteConIlRendiconto() !== null && $oltre !== null) {
+                $importo = $oltre;
+                $inizio = 'Comunicazione dei lavori urgenti e ratifica della spesa urgente fuori preventivo di ' . MoneyHelper::format($oltre);
+                $perMista = self::perDellImprevisto($fattura);
+
+                return [$inizio . $perMista . $estremi, $inizio . $perMista, MateriaPunto::RATIFICA->value];
+            }
             // Decisione 561: la spesa urgente si paga subito, e si riferisce alla prima assemblea (art. 1135 c. 2 c.c.).
             return ['Comunicazione dei lavori urgenti e ratifica della spesa di ' . $euro . $per . $estremi,
                 'Comunicazione dei lavori urgenti e ratifica della spesa di ' . $euro . $per, MateriaPunto::RATIFICA->value];

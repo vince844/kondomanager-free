@@ -37,6 +37,8 @@ const { hasPermission, generateRoute } = usePermission()
 
 const deleteMode = ref<'only_this' | 'this_and_future' | 'all'>('only_this')
 const isRecurring = computed(() => !!props.evento.recurrence_id)
+// Coda 1027: un compito rimandato con «Ricordamelo»: «Elimina» toglie solo il rinvio, e la finestra lo dice con il giorno a cui il compito torna.
+const rinvio = computed(() => props.evento.rinvio_del_compito ?? null)
 const isEditAlertOpen = ref(false)
 const editMode = ref<'only_this' | 'all'>('all')
 const occurrenceDate = ref<string | null>(null)
@@ -75,10 +77,13 @@ function deleteEvento() {
   router.delete(route(generateRoute('eventi.destroy'), { evento: String(id) }), {
     preserveScroll: true,
     preserveState: true,
-    only: ['flash', 'eventi', 'stats'],
+    // `inbox_count` è il numero dell'Inbox nella barra: il compito che torna lo cambia.
+    only: ['flash', 'eventi', 'stats', 'inbox_count'],
     data: {
       mode: deleteMode.value, 
       occurrence_date: occurrenceDate.value,
+      // La finestra ha promesso di togliere solo il rinvio: se intanto non c'è più, il server non elimina il compito.
+      ...(rinvio.value ? { solo_rinvio: 1 } : {}),
     },
     onSuccess: () => {
       closeModal()
@@ -196,9 +201,15 @@ function goToEdit(evento: Evento, e?: Event) {
   <AlertDialog v-model:open="isAlertOpen">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Sei sicuro di voler eliminare questo evento?</AlertDialogTitle>
+        <AlertDialogTitle>{{ rinvio ? 'Togliere il rinvio di questo compito?' : 'Sei sicuro di voler eliminare questo evento?' }}</AlertDialogTitle>
         <AlertDialogDescription>
-          <template v-if="isRecurring">
+          <template v-if="rinvio?.cambiato">
+            Questo è un compito rimandato con «Ricordamelo». Eliminarlo toglie solo il rinvio: il giorno del compito l'hai cambiato dopo, e il compito resta nell'Action inbox al {{ rinvio.torna_il }}.
+          </template>
+          <template v-else-if="rinvio">
+            Questo è un compito rimandato con «Ricordamelo». Eliminarlo toglie solo il rinvio: il compito torna nell'Action inbox, al {{ rinvio.torna_il }}.
+          </template>
+          <template v-else-if="isRecurring">
             Questo evento fa parte di una serie ricorrente. Scegli cosa vuoi eliminare:
             <RadioGroup v-model="deleteMode" class="mt-4 space-y-2">
               <div class="flex items-center space-x-2">
@@ -223,8 +234,8 @@ function goToEdit(evento: Evento, e?: Event) {
       <AlertDialogFooter>
         <AlertDialogCancel @click="closeModal">Annulla</AlertDialogCancel>
         <AlertDialogAction :disabled="isDeleting" @click="deleteEvento">
-          <span v-if="isDeleting">Eliminazione...</span>
-          <span v-else>Continua</span>
+          <span v-if="isDeleting">{{ rinvio ? 'Un momento…' : 'Eliminazione...' }}</span>
+          <span v-else>{{ rinvio ? 'Togli il rinvio' : 'Continua' }}</span>
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

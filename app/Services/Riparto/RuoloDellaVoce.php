@@ -6,6 +6,7 @@
 namespace App\Services\Riparto;
 
 use App\Enums\RuoloAnagraficaImmobile;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -19,8 +20,9 @@ use Illuminate\Support\Facades\DB;
  * - **null**: la riga non ha una voce, la voce non ha tabelle, divide fra «Proprietario» e «Usufruttuario» o chiede anche l'«Inquilino»: la voce
  *   non dice a chi va, e decide la regola dell'unità (il passaggio che ha fatto nascere l'usufrutto, altrimenti l'ordine di sempre).
  *
- * La legge le percentuali di oggi: il motore le legge così quando genera, e il conguaglio di un passaggio le rilegge per la riga congelata
- * dell'addebito, che non porta il ruolo richiesto.
+ * Le percentuali sono quelle di oggi, come le legge il motore quando genera; con il lettore di un esercizio (`MillesimiDellEsercizio`, Coda 956) sono
+ * quelle di quell'anno, se la voce ci è fotografata: il già versato di un esercizio terminato si divide con le percentuali di allora. La riga congelata
+ * di un piano porta `piano_rate_id`, e il ruolo della sua voce si legge nell'esercizio del piano (`dellaRigaDiRiparto`).
  *
  * La voce di una riga di fattura assegnata a un'unità è `conto_id` se c'è (le righe scritte prima della 1.9.0), altrimenti `conto_addebito_id`, la voce
  * scelta nel modulo e tenuta fuori dal preventivo comune (`FatturaPassivaService`). La riga di riparto dell'addebito diretto porta `conto_id` vuoto
@@ -34,7 +36,22 @@ final class RuoloDellaVoce
      */
     public static function dellaRigaDiRiparto(object $riga): ?RuoloAnagraficaImmobile
     {
-        return self::di(self::idDellaRigaDiRiparto($riga));
+        return self::di(self::idDellaRigaDiRiparto($riga), self::delPiano($riga));
+    }
+
+    /**
+     * Il lettore dei millesimi dell'esercizio del piano della riga (Coda 956): l'addebito diretto di un piano di un anno fotografato segue la voce com'era
+     * quell'anno. Senza `piano_rate_id` sulla riga, o con un piano senza esercizio, null: si leggono i dati di oggi.
+     */
+    private static function delPiano(object $riga): ?MillesimiDellEsercizio
+    {
+        $piano = isset($riga->piano_rate_id) ? (int) $riga->piano_rate_id : 0;
+        if ($piano <= 0) {
+            return null;
+        }
+        $dati = DB::table('piani_rate')->where('id', $piano)->first(['esercizio_id', 'gestione_id']);
+
+        return $dati === null || $dati->esercizio_id === null ? null : MillesimiDellEsercizio::per((int) $dati->esercizio_id, (int) $dati->gestione_id);
     }
 
     /** L'id della voce di una riga di riparto dell'addebito diretto, come `dellaRigaDiRiparto` (null se non ne ha). */
@@ -51,16 +68,16 @@ final class RuoloDellaVoce
         return $voce === null ? null : (int) $voce;
     }
 
-    public static function di(?int $contoId): ?RuoloAnagraficaImmobile
+    public static function di(?int $contoId, ?MillesimiDellEsercizio $millesimi = null): ?RuoloAnagraficaImmobile
     {
         if ($contoId === null || $contoId <= 0) {
             return null;
         }
-        $tabelle = DB::table('conto_tabella_millesimale')->where('conto_id', $contoId)->pluck('id');
+        [$tabelle, $ripartizioni] = self::legamiDi($contoId, $millesimi);
         if ($tabelle->isEmpty()) {
             return null;
         }
-        $somme = self::somme($tabelle, self::ripartizioni($tabelle->all()));
+        $somme = self::somme($tabelle, $ripartizioni);
         if ($somme['inquilino'] > 0.0) {
             return null;
         }
@@ -78,14 +95,31 @@ final class RuoloDellaVoce
      *
      * @return array<string, float>
      */
-    public static function percentuali(int $contoId): array
+    public static function percentuali(int $contoId, ?MillesimiDellEsercizio $millesimi = null): array
     {
-        $tabelle = DB::table('conto_tabella_millesimale')->where('conto_id', $contoId)->pluck('id');
+        [$tabelle, $ripartizioni] = self::legamiDi($contoId, $millesimi);
         if ($tabelle->isEmpty()) {
             return [];
         }
 
-        return array_filter(self::somme($tabelle, self::ripartizioni($tabelle->all())), fn (float $p) => $p > 0.0);
+        return array_filter(self::somme($tabelle, $ripartizioni), fn (float $p) => $p > 0.0);
+    }
+
+    /**
+     * I legami della voce e le loro percentuali: quelli di oggi, o quelli dell'esercizio del lettore (la fotografia se la voce ce l'ha).
+     *
+     * @return array{0: Collection, 1: Collection} gli id dei legami, e le percentuali per legame
+     */
+    private static function legamiDi(int $contoId, ?MillesimiDellEsercizio $millesimi): array
+    {
+        if ($millesimi === null) {
+            $tabelle = DB::table('conto_tabella_millesimale')->where('conto_id', $contoId)->pluck('id');
+
+            return [$tabelle, self::ripartizioni($tabelle->all())];
+        }
+        $legami = collect($millesimi->legami([$contoId])[$contoId] ?? []);
+
+        return [$legami->pluck('id'), $legami->mapWithKeys(fn (object $l) => [$l->id => collect($l->ripartizioni)])];
     }
 
     /**

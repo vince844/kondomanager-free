@@ -186,3 +186,40 @@ describe('la natura dello storno', () => {
         expect(w.find('[data-conferma]').text().split(frase).length - 1).toBe(1);
     });
 });
+
+describe('l\'acconto già scalato da una rata (decisione 1311)', () => {
+    const FRASE = 'L\'acconto di Bianchi è già scalato dalla rata 1 del 20/04/2027: con lo storno lo scalo si toglie e la rata torna da pagare per € 200,00.';
+    const conScalo = (scalo: { frase: string | null; blocca: boolean }) => ({ data: { voci: [], frase: null, ricevuta: null, natura: DATE, scalo } });
+
+    test('la conferma dice prima del clic la rata, la data e la cifra, in un avviso giallo', async () => {
+        axiosGet.mockResolvedValue(conScalo({ frase: FRASE, blocca: false }));
+        const w = monta();
+        await apri(w);
+
+        const avviso = w.get('[data-avviso-scalo]');
+        expect(avviso.text()).toBe(FRASE);
+        expect(avviso.classes()).toContain('bg-amber-50');
+        expect(avviso.classes()).toContain('dark:bg-amber-950/30');
+        await scelta(w, 'versamento_tornato').setValue(true);
+        expect(conferma(w).attributes('disabled')).toBeUndefined();
+    });
+
+    test('senza scalo la conferma non dice niente', async () => {
+        axiosGet.mockResolvedValue(conScalo({ frase: null, blocca: false }));
+        const w = monta();
+        await apri(w);
+
+        expect(w.find('[data-avviso-scalo]').exists()).toBe(false);
+    });
+
+    test('la quota portata da una chiusura: la frase del rifiuto e il pulsante resta spento anche con la natura scelta', async () => {
+        const rifiuto = 'L\'acconto è già scalato dalla rata 1 del 20/04/2027, e la chiusura dell\'esercizio l\'ha portata nel nuovo: per stornare l\'acconto si annulla prima l\'approvazione dell\'esercizio.';
+        axiosGet.mockResolvedValue(conScalo({ frase: rifiuto, blocca: true }));
+        const w = monta();
+        await apri(w);
+        await scelta(w, 'versamento_tornato').setValue(true);
+
+        expect(w.get('[data-avviso-scalo]').text()).toBe(rifiuto);
+        expect(conferma(w).attributes('disabled')).toBeDefined();
+    });
+});

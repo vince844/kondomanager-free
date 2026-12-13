@@ -45,11 +45,17 @@ const form = useForm({
 watch(
   () => props.segnalazione,
   (newSegnalazione) => {
+    // Anche dopo un errore la pagina torna dal server, e un «creata 5 minuti fa» cambiato basta a far scattare questa copia: chi ha
+    // già scritto qualcosa non deve ritrovarsi i dati di prima.
+    if (form.isDirty) return;
     form.subject = newSegnalazione.subject;
     form.description = newSegnalazione.description;
     form.priority = newSegnalazione.priority;
     form.stato = newSegnalazione.stato;
     form.condominio_id = newSegnalazione.condominio?.option?.value;
+    form.is_private = !!newSegnalazione.is_private;
+    // Da qui si riparte: senza, questi dati sembrerebbero scritti a mano e l'aggiornamento dopo non passerebbe.
+    form.defaults();
   }
 );
 

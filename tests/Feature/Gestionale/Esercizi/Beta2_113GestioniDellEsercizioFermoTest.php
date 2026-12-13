@@ -92,3 +92,18 @@ it('(1240) dal terminato «Modifica» resta, e la gestione resta nel terminato',
         ->and($s['e26']->gestioni()->whereKey($s['g']->id)->exists())->toBeTrue()
         ->and($s['e27']->gestioni()->whereKey($s['g']->id)->exists())->toBeFalse();
 });
+
+it('la descrizione è opzionale, come dice il campo: si crea e si modifica una gestione senza (Coda 1036)', function () {
+    $s = gefScenario('aperto');
+    $dati = ['nome' => 'Lavori del tetto', 'descrizione' => '', 'tipo' => 'straordinaria', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31'];
+
+    $this->actingAs($this->user)->post(route('admin.gestionale.esercizi.gestioni.store', [$s['c'], $s['e27']]), $dati)->assertSessionHasNoErrors();
+    $nuova = \App\Models\Gestione::query()->where('nome', 'Lavori del tetto')->firstOrFail();
+    expect($nuova->descrizione)->toBeNull();
+
+    $this->put(route('admin.gestionale.esercizi.gestioni.update', [$s['c'], $s['e27'], $nuova]), ['nome' => 'Lavori del tetto, scala A'] + $dati)->assertSessionHasNoErrors();
+    expect($nuova->fresh())->nome->toBe('Lavori del tetto, scala A')->descrizione->toBeNull();
+
+    $this->get(route('admin.gestionale.esercizi.gestioni.index', [$s['c'], $s['e27']]))->assertOk();
+    $this->get(route('admin.gestionale.esercizi.gestioni.edit', [$s['c'], $s['e27'], $nuova]))->assertOk();
+});

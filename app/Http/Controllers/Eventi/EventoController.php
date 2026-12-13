@@ -27,6 +27,7 @@ use App\Models\EccezioneEvento;
 use App\Models\Evento;
 use App\Models\RicorrenzaEvento;
 use App\Services\EventoService;
+use App\Services\Gestionale\RispostePromemoria;
 use App\Services\RecurrenceService;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
@@ -339,6 +340,16 @@ class EventoController extends Controller
     public function destroy(Request $request, Evento $evento): RedirectResponse
     {
         Gate::authorize('delete', $evento);
+
+        // Coda 1027 (decisione 1279): un compito rimandato con «Ricordamelo» è l'evento che l'agenda mostra; «Elimina» toglie solo il rinvio e il compito torna
+        // nell'Action inbox. La regola sta in `RispostePromemoria::togliIlRinvio()`, la stessa per la rotta dell'amministratore e per quella dell'elenco personale.
+        if (($rinvio = app(RispostePromemoria::class)->togliIlRinvio($evento, $request->user())) !== null) {
+            return back()->with($this->flashSuccess(RispostePromemoria::fraseDelRinvioTolto($rinvio)));
+        }
+        // La finestra prometteva solo il rinvio (`solo_rinvio`), e da un'altra pagina è già stato tolto: il compito non si elimina (B3 della tappa 2b).
+        if ($request->boolean('solo_rinvio')) {
+            return back()->with($this->flashWarning(RispostePromemoria::MESSAGGIO_RINVIO_NON_C_E_PIU));
+        }
 
         // Decisione 547: la cancellazione di una persona è una riga del registro delle modifiche, con il titolo copiato prima del `delete`.
         $parole = match ($request->input('mode', 'only_this')) {

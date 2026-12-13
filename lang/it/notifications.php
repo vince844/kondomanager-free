@@ -284,7 +284,6 @@ return [
     // Stringhe comuni a tutte le notifiche
     'common' => [
         'regards'               => 'Cordiali saluti',
-        'copyright'             => 'Tutti i diritti riservati.',
         'trouble_with_button'   => 'Se hai problemi a cliccare il pulsante ":actionText", copia e incolla l\'URL seguente nel tuo browser:',
         'no_reply'              => 'Si prega di non rispondere a questa email.',
         'auto_generated'        => 'Questa è un\'email generata automaticamente.',

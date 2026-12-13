@@ -59,7 +59,7 @@ it('la finestra di eliminazione dice che comunicazioni e segnalazioni scritte da
     }
 })->with('lingue');
 
-it('eliminato l\'utente, le sue comunicazioni e segnalazioni restano, senza autore', function () {
+it('eliminato l\'utente, le sue comunicazioni e segnalazioni restano, senza autore', function (bool $approvata) {
     $this->seed(RolesAndPermissionsSeeder::class);
 
     $amministratore = User::factory()->create(['email_verified_at' => now()]);
@@ -68,8 +68,10 @@ it('eliminato l\'utente, le sue comunicazioni e segnalazioni restano, senza auto
     $autore = User::factory()->create(['email_verified_at' => now()]);
     $autore->assignRole(RoleEnum::COLLABORATORE->value);
 
-    $comunicazione = Comunicazione::factory()->create(['created_by' => $autore->id]);
-    $segnalazione = Segnalazione::factory()->create(['created_by' => $autore->id, 'condominio_id' => Condominio::factory()->create()->id]);
+    // Da approvare: hanno un compito in agenda, a nome dell'autore. Fino alla 1.13.0-beta.2 l'eliminazione lo risalvava dopo aver tolto l'utente, e a
+    // volte si fermava lì: l'utente restava (Coda 957).
+    $comunicazione = Comunicazione::factory()->create(['created_by' => $autore->id, 'is_approved' => $approvata]);
+    $segnalazione = Segnalazione::factory()->create(['created_by' => $autore->id, 'is_approved' => $approvata, 'condominio_id' => Condominio::factory()->create()->id]);
 
     $this->actingAs($amministratore)
         ->withSession(['auth.password_confirmed_at' => time()])
@@ -82,4 +84,4 @@ it('eliminato l\'utente, le sue comunicazioni e segnalazioni restano, senza auto
         ->and(Comunicazione::withoutGlobalScopes()->whereKey($comunicazione->id)->exists())->toBeTrue()
         ->and(Segnalazione::withoutGlobalScopes()->whereKey($segnalazione->id)->exists())->toBeTrue()
         ->and(Segnalazione::withoutGlobalScopes()->find($segnalazione->id)->created_by)->toBeNull();
-});
+})->with(['approvate' => true, 'da approvare' => false]);

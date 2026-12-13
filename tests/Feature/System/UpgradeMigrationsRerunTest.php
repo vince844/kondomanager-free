@@ -546,6 +546,18 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // Il già versato per esercizio (1.13.0-beta.2, decisioni 1144, 1139 e 1115): il vincolo unico di `contributi_versati` diventa voce, unità, persona ed
     // esercizio; prima il nuovo, se manca, poi via il vecchio, se c'è; nessun dato. Il suo uso lo prova `tests/Feature/Gestionale/Beta2_113GiaVersatoPerEsercizioTest.php`.
     '2026_12_07_100000_contributi_versati_indice_con_esercizio',
+    // La fotografia dei millesimi dell'esercizio (1.13.0-beta.3, Coda 956, decisioni 1281 e 1288): tre tabelle, `gestioni.stagione_per_anno`, e la fotografia degli
+    // esercizi che non sono in corso con i dati di oggi. La prova dei dati è in `tests/Feature/Gestionale/Beta3_113FotografiaDeiMillesimiMigrazioneTest.php`.
+    '2026_12_09_200000_create_fotografie_dei_millesimi_tables',
+    // La chiusura dell'esercizio (1.13.0-beta.3, tappa 4a): la tabella `chiusure_degli_esercizi` e le colonne di `saldi`, `rate_quote`, `scritture_contabili` e
+    // `rendiconto_versioni` che dicono che cosa viene da una chiusura; una guardia per ognuna, nessun dato riscritto.
+    '2026_12_10_100000_create_chiusure_degli_esercizi_table',
+    // I promemoria e i compiti delle rate emesse prima che la coda dell'approvazione passasse (1.13.0-beta.3, Coda 1068, decisione 1327): solo dati; rieseguita
+    // non trova niente. Il prima e dopo e la seconda corsa sono in `tests/Feature/Gestionale/RateRimasteInAttesaDiEmissioneTest.php`.
+    '2026_12_11_090000_segna_emessi_i_promemoria_delle_rate_gia_emesse',
+    // L'acconto versato per le rate dell'esercizio dopo (1.13.0-beta.3, tappa 7, decisione 1352 (2)): `scritture_contabili.acconto_anno_dopo`, una guardia sulla
+    // colonna, nessun dato riscritto. Il suo uso lo prova `tests/Feature/Gestionale/Beta3_113AccontoAnnoDopoTest.php`.
+    '2026_12_12_100000_add_acconto_anno_dopo_to_scritture_contabili',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {
@@ -588,6 +600,8 @@ it('la migrazione dell\'accordo di rientro interrotta dopo le tabelle e prima de
     expect(file_exists($path))->toBeTrue('Migrazione non trovata: 2026_11_07_140000_create_accordi_rientro_tables');
     $migration = require $path;
     $tabelle = ['accordi_rientro', 'accordo_rientro_rate'];
+    // La chiusura dell'esercizio (1.13.0-beta.3) arriva dopo e aggiunge una chiave agli accordi: si toglie, per provare la tabella com'era.
+    (require database_path('migrations/2026_12_10_100000_create_chiusure_degli_esercizi_table.php'))->down();
     $stato = fn () => collect($tabelle)->mapWithKeys(fn ($t) => [$t => [
         'indici' => collect(Schema::getIndexes($t))->pluck('name')->filter(fn ($n) => str_starts_with($n, 'accord'))->sort()->values()->all(),
         'chiavi' => collect(Schema::getForeignKeys($t))->map(fn ($k) => implode(',', $k['columns']) . '>' . $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->sort()->values()->all(),
@@ -1117,6 +1131,8 @@ it('la migrazione delle versioni del rendiconto e quella della nota interrotte d
     ];
     $versioni = require database_path('migrations/2026_11_14_100200_create_rendiconto_versioni_table.php');
     $nota = require database_path('migrations/2026_11_14_100100_create_note_sintetiche_table.php');
+    // La chiusura dell'esercizio (1.13.0-beta.3) arriva dopo: aggiunge una chiave alle versioni e ci punta. Si toglie, per provare la tabella com'era.
+    (require database_path('migrations/2026_12_10_100000_create_chiusure_degli_esercizi_table.php'))->down();
     $attesoVersioni = ['indici' => ['rendiconto_versioni_numero_unico'], 'chiavi' => ['approvata_da>users set null', 'condominio_id>condomini restrict',
         'creata_da>users set null', 'esercizio_id>esercizi restrict', 'verbale_documento_id>documenti set null']];
     $attesoNota = ['indici' => ['note_sintetiche_esercizio_unica'], 'chiavi' => ['aggiornata_da>users set null', 'condominio_id>condomini cascade',
@@ -1151,6 +1167,47 @@ it('la migrazione delle versioni del rendiconto e quella della nota interrotte d
     $versioni->up();
     expect($stato('rendiconto_versioni', 'rendiconto_versioni'))->toBe($attesoVersioni)
         ->and($stato('note_sintetiche', 'note_sintetiche'))->toBe($attesoNota);
+});
+
+it('la migrazione della chiusura interrotta a metà si riprende e mette le colonne, l\'indice e le chiavi, uno per nome', function () {
+    $migration = require database_path('migrations/2026_12_10_100000_create_chiusure_degli_esercizi_table.php');
+    $sue = ['saldi' => ['chiusura_id'], 'rate_quote' => ['chiusura_id', 'riportato', 'riportata_il'], 'scritture_contabili' => ['chiusura_id'],
+        'accordi_rientro' => ['chiusura_id'],
+        'rendiconto_versioni' => ['annullata_da', 'annullata_il', 'data_delibera_riparto', 'motivo_annullamento', 'nota_annullamento', 'numero_verbale_riparto']];
+    $stato = fn () => [
+        'indici' => collect(Schema::getIndexes('chiusure_degli_esercizi'))->pluck('name')->filter(fn ($n) => str_starts_with($n, 'chiusure_'))->sort()->values()->all(),
+        'colonne' => collect($sue)->map(fn ($c, $t) => collect($c)->filter(fn ($x) => Schema::hasColumn($t, $x))->values()->all())->all(),
+        'chiavi' => collect(['chiusure_degli_esercizi', ...array_keys($sue)])->flatMap(fn ($t) => collect(Schema::getForeignKeys($t))
+            ->filter(fn ($k) => $t === 'chiusure_degli_esercizi' || $k['foreign_table'] === 'chiusure_degli_esercizi' || $k['columns'] === ['annullata_da'])
+            ->map(fn ($k) => $t . '.' . implode(',', $k['columns']) . '>' . $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete'])))->sort()->values()->all(),
+    ];
+    $chiavi = ['accordi_rientro.chiusura_id>chiusure_degli_esercizi restrict',
+        'chiusure_degli_esercizi.annullata_da>users set null', 'chiusure_degli_esercizi.approvata_da>users set null', 'chiusure_degli_esercizi.bloccata_da>users set null',
+        'chiusure_degli_esercizi.condominio_id>condomini restrict', 'chiusure_degli_esercizi.esercizio_id>esercizi restrict',
+        'chiusure_degli_esercizi.nuovo_esercizio_id>esercizi restrict', 'chiusure_degli_esercizi.versione_id>rendiconto_versioni restrict',
+        'rate_quote.chiusura_id>chiusure_degli_esercizi restrict', 'rendiconto_versioni.annullata_da>users set null',
+        'saldi.chiusura_id>chiusure_degli_esercizi restrict', 'scritture_contabili.chiusura_id>chiusure_degli_esercizi restrict'];
+    $atteso = ['indici' => ['chiusure_degli_esercizi_esercizio_stato_index'], 'colonne' => $sue, 'chiavi' => $chiavi];
+    expect($stato())->toBe($atteso);
+
+    // Interrotta a metà: l'indice, una colonna e tre chiavi mancano.
+    Schema::table('rate_quote', fn ($table) => $table->dropForeign(['chiusura_id']));
+    Schema::table('rate_quote', fn ($table) => $table->dropColumn('riportato'));
+    Schema::table('saldi', fn ($table) => $table->dropForeign(['chiusura_id']));
+    Schema::table('chiusure_degli_esercizi', fn ($table) => $table->dropForeign(['versione_id']));
+    Schema::table('chiusure_degli_esercizi', fn ($table) => $table->dropIndex('chiusure_degli_esercizi_esercizio_stato_index'));
+    expect($stato()['indici'])->toBe([])->and($stato()['colonne']['rate_quote'])->toBe(['chiusura_id', 'riportata_il'])->and(count($stato()['chiavi']))->toBe(count($chiavi) - 3);
+
+    $migration->up();
+    $migration->up();
+    expect($stato())->toBe($atteso);
+
+    $migration->down();
+    $migration->down();
+    expect(Schema::hasTable('chiusure_degli_esercizi'))->toBeFalse()->and(Schema::hasColumn('rate_quote', 'riportato'))->toBeFalse()
+        ->and(Schema::hasColumn('saldi', 'chiusura_id'))->toBeFalse();
+    $migration->up();
+    expect($stato())->toBe($atteso);
 });
 
 it('la migrazione delle regole del recupero interrotta dopo la tabella si riprende e mette l\'indice e le chiavi, uno per nome', function () {

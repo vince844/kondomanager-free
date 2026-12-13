@@ -65,7 +65,7 @@ class UpdateFornitoreRequest extends FormRequest
             // --- Dati Societari ---
             'iscrizione_cciaa'         => 'nullable|string|max:100',
             'data_iscrizione_cciaa'    => 'nullable|date',
-            'capitale_sociale'         => 'nullable',
+            'capitale_sociale'         => 'nullable|integer',
             'categoria_id'             => 'nullable|integer|exists:categorie_fornitore,id',
             'codice_ateco'             => 'nullable|string|max:20',
             'numero_iscrizione_ordine' => 'nullable|string|max:100',
@@ -139,11 +139,15 @@ class UpdateFornitoreRequest extends FormRequest
     /**
      * Il capitale sociale in centesimi. La pagina mostra «0,00» per un capitale che non c'è e lo rimanda così: un valore che vale 0 mentre nel database c'è
      * NULL resta NULL (altrimenti il registro racconta una modifica che nessuno ha fatto); la casella svuotata è NULL.
+     * Un elenco resta com'è, e lo ferma la regola `integer`: convertito darebbe € 1,00 (Coda 893).
      */
-    private function capitaleSociale(): ?int
+    private function capitaleSociale(): mixed
     {
         if (blank($this->input('capitale_sociale'))) {
             return null;
+        }
+        if (is_array($this->input('capitale_sociale'))) {
+            return $this->input('capitale_sociale');
         }
         $centesimi = MoneyHelper::toCents($this->input('capitale_sociale'));
         $fornitore = $this->route('fornitore');

@@ -106,8 +106,8 @@ test('nel PDF il piano e la gestione stanno una volta in testa al loro gruppo, s
         ->and($t)->not->toContain('Rata n.')
         // Il gruppo del preventivo, i titoli delle colonne sotto il suo nome, le sue due righe; poi il conguaglio, con i suoi titoli: ogni riga con
         // unità, scadenza e le quattro cifre di oggi (Vincenzo, 05/11: i titoli delle colonne stanno sotto il nome del piano, non sopra).
-        ->and(substr_count($t, 'Rata Unità Scadenza Quota Già versato Imputato Resta'))->toBe(2)
-        ->and($t)->toMatch('/Preventivo 2026 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Imputato Resta Rata 1 Int\. 4 31\/01\/2026 € 150,00 € 0,00 € 150,00 € 0,00 Rata 2 Int\. 4 31\/03\/2026 € 120,50 € 0,00 € 120,50 € 0,00 Conguaglio 2025 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Imputato Resta Rata 1 Int\. 4 28\/02\/2026 € 80,00 € 0,00 € 80,00 € 0,00 Totale € 350,50 € 0,00 € 350,50 € 0,00/u');
+        ->and(substr_count($t, 'Rata Unità Scadenza Quota Già versato Pagato ora Resta'))->toBe(2)
+        ->and($t)->toMatch('/Preventivo 2026 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Pagato ora Resta Rata 1 Int\. 4 31\/01\/2026 € 150,00 € 0,00 € 150,00 € 0,00 Rata 2 Int\. 4 31\/03\/2026 € 120,50 € 0,00 € 120,50 € 0,00 Conguaglio 2025 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Pagato ora Resta Rata 1 Int\. 4 28\/02\/2026 € 80,00 € 0,00 € 80,00 € 0,00 Totale € 350,50 € 0,00 € 350,50 € 0,00/u');
 });
 
 test('una copia emessa prima della regola, con il nome lungo nel contenuto salvato, si legge con il nome breve nella finestra e nel PDF', function () {
@@ -126,5 +126,5 @@ test('una copia emessa prima della regola, con il nome lungo nel contenuto salva
 
     expect($quote[0]['rata'])->toBe('Rata 1')
         ->and($t)->not->toContain('Rata n.')
-        ->and($t)->toContain('Preventivo 2026 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Imputato Resta Rata 1 Int. 4');
+        ->and($t)->toContain('Preventivo 2026 — Ordinaria 2026 Rata Unità Scadenza Quota Già versato Pagato ora Resta Rata 1 Int. 4');
 });

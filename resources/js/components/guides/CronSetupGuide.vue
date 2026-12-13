@@ -45,10 +45,10 @@ defineEmits(['update:open']);
           <section>
             <h3 class="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white"><ListChecks class="h-4 w-4" /> {{ trans('impostazioni.dialogs.cron_guide_1_title') }}</h3>
             <!-- prova: routes/console.php:29 «->name('system-prune')» -->
-            <!-- prova: routes/console.php:81 «->name('pubblica-comunicazioni-programmate')» -->
-            <!-- prova: routes/console.php:109 «->name('promemoria-convocazioni')» -->
+            <!-- prova: routes/console.php:86 «->name('pubblica-comunicazioni-programmate')» -->
+            <!-- prova: routes/console.php:114 «->name('promemoria-convocazioni')» -->
             <!-- prova: routes/console.php:50 «->name('check-updates')» -->
-            <!-- prova: routes/console.php:70 «->name('sync-queue-worker')» -->
+            <!-- prova: routes/console.php:75 «->name('sync-queue-worker')» -->
             <ul class="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50" data-testid="che-cosa-fa">
               <li v-for="voce in cheCosaFa" :key="voce" class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>{{ voce }}</span></li>
             </ul>
@@ -91,8 +91,8 @@ defineEmits(['update:open']);
                 <dd>Email, scadenze e promemoria non ancora partiti. Oltre 15 minuti di attesa, la card dice che non partono.</dd>
               </div>
               <div class="py-3">
-                <!-- prova: app/Support/Coda/ClassiInCoda.php:93 «ORE = 72» -->
-                <!-- prova: app/Services/Coda/EmailFerme.php:113 «ClassiInCoda::ORE * 3600» -->
+                <!-- prova: app/Support/Coda/ClassiInCoda.php:94 «ORE = 72» -->
+                <!-- prova: app/Services/Coda/EmailFerme.php:114 «ClassiInCoda::ORE * 3600» -->
                 <dt class="font-semibold text-slate-900 dark:text-white">Email ferme</dt>
                 <dd>In attesa da più di 3 giorni: non partono da sole. Decidi nell'Action inbox se mandarle.</dd>
               </div>

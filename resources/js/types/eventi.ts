@@ -36,6 +36,8 @@ export interface EventoMeta {
   action_url?: string;        // Link per l'admin
   importo_originale?: number;
   importo_pagato?: number;    // Il pagato netto con il segno: un credito usato su un'altra rata o restituito lo riduce
+  importo_riportato?: number;  // Quanto la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3); assente se la rata non è riportata
+  riportata_nel?: string;      // «2027», o «2026/2027»: dove è stata riportata
   importo_versato?: number;   // Il contante versato dalla persona sulle sue quote da pagare; assente in un promemoria di prima: vale il pagato
   importo_restante?: number;
   da_compensare?: number;     // Quanto di una quota da pagare aspetta la compensazione con un credito sulla stessa rata
@@ -71,4 +73,7 @@ export interface Evento {
   
   // --- CAMPO AGGIUNTO ---
   meta?: EventoMeta | null; 
+
+  // Coda 1027: un compito rimandato con «Ricordamelo» che l'agenda mostra; `torna_il` è il giorno (gg/mm/aaaa) in cui resta se lo si elimina da qui; `cambiato` dice che quel giorno è stato scelto dopo il rinvio.
+  rinvio_del_compito?: { torna_il: string; cambiato?: boolean } | null;
 }

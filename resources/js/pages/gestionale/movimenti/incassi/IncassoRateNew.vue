@@ -30,11 +30,17 @@ import 'vue-select/dist/vue-select.css';
 import type { Rata } from '@/types/gestionale/rata';
 import { pianificaCoperture } from '@/lib/gestionale/incassi/pianoCreditoIncasso';
 import { FRASE_VERSAMENTO_ACCORDO, firmaOrdine, fraseFuoriOrdine, imputazioneMancante, schedaFuoriOrdine, SCELTE_IMPUTAZIONE, testoAccordoIncasso, type RispostaOrdine, type SceltaImputazione } from '@/lib/gestionale/incassi/imputazione';
-import { oggiLocale } from '@/lib/giorno';
-import { centesimiAlDebitoEreditato, chiaveEreditato, debitoEreditatoDaMandare, fraseDelDebitoPassato, intestatariDellaRicevuta, perchéNonVaIlDebitoEreditato, scelteAgliEredi,
+import { oggiDiRoma } from '@/lib/giorno';
+import { centesimiAlDebitoEreditato, centesimiDelleRighe, chiaveEreditato, debitoEreditatoDaMandare, fraseDelDebitoPassato, intestatariDellaRicevuta, perchéNonVaIlDebitoEreditato, scelteAgliEredi,
     spaccatoDellAllocato, tuttoNellaRiga, type DebitoEreditatoDellIncasso, type IntestatarioDellaRicevuta, type SuccessioneDelDefunto } from '@/lib/gestionale/addebiti/debitoEreditatoNellIncasso';
 import { avvisoRataNonEmessa } from '@/lib/gestionale/incassi/rataNonEmessa';
+import { cifrePerGestione, dividiInProporzione, gestioneDellIntestazione, gestioneDellaParteInPiu, type CifraGestione, type VoceGestione } from '@/lib/gestionale/incassi/incassoPiuGestioni';
 import PercheNonEmessa from '@/components/gestionale/incassi/PercheNonEmessa.vue';
+import AccontoSenzaRate from '@/components/gestionale/incassi/AccontoSenzaRate.vue';
+import { fraseSenzaQuote, gestioneDellAcconto, senzaQuote as senzaQuoteDi, type DebitoNeiSaldi } from '@/lib/gestionale/incassi/acconto';
+import InterruttoreInAnticipo from '@/components/gestionale/incassi/InterruttoreInAnticipo.vue';
+import DoveVaLAccontoInAnticipo from '@/components/gestionale/incassi/DoveVaLAccontoInAnticipo.vue';
+import { anniDelleFrasi, anticipoPossibile, datiDellaData, ordinarieDellAnticipo as ordinarieDellAnticipoLib, rateDaPagare, type DatiDellAnticipo } from '@/lib/gestionale/incassi/accontoAnnoDopo';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 
 const props = defineProps<{
@@ -49,6 +55,17 @@ const props = defineProps<{
     debiti_ereditati?: Record<number, DebitoEreditatoDellIncasso[]>;
     /** Decisione 529: le successioni in cui una persona è il defunto, con l'arretrato agli eredi: sulla sua rata il versamento chiede a chi va. */
     successioni_dei_defunti?: Record<number, SuccessioneDelDefunto[]>;
+    /**
+     * Decisione 1311: dove ogni persona ha già rate (l'acconto nasce solo senza) e il debito dei saldi che nessun piano chiede ancora, per persona e gestione.
+     */
+    per_acconto?: {
+        gestioni_con_rate: Record<number, number[]>;
+        /** Coda 1078: dove ogni persona ha quote (persona → gestioni): una gestione che non c'è è una gestione senza quote. */
+        gestioni_con_quote?: Record<number, number[]>;
+        debiti_nei_saldi: Record<number, Record<number, { importo: number; esercizio: string | null; da: string | null }>>;
+    };
+    /** Tappa 7, decisione 1352 (2): «In anticipo, per le rate dell'anno dopo»: dove la persona ha un'ordinaria e le rate dell'esercizio in corso ancora da pagare. */
+    anticipo?: DatiDellAnticipo;
 }>();
 
 const { euro } = useCurrencyFormatter({ fromCents: false });
@@ -140,7 +157,7 @@ const form = useForm({
     cassa_id: null as number | null,
     gestione_id: null as number | null,
     // Oggi nel calendario di chi usa la pagina: alle 00:30 del 01/01 `toISOString()` dava ancora il 31/12 (1.12.0-beta.3).
-    data_pagamento: oggiLocale(),
+    data_pagamento: oggiDiRoma(),
     importo_totale: '' as string | number,
     descrizione: '',
     dettaglio_pagamenti: [] as any[],
@@ -158,8 +175,11 @@ const form = useForm({
      * e la domanda compare solo quando la risposta cambia qualcosa (`serveSceltaGestioni`).
      */
     credito_fra_gestioni: null as boolean | null,
-    /** Decisione 30.12: la gestione dell'incasso, quando le rate pagate sono di più gestioni e il filtro è vuoto. */
-    gestione_incasso_id: null as number | null,
+    /**
+     * La gestione su cui va la parte in più, senza «Versato da», quando l'incasso paga rate di più gestioni. L'ordinaria è già scelta; parte al server
+     * solo quando la domanda compare (`mostraSceltaGestioneParteInPiu`).
+     */
+    gestione_parte_in_piu_id: null as number | null,
     /**
      * L'imputazione dichiarata (decisioni 217 e 218): quando la distribuzione non segue l'ordine delle scadenze, chi ha scelto a che cosa va
      * il versamento. `null` finché l'amministratore non sceglie; dal collegamento del portale è già «indicata da chi ha versato».
@@ -182,6 +202,12 @@ const form = useForm({
      */
     intestatario_ricevuta: 'erede' as IntestatarioDellaRicevuta,
 });
+
+/**
+ * «Dividi in proporzione»: i soldi finiscono dentro un gruppo di rate con la stessa scadenza, e l'amministratore li ha divisi in proporzione al residuo invece
+ * di chiudere una rata dopo l'altra. Vale finché la divisione serve: cambiando persona, passando in manuale o quando non c'è più niente da dividere torna falso.
+ */
+const proporzioneScelta = ref(false);
 
 /**
  * Decisione 529: il debito ereditato dell'erede pagante, «Debito ereditato da Ettore Fabbri». L'amministratore scrive quanto del versamento va lì (in euro,
@@ -207,6 +233,58 @@ const successioneDelPagante = computed<SuccessioneDelDefunto | null>(() => form.
 const rateList = ref<Rata[]>([]);
 
 /**
+ * Decisione 1311, Coda 1042: chi versa e non ha nessuna rata, emessa o no, nella gestione non ha niente su cui distribuire il denaro, e il versamento si
+ * registra come acconto della persona. Con una rata (anche non emessa: la riga «Non ancora emessa») il versamento va sulle rate come sempre. Il server
+ * ricontrolla: qui si decide solo che cosa mostrare. `null` quando l'acconto non c'è.
+ */
+/**
+ * Tappa 7, decisione 1352 (2): «In anticipo, per le rate del 2027». Compare per la persona che ha un'ordinaria, spento di partenza; acceso, il versamento è un
+ * acconto sull'ordinaria con il segno «per l'esercizio dopo», anche se la persona ha ancora rate dell'esercizio in corso (il server salta solo la clausola
+ * delle rate). Con più ordinarie la gestione si sceglie.
+ */
+const inAnticipo = ref(false);
+const gestioneAnticipoId = ref<number | null>(null);
+const ordinarieDellAnticipo = computed(() => ordinarieDellAnticipoLib(props.gestioni ?? []));
+/** I dati dell'anticipo per l'esercizio della data del versamento: gli anni nelle frasi sono quelli in cui il server scrive (scettico della tappa 7). */
+const anticipoDellaData = computed(() => (props.anticipo ? datiDellaData(props.anticipo, form.data_pagamento) : undefined));
+const anticipoDisponibile = computed(() => searchMode.value === 'persona' && anticipoPossibile(anticipoDellaData.value, form.pagante_id, ordinarieDellAnticipo.value));
+const anticipoAttivo = computed(() => anticipoDisponibile.value && inAnticipo.value);
+const gestioneDellAnticipo = computed(() => ordinarieDellAnticipo.value.find((g) => g.id === gestioneAnticipoId.value) ?? ordinarieDellAnticipo.value[0] ?? null);
+const anniDellAnticipo = computed(() => (anticipoDellaData.value ? anniDelleFrasi(anticipoDellaData.value) : { anno: '', annoDopo: '' }));
+const rateDelAnticipo = computed(() => (anticipoDellaData.value && form.pagante_id && gestioneDellAnticipo.value ? rateDaPagare(anticipoDellaData.value, form.pagante_id, gestioneDellAnticipo.value.id) : null));
+const importoInCentesimi = computed(() => Math.round(Number(importoNumerico.value) * 100));
+const cassaScelta = computed(() => (props.risorse ?? []).find((r: any) => r.id === form.cassa_id)?.nome ?? null);
+// Un'altra persona, un altro versamento: l'interruttore riparte spento.
+watch(() => form.pagante_id, () => { inAnticipo.value = false; });
+
+const accontoDellaPersona = computed(() => {
+    if (anticipoAttivo.value && gestioneDellAnticipo.value) return { gestione: gestioneDellAnticipo.value, scelte: ordinarieDellAnticipo.value };
+    if (searchMode.value !== 'persona' || !form.pagante_id || loadingRate.value || rateList.value.length > 0 || debitiEreditatiDelPagante.value.length > 0) return null;
+    // Con rate nascoste dal solo filtro delle scadute non si è senza rate.
+    if (form.gestione_id === null && rawRateList.value.length > 0) return null;
+
+    return gestioneDellAcconto(props.gestioni ?? [], props.per_acconto?.gestioni_con_rate?.[form.pagante_id] ?? [], form.gestione_id);
+});
+const inAcconto = computed(() => accontoDellaPersona.value !== null);
+// Coda 1078 (decisioni 1354 e 1358): la persona non ha quote nella gestione, e nessuna rata la scalerà. Si dice solo se il server ha mandato dove ha quote.
+const conQuoteDelServer = computed(() => props.per_acconto?.gestioni_con_quote ?? null);
+const accontoSenzaQuote = computed(() => accontoDellaPersona.value !== null && form.pagante_id !== null && conQuoteDelServer.value !== null
+    && senzaQuoteDi(accontoDellaPersona.value.gestione.id, form.pagante_id, conQuoteDelServer.value));
+/** La frase sotto la gestione scelta: «Paola Galli non ha quote nella gestione Cortile.» Con «Tutte» non c'è una gestione, e niente da dire. */
+const fraseGestioneSenzaQuote = computed(() => {
+    if (searchMode.value !== 'persona' || !form.pagante_id || form.gestione_id === null || conQuoteDelServer.value === null) return null;
+    if (!senzaQuoteDi(form.gestione_id, form.pagante_id, conQuoteDelServer.value)) return null;
+    const gestione = (props.gestioni ?? []).find((g: any) => g.id === form.gestione_id);
+
+    return gestione ? fraseSenzaQuote(nomePosizione.value, gestione.nome) : null;
+});
+const debitoDellAcconto = computed<DebitoNeiSaldi | null>(() => {
+    const d = accontoDellaPersona.value && form.pagante_id ? props.per_acconto?.debiti_nei_saldi?.[form.pagante_id]?.[accontoDellaPersona.value.gestione.id] : null;
+
+    return d ? { importo: d.importo, esercizio: d.esercizio, da: d.da } : null;
+});
+
+/**
  * Coda 167, beta.40 (decisione 30): «Versato da». La persona scelta sopra resta la **posizione**, cioè il debitore: il
  * denaro chiude le sue rate, come sempre. Qui si dice chi ha versato davvero, se è un'altra persona — il compratore
  * che salda l'arretrato del venditore, il figlio che paga per la madre —, e le note dell'incasso e il suo estratto
@@ -225,7 +303,8 @@ watch(() => form.pagante_id, (v) => {
     if (v !== null && v === form.versato_da_id) form.versato_da_id = null;
     form.credito_prima = null;
     form.credito_fra_gestioni = null;
-    form.gestione_incasso_id = null;
+    azzeraSceltaGestioneParteInPiu();
+    proporzioneScelta.value = false;
     form.quota_parte_in_piu_id = null;
     sceltaParteInPiuAMano.value = false;
     creditiCliccati.clear();
@@ -370,7 +449,7 @@ const mostraSceltaCredito = computed(() => conVersatoDa.value && creditoPosizion
 const creditoPrimaScelto = computed(() => conVersatoDa.value && form.credito_prima === true);
 
 /** Le rate emesse di chi ha versato, fra cui va la parte in più (30.8). Arrivano dal server quando si sceglie la persona. */
-const rateDiChiHaVersato = ref<Array<{ id: number; numero_rata: number | string; gestione_id: number; gestione: string | null; gestione_frase: string; scadenza: string | null; residuo: number; pagata: boolean }>>([]);
+const rateDiChiHaVersato = ref<Array<{ id: number; numero_rata: number | string; gestione_id: number; gestione: string | null; gestione_frase: string; scadenza: string | null; residuo: number; pagata: boolean; riportata?: string | null }>>([]);
 let caricamentoRateDiChiHaVersato = 0;
 const caricaRateDiChiHaVersato = async (anagraficaId: number | null) => {
     const mio = ++caricamentoRateDiChiHaVersato;
@@ -393,37 +472,123 @@ const caricaRateDiChiHaVersato = async (anagraficaId: number | null) => {
 const mostraParteInPiu = computed(() => conVersatoDa.value && form.eccedenza > 0);
 
 /**
- * Le gestioni delle rate che l'incasso paga, col denaro o coperte dal credito: le righe a importo positivo, come le legge
- * il server (`StoreIncassoRateAction`, 30.12). Contano anche quelle del credito, perché la gestione dell'incasso intesta
- * anche la compensazione (reperto T4 del terzo giro).
+ * Quanto riceve ogni gestione dalle righe che l'incasso paga, col denaro o coperte dal credito: le righe a importo positivo, come le legge il server, e la
+ * parte sul debito ereditato (`StoreIncassoRateAction`). In centesimi, dalla più pagata. Senza il filtro «Gestione» un incasso può pagare più gestioni: non si
+ * chiede a quale va, lo dicono le righe, e l'incasso lo intesta il programma (`gestioneIncasso`).
  */
-const gestioniPagate = computed(() => {
-    const mappa = new Map<number, string>();
+const cifreGestioni = computed<CifraGestione[]>(() => {
+    const voci: VoceGestione[] = [];
     form.dettaglio_pagamenti.forEach((p: any) => {
         if (p.importo <= 0) return;
         const r = rateList.value.find(rata => rata.id === p.rata_id);
-        if (r && r.gestione_id != null) mappa.set(r.gestione_id, r.gestione ?? `Gestione ${r.gestione_id}`);
+        if (r && r.gestione_id != null) voci.push({ gestione: r.gestione_id, nome: r.gestione ?? `Gestione ${r.gestione_id}`, tipo: r.gestione_tipo ?? null, centesimi: Math.round(p.importo * 100) });
     });
-    return Array.from(mappa, ([id, nome]) => ({ id, nome }));
-});
+    const scrittiEreditato = centesimiDelleRighe(debitiEreditatiDelPagante.value, ereditatoScritto.value);
+    debitiEreditatiDelPagante.value.forEach((d) => {
+        voci.push({ gestione: d.gestione_id, nome: d.gestione, tipo: (props.gestioni ?? []).find((g: any) => g.id === d.gestione_id)?.tipo ?? null, centesimi: scrittiEreditato[chiaveEreditato(d)] ?? 0 });
+    });
 
-/** Decisione 30.12: con rate di più gestioni e il filtro vuoto, la gestione dell'incasso la sceglie l'amministratore. */
-const mostraSceltaGestioneIncasso = computed(() => !form.gestione_id && gestioniPagate.value.length > 1);
-/** La gestione che parte al server: il filtro, o la scelta dell'amministratore quando serve. */
-const gestioneDaMandare = computed(() => form.gestione_id ?? (mostraSceltaGestioneIncasso.value ? form.gestione_incasso_id : null));
-watch(gestioniPagate, (g) => {
-    if (form.gestione_incasso_id !== null && !g.some(x => x.id === form.gestione_incasso_id)) form.gestione_incasso_id = null;
+    return cifrePerGestione(voci);
+});
+/** Le gestioni che l'incasso paga, nell'ordine delle cifre: quelle delle rate e quella del debito ereditato. */
+const gestioniPagate = computed(() => cifreGestioni.value.map(c => ({ id: c.id, nome: c.nome, tipo: c.tipo })));
+/**
+ * Le gestioni delle sole rate del pagante che l'incasso paga: la parte in più resta credito su una sua quota, e il debito ereditato non ne ha una. Sono le
+ * gestioni che il server accetta per la scelta della parte in più (`StoreIncassoRateAction`).
+ */
+const gestioniDelleRate = computed(() => {
+    const ids = new Set<number>();
+    form.dettaglio_pagamenti.forEach((p: any) => {
+        if (p.importo <= 0) return;
+        const r = rateList.value.find(rata => rata.id === p.rata_id);
+        if (r && r.gestione_id != null) ids.add(r.gestione_id);
+    });
+
+    return gestioniPagate.value.filter(g => ids.has(g.id));
 });
 
 /**
- * La gestione dell'incasso, come la stabilisce il server: il filtro, la scelta dell'amministratore, o la gestione unica
- * delle rate pagate, col denaro o col credito (`StoreIncassoRateAction`, 30.12). È lì che la parte in più resta senza
- * chiedere.
+ * La gestione che intesta l'incasso, come la stabilisce il server: il filtro, o la gestione che riceve di più (a parità l'ordinaria, poi l'id più basso).
+ * È da lì che parte la proposta della rata della parte in più di chi ha versato.
  */
-const gestioneIncasso = computed<number | null>(() => {
-    if (form.gestione_id) return form.gestione_id;
-    if (form.gestione_incasso_id) return form.gestione_incasso_id;
-    return gestioniPagate.value.length === 1 ? gestioniPagate.value[0].id : null;
+const gestioneIncasso = computed<number | null>(() => form.gestione_id ?? gestioneDellIntestazione(cifreGestioni.value));
+
+/**
+ * La parte in più senza «Versato da»: con rate del pagante di più gestioni e denaro in più, si chiede su quale gestione resta a credito. Con una gestione sola
+ * delle sue rate non c'è niente da chiedere (il debito ereditato non conta: non ha una rata dove far nascere il credito). Con «Versato da» vale la scelta
+ * della rata di chi ha versato.
+ */
+const mostraSceltaGestioneParteInPiu = computed(() => !conVersatoDa.value && form.eccedenza > 0 && gestioniDelleRate.value.length > 1);
+/** Le gestioni delle righe che l'incasso paga, nell'ordine in cui le paga: l'ultima è dove va la parte in più senza una scelta. */
+const gestioniToccate = computed<number[]>(() => {
+    const toccate: number[] = [];
+    form.dettaglio_pagamenti.filter((p: any) => p.importo > 0).forEach((p: any) => {
+        const r = rateList.value.find(rata => rata.id === p.rata_id);
+        if (r && r.gestione_id != null) toccate.push(r.gestione_id);
+    });
+
+    return toccate;
+});
+const ultimaGestioneToccata = computed<number | null>(() => gestioniToccate.value[gestioniToccate.value.length - 1] ?? null);
+/**
+ * Le gestioni su cui la persona ha qualcosa da pagare, fra le rate che la pagina mostra: da qui la scelta della parte in più non esce finché la persona e il
+ * filtro restano gli stessi. Le gestioni pagate dall'incasso (`gestioniDelleRate`) dipendono dall'importo, che si riscrive cifra per cifra: la scelta non può
+ * cadere ogni volta che un importo intermedio non arriva alla rata del tetto.
+ */
+const gestioniDellaPosizione = computed(() => new Set(rateList.value.filter(r => r.gestione_id != null && parseResiduoQuota(r.residuo) > 0).map(r => r.gestione_id as number)));
+/**
+ * La gestione della parte in più: l'ordinaria è già proposta (fra più ordinarie, l'ultima toccata), e finché l'amministratore non sceglie segue la proposta.
+ * La scelta a mano resta quando si riscrive l'importo (anche se la domanda sparisce per un momento) e vale ancora quando torna; si azzera solo se cambiano la
+ * persona o il filtro, se la gestione non è più fra quelle della posizione, o se l'amministratore passa in manuale o torna alla proposta.
+ */
+const gestioneParteInPiuAMano = ref(false);
+const azzeraSceltaGestioneParteInPiu = () => {
+    form.gestione_parte_in_piu_id = null;
+    gestioneParteInPiuAMano.value = false;
+};
+watch([mostraSceltaGestioneParteInPiu, gestioniDelleRate, gestioniToccate, gestioniDellaPosizione], () => {
+    if (form.gestione_parte_in_piu_id !== null && !gestioniDellaPosizione.value.has(form.gestione_parte_in_piu_id)) azzeraSceltaGestioneParteInPiu();
+    if (mostraSceltaGestioneParteInPiu.value && !gestioneParteInPiuAMano.value) {
+        form.gestione_parte_in_piu_id = gestioneDellaParteInPiu(gestioniDelleRate.value, gestioniToccate.value);
+    }
+});
+/**
+ * La gestione della parte in più, una sola per il pulsante acceso, la striscia e il server: solo con la domanda a schermo. Se la gestione scelta non è fra quelle
+ * che l'incasso paga adesso, vale la proposta, e si vede; la scelta resta da parte, e torna quando quella gestione riceve di nuovo qualcosa.
+ */
+const gestioneParteInPiuDaMandare = computed<number | null>(() => {
+    if (!mostraSceltaGestioneParteInPiu.value) return null;
+    if (gestioniDelleRate.value.some(g => g.id === form.gestione_parte_in_piu_id)) return form.gestione_parte_in_piu_id;
+
+    return gestioneDellaParteInPiu(gestioniDelleRate.value, gestioniToccate.value);
+});
+watch(() => form.gestione_id, azzeraSceltaGestioneParteInPiu);
+watch(mode, azzeraSceltaGestioneParteInPiu);
+const sceltaGestioneParteInPiu = (id: number) => {
+    form.gestione_parte_in_piu_id = id;
+    gestioneParteInPiuAMano.value = true;
+    form.clearErrors('gestione_parte_in_piu_id');
+};
+
+/** La gestione su cui va la parte in più, per dirla nella striscia dell'anteprima: la rata di chi ha versato, la scelta, o l'ultima toccata. */
+const gestioneDellaParteInPiuDiOra = computed<{ id: number; nome: string; tipo: string | null } | null>(() => {
+    if (form.eccedenza <= 0) return null;
+    if (conVersatoDa.value) {
+        const r = rataParteInPiu.value;
+        return r?.gestione_id != null ? { id: r.gestione_id, nome: r.gestione ?? `Gestione ${r.gestione_id}`, tipo: null } : null;
+    }
+    // La scelta conta solo quando la domanda c'è; senza, la parte in più va sull'ultima quota che l'incasso paga.
+    const id = mostraSceltaGestioneParteInPiu.value ? gestioneParteInPiuDaMandare.value : ultimaGestioneToccata.value;
+
+    return gestioniPagate.value.find(g => g.id === id) ?? null;
+});
+/** La striscia dell'anteprima: la cifra per gestione, la parte in più compresa; con una gestione sola non c'è. */
+const cifreConParteInPiu = computed<CifraGestione[]>(() => {
+    const voci: VoceGestione[] = cifreGestioni.value.map(c => ({ gestione: c.id, nome: c.nome, tipo: c.tipo, centesimi: c.centesimi }));
+    const piu = gestioneDellaParteInPiuDiOra.value;
+    if (piu) voci.push({ gestione: piu.id, nome: piu.nome, tipo: piu.tipo, centesimi: Math.round(form.eccedenza * 100) });
+
+    return cifrePerGestione(voci);
 });
 
 /**
@@ -432,7 +597,7 @@ const gestioneIncasso = computed<number | null>(() => {
  */
 const propostaParteInPiu = computed<number | null>(() => {
     const nellaGestione = rateDiChiHaVersato.value.filter(q => q.gestione_id === gestioneIncasso.value);
-    return nellaGestione.find(q => !q.pagata)?.id ?? nellaGestione[nellaGestione.length - 1]?.id ?? null;
+    return nellaGestione.find(q => !q.pagata)?.id ?? [...nellaGestione].reverse().find(q => !q.riportata)?.id ?? nellaGestione[nellaGestione.length - 1]?.id ?? null;
 });
 const sceltaParteInPiuAMano = ref(false);
 
@@ -457,11 +622,20 @@ const domandaFraGestioni = computed(() => mode.value === 'auto' && serveSceltaGe
 const gestioniDelCredito = ref<string[]>([]);
 const altreGestioni = ref<string[]>([]);
 watch(domandaFraGestioni, (serve) => { if (!serve) form.credito_fra_gestioni = null; });
+// In manuale i numeri li scrive l'amministratore, e tornando alla proposta si riparte da quella: la divisione in proporzione non c'è più. Cambiando il
+// filtro «Gestione» le rate sono altre.
+watch([mode, () => form.gestione_id], () => { proporzioneScelta.value = false; });
 const rataParteInPiu = computed(() => rateDiChiHaVersato.value.find(q => q.id === form.quota_parte_in_piu_id) ?? null);
-const parteInPiuFuoriGestione = computed(() => !!rataParteInPiu.value && rataParteInPiu.value.gestione_id !== gestioneIncasso.value);
+// La rata scelta è di una gestione che l'incasso non paga: solo allora la parte in più passa a un'altra gestione. In una delle gestioni pagate è il
+// risultato di un incasso che le paga tutte.
+const parteInPiuFuoriGestione = computed(() => {
+    const r = rataParteInPiu.value;
+    if (!r) return false;
+    return gestioniPagate.value.length > 0 ? !gestioniPagate.value.some(g => g.id === r.gestione_id) : r.gestione_id !== gestioneIncasso.value;
+});
 const opzioniParteInPiu = computed(() => rateDiChiHaVersato.value.map(q => ({
     id: q.id,
-    etichetta: `Rata ${q.numero_rata} · ${q.gestione ?? ''} · ${q.scadenza ?? ''} · ${q.pagata ? 'pagata' : `da pagare ${euro(q.residuo)}`}`,
+    etichetta: `Rata ${q.numero_rata} · ${q.gestione ?? ''} · ${q.scadenza ?? ''} · ${q.riportata ? q.riportata : q.pagata ? 'pagata' : `da pagare ${euro(q.residuo)}`}`,
 })));
 
 /**
@@ -477,9 +651,6 @@ const sceltaMancante = computed<string | null>(() => {
     }
     if (domandaFraGestioni.value && form.credito_fra_gestioni === null) {
         return 'Scegli se il credito resta sulla sua gestione o passa anche alle altre.';
-    }
-    if (mostraSceltaGestioneIncasso.value && !form.gestione_incasso_id) {
-        return 'Questo incasso paga rate di più gestioni: scegli a quale gestione va.';
     }
     if (mostraSceltaCredito.value && form.credito_prima === null) {
         return `Scegli cosa fare del credito di ${nomePosizione.value}: resta suo, o si usa adesso.`;
@@ -501,7 +672,7 @@ const sceltaMancante = computed<string | null>(() => {
 const datiOrdine = () => ({
     pagante_id: form.pagante_id,
     versato_da_id: form.versato_da_id,
-    gestione_id: gestioneDaMandare.value,
+    gestione_id: form.gestione_id,
     importo_totale: parseFloat(Number(importoNumerico.value).toFixed(2)),
     eccedenza: form.eccedenza,
     credito_prima: form.credito_prima,
@@ -724,7 +895,7 @@ const previewContabile = computed(() => {
  * «Conferma incasso» resta spento finché non c'è niente da registrare: nessuna rata spuntata e nessuna cifra sul debito ereditato. Il motivo,
  * con le parole del server (`StoreIncassoRateRequest`), sta sotto il pulsante.
  */
-const senzaRighe = computed(() => !previewContabile.value.hasData && centesimiEreditato.value === 0);
+const senzaRighe = computed(() => inAcconto.value ? importoNumerico.value <= 0 : !previewContabile.value.hasData && centesimiEreditato.value === 0);
 
 /**
  * Le rate non ancora emesse scelte nel modulo: quelle che ricevono il versamento (importo positivo) e quelle da cui si preleva il credito (importo
@@ -818,7 +989,8 @@ const svuotaRicerca = () => {
 
     // Coda 167: le scelte fatte per la persona di prima non valgono per quella dopo (S11).
     form.credito_fra_gestioni = null;
-    form.gestione_incasso_id = null;
+    azzeraSceltaGestioneParteInPiu();
+    proporzioneScelta.value = false;
     form.quota_parte_in_piu_id = null;
     sceltaParteInPiuAMano.value = false;
     creditiCliccati.clear();
@@ -876,6 +1048,33 @@ const toggleCredito = (rata: Rata) => {
 
     if (mode.value === 'manual') mode.value = 'auto';
 
+    runDistribution();
+};
+
+/** Le righe a debito nell'ordine che il programma propone, in centesimi, per la divisione in proporzione. */
+const righeDaDividere = () => rateList.value
+    .filter(r => parseResiduoQuota(r.residuo) > 0)
+    .map(r => ({ chiave: r.id, residuo: Math.round(parseResiduoQuota(r.residuo) * 100), scadenza: r.scadenza_giorno ?? null, inTesta: r.in_testa === true,
+        posto: r.pregresso ? 0 : (nonEmessa(r) ? 2 : 1) }));
+
+/** Con un accordo di rientro in corso l'ordine ha due parti per rata: la divisione in proporzione non si offre. */
+const conUnAccordo = () => form.versamento_accordo || rateList.value.some(r => (r.in_accordo ?? 0) > 0);
+
+/**
+ * La divisione in proporzione che la pagina può offrire adesso, o null. Solo in automatico, senza credito che entra nella distribuzione né un arrivo da
+ * link, e solo quando i soldi finiscono dentro un gruppo di due o più rate con la stessa scadenza (`dividiInProporzione`): prima le scadenze precedenti e gli
+ * interessi e le spese già scaduti, per intero; il resto si divide fra le rate del gruppo.
+ */
+const divisioneProporzione = computed(() => {
+    if (mode.value !== 'auto' || importoNumerico.value <= 0 || priorityRataId.value !== null || conUnAccordo()) return null;
+    if (rateList.value.some(r => (parseResiduoQuota(r.da_pagare) || 0) < 0)) return null;
+
+    return dividiInProporzione(righeDaDividere(), Math.round(importoNumerico.value * 100));
+});
+
+/** «Dividi in proporzione» e «Torna alla proposta»: un solo pulsante, e la distribuzione si rifà. */
+const cambiaProporzione = () => {
+    proporzioneScelta.value = !proporzioneScelta.value;
     runDistribution();
 };
 
@@ -970,6 +1169,22 @@ const runDistribution = async () => {
                 r.selezionata = usato > 0;
             }
         });
+
+        // «Dividi in proporzione»: sulla proposta di serie, solo se non entra credito e i soldi finiscono ancora dentro un gruppo di rate alla pari; altrimenti
+        // si resta alla proposta di serie e il pulsante sparisce. La scelta non cade: riscrivendo l'importo si passa da cifre in cui non serve, e tornando a
+        // una che divide vale ancora (la togliono la persona, il filtro, il manuale e «Torna alla proposta»).
+        const senzaCredito = !soloRataDelLink && Object.values(esito.creditoUsato).every(v => !v);
+        const divisione = proporzioneScelta.value && senzaCredito && !conUnAccordo()
+            ? dividiInProporzione(righeDaDividere(), centesimi(importoNumerico.value))
+            : null;
+        if (divisione) {
+            rateList.value.forEach(r => {
+                if (parseResiduoQuota(r.residuo) <= 0) return;
+                const quota = divisione.quote[r.id] ?? 0;
+                r.da_pagare = quota / 100;
+                r.selezionata = quota > 0;
+            });
+        }
 
         form.eccedenza = esito.eccedenza / 100;
         serveSceltaGestioni.value = esito.serveScelta;
@@ -1142,7 +1357,41 @@ const erroriIncasso = computed<string[]>(() =>
     Object.values(senzaDaAprire(form.errors)).filter((m): m is string => typeof m === 'string' && m.length > 0)
 );
 
+/**
+ * Decisione 1311: il versamento di chi non ha rate nella gestione, registrato come acconto. Parte senza righe e con la gestione dell'acconto; il server
+ * ricontrolla che la persona non abbia rate.
+ */
+const submitAcconto = () => {
+    const scelta = accontoDellaPersona.value;
+    if (!scelta) return;
+    const cleanTotal = parseFloat(Number(importoNumerico.value).toFixed(2));
+    form.transform((data) => ({
+        acconto: true,
+        // «In anticipo» (1352 (2)): l'acconto sull'ordinaria per le rate dell'esercizio dopo, anche con rate dell'esercizio in corso da pagare.
+        acconto_anno_dopo: anticipoAttivo.value,
+        pagante_id: data.pagante_id,
+        cassa_id: data.cassa_id,
+        gestione_id: scelta.gestione.id,
+        data_pagamento: data.data_pagamento,
+        importo_totale: cleanTotal,
+        descrizione: data.descrizione,
+        related_task_id: data.related_task_id,
+        dettaglio_pagamenti: [],
+    })).post(route(generateRoute('gestionale.movimenti-rate.store'), props.condominio.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            svuotaRicerca();
+            form.reset();
+            mode.value = 'auto';
+            searchMode.value = 'persona';
+            selectedImmobileId.value = null;
+            inAnticipo.value = false;
+        },
+    });
+};
+
 const submit = async () => {
+    if (inAcconto.value) return submitAcconto();
     // L'ordine delle scadenze, prima di salvare: se il modulo non ha ancora la risposta per questa distribuzione, la chiede adesso. Se la
     // distribuzione si discosta e la scelta manca, non si invia: la scelta compare sopra il pulsante. Se la verifica non riesce si invia lo
     // stesso: il server rifà il calcolo e lo segna.
@@ -1166,8 +1415,9 @@ const submit = async () => {
         debito_ereditato: debitoEreditatoDaMandare(debitiEreditatiDelPagante.value, ereditatoScritto.value),
         agli_eredi: mostraSceltaAgliEredi.value ? data.agli_eredi : null,
         intestatario_ricevuta: intestatarioDaMandare.value,
-        // Decisione 30.12: la gestione scelta dall'amministratore, quando il filtro è vuoto e le rate sono di più gestioni.
-        gestione_id: gestioneDaMandare.value,
+        // Il filtro «Gestione», se c'è; senza, la gestione che intesta l'incasso la sceglie il server. La gestione della parte in più parte solo con la domanda.
+        gestione_id: form.gestione_id,
+        gestione_parte_in_piu_id: gestioneParteInPiuDaMandare.value,
         imputazione_scelta: dichiarare ? data.imputazione_scelta : null,
         imputazione_nota: dichiarare && data.imputazione_scelta ? (data.imputazione_nota.trim() || null) : null,
     }));
@@ -1417,7 +1667,7 @@ onMounted(async () => {
                     La colonna sinistra **detta l'altezza della riga**: niente `h-full`, niente
                     ritaglio. Il modulo è alto quanto serve e non scorre mai per conto suo.
                 -->
-                <div class="lg:col-span-4 flex flex-col bg-white rounded-xl border shadow-sm overflow-hidden">
+                <div class="lg:col-span-4 flex flex-col bg-white dark:bg-slate-900 rounded-xl border shadow-sm overflow-hidden">
                     <!--
                         `lg:overflow-y-auto` e non `overflow-y-auto`: da lg in su resta la valvola
                         Nessun `overflow` qui: il corpo del modulo è alto quanto il suo contenuto
@@ -1432,17 +1682,17 @@ onMounted(async () => {
                             l'etichetta del campo successivo. Valeva 27 px, mezza riga di rata.
                         -->
                         <div>
-                            <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-lg">
-                                <button @click="toggleSearchMode('persona')" class="flex items-center justify-center py-1 text-xs font-medium rounded-md transition-all" :class="searchMode === 'persona' ? 'bg-white text-primary shadow-sm font-bold' : 'text-slate-500 hover:text-slate-700'">
+                            <div class="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                                <button @click="toggleSearchMode('persona')" class="flex items-center justify-center py-1 text-xs font-medium rounded-md transition-all" :class="searchMode === 'persona' ? 'bg-white dark:bg-slate-900 text-primary shadow-sm font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-100'">
                                     <User class="w-3.5 h-3.5 mr-1.5"/> Persona
                                 </button>
-                                <button @click="toggleSearchMode('immobile')" class="flex items-center justify-center py-1 text-xs font-medium rounded-md transition-all" :class="searchMode === 'immobile' ? 'bg-white text-primary shadow-sm font-bold' : 'text-slate-500 hover:text-slate-700'">
+                                <button @click="toggleSearchMode('immobile')" class="flex items-center justify-center py-1 text-xs font-medium rounded-md transition-all" :class="searchMode === 'immobile' ? 'bg-white dark:bg-slate-900 text-primary shadow-sm font-bold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-100'">
                                     <Building class="w-3.5 h-3.5 mr-1.5"/> Immobile
                                 </button>
                             </div>
 
                             <div class="mt-2">
-                                <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">
+                                <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">
                                     {{ searchMode === 'persona' ? 'Seleziona anagrafica' : 'Seleziona unità immobiliare' }}
                                 </Label>
 
@@ -1452,17 +1702,17 @@ onMounted(async () => {
                                     v-model="form.pagante_id"
                                     label="nome"
                                     :reduce="(c: any) => c.id"
-                                    class="w-full bg-white text-sm"
+                                    class="w-full bg-white dark:bg-slate-900 text-sm"
                                     placeholder="Cerca per nome o cognome..."
                                 >
                                     <template #option="{ nome, indirizzo, codice_fiscale }">
                                         <div class="flex flex-col py-0.5">
-                                            <span class="font-medium text-sm text-slate-800">{{ nome }}</span>
+                                            <span class="font-medium text-sm text-slate-800 dark:text-slate-100">{{ nome }}</span>
                                             <span class="text-[11px] text-slate-400 truncate">{{ indirizzo || codice_fiscale || 'Nessun dettaglio aggiuntivo' }}</span>
                                         </div>
                                     </template>
                                     <template #no-options>
-                                        <span class="text-[12px] text-slate-500">Nessun condòmino corrisponde alla ricerca.</span>
+                                        <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessun condòmino corrisponde alla ricerca.</span>
                                     </template>
                                 </v-select>
 
@@ -1475,43 +1725,43 @@ onMounted(async () => {
                                         v-model="selectedImmobileId"
                                         :getOptionLabel="(i: any) => [i.interno ? `Int. ${i.interno}` : (i.nome || 'Unità'), i.descrizione].filter(Boolean).join(' - ')"
                                         :reduce="(i: any) => i.id"
-                                        class="w-full bg-white text-sm"
+                                        class="w-full bg-white dark:bg-slate-900 text-sm"
                                         placeholder="Cerca per interno, nome o descrizione..."
                                     >
                                         <template #option="{ interno, descrizione, nome }">
                                             <div class="flex flex-col py-0.5">
-                                                <span class="font-medium text-sm text-slate-800">
+                                                <span class="font-medium text-sm text-slate-800 dark:text-slate-100">
                                                     {{ interno ? `Interno ${interno}` : (nome || 'Unità') }}
-                                                    <span v-if="descrizione" class="text-slate-500 font-normal">- {{ descrizione }}</span>
+                                                    <span v-if="descrizione" class="text-slate-500 dark:text-slate-400 font-normal">- {{ descrizione }}</span>
                                                 </span>
                                                 <span class="text-[11px] text-slate-400 truncate">{{ nome || 'Unità immobiliare' }}</span>
                                             </div>
                                         </template>
                                     
                                     <template #no-options>
-                                        <span class="text-[12px] text-slate-500">Nessun risultato per questa ricerca.</span>
+                                        <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessun risultato per questa ricerca.</span>
                                     </template>
                                 </v-select>
 
                                     <div>
-                                        <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Intestatario della ricevuta</Label>
+                                        <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Intestatario della ricevuta</Label>
                                         <v-select
                                             :options="condomini"
                                             v-model="form.pagante_id"
                                             label="nome"
                                             :reduce="(c: any) => c.id"
-                                            class="w-full bg-white text-sm"
+                                            class="w-full bg-white dark:bg-slate-900 text-sm"
                                             placeholder="A chi intesterai il pagamento?"
                                         >
                                             <template #option="{ nome, indirizzo, codice_fiscale }">
                                                 <div class="flex flex-col py-0.5">
-                                                    <span class="font-medium text-sm text-slate-800">{{ nome }}</span>
+                                                    <span class="font-medium text-sm text-slate-800 dark:text-slate-100">{{ nome }}</span>
                                                     <span class="text-[11px] text-slate-400 truncate">{{ indirizzo || codice_fiscale || 'Nessun dettaglio aggiuntivo' }}</span>
                                                 </div>
                                             </template>
                                         
                                     <template #no-options>
-                                        <span class="text-[12px] text-slate-500">Nessun risultato per questa ricerca.</span>
+                                        <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessun risultato per questa ricerca.</span>
                                     </template>
                                 </v-select>
                                     </div>
@@ -1521,26 +1771,26 @@ onMounted(async () => {
 
                         <!-- Coda 167, beta.40: chi ha versato, se non è la posizione scelta sopra. -->
                         <div v-if="form.pagante_id">
-                            <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Versato da</Label>
+                            <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Versato da</Label>
                             <v-select
                                 :options="personeVersatoDa"
                                 v-model="form.versato_da_id"
                                 label="nome"
                                 :reduce="(p: any) => p.id"
-                                class="w-full bg-white text-sm"
+                                class="w-full bg-white dark:bg-slate-900 text-sm"
                                 placeholder="La stessa persona"
                             >
                                 <template #option="{ nome, indirizzo, codice_fiscale }">
                                     <div class="flex flex-col py-0.5">
-                                        <span class="font-medium text-sm text-slate-800">{{ nome }}</span>
+                                        <span class="font-medium text-sm text-slate-800 dark:text-slate-100">{{ nome }}</span>
                                         <span class="text-[11px] text-slate-400 truncate">{{ indirizzo || codice_fiscale || 'Nessun dettaglio aggiuntivo' }}</span>
                                     </div>
                                 </template>
                                 <template #no-options>
-                                    <span class="text-[12px] text-slate-500">Nessuna persona del condominio corrisponde alla ricerca.</span>
+                                    <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessuna persona del condominio corrisponde alla ricerca.</span>
                                 </template>
                             </v-select>
-                            <p v-if="versatoDa && conVersatoDa" class="mt-1 text-[11px] leading-snug text-sky-800">
+                            <p v-if="versatoDa && conVersatoDa" class="mt-1 text-[11px] leading-snug text-sky-800 dark:text-sky-300">
                                 Il debito resta di {{ nomePosizione }}: le note dell'incasso e l'estratto conto di {{ versatoDa.nome }} diranno chi ha versato.
                             </p>
 
@@ -1562,7 +1812,7 @@ onMounted(async () => {
                                         :class="form.credito_prima === false ? 'border-sky-600 bg-white ring-1 ring-sky-600 dark:bg-slate-900' : 'border-slate-200 bg-white hover:border-sky-300 dark:border-slate-700 dark:bg-slate-900'"
                                     >
                                         <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Resta a {{ nomePosizione }}</span>
-                                        <span class="block text-[10px] leading-snug text-slate-500">Il debito si paga prima con i soldi versati; il credito resta a {{ nomePosizione }}.</span>
+                                        <span class="block text-[10px] leading-snug text-slate-500 dark:text-slate-400">Il debito si paga prima con i soldi versati; il credito resta a {{ nomePosizione }}.</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1573,7 +1823,7 @@ onMounted(async () => {
                                         :class="form.credito_prima === true ? 'border-sky-600 bg-white ring-1 ring-sky-600 dark:bg-slate-900' : 'border-slate-200 bg-white hover:border-sky-300 dark:border-slate-700 dark:bg-slate-900'"
                                     >
                                         <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Si usa adesso</span>
-                                        <span class="block text-[10px] leading-snug text-slate-500">Prima il credito, poi i soldi versati: la parte in più va a {{ versatoDa?.nome }}.</span>
+                                        <span class="block text-[10px] leading-snug text-slate-500 dark:text-slate-400">Prima il credito, poi i soldi versati: la parte in più va a {{ versatoDa?.nome }}.</span>
                                     </button>
                                 </div>
                                 <InputError :message="form.errors.credito_prima" class="mt-1" />
@@ -1591,20 +1841,20 @@ onMounted(async () => {
                                         label="etichetta"
                                         :reduce="(q: any) => q.id"
                                         :clearable="false"
-                                        class="mt-1 w-full bg-white text-sm"
+                                        class="mt-1 w-full bg-white dark:bg-slate-900 text-sm"
                                         placeholder="Scegli una sua rata"
                                         @update:modelValue="sceltaParteInPiuAMano = true; form.clearErrors('quota_parte_in_piu_id')"
                                     >
                                         <template #no-options>
-                                            <span class="text-[12px] text-slate-500">Nessuna rata emessa di questa persona.</span>
+                                            <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessuna rata emessa di questa persona.</span>
                                         </template>
                                     </v-select>
-                                    <p v-if="parteInPiuFuoriGestione && rataParteInPiu" class="mt-1 text-[11px] leading-snug text-amber-700 font-medium">
+                                    <p v-if="parteInPiuFuoriGestione && rataParteInPiu" class="mt-1 text-[11px] leading-snug text-amber-700 dark:text-amber-300 font-medium">
                                         È una rata della {{ rataParteInPiu.gestione_frase }}: la parte in più passa a quella gestione.
                                     </p>
                                     <InputError :message="form.errors.quota_parte_in_piu_id" class="mt-1" />
                                 </template>
-                                <p v-else class="text-[11px] leading-snug text-amber-700 font-medium">
+                                <p v-else class="text-[11px] leading-snug text-amber-700 dark:text-amber-300 font-medium">
                                     {{ versatoDa.nome }} non ha rate emesse in questo condominio: la parte in più (eccedenza), {{ euro(form.eccedenza) }}, non può diventare un suo credito. Registra solo il debito e restituisci la differenza.
                                 </p>
                             </div>
@@ -1617,41 +1867,63 @@ onMounted(async () => {
                             `text-lg`, che restano.
                         -->
                         <div>
-                            <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Importo versato</Label>
+                            <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Importo versato</Label>
                             <MoneyInput
                                 id="importo_totale"
                                 v-model="form.importo_totale"
                                 :money-options="moneyOptions"
                                 :lazy="false"
-                                class="h-9 text-base font-bold shadow-sm focus:ring-2 focus:ring-primary/20 border-slate-200 w-full rounded-md border bg-background px-3 py-2"
+                                class="h-9 text-base font-bold shadow-sm focus:ring-2 focus:ring-primary/20 border-slate-200 dark:border-slate-700 w-full rounded-md border bg-background px-3 py-2"
                                 placeholder="0,00"
                             />
                         </div>
 
+                        <!-- La parte in più senza «Versato da», con rate di più gestioni: su quale gestione resta a credito. L'ordinaria è già scelta. -->
+                        <div v-if="mostraSceltaGestioneParteInPiu" data-testid="gestione-parte-in-piu" class="rounded-md border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-900">
+                            <p class="text-xs font-semibold text-slate-800 dark:text-slate-100">{{ euro(form.eccedenza) }} in più: a quale gestione vanno?</p>
+                            <div class="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Gestione della parte in più">
+                                <Button
+                                    v-for="g in gestioniDelleRate"
+                                    :key="g.id"
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    role="radio"
+                                    :aria-checked="gestioneParteInPiuDaMandare === g.id"
+                                    :data-testid="`gestione-parte-in-piu-${g.id}`"
+                                    class="h-[30px] px-3 text-xs font-semibold"
+                                    :class="gestioneParteInPiuDaMandare === g.id ? 'border-sky-600 bg-sky-50 text-sky-800 ring-1 ring-sky-600 dark:bg-sky-950/40 dark:text-sky-200' : 'bg-white dark:bg-slate-900'"
+                                    @click="sceltaGestioneParteInPiu(g.id)"
+                                >{{ g.nome }}</Button>
+                            </div>
+                            <p class="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">Restano a credito di {{ nomePosizione }} e si usano sulle rate di quella gestione.</p>
+                            <InputError :message="form.errors.gestione_parte_in_piu_id" class="mt-1" />
+                        </div>
+
                         <div class="space-y-2">
                             <div>
-                                <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Risorsa finanziaria</Label>
+                                <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Risorsa finanziaria</Label>
                                 <v-select
                                     :options="risorse"
                                     v-model="form.cassa_id"
                                     label="nome"
                                     :reduce="(c: any) => c.id"
-                                    class="w-full bg-white text-sm shadow-sm"
+                                    class="w-full bg-white dark:bg-slate-900 text-sm shadow-sm"
                                     @update:modelValue="form.clearErrors('cassa_id')"
                                     placeholder="Dove versi i soldi?"
                                 >
                                     <template #option="{ nome, tipo, conto_corrente }">
                                         <div class="flex flex-col py-0.5">
                                             <div class="flex items-center justify-between gap-2">
-                                                <span class="font-bold text-sm text-slate-800">{{ nome }}</span>
-                                                <span class="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">{{ tipo }}</span>
+                                                <span class="font-bold text-sm text-slate-800 dark:text-slate-100">{{ nome }}</span>
+                                                <span class="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">{{ tipo }}</span>
                                             </div>
                                             <span v-if="conto_corrente?.iban" class="text-[10px] text-slate-400 mt-0.5">{{ conto_corrente.iban }}</span>
                                         </div>
                                     </template>
                                 
                                     <template #no-options>
-                                        <span class="text-[12px] text-slate-500">Nessun risultato per questa ricerca.</span>
+                                        <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessun risultato per questa ricerca.</span>
                                     </template>
                                 </v-select>
                                 <InputError :message="form.errors.cassa_id" class="mt-1" />
@@ -1659,56 +1931,55 @@ onMounted(async () => {
 
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
-                                    <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Data versamento</Label>
-                                    <Input type="date" v-model="form.data_pagamento" class="h-9 text-sm border-slate-200 shadow-sm"/>
+                                    <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Data versamento</Label>
+                                    <Input type="date" v-model="form.data_pagamento" class="h-9 text-sm border-slate-200 dark:border-slate-700 shadow-sm"/>
                                     <InputError :message="form.errors.data_pagamento" class="mt-1" />
                                 </div>
                                 <div>
-                                    <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Causale</Label>
+                                    <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Causale</Label>
                                     <div class="relative">
                                         <FileText class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"/>
-                                        <Input placeholder="Es. Bonifico" v-model="form.descrizione" class="pl-8 h-9 text-sm shadow-sm border-slate-200"/>
+                                        <Input placeholder="Es. Bonifico" v-model="form.descrizione" class="pl-8 h-9 text-sm shadow-sm border-slate-200 dark:border-slate-700"/>
                                     </div>
                                 </div>
                             </div>
 
                             <div>
-                                <!-- Decisione 30.12: con rate di più gestioni e il filtro vuoto, la gestione dell'incasso la sceglie l'amministratore. -->
-                                <div v-if="mostraSceltaGestioneIncasso" class="mb-2">
-                                    <Label class="text-[11px] uppercase text-amber-700 font-bold tracking-wider mb-1 block">Gestione dell'incasso</Label>
-                                    <v-select
-                                        :options="gestioniPagate"
-                                        v-model="form.gestione_incasso_id"
-                                        label="nome"
-                                        :reduce="(g: any) => g.id"
-                                        class="w-full bg-white text-sm"
-                                        placeholder="Scegli la gestione"
-                                        @update:modelValue="form.clearErrors('gestione_id')"
-                                    />
-                                    <p class="mt-1 text-[11px] leading-snug text-amber-700">L'incasso paga rate di più gestioni: scegli a quale va. Con il filtro qui sotto paghi una gestione sola.</p>
-                                    <InputError :message="form.errors.gestione_id" class="mt-1" />
-                                </div>
-                                <Label class="text-[11px] uppercase text-slate-500 font-bold tracking-wider mb-1 block">Gestione (filtro)</Label>
+                                <Label class="text-[11px] uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider mb-1 block">Gestione (filtro)</Label>
                                 <v-select
                                     :options="gestioni"
                                     v-model="form.gestione_id"
                                     label="nome"
                                     :reduce="(g: any) => g.id"
-                                    class="w-full bg-slate-50 text-sm focus-within:bg-white transition-colors"
+                                    class="w-full bg-slate-50 dark:bg-slate-800/40 text-sm focus-within:bg-white transition-colors"
                                     placeholder="Tutte"
                                 >
                                     <template #option="{ nome, tipo }">
                                         <div class="flex items-center justify-between py-0.5">
-                                            <span class="text-sm text-slate-700">{{ nome }}</span>
-                                            <span v-if="tipo" class="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-500">{{ tipo }}</span>
+                                            <span class="text-sm text-slate-700 dark:text-slate-200">{{ nome }}</span>
+                                            <span v-if="tipo" class="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400">{{ tipo }}</span>
                                         </div>
                                     </template>
                                 
                                     <template #no-options>
-                                        <span class="text-[12px] text-slate-500">Nessun risultato per questa ricerca.</span>
+                                        <span class="text-[12px] text-slate-500 dark:text-slate-400">Nessun risultato per questa ricerca.</span>
                                     </template>
                                 </v-select>
+                                <InputError :message="form.errors.gestione_id" class="mt-1" />
+                                <p v-if="fraseGestioneSenzaQuote" data-testid="frase-senza-quote" class="mt-1 text-xs leading-snug text-amber-800 dark:text-amber-300">{{ fraseGestioneSenzaQuote }}</p>
                             </div>
+
+                            <!-- Tappa 7, decisione 1352 (2): il versamento per le rate dell'anno dopo, un acconto sull'ordinaria. -->
+                            <InterruttoreInAnticipo
+                                v-if="anticipoDisponibile && gestioneDellAnticipo"
+                                v-model="inAnticipo"
+                                :nome="nomePosizione"
+                                :anno="anniDellAnticipo.anno"
+                                :anno-dopo="anniDellAnticipo.annoDopo"
+                                :ordinarie="ordinarieDellAnticipo"
+                                :gestione="gestioneDellAnticipo.id"
+                                @scegli="(id: number) => { gestioneAnticipoId = id; }"
+                            />
                         </div>
                     </div>
 
@@ -1791,13 +2062,13 @@ onMounted(async () => {
 
                     <div class="p-3 bg-slate-50 border-t border-slate-200 shrink-0 dark:bg-slate-900 dark:border-slate-800">
                         <RifiutoEsercizioDaAprire class="mb-2" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
-                        <div v-if="erroriIncasso.length" class="mb-2 rounded-lg border border-red-200 bg-red-50 p-3">
+                        <div v-if="erroriIncasso.length" class="mb-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-3">
                             <div class="flex items-center gap-2 mb-1.5">
-                                <AlertCircle class="w-4 h-4 text-red-600 shrink-0" />
-                                <span class="text-xs font-bold text-red-800 uppercase tracking-wider">Incasso non registrato</span>
+                                <AlertCircle class="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                                <span class="text-xs font-bold text-red-800 dark:text-red-300 uppercase tracking-wider">Incasso non registrato</span>
                             </div>
                             <ul class="space-y-1.5 pl-6">
-                                <li v-for="(errore, i) in erroriIncasso" :key="i" class="text-xs text-red-700 leading-relaxed list-disc">
+                                <li v-for="(errore, i) in erroriIncasso" :key="i" class="text-xs text-red-700 dark:text-red-300 leading-relaxed list-disc">
                                     {{ errore }}
                                 </li>
                             </ul>
@@ -1811,11 +2082,11 @@ onMounted(async () => {
                                 <div class="mt-1.5 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-white px-2.5 py-1.5 dark:border-amber-800 dark:bg-slate-900">
                                     <span class="min-w-0 text-xs">
                                         <span class="block font-medium text-slate-900 dark:text-slate-100" data-testid="rata-ordine">{{ schedaOrdine.rata.nome }}</span>
-                                        <span class="block text-[11px] text-slate-500">{{ schedaOrdine.rata.dettagli }}</span>
+                                        <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ schedaOrdine.rata.dettagli }}</span>
                                     </span>
                                     <span class="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ schedaOrdine.rata.importo }}</span>
                                 </div>
-                                <Button v-if="schedaOrdine.nascosta" type="button" variant="outline" size="sm" class="mt-1.5 h-7 bg-white text-xs" data-testid="mostra-la-rata" @click="mostraLaRataAperta">Mostrala nell'elenco</Button>
+                                <Button v-if="schedaOrdine.nascosta" type="button" variant="outline" size="sm" class="mt-1.5 h-7 bg-white dark:bg-slate-900 text-xs" data-testid="mostra-la-rata" @click="mostraLaRataAperta">Mostrala nell'elenco</Button>
                             </div>
                             <p v-else-if="testoFuoriOrdine" class="text-xs leading-snug text-amber-900 dark:text-amber-100">{{ testoFuoriOrdine }}</p>
                             <p class="mt-2 text-xs font-semibold text-amber-900 dark:text-amber-100">Chi ha scelto a che cosa va?</p>
@@ -1851,18 +2122,20 @@ onMounted(async () => {
                             </div>
                         </dl>
                         <div data-testid="totale-allocato" class="flex justify-between items-center text-xs mb-2 px-1">
-                            <span class="text-slate-600 dark:text-slate-300 font-semibold">Totale allocato</span>
-                            <span class="font-bold text-slate-800 dark:text-slate-100 text-sm">{{ spaccatoAllocato ? euroDaCentesimi(spaccatoAllocato.totale) : euro(totalAllocato) }}</span>
+                            <span class="text-slate-600 dark:text-slate-300 font-semibold">{{ anticipoAttivo ? `Acconto per il ${anniDellAnticipo.annoDopo}` : 'Totale allocato' }}</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-100 text-sm">{{ anticipoAttivo ? euroDaCentesimi(importoInCentesimi) : (spaccatoAllocato ? euroDaCentesimi(spaccatoAllocato.totale) : euro(totalAllocato)) }}</span>
                         </div>
                         <Button
                             @click="submit"
-                            :disabled="form.processing || verificandoOrdine || senzaRighe || !form.pagante_id || !!sceltaMancante"
-                            class="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-md transition-all text-sm"
+                            :disabled="form.processing || (!inAcconto && verificandoOrdine) || senzaRighe || !form.pagante_id || (!inAcconto && !!sceltaMancante)"
+                            :data-testid="inAcconto ? 'registra-acconto' : 'conferma-incasso'"
+                            class="w-full h-11 text-white font-bold shadow-md transition-all text-sm"
+                            :class="inAcconto ? 'bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200' : 'bg-emerald-600 hover:bg-emerald-500'"
                         >
-                            <CheckCircle2 class="w-4 h-4 mr-2" /> Conferma incasso
+                            <CheckCircle2 class="w-4 h-4 mr-2" /> {{ inAcconto ? `Registra l'acconto di ${euro(importoNumerico)}` : 'Conferma incasso' }}
                         </Button>
                         <p v-if="senzaRighe" data-testid="motivo-senza-righe" class="mt-2 px-1 text-center text-xs leading-snug text-amber-700 dark:text-amber-300">
-                            Scegli almeno una rata da pagare, o il debito ereditato da coprire.
+                            {{ inAcconto ? 'Scrivi quanto ha versato.' : 'Scegli almeno una rata da pagare, o il debito ereditato da coprire.' }}
                         </p>
                     </div>
                 </div>
@@ -1888,15 +2161,28 @@ onMounted(async () => {
                 <div class="lg:col-span-8 lg:relative">
                     <div class="flex flex-col gap-3 lg:absolute lg:inset-0 lg:overflow-hidden">
 
-                    <div class="bg-white rounded-xl border shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
-                        <div class="p-3 border-b bg-gray-50 flex justify-between items-center shrink-0">
+                    <!-- Tappa 7, decisione 1352 (2): «In anticipo» acceso, il versamento è un acconto per le rate dell'anno dopo e non passa dalle rate. -->
+                    <DoveVaLAccontoInAnticipo
+                        v-if="anticipoAttivo && gestioneDellAnticipo"
+                        :nome="nomePosizione"
+                        :anno="anniDellAnticipo.anno"
+                        :anno-dopo="anniDellAnticipo.annoDopo"
+                        :importo="importoInCentesimi"
+                        :gestione="gestioneDellAnticipo.nome"
+                        :cassa="cassaScelta"
+                        :rate-da-pagare="rateDelAnticipo"
+                        :euro="euroDaCentesimi"
+                    />
+
+                    <div v-else class="bg-white dark:bg-slate-900 rounded-xl border shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+                        <div class="p-3 border-b bg-gray-50 dark:bg-slate-800/40 flex justify-between items-center shrink-0">
                             <div class="flex items-center gap-3">
-                                <h3 class="font-semibold text-gray-900 text-sm">Ripartizione debito</h3>
-                                <Badge v-if="rateList.length" variant="secondary" class="bg-white border text-gray-600 text-[10px]">{{ rateList.length }} Rate</Badge>
+                                <h3 class="font-semibold text-gray-900 dark:text-slate-100 text-sm">Ripartizione debito</h3>
+                                <Badge v-if="rateList.length" variant="secondary" class="bg-white dark:bg-slate-900 border text-gray-600 dark:text-slate-300 text-[10px]">{{ rateList.length }} Rate</Badge>
                             </div>
                             <div v-if="rateList.length" class="flex items-center gap-2 text-xs">
-                                <span class="text-gray-500">Debito Totale:</span>
-                                <span class="font-bold text-gray-900 mr-2">{{ euro(totaleDebito) }}</span>
+                                <span class="text-gray-500 dark:text-slate-400">Debito Totale:</span>
+                                <span class="font-bold text-gray-900 dark:text-slate-100 mr-2">{{ euro(totaleDebito) }}</span>
                                 <ArrowRight class="w-3 h-3 text-gray-300" />
                                 <div class="flex items-center gap-1 px-2 py-0.5 rounded border transition-colors shadow-sm" :class="bilancioFinale.class">
                                     <span class="font-medium">{{ bilancioFinale.label }}</span>
@@ -1905,9 +2191,9 @@ onMounted(async () => {
                             </div>
                         </div>
 
-                        <div class="px-3 py-2 border-b bg-gray-50/50 flex justify-between items-center shrink-0">
+                        <div class="px-3 py-2 border-b bg-gray-50/50 dark:bg-slate-800/40 flex justify-between items-center shrink-0">
                             <div class="flex items-center gap-4">
-                                <div class="flex items-center bg-white border rounded-md px-1 py-0.5 h-7 shadow-sm cursor-pointer select-none" @click="toggleMode">
+                                <div class="flex items-center bg-white dark:bg-slate-900 border rounded-md px-1 py-0.5 h-7 shadow-sm cursor-pointer select-none" @click="toggleMode">
                                     <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
                                     <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
                                 </div>
@@ -1917,28 +2203,36 @@ onMounted(async () => {
                                         type="checkbox"
                                         id="toggle-scadute"
                                         v-model="showOnlyOverdue"
-                                        class="w-3.5 h-3.5 text-primary border-gray-300 rounded focus:ring-primary cursor-pointer"
+                                        class="w-3.5 h-3.5 text-primary border-gray-300 dark:border-slate-700 rounded focus:ring-primary cursor-pointer"
                                     >
                                     <!-- Le scadute sono quelle con la scadenza passata, emesse o no (decisione 218): il badge «Scaduta» c'è solo sulle emesse,
                                          e il titolo lo dice. -->
-                                    <label for="toggle-scadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse" class="text-[11px] font-semibold text-slate-500 cursor-pointer select-none">
+                                    <label for="toggle-scadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer select-none">
                                         Mostra scadute
                                     </label>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2" v-if="rateList.length">
-                                <Button size="sm" variant="ghost" @click="resetAllocation" class="h-7 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 px-2"><RotateCcw class="w-3 h-3 mr-1"/> Resetta</Button>
+                                <Button size="sm" variant="ghost" @click="resetAllocation" class="h-7 text-xs text-gray-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 px-2"><RotateCcw class="w-3 h-3 mr-1"/> Resetta</Button>
                                 <div class="h-3 w-px bg-gray-300 mx-1"></div>
-                                <Button size="sm" variant="outline" @click="pagaScadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse, e gli interessi e le spese addebitati già scaduti o che scadono oggi" class="h-7 text-xs bg-white border-gray-200 text-gray-600">Paga scadute</Button>
-                                <Button size="sm" variant="outline" @click="pagaTutto" class="h-7 text-xs bg-white border-gray-200 text-gray-600">Paga tutto</Button>
+                                <Button size="sm" variant="outline" @click="pagaScadute" title="Le rate con la scadenza passata, anche quelle non ancora emesse, e gli interessi e le spese addebitati già scaduti o che scadono oggi" class="h-7 text-xs bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300">Paga scadute</Button>
+                                <Button size="sm" variant="outline" @click="pagaTutto" class="h-7 text-xs bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300">Paga tutto</Button>
                             </div>
+                        </div>
+
+                        <!-- «Dividi in proporzione»: compare da solo quando i soldi finiscono dentro rate con la stessa scadenza. -->
+                        <div v-if="divisioneProporzione" data-testid="dividi-in-proporzione" class="px-3 py-1.5 border-b bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                            <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ proporzioneScelta ? 'I soldi sono divisi in proporzione al residuo di ogni rata.' : 'Le rate hanno la stessa scadenza: di serie si paga una dopo l\'altra.' }}</span>
+                            <Button type="button" size="sm" variant="outline" class="h-[30px] px-3 text-xs font-semibold bg-white dark:bg-slate-900" @click="cambiaProporzione">
+                                {{ proporzioneScelta ? 'Torna alla proposta' : 'Dividi in proporzione' }}
+                            </Button>
                         </div>
 
                         <div class="flex-1 overflow-y-auto custom-scrollbar">
 
-                            <div v-if="intentUsaCredito" class="bg-amber-50 border-b border-amber-200 px-4 py-3 flex items-start gap-3 text-amber-800 shrink-0">
-                                <div class="p-1 bg-amber-100 rounded-full mt-0.5 shrink-0">
-                                    <AlertCircle class="w-4 h-4 text-amber-600" />
+                            <div v-if="intentUsaCredito" class="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/60 px-4 py-3 flex items-start gap-3 text-amber-800 dark:text-amber-300 shrink-0">
+                                <div class="p-1 bg-amber-100 dark:bg-amber-900/40 rounded-full mt-0.5 shrink-0">
+                                    <AlertCircle class="w-4 h-4 text-amber-600 dark:text-amber-400" />
                                 </div>
                                 <div>
                                     <span class="text-xs font-bold block mb-0.5">Richiesta di compensazione</span>
@@ -1973,9 +2267,9 @@ onMounted(async () => {
                                 </div>
                             </div>
 
-                            <div v-if="creditoSenzaScoperto" class="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-start gap-3 text-slate-700 shrink-0">
-                                <div class="p-1 bg-slate-100 rounded-full mt-0.5 shrink-0">
-                                    <Info class="w-4 h-4 text-slate-500" />
+                            <div v-if="creditoSenzaScoperto" class="bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-start gap-3 text-slate-700 dark:text-slate-200 shrink-0">
+                                <div class="p-1 bg-slate-100 dark:bg-slate-800 rounded-full mt-0.5 shrink-0">
+                                    <Info class="w-4 h-4 text-slate-500 dark:text-slate-400" />
                                 </div>
                                 <div>
                                     <span class="text-xs font-bold block mb-0.5">Nulla da compensare</span>
@@ -1991,8 +2285,8 @@ onMounted(async () => {
                             </div>
 
                             <!-- B2, S7: la solidarietà dell'art. 63 co. 4 — un fatto da sapere mentre si incassa, non una rata -->
-                            <div v-for="(nota, i) in noteSolidarieta" :key="'sol' + i" class="bg-amber-50/80 border-b border-amber-100 px-4 py-2.5 flex items-start gap-3 text-amber-900 shrink-0">
-                                <div class="p-1 bg-amber-100 rounded-full mt-0.5 shrink-0"><Info class="w-4 h-4 text-amber-600" /></div>
+                            <div v-for="(nota, i) in noteSolidarieta" :key="'sol' + i" class="bg-amber-50/80 dark:bg-amber-950/30 border-b border-amber-100 dark:border-amber-900/60 px-4 py-2.5 flex items-start gap-3 text-amber-900 dark:text-amber-300 shrink-0">
+                                <div class="p-1 bg-amber-100 dark:bg-amber-900/40 rounded-full mt-0.5 shrink-0"><Info class="w-4 h-4 text-amber-600 dark:text-amber-400" /></div>
                                 <div>
                                     <span class="text-xs font-bold block mb-0.5">Chi risponde in solido</span>
                                     <span class="text-[11px] leading-snug block opacity-90">{{ nota }}</span>
@@ -2000,12 +2294,12 @@ onMounted(async () => {
                             </div>
 
                             <!-- L'accordo di rientro in corso: la parte delle rate che copre esce dall'ordine proposto; «Versamento dell'accordo» la paga. -->
-                            <div v-if="accordoDellaPersona && rateList.length > 0" data-testid="accordo-incasso" class="bg-sky-50/80 border-b border-sky-100 px-4 py-2.5 flex items-start gap-3 text-sky-900 shrink-0">
-                                <div class="p-1 bg-sky-100 rounded-full mt-0.5 shrink-0"><Info class="w-4 h-4 text-sky-600" /></div>
+                            <div v-if="accordoDellaPersona && rateList.length > 0" data-testid="accordo-incasso" class="bg-sky-50/80 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900/60 px-4 py-2.5 flex items-start gap-3 text-sky-900 dark:text-sky-300 shrink-0">
+                                <div class="p-1 bg-sky-100 dark:bg-sky-900/40 rounded-full mt-0.5 shrink-0"><Info class="w-4 h-4 text-sky-600 dark:text-sky-400" /></div>
                                 <div class="flex-1">
                                     <span class="text-xs font-bold block mb-0.5">{{ testoAccordoIncasso(accordoDellaPersona) }}</span>
                                     <label class="mt-1 flex cursor-pointer items-center gap-2 text-xs font-semibold" data-testid="versamento-accordo">
-                                        <input type="checkbox" :checked="form.versamento_accordo" class="w-3.5 h-3.5 rounded border-sky-300" @change="cambiaVersamentoAccordo(($event.target as HTMLInputElement).checked)" />
+                                        <input type="checkbox" :checked="form.versamento_accordo" class="w-3.5 h-3.5 rounded border-sky-300 dark:border-sky-900/60" @change="cambiaVersamentoAccordo(($event.target as HTMLInputElement).checked)" />
                                         Versamento dell'accordo
                                     </label>
                                     <span class="text-[11px] leading-snug block opacity-90 mt-0.5">{{ FRASE_VERSAMENTO_ACCORDO }}</span>
@@ -2014,7 +2308,7 @@ onMounted(async () => {
 
                             <!-- «Situazione pregressa regolare» non c'è più: la barra verde non diceva niente da fare (1230 (3)). -->
 
-                            <div v-if="spaccatoCreditoDisponibile.length > 0" class="bg-blue-50/80 px-3 py-2 flex items-center gap-2 text-blue-700 shrink-0 flex-wrap" :class="domandaFraGestioni ? 'border-b border-blue-100/0' : 'border-b border-blue-100'">
+                            <div v-if="spaccatoCreditoDisponibile.length > 0" class="bg-blue-50/80 dark:bg-blue-950/30 px-3 py-2 flex items-center gap-2 text-blue-700 dark:text-blue-300 shrink-0 flex-wrap" :class="domandaFraGestioni ? 'border-b border-blue-100/0 dark:border-blue-900/60' : 'border-b border-blue-100 dark:border-blue-900/60'">
                                 <Wallet class="w-4 h-4 text-blue-500 shrink-0" />
                                 <span class="text-[11px] font-medium">Credito disponibile:</span>
                                 <span v-for="(g, idx) in spaccatoCreditoDisponibile" :key="idx" class="text-[11px] font-bold">
@@ -2023,9 +2317,9 @@ onMounted(async () => {
                             </div>
 
                             <!-- Decisione 30.11: il credito di una gestione su rate di un'altra lo decide l'amministratore. Niente è già scelto. -->
-                            <div v-if="domandaFraGestioni" class="bg-amber-50 border-b border-amber-200 px-4 py-3 flex items-start gap-3 text-amber-800 shrink-0">
-                                <div class="p-1 bg-amber-100 rounded-full mt-0.5 shrink-0">
-                                    <AlertCircle class="w-4 h-4 text-amber-600" />
+                            <div v-if="domandaFraGestioni" class="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/60 px-4 py-3 flex items-start gap-3 text-amber-800 dark:text-amber-300 shrink-0">
+                                <div class="p-1 bg-amber-100 dark:bg-amber-900/40 rounded-full mt-0.5 shrink-0">
+                                    <AlertCircle class="w-4 h-4 text-amber-600 dark:text-amber-400" />
                                 </div>
                                 <div class="flex-1">
                                     <span class="text-xs font-bold block mb-1">Il credito passa di gestione?</span>
@@ -2034,16 +2328,16 @@ onMounted(async () => {
                                     </span>
                                     <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Il credito fra gestioni">
                                         <button type="button" role="radio" :aria-checked="form.credito_fra_gestioni === false" @click="scegliFraGestioni(false)"
-                                            class="rounded-md border px-2 py-1.5 text-left transition-colors bg-white"
-                                            :class="form.credito_fra_gestioni === false ? 'border-amber-600 ring-1 ring-amber-600' : 'border-amber-200 hover:border-amber-400'">
-                                            <span class="block text-xs font-semibold text-slate-800">Solo sulla sua gestione</span>
-                                            <span class="block text-[10px] leading-snug text-slate-500">Il credito che avanza resta a {{ nomePosizione }}.</span>
+                                            class="rounded-md border px-2 py-1.5 text-left transition-colors bg-white dark:bg-slate-900"
+                                            :class="form.credito_fra_gestioni === false ? 'border-amber-600 ring-1 ring-amber-600' : 'border-amber-200 dark:border-amber-900/60 hover:border-amber-400'">
+                                            <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Solo sulla sua gestione</span>
+                                            <span class="block text-[10px] leading-snug text-slate-500 dark:text-slate-400">Il credito che avanza resta a {{ nomePosizione }}.</span>
                                         </button>
                                         <button type="button" role="radio" :aria-checked="form.credito_fra_gestioni === true" @click="scegliFraGestioni(true)"
-                                            class="rounded-md border px-2 py-1.5 text-left transition-colors bg-white"
-                                            :class="form.credito_fra_gestioni === true ? 'border-amber-600 ring-1 ring-amber-600' : 'border-amber-200 hover:border-amber-400'">
-                                            <span class="block text-xs font-semibold text-slate-800">Anche sulle altre gestioni</span>
-                                            <span class="block text-[10px] leading-snug text-slate-500">La nota dell'incasso dirà che l'hai scelto tu.</span>
+                                            class="rounded-md border px-2 py-1.5 text-left transition-colors bg-white dark:bg-slate-900"
+                                            :class="form.credito_fra_gestioni === true ? 'border-amber-600 ring-1 ring-amber-600' : 'border-amber-200 dark:border-amber-900/60 hover:border-amber-400'">
+                                            <span class="block text-xs font-semibold text-slate-800 dark:text-slate-100">Anche sulle altre gestioni</span>
+                                            <span class="block text-[10px] leading-snug text-slate-500 dark:text-slate-400">La nota dell'incasso dirà che l'hai scelto tu.</span>
                                         </button>
                                     </div>
                                     <InputError :message="form.errors.credito_fra_gestioni" class="mt-1" />
@@ -2051,49 +2345,49 @@ onMounted(async () => {
                             </div>
 
                             <table v-if="rateList.length" class="w-full text-sm border-collapse">
-                                <thead class="bg-white sticky top-0 z-10 shadow-sm text-[10px] uppercase text-gray-400 font-bold tracking-wider">
+                                <thead class="bg-white dark:bg-slate-900 sticky top-0 z-10 shadow-sm text-[10px] uppercase text-gray-400 font-bold tracking-wider">
                                     <tr>
-                                        <th class="p-3 pl-4 text-left bg-gray-50/95 backdrop-blur border-b border-gray-100">Scadenza</th>
-                                        <th class="p-3 text-left bg-gray-50/95 backdrop-blur border-b border-gray-100">Rata / Intestatario</th>
-                                        <th class="p-3 text-right bg-gray-50/95 backdrop-blur border-b border-gray-100">Residuo</th>
-                                        <th class="p-3 pr-4 text-right bg-gray-50/95 backdrop-blur border-b border-gray-100 w-[140px]">Importo</th>
+                                        <th class="p-3 pl-4 text-left bg-gray-50/95 dark:bg-slate-800/40 backdrop-blur border-b border-gray-100 dark:border-slate-800">Scadenza</th>
+                                        <th class="p-3 text-left bg-gray-50/95 dark:bg-slate-800/40 backdrop-blur border-b border-gray-100 dark:border-slate-800">Rata / Intestatario</th>
+                                        <th class="p-3 text-right bg-gray-50/95 dark:bg-slate-800/40 backdrop-blur border-b border-gray-100 dark:border-slate-800">Residuo</th>
+                                        <th class="p-3 pr-4 text-right bg-gray-50/95 dark:bg-slate-800/40 backdrop-blur border-b border-gray-100 dark:border-slate-800 w-[140px]">Importo</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-gray-50">
-                                    <tr v-for="r in rateList" :key="r.id" class="transition-colors group" :class="[r.da_pagare > 0 ? 'bg-emerald-50/20' : 'hover:bg-gray-50', parseResiduoQuota(r.residuo) < 0 ? 'bg-blue-50/30' : '']">
+                                <tbody class="divide-y divide-gray-50 dark:divide-slate-800">
+                                    <tr v-for="r in rateList" :key="r.id" class="transition-colors group" :class="[r.da_pagare > 0 ? 'bg-emerald-50/20 dark:bg-emerald-950/30' : 'hover:bg-gray-50 dark:hover:bg-slate-800', parseResiduoQuota(r.residuo) < 0 ? 'bg-blue-50/30 dark:bg-blue-950/30' : '']">
                                        <td class="p-3 pl-4 align-top">
                                             <div class="flex flex-col">
-                                                <span class="text-xs font-medium text-gray-600">{{ r.scadenza_human }}</span>
+                                                <span class="text-xs font-medium text-gray-600 dark:text-slate-300">{{ r.scadenza_human }}</span>
 
                                                 <div class="mt-1 flex flex-col gap-1">
 
                                                     <span v-if="parseResiduoQuota(r.residuo) < 0"
-                                                        class="inline-flex items-center text-[9px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
+                                                        class="inline-flex items-center text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
                                                         title="Su questa riga c'è un credito che puoi usare con «Usa credito».">
                                                         <CheckCircle2 class="w-2.5 h-2.5 mr-1" /> Credito Attivo
                                                     </span>
 
                                                     <template v-else>
                                                         <span v-if="!r.is_emitted || Number(r.is_emitted) === 0"
-                                                            class="inline-flex items-center text-[9px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
+                                                            class="inline-flex items-center text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
                                                             title="Questa rata non ha ancora generato una scrittura contabile">
                                                             <AlertCircle class="w-2.5 h-2.5 mr-1" /> No emissione
                                                         </span>
 
                                                         <span v-else-if="!r.is_published || Number(r.is_published) === 0"
-                                                            class="inline-flex items-center text-[9px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
+                                                            class="inline-flex items-center text-[9px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/60 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter"
                                                             title="Rata emessa contabilmente ma attualmente nascosta ai condòmini">
                                                             <Lock class="w-2.5 h-2.5 mr-1" /> Silenziosa
                                                         </span>
 
                                                         <span v-else
-                                                            class="inline-flex items-center text-[9px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter">
+                                                            class="inline-flex items-center text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/60 px-1.5 py-0.5 rounded w-fit uppercase tracking-tighter">
                                                             <CheckCircle2 class="w-2.5 h-2.5 mr-1" /> Emessa
                                                         </span>
                                                     </template>
 
                                                     <span v-if="r.scaduta && r.is_emitted && parseResiduoQuota(r.residuo) > 0"
-                                                        class="text-[9px] text-red-500 font-bold uppercase flex items-center bg-red-50 border border-red-100 w-fit px-1.5 py-0.5 rounded tracking-tighter">
+                                                        class="text-[9px] text-red-500 font-bold uppercase flex items-center bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/60 w-fit px-1.5 py-0.5 rounded tracking-tighter">
                                                         <AlertCircle class="w-2.5 h-2.5 mr-1"/> Scaduta
                                                     </span>
                                                 </div>
@@ -2101,11 +2395,11 @@ onMounted(async () => {
                                             </div>
                                         </td>
                                         <td class="p-3 align-top">
-                                            <div class="text-xs font-bold text-gray-800 mb-0.5">{{ r.descrizione }}</div>
+                                            <div class="text-xs font-bold text-gray-800 dark:text-slate-100 mb-0.5">{{ r.descrizione }}</div>
                                             <PercheNonEmessa v-if="avvisoNonEmessa && nonEmessaScelta(r)" :punti="avvisoNonEmessa.punti" />
-                                            <div v-if="(r.in_accordo ?? 0) > 0" class="text-[10px] text-sky-700 font-medium" data-testid="parte-nell-accordo">nell'accordo di rientro: {{ euro(r.in_accordo ?? 0) }}</div>
+                                            <div v-if="(r.in_accordo ?? 0) > 0" class="text-[10px] text-sky-700 dark:text-sky-300 font-medium" data-testid="parte-nell-accordo">nell'accordo di rientro: {{ euro(r.in_accordo ?? 0) }}</div>
 
-                                            <div class="text-[11px] text-blue-600 font-medium flex items-center gap-1 max-w-[200px]" :title="r.intestatari_full || r.intestatario">
+                                            <div class="text-[11px] text-blue-600 dark:text-blue-400 font-medium flex items-center gap-1 max-w-[200px]" :title="r.intestatari_full || r.intestatario">
                                                 <User class="w-3 h-3 opacity-70 shrink-0"/>
                                                 <span class="truncate cursor-help">{{ r.intestatario }}</span>
                                             </div>
@@ -2128,7 +2422,7 @@ onMounted(async () => {
                                                                     <li v-for="(dett, idx) in r.dettaglio_quote" :key="idx" class="text-[11px]">
                                                                         <div class="font-bold text-white mb-1.5 pb-0.5 border-b border-slate-700/50 flex items-center justify-between">
                                                                             <div class="flex items-center gap-1.5">
-                                                                                <Building class="w-3 h-3 text-slate-500"/>
+                                                                                <Building class="w-3 h-3 text-slate-500 dark:text-slate-400"/>
                                                                                 <span>{{ dett.unita }}</span>
                                                                             </div>
 
@@ -2148,7 +2442,7 @@ onMounted(async () => {
                                                                                 <span class="font-medium text-slate-200">+ {{ euro(Math.abs(dett.componente_spesa)) }}</span>
                                                                             </div>
                                                                             <div class="flex justify-between items-center pl-2 pt-1 border-t border-slate-800">
-                                                                                <span class="text-[10px] text-slate-500 font-bold uppercase">Totale:</span>
+                                                                                <span class="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Totale:</span>
                                                                                 <span class="font-bold" :class="parseResiduoQuota(dett.residuo) < 0 ? 'text-emerald-500' : 'text-orange-400'">{{ euro(parseResiduoQuota(dett.residuo)) }}</span>
                                                                             </div>
                                                                         </div>
@@ -2173,37 +2467,37 @@ onMounted(async () => {
                                         <td class="p-3 text-right align-top">
                                             <template v-if="hasSaldoMisto(r)">
                                                 <div class="flex flex-col items-end">
-                                                    <span class="text-sm font-bold text-red-600">{{ euro(r.residuo) }}</span>
+                                                    <span class="text-sm font-bold text-red-600 dark:text-red-400">{{ euro(r.residuo) }}</span>
                                                     <div class="mt-1 flex flex-col items-end gap-1">
-                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-50 text-red-600 border border-red-200 shadow-sm" title="Attenzione: questa voce contiene un debito e un credito che si annullano a vicenda. Il credito non è perso: resta spendibile sulle altre rate.">
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 shadow-sm" title="Attenzione: questa voce contiene un debito e un credito che si annullano a vicenda. Il credito non è perso: resta spendibile sulle altre rate.">
                                                             <AlertCircle class="w-3 h-3 mr-1" /> SALDO MISTO
                                                         </span>
-                                                        <span class="text-[9px] text-slate-500 font-medium">Seleziona l'anagrafica</span>
+                                                        <span class="text-[9px] text-slate-500 dark:text-slate-400 font-medium">Seleziona l'anagrafica</span>
                                                     </div>
                                                 </div>
                                             </template>
 
                                             <template v-else>
                                                 <div v-if="parseResiduoQuota(r.residuo) < 0" class="flex flex-col items-end pt-1">
-                                                    <span class="text-sm font-bold text-emerald-600">{{ euro(r.residuo) }}</span>
-                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 mt-1 uppercase">
+                                                    <span class="text-sm font-bold text-emerald-600 dark:text-emerald-400">{{ euro(r.residuo) }}</span>
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60 mt-1 uppercase">
                                                         {{ isPregresso(r) ? 'CREDITO PREGRESSO' : 'CREDITO' }}
                                                     </span>
                                                 </div>
 
                                                 <div v-else class="flex flex-col items-end pt-1">
-                                                    <span class="text-sm" :class="isPregresso(r) ? 'font-bold text-red-600' : 'font-semibold text-slate-700'">
+                                                    <span class="text-sm" :class="isPregresso(r) ? 'font-bold text-red-600 dark:text-red-400' : 'font-semibold text-slate-700 dark:text-slate-200'">
                                                         {{ euro(r.residuo) }}
                                                     </span>
 
                                                     <div v-if="isPregresso(r) && parseResiduoQuota(r.residuo) > 0" class="mt-1">
-                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-50 text-red-600 border border-red-200">
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60">
                                                             DEBITO PREGRESSO
                                                         </span>
                                                     </div>
 
                                                     <div v-if="parseResiduoQuota(r.residuo) > 0 && parseResiduoQuota(r.residuo) < r.importo_totale && !isPregresso(r)" class="mt-1">
-                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-600 border border-amber-200" :title="'Importo originale: ' + euro(r.importo_totale)">
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900/60" :title="'Importo originale: ' + euro(r.importo_totale)">
                                                             <RotateCcw class="w-2.5 h-2.5 mr-1" /> PARZIALE
                                                         </span>
                                                     </div>
@@ -2222,8 +2516,8 @@ onMounted(async () => {
                                                 :lazy="false"
                                                 class="text-right font-bold h-8 text-sm transition-all rounded-md border px-2 py-1 w-full outline-none focus:ring-2 focus:ring-primary/20"
                                                 :class="[
-                                                    r.da_pagare > 0 ? 'border-emerald-500 bg-white ring-1 ring-emerald-500/20 text-emerald-700' : 'border-slate-200 bg-transparent hover:border-slate-300 text-slate-800',
-                                                    mode === 'auto' ? 'opacity-70 cursor-not-allowed bg-slate-50' : 'bg-white'
+                                                    r.da_pagare > 0 ? 'border-emerald-500 bg-white dark:bg-slate-900 ring-1 ring-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'border-slate-200 dark:border-slate-700 bg-transparent hover:border-slate-300 text-slate-800 dark:text-slate-100',
+                                                    mode === 'auto' ? 'opacity-70 cursor-not-allowed bg-slate-50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'
                                                 ]"
                                                 placeholder="0,00"
                                             />
@@ -2234,7 +2528,7 @@ onMounted(async () => {
                                                     variant="outline"
                                                     @click="toggleCredito(r)"
                                                     class="h-7 px-2 text-[10px] font-bold tracking-tight uppercase transition-all"
-                                                    :class="r.selezionata ? 'bg-emerald-100 text-emerald-700 border-emerald-300 hover:bg-emerald-200' : 'bg-white text-blue-600 border-blue-200 hover:bg-blue-50'"
+                                                    :class="r.selezionata ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-900/60 hover:bg-emerald-200' : 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/60 hover:bg-blue-50 dark:hover:bg-blue-950/50'"
                                                 >
                                                     <CheckCircle2 v-if="r.selezionata" class="w-3.5 h-3.5 mr-1" />
                                                     <ArrowRightLeft v-else class="w-3.5 h-3.5 mr-1" />
@@ -2247,10 +2541,20 @@ onMounted(async () => {
                                     </tr>
                                 </tbody>
                             </table>
-                            <div v-else class="flex flex-col items-center justify-center h-full text-slate-400 space-y-4 py-12 bg-slate-50/30">
-                                <div class="p-4 bg-white rounded-full shadow-sm border border-slate-100"><ArrowRightLeft class="w-8 h-8 opacity-20" /></div>
+                            <AccontoSenzaRate
+                                v-else-if="accontoDellaPersona"
+                                :nome="nomePosizione"
+                                :gestione="accontoDellaPersona.gestione"
+                                :scelte="accontoDellaPersona.scelte"
+                                :debito="debitoDellAcconto"
+                                :senza-quote="accontoSenzaQuote"
+                                :euro="euroDaCentesimi"
+                                @scegli="(id: number) => { form.gestione_id = id; }"
+                            />
+                            <div v-else class="flex flex-col items-center justify-center h-full text-slate-400 space-y-4 py-12 bg-slate-50/30 dark:bg-slate-800/40">
+                                <div class="p-4 bg-white dark:bg-slate-900 rounded-full shadow-sm border border-slate-100 dark:border-slate-800"><ArrowRightLeft class="w-8 h-8 opacity-20" /></div>
                                 <div class="text-center">
-                                    <p class="font-medium text-sm text-slate-500">Nessuna rata visualizzata</p>
+                                    <p class="font-medium text-sm text-slate-500 dark:text-slate-400">Nessuna rata visualizzata</p>
                                     <p class="text-xs text-slate-400 mt-1">Seleziona un condomino o un immobile per iniziare</p>
                                 </div>
                             </div>
@@ -2275,6 +2579,7 @@ onMounted(async () => {
                         leggibili l'intestazione e le prime voci.
                     -->
                     <div
+                        v-if="!(anticipoAttivo && gestioneDellAnticipo)"
                         class="bg-slate-900 text-white rounded-xl border border-slate-700 shadow-sm flex flex-col shrink-0 overflow-hidden transition-all"
                         :class="previewContabile.hasData ? 'h-[200px] lg:h-[30%] lg:min-h-[140px]' : 'h-auto'"
                     >
@@ -2292,6 +2597,11 @@ onMounted(async () => {
                                     <span class="font-bold text-blue-400">{{ euro(form.eccedenza) }}</span>
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Con rate di più gestioni, quanto va a ognuna, la parte in più compresa. Con una gestione sola non c'è. -->
+                        <div v-if="previewContabile.hasData && cifreConParteInPiu.length > 1" data-testid="striscia-gestioni" class="flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-700 bg-slate-800 px-4 py-2 text-xs text-slate-200 shrink-0">
+                            <span v-for="c in cifreConParteInPiu" :key="c.id">{{ c.nome }} <b class="tabular-nums">{{ euroDaCentesimi(c.centesimi) }}</b></span>
                         </div>
 
                         <!--

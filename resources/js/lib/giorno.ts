@@ -6,13 +6,25 @@
  * Il giorno di oggi nel calendario di chi usa la pagina, come `aaaa-mm-gg`: dai numeri della data locale (anno, mese, giorno),
  * mai da `toISOString()`, che dà il giorno di Greenwich e fra le 00:00 e le 02:00 di Roma è ancora ieri.
  *
- * È il valore che un modulo propone come data di oggi (la data di emissione di una rata, che fa nascere il dovuto).
+ * Un modulo non la usa più per proporre «oggi» (Coda 1011: serve `oggiDiRoma`); resta per il giorno scelto in un calendario del computer.
  */
 export function oggiLocale(adesso: Date = new Date()): string {
     const mese = String(adesso.getMonth() + 1).padStart(2, '0');
     const giorno = String(adesso.getDate()).padStart(2, '0');
 
     return `${adesso.getFullYear()}-${mese}-${giorno}`;
+}
+
+/**
+ * Il giorno di oggi a Roma, come `aaaa-mm-gg`: il giorno che il programma conta ovunque (`DateHelper::oggiUtente()` sul server), qualunque sia il
+ * fuso del computer (Coda 1011). Con il computer a Londra, alle 00:51 di Roma `oggiLocale()` dà ancora ieri e un incasso nuovo proponeva il giorno
+ * prima, mentre il rifiuto della data futura diceva già «dopo oggi, 09/12/2026». È il valore che un modulo propone come data di oggi.
+ */
+export function oggiDiRoma(adesso: Date = new Date()): string {
+    const parti = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(adesso);
+    const di = (t: string) => parti.find((p) => p.type === t)?.value ?? '';
+
+    return `${di('year')}-${di('month')}-${di('day')}`;
 }
 
 /**

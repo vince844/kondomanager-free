@@ -28,7 +28,7 @@ return [
         'calendar_title'  => 'Pianificazione',
         'calendar_desc'   => 'Visualizza in un unico posto tutte le scadenze fiscali, contrattuali e manutentive del condominio.',
         'reminders_title' => 'Alert Scadenze',
-        'reminders_desc'  => 'Evita ritardi e sanzioni monitorando le date limite e programmando interventi per tempo.',
+        'reminders_desc'  => 'Evita ritardi e sanzioni monitorando le date limite e programmando interventi per tempo. Un compito rimandato con «Ricordamelo» è qui nel giorno scelto: eliminarlo toglie solo il rinvio.',
         'tracking_title'  => 'Tracciamento Attività',
         'tracking_desc'   => 'Controlla lo stato di completamento dei vari adempimenti e mantieni lo storico delle operazioni concluse.',
     ]

@@ -24,7 +24,7 @@ require_once __DIR__.'/Beta51PianoRateScenario.php';
 
 uses(RefreshDatabase::class);
 
-const B2TAC_FRASE_ATTO = 'L\'atto è del 15/06/2026, nell\'esercizio «Esercizio 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.';
+const B2TAC_FRASE_ATTO = 'L\'atto è del 15/06/2026, nell\'«Esercizio 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.';
 
 /** Rossi proprietario dell'Interno 4 (e Verdi dell'Interno 5), il preventivo 2026 emesso per intero; poi il 2026 bloccato e il 2027 in corso. */
 function b2tacScenario($test): Beta51Scenario
@@ -125,7 +125,7 @@ it('B3 (1113) — «Modifica associazione» che chiude la riga di Rossi al 30/06
     $dati = ['anagrafica_id' => $s->persona('rossi')->id, 'tipologia' => 'proprietario', 'quota' => 100, 'data_inizio' => '2019-01-01', 'note' => null];
 
     $this->actingAs($s->admin)->from('/associazione')->put(route('admin.gestionale.immobili.anagrafiche.update', [$s->c, $s->unita['4'], $riga->id]), $dati + ['data_fine' => '2026-06-30'])
-        ->assertSessionHasErrors(['data_fine' => 'Il 01/07/2026 è nell\'esercizio «Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
+        ->assertSessionHasErrors(['data_fine' => 'Il 01/07/2026 è nell\'«Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
     expect(b2tacRiga($s, '4', 'rossi')->data_fine)->toBeNull();
 
     $this->actingAs($s->admin)->from('/associazione')->put(route('admin.gestionale.immobili.anagrafiche.update', [$s->c, $s->unita['4'], $riga->id]), $dati + ['data_fine' => '2027-03-31'])
@@ -138,12 +138,12 @@ it('B3 (1113) — «Associa soggetto» con un inizio nel 2026 bloccato si rifiut
 
     $this->actingAs($s->admin)->from('/associa')->post(route('admin.gestionale.immobili.anagrafiche.store', [$s->c, $s->unita['4']]),
         ['anagrafica_id' => $s->persona('bianchi')->id, 'tipologia' => 'inquilino', 'quota' => 100, 'data_inizio' => '2026-09-01'])
-        ->assertSessionHasErrors(['data_inizio' => 'Il 01/09/2026 è nell\'esercizio «Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
+        ->assertSessionHasErrors(['data_inizio' => 'Il 01/09/2026 è nell\'«Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
     expect(DB::table('anagrafica_immobile')->where('anagrafica_id', $s->persona('bianchi')->id)->exists())->toBeFalse();
 
     $riga = b2tacRiga($s, '5', 'verdi');
     $this->actingAs($s->admin)->from('/associa')->delete(route('admin.gestionale.immobili.anagrafiche.destroy', [$s->c, $s->unita['5'], $riga->id]))
-        ->assertSessionHasErrors(['titolarita' => 'Il 01/01/2026 è nell\'esercizio «Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
+        ->assertSessionHasErrors(['titolarita' => 'Il 01/01/2026 è nell\'«Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
     expect(DB::table('anagrafica_immobile')->where('id', $riga->id)->exists())->toBeTrue();
 });
 
@@ -169,7 +169,7 @@ it('1137 — «Modifica associazione» che porta Rossi dal 100 % al 50 % con il 
     $prima = b2tacIl2026($s);
 
     $this->actingAs($s->admin)->from('/associazione')->put(route('admin.gestionale.immobili.anagrafiche.update', [$s->c, $s->unita['4'], $riga->id]), $dati)
-        ->assertSessionHasErrors(['quota' => 'Questa riga vale anche nell\'esercizio «Esercizio 2026», bloccato, e lì la quota non cambia più. Per una quota diversa dal 01/01/2027 registra il passaggio, o chiudi questa riga al 31/12/2026 e registra da «Associa soggetto» la quota nuova dal 01/01/2027. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».']);
+        ->assertSessionHasErrors(['quota' => 'Questa riga vale anche nell\'«Esercizio 2026», bloccato, e lì la quota non cambia più. Per una quota diversa dal 01/01/2027 registra il passaggio, o chiudi questa riga al 31/12/2026 e registra da «Associa soggetto» la quota nuova dal 01/01/2027. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».']);
     expect((float) b2tacRiga($s, '4', 'rossi')->quota)->toBe(100.0)
         ->and(b2tacIl2026($s))->toEqual($prima);
 
@@ -204,7 +204,7 @@ it('1137 — «Modifica associazione» che cambia la tipologia di Verdi (da prop
     $dati = ['anagrafica_id' => $s->persona('verdi')->id, 'tipologia' => 'usufruttuario', 'quota' => 100, 'data_inizio' => '2019-01-01', 'data_fine' => null, 'note' => null];
 
     $this->actingAs($s->admin)->from('/associazione')->put(route('admin.gestionale.immobili.anagrafiche.update', [$s->c, $s->unita['5'], $riga->id]), $dati)
-        ->assertSessionHasErrors(['tipologia' => 'Questa riga vale anche nell\'esercizio «Esercizio 2026», bloccato, e lì la tipologia non cambia più. Per una tipologia diversa dal 01/01/2027 registra il passaggio, o chiudi questa riga al 31/12/2026 e registra da «Associa soggetto» la tipologia nuova dal 01/01/2027. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».']);
+        ->assertSessionHasErrors(['tipologia' => 'Questa riga vale anche nell\'«Esercizio 2026», bloccato, e lì la tipologia non cambia più. Per una tipologia diversa dal 01/01/2027 registra il passaggio, o chiudi questa riga al 31/12/2026 e registra da «Associa soggetto» la tipologia nuova dal 01/01/2027. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».']);
     expect(b2tacRiga($s, '5', 'verdi')->tipologia)->toBe('proprietario');
 
     // Una riga tutta nel 2027 in corso: la tipologia e la quota si correggono.
@@ -331,4 +331,16 @@ it('la vendita della nuda proprietà con l\'atto del 15/06/2026 e il 2026 blocca
     $nota = app(\App\Services\Subentro\NotaSolidarieta::class)->per($s->c, $s->persona('bianchi'));
     expect($nota)->toHaveCount(1)
         ->and($nota[0]['testo'])->toContain('Dal 15 giugno 2026 Bianchi, nudo proprietario, e Ugo, usufruttuario, rispondono in solido per i contributi di');
+});
+
+it('965 — con un nome che non comincia per «Esercizio» le frasi della titolarità dicono la parola una volta sola: «nell\'esercizio «2026/A»»', function () {
+    $s = b2tacScenario($this);
+    DB::table('esercizi')->where('id', $s->e->id)->update(['nome' => '2026/A']);
+    $riga = b2tacRiga($s, '4', 'rossi');
+    $dati = ['anagrafica_id' => $s->persona('rossi')->id, 'tipologia' => 'proprietario', 'quota' => 100, 'data_inizio' => '2019-01-01', 'note' => null];
+
+    $this->actingAs($s->admin)->from('/associazione')->put(route('admin.gestionale.immobili.anagrafiche.update', [$s->c, $s->unita['4'], $riga->id]), $dati + ['data_fine' => '2026-06-30'])
+        ->assertSessionHasErrors(['data_fine' => 'Il 01/07/2026 è nell\'esercizio «2026/A», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il passaggio.']);
+    expect(\App\Services\Subentro\TitolaritaNellAnnoChiuso::fraseDellAtto((int) $s->c->id, \Carbon\CarbonImmutable::parse('2026-06-15'), \Carbon\CarbonImmutable::parse('2027-01-01')))
+        ->toBe('L\'atto è del 15/06/2026, nell\'esercizio «2026/A», bloccato: nei conti il passaggio vale dal 01/01/2027.');
 });

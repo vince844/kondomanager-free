@@ -1320,7 +1320,8 @@ final class DebitoEreditato
                     $i = array_key_last($letture[$persona]['rate']);
                 }
                 $r = $letture[$persona]['rate'][$i];
-                $somma = (int) $r['dovuto'] - (int) $r['versato'] + (int) $sp['importo'];
+                // La parte che una chiusura dell'esercizio ha portato nel nuovo non è più da pagare e non è versata (1.13.0-beta.3).
+                $somma = (int) $r['dovuto'] - (int) $r['versato'] - (int) ($r['riportato'] ?? 0) + (int) $sp['importo'];
                 $credito = max(0, -$somma);
                 $preso = max(0, (int) $r['credito'] - $credito);
                 $letture[$persona]['rate'][$i]['residuo'] = max(0, $somma);

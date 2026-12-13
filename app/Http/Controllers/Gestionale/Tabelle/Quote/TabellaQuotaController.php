@@ -141,6 +141,8 @@ class TabellaQuotaController extends Controller
             'tabella'    => $tabella,
             'millesimi'  => $millesimi->values(),
             'immobili'   => $immobili,
+            // Coda 956: «Il 2026 ha i suoi millesimi», se un anno già fatto ha una fotografia diversa da oggi (nessuna lettura del conguaglio).
+            'daQuandoRiga' => MillesimiConIlTerminato::perLaRiga((int) $condominio->id, tabella: $tabella)->riga(),
         ]);
     }
 
@@ -159,19 +161,21 @@ class TabellaQuotaController extends Controller
         $createdBy = $validated['created_by'];
         $updatedBy = $validated['updated_by'];
 
+        // Coda 956 (decisioni 1281, 1287, 1288): con un esercizio non in corso il cambio chiede da quando vale, «Dal 2027» o «Anche per il 2026»; la
+        // scelta è `dal` nella richiesta. Senza la scelta, se serve, il cambio si scrive in una transazione, si prova e si annulla, e la risposta è la finestra.
+        $terminato = MillesimiConIlTerminato::apri((int) $condominio->id, $request->input(MillesimiConIlTerminato::CAMPO), tabella: $tabella);
+
         // Gesto 1 del registro delle modifiche: i millesimi si salvano tutti insieme; la riga dice, unità per unità, com'erano e come sono (anche le
-        // righe tolte, che passano da una cancellazione su query).
+        // righe tolte, che passano da una cancellazione su query), e da quando valgono.
         $prima = GestiDelRegistro::millesimi($tabella);
-        $gesto = Gesto::sulModello($tabella)->soloSeCambia()->allaFine(function (Gesto $g) use ($prima, $tabella) {
+        $gesto = Gesto::sulModello($tabella)->soloSeCambia()->allaFine(function (Gesto $g) use ($prima, $tabella, $terminato) {
             $campi = GestiDelRegistro::campiDeiMillesimi($prima, GestiDelRegistro::millesimi($tabella), (int) ($tabella->numero_decimali ?? 2));
             $g->campi($campi)->riepilogo('Millesimi della tabella «' . $tabella->nome . '» salvati: ' . count($campi)
-                . (count($campi) === 1 ? ' unità cambiata' : ' unità cambiate'));
+                . (count($campi) === 1 ? ' unità cambiata' : ' unità cambiate') . (($quando = $terminato->perIlRegistro()) === null ? '' : ', ' . $quando));
         });
-        // Decisione 1116: con un esercizio terminato il cambio si scrive in una transazione e, se cambia il suo conguaglio, si annulla e si chiede
-        // la conferma con le cifre; con la conferma si salva come prima.
-        $terminato = $request->boolean(MillesimiConIlTerminato::CAMPO) ? null : MillesimiConIlTerminato::prima((int) $condominio->id);
         DB::beginTransaction();
         try {
+            $terminato->primaDelCambio();
             RegistroModifiche::durante($gesto, function () use ($quotes, $tabella, $createdBy, $updatedBy) {
 
                 // Cancella le righe che non sono più presenti nel form
@@ -227,10 +231,10 @@ class TabellaQuotaController extends Controller
                     }
                 }
             });
-            if ($terminato !== null && ($frase = $terminato->frase()) !== null) {
+            if (($finestra = $terminato->dopoIlCambio()) !== null) {
                 DB::rollBack();
 
-                return back()->withErrors([MillesimiConIlTerminato::CAMPO => $frase]);
+                return MillesimiConIlTerminato::finestraPerLaPagina($finestra);
             }
             DB::commit();
         } catch (\Throwable $e) {

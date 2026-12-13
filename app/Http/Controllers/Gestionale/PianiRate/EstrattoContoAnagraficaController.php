@@ -91,6 +91,8 @@ class EstrattoContoAnagraficaController extends Controller
                 : $this->datiRimborso($condominio, $anagrafica) + ['altro_esercizio' => false],
             // B2, S7: la solidarietà dell'art. 63 co. 4 verso chi è entrato — una nota, non una quota.
             'solidarieta' => app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica),
+            // Decisione 1311: gli acconti ancora da scalare, nella scheda del credito.
+            'acconti' => app(\App\Services\Gestionale\AccontiDellePersone::class)->dellaPersona((int) $condominio->id, (int) $anagrafica->id),
             // Coda 167, beta.40: i versamenti fatti per il debito di un altro — un riquadro, non righe del libro.
             'versamenti_per_altri' => app(\App\Services\Gestionale\VersamentiPerContoDiAltri::class)->per($condominio, $anagrafica),
             // 1.12.0-beta.4: le lettere e le comunicazioni a questa persona in questo condominio, con il residuo di oggi delle stesse rate.

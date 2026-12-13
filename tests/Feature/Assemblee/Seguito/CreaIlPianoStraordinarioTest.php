@@ -69,6 +69,9 @@ it('catena · la cosa «Crea il piano straordinario» → la finestra → la ges
         ->and($proposta['delibera']['importo'])->toBe(1450000)
         ->and($proposta['gestione']['nome'])->toBe('Portone 2027')
         ->and($proposta['gestione']['esercizio_id'])->toBe($x['e27']->id)
+        // Coda 1037: la fine non si propone più con quella dell'esercizio; i lavori restano in corso finché non si chiudono.
+        ->and($proposta['gestione']['data_inizio'])->toBe('2027-01-01')
+        ->and($proposta['gestione']['data_fine'])->toBeNull()
         ->and(array_column($proposta['esercizi'], 'nome'))->toBe(['Esercizio 2026', 'Esercizio 2027'])
         ->and($proposta['voce'])->toMatchArray(['nome' => 'Portone', 'importo' => 1450000, 'tabella_id' => $s->tabelle['Proprietà']->id])
         ->and($proposta['gestione_esistente'])->toBeNull();

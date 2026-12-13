@@ -178,7 +178,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @foreach($r['blocchi'] as $b)
 <h2>{{ $b['gestione']['nome'] }}</h2>
 @if($b['cumulato_opera'])
-<p class="eq">Cumulato dell'opera @if($b['cumulato_opera']['dal']) dal {{ $dataIt($b['cumulato_opera']['dal']) }} @endif: <b>{{ $fmt($b['cumulato_opera']['consuntivo']) }}</b>.</p>
+<p class="eq">Cumulato {{ ($b['cumulato_opera']['di'] ?? null) === 'stagione' ? 'della stagione' : 'dell\'opera' }} @if($b['cumulato_opera']['dal']) dal {{ $dataIt($b['cumulato_opera']['dal']) }} @endif: <b>{{ $fmt($b['cumulato_opera']['consuntivo']) }}</b>.</p>
 @endif
 <table class="p">
     <thead><tr><th>Spese</th><th class="n">Preventivo</th><th class="n">Deliberato con le rate{{ ($b['deliberato_stato'] ?? null) === 'ricostruito' ? ' (ricostruito)' : '' }}</th><th class="n">Consuntivo</th><th class="n">Anno prima</th><th class="n">Scostamento</th><th class="n">Pagato</th><th class="n">Da pagare</th></tr></thead>

@@ -289,7 +289,7 @@ it('elimina un documento allegato', function () {
 });
 
 it('rifiuta di eliminare un documento che appartiene a un\'altra fattura — anti-IDOR', function () {
-    // La rotta 'gestionale.' ha scopeBindings() (routes/gestionale.php:76): Laravel
+    // La rotta 'gestionale.' ha scopeBindings() (routes/gestionale.php:79): Laravel
     // risolve {documento} DENTRO fattura->documenti() e risponde 404 prima ancora di
     // entrare nel controller — il controllo manuale in destroyDocumento() (identico a
     // quello già in download()) è difesa in profondità, non l'unica guardia. Verificato

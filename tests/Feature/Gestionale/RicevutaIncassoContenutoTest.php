@@ -107,7 +107,7 @@ test('l\'eccedenza: la parte in più va a credito sulla rata e la ricevuta dice 
         ->and($r['quote'])->toHaveCount(1)
         ->and([$r['quote'][0]['importo'], $r['quote'][0]['prima'], $r['quote'][0]['imputato'], $r['quote'][0]['dopo']])->toBe([15000, 0, 15000, 0])
         ->and($r['eccedenza'])->toBe(2000)
-        ->and($r['eccedenze'])->toBe([['importo' => 2000, 'persona' => 'Anna Bruni', 'rata' => 'Rata 1, Preventivo 2026', 'riduce' => 0, 'a_credito' => 2000, 'di_chi_ha_versato' => false]]);
+        ->and($r['eccedenze'])->toBe([['importo' => 2000, 'persona' => 'Anna Bruni', 'rata' => 'Rata 1, Preventivo 2026', 'gestione' => 'Ordinaria 2026', 'riduce' => 0, 'a_credito' => 2000, 'di_chi_ha_versato' => false]]);
 });
 
 test('il credito usato: la quota coperta dal credito di un\'altra rata, e la ricevuta dice quanto credito e da quale rata', function () {
@@ -189,7 +189,7 @@ test('chi versa per un altro più del debito: la parte in più che riduce una su
         ->and($r['quote'])->toHaveCount(1)
         ->and(cifreDellaQuota($r['quote'][0]))->toBe([15000, 0, 15000, 0])
         ->and($r['eccedenza'])->toBe(5000)
-        ->and($r['eccedenze'])->toBe([['importo' => 5000, 'persona' => 'Carlo Bruni', 'rata' => 'Rata 3, Preventivo 2026', 'riduce' => 5000, 'a_credito' => 0, 'di_chi_ha_versato' => true]]);
+        ->and($r['eccedenze'])->toBe([['importo' => 5000, 'persona' => 'Carlo Bruni', 'rata' => 'Rata 3, Preventivo 2026', 'gestione' => 'Ordinaria 2026', 'riduce' => 5000, 'a_credito' => 0, 'di_chi_ha_versato' => true]]);
 
     $html = View::make('pdf.gestionale.ricevute_incasso', ['condominio' => $s->condominio, 'ricevute' => [[
         'contenuto' => $r, 'bollo' => 'assolta', 'nota' => null, 'emessa_il' => '05/11/2026', 'indirizzo_per_posta' => false]]])->render();
@@ -259,7 +259,7 @@ test('il versamento e il credito usato sulla stessa quota: la riga dice quanto v
 
     $html = View::make('pdf.gestionale.ricevute_incasso', ['condominio' => $s->condominio, 'ricevute' => [[
         'contenuto' => $r, 'bollo' => 'assolta', 'nota' => null, 'emessa_il' => '05/11/2026', 'indirizzo_per_posta' => false]]])->render();
-    expect($html)->toContain('Quote a cui sono imputati il versamento e il credito usato')
+    expect($html)->toContain('Le rate pagate con questo versamento e con il credito')
         ->and($html)->toContain('di cui dal credito € 20,00');
 });
 

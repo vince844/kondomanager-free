@@ -75,43 +75,43 @@ const pageGuides = [
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
 
                             <!-- Card: Pagato questo mese -->
-                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                                <div class="bg-blue-50 p-2.5 rounded-lg border border-blue-100">
-                                    <Euro class="w-5 h-5 text-blue-600" />
+                            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                                <div class="bg-blue-50 dark:bg-blue-950/30 p-2.5 rounded-lg border border-blue-100 dark:border-blue-900/60">
+                                    <Euro class="w-5 h-5 text-blue-600 dark:text-blue-400" />
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Pagato nel mese</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ euro(stats.totale_pagato_mese) }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Pagato nel mese</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ euro(stats.totale_pagato_mese) }}</p>
                                 </div>
                             </div>
 
                             <!-- Card: Pagamenti con Ritenuta -->
                             <button 
                                 @click="router.visit(route(generateRoute('gestionale.pagamenti-fornitori.index'), { condominio: props.condominio.id, has_ritenuta: filters.has_ritenuta ? undefined : true }), { preserveState: true })"
-                                class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:border-cyan-300 hover:ring-2 hover:ring-cyan-100 transition-all text-left outline-none"
+                                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:border-cyan-300 hover:ring-2 hover:ring-cyan-100 transition-all text-left outline-none"
                                 :class="filters.has_ritenuta ? 'ring-2 ring-cyan-500 border-cyan-500' : ''"
                             >
                                 <div class="bg-cyan-50 p-2.5 rounded-lg border border-cyan-100">
                                     <CreditCard class="w-5 h-5 text-cyan-600" />
                                 </div>
                                 <div class="flex-1">
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Con Ritenuta d'Acconto</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ stats.totale_ritenute }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Con Ritenuta d'Acconto</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ stats.totale_ritenute }}</p>
                                 </div>
                             </button>
 
                             <!-- Card: Pagamenti Stornati -->
                             <button 
                                 @click="router.visit(route(generateRoute('gestionale.pagamenti-fornitori.index'), { condominio: props.condominio.id, stato: filters.stato === 'stornato' ? undefined : 'stornato' }), { preserveState: true })"
-                                class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:opacity-100 hover:border-slate-400 hover:ring-2 hover:ring-slate-100 transition-all text-left outline-none"
+                                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4 hover:opacity-100 hover:border-slate-400 hover:ring-2 hover:ring-slate-100 transition-all text-left outline-none"
                                 :class="filters.stato === 'stornato' ? 'ring-2 ring-slate-400 border-slate-400 opacity-100' : 'opacity-80'"
                             >
-                                <div class="bg-slate-100 p-2.5 rounded-lg border border-slate-200">
-                                    <RotateCcw class="w-5 h-5 text-slate-500" />
+                                <div class="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                                    <RotateCcw class="w-5 h-5 text-slate-500 dark:text-slate-400" />
                                 </div>
                                 <div class="flex-1">
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Operazioni Stornate</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ stats.totale_stornati }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Operazioni Stornate</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ stats.totale_stornati }}</p>
                                 </div>
                             </button>
 
@@ -125,8 +125,8 @@ const pageGuides = [
 
                         <!-- Le commissioni scritte prima senza voce restano fuori dal consuntivo delle voci: la voce si assegna a mano, negli esercizi aperti. -->
                         <div v-if="(props.commissioni_senza_voce?.numero ?? 0) > 0" data-blocco="commissioni-senza-voce"
-                             class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0" />
+                             class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-300">
+                            <AlertTriangle class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                             <span class="flex-1 min-w-0">
                                 {{ props.commissioni_senza_voce!.numero === 1 ? '1 commissione di questo esercizio è senza voce e può ancora prenderla' : `${props.commissioni_senza_voce!.numero} commissioni di questo esercizio sono senza voce e possono ancora prenderla` }}
                                 ({{ euro(props.commissioni_senza_voce!.importo) }}): {{ props.commissioni_senza_voce!.numero === 1 ? 'resta fuori' : 'restano fuori' }} dal consuntivo delle voci.

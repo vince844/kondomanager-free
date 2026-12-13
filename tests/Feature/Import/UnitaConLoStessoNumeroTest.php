@@ -321,3 +321,18 @@ it('la rete del livello delle tabelle: due chiavi sulla stessa unità si dicono,
         ->and($esito->rilievi[0]->codice)->toBe('tabella.unita_doppia')
         ->and(Tabella::count())->toBe(0);
 });
+
+it('la stessa unità scritta in due file: la tabella con tutte le unità non risulta parziale, quella con una sì e dice il numero vero (Coda 1033)', function () {
+    $c = Condominio::factory()->create();
+    [$u1, $u2] = array_map(fn ($n) => Immobile::create(['condominio_id' => $c->id, 'nome' => "Unità {$n}", 'descrizione' => "Unità {$n}", 'interno' => (string) $n, 'attivo' => true]), [1, 2]);
+    $ctx = usnContesto($c)->risolviMolti('unita', ['1-A-1' => $u1, '1-A-2' => $u2, '1-0-1' => $u1]);
+    $ctx->conCanonico('tabelle', [
+        'Generale' => new CanonicalTabella('Generale', ['1-A-1' => 600.0, '1-A-2' => 400.0]),
+        'Scala' => new CanonicalTabella('Scala', ['1-A-1' => 1000.0]),
+    ]);
+
+    $esito = (new LivelloTabelle)->commit($ctx);
+
+    expect($esito->riuscito())->toBeTrue()
+        ->and(array_values(array_map(fn ($r) => $r->messaggio, array_filter($esito->avvisi, fn ($r) => $r->codice === 'tabella.parziale'))))->toBe(['«Scala» riguarda 1 unità su 2.']);
+});

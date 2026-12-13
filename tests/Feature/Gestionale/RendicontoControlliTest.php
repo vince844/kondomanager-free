@@ -270,7 +270,8 @@ it('il 2026 tenuto aperto fino all\'assemblea, con il suo anno di registrazioni:
         // La norma, detta una volta; il rimedio di chi tiene aperto l'esercizio vecchio; nessun consiglio sulle date dell'esercizio, anche se il 2027 non c'è.
         // La norma della 1.13.0-beta.2: la data decide, e le registrazioni di prima restano dove sono (decisione 1095, tabella stato × azione, sezione 5).
         ->and($ac['frase_norma'])->toStartWith('Una registrazione va nell\'esercizio della sua data.')->not->toContain('quasi ogni anno')
-        ->and($ac['rimedi'])->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI_APERTO])
+        ->and($ac['rimedi'])->toBe(['Le registrazioni scritte nel 2026 con una data fuori dal suo periodo stanno nel 2026 perché, quando sono state scritte, l\'esercizio aperto '
+            .'era il 2026: il programma non le sposta, e restano lì. Il 2026 accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.'])
         ->and($ac['fuori_da_ogni_esercizio']['prevale'])->toBeFalse()
         // Le fatture del 2027 dicono il loro anno, non «in nessun esercizio»: il 2027 non è ancora stato creato.
         ->and(collect($ac['righe'])->firstWhere('categoria', 'fattura')['nota'])->toBe('costo del 2026 con la data del 2027, un esercizio non ancora creato');
@@ -369,7 +370,7 @@ it('il fascicolo del 2026 tenuto aperto fino all\'assemblea parla ai condòmini:
         ->toContain('Una registrazione va nell\'esercizio della sua data. Con le versioni precedenti del programma andava nell\'esercizio aperto quando la si scriveva '
             .'(un versamento F24 in quello della sua delega, lo storno di un incasso in quello dell\'incasso): quelle registrazioni restano dove sono, e l\'elenco dice dove.')
         ->not->toContain('Ogni registrazione va nell\'esercizio aperto')
-        ->toContain('Che cosa si fa: '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' Questo esercizio accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
+        ->toContain('Che cosa si fa: '.\App\Services\Gestionale\AnnoACavallo::rimedioQui($s['e'], 108).' Il 2026 accetta ancora registrazioni, ma non con la data dopo la sua fine: quelle vanno nell\'esercizio della loro data.')
         ->toContain('Le prime 50 di 108; l\'elenco intero si chiede all\'amministratore.')
         ->toContain('La disponibilità finale delle entrate e uscite per cassa è € 6.319,00; comprende € 7.100,00 di registrazioni con la data dopo la fine, fra entrate e uscite: '
             .'vedi il controllo «Registrazioni oltre il confine dell\'esercizio». Il confronto con l\'estratto conto della banca si fa a parte: le cifre qui sono quelle della contabilità.')
@@ -410,7 +411,8 @@ it('il 2026 chiuso a gennaio, la pagina del 2026: la fattura di dicembre registr
         ->and($righe['incasso']['rossa'])->toBeFalse()->and($righe['f24']['rossa'])->toBeFalse()
         ->and($ac['effetto']['B']['frase'])->toBe('Il riepilogo di questo esercizio non contiene € 1.000,00 di costi con la data di questo esercizio, registrati in un altro (di cui € 1.000,00 registrati come pregresse: nessuno dei due riepiloghi li conta fra i costi).')
         // Il 2026 è chiuso: nessun «chiudi questo esercizio»; l'F24 sta nel 2026 per la regola della delega, non perché il 2026 fosse aperto.
-        ->and($ac['rimedi'])->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_ALTRO, \App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24])
+        ->and($ac['rimedi'])->toBe(['Le registrazioni con la data del 2026 scritte nel 2027 stanno nel 2027 perché, quando sono state scritte, l\'esercizio aperto era il 2027: '
+            .'il programma non le sposta, e restano lì.', \App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24])
         ->and(implode(' ', $ac['rimedi']))->not->toContain('chiudi questo esercizio')->and(implode(' ', $ac['rimedi']))->not->toContain('le conta')
         ->and(rctControllo($c, 'AC')['esito'])->toBe('non_quadra');
 
@@ -446,7 +448,8 @@ it('il 2026 chiuso a gennaio, la pagina del 2027 aperto: la pregressa di dicembr
 
     // La pregressa sta qui e il 2027 non la conta come costo: da leggere. Resta rossa nella pagina del 2026, dove cambia la competenza.
     expect($ac['versi']['A'])->toBe(['numero' => 2, 'rosse' => 0, 'da_leggere' => 2])->and($ac['versi']['B'])->toBe(['numero' => 1, 'rosse' => 0, 'da_leggere' => 1])
-        ->and($ac['rimedi'])->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI, \App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24])
+        ->and($ac['rimedi'])->toBe(['La registrazione scritta nel 2027 con una data fuori dal suo periodo sta nel 2027 perché, quando è stata scritta, l\'esercizio aperto era il 2027: '
+            .'il programma non la sposta, e resta lì.', \App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24])
         ->and($rimedi)->not->toContain('era già chiuso')->and($rimedi)->not->toContain('chiudi questo esercizio')->and($rimedi)->not->toContain('le conta')
         ->and(collect($ac['righe'])->firstWhere('categoria', 'fattura_pregressa')['nota'])->toBe('registrata come pregressa: nessun riepilogo la conta fra i costi')
         ->and(collect($ac['righe'])->firstWhere('categoria', 'fattura_pregressa')['rossa'])->toBeFalse()
@@ -527,14 +530,14 @@ it('la figlia dell\'emissione di uno storno sta nell\'esercizio dell\'emissione,
     $conPadre = rctPagina($this, $s)['anno_a_cavallo']['rimedi'];
     // L'F24 e l'incasso del 28/12 dello scenario stanno nei loro rimedi; la figlia nel suo, e non in quello di chi è «scritta qui».
     expect($conPadre)->toContain($regola)->and($conPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_F24)
-        ->and($conPadre)->not->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI);
+        ->and(implode(' ', $conPadre))->not->toContain('scritta nel 2026 con una data fuori dal suo periodo')->and(implode(' ', $conPadre))->not->toContain('scritte nel 2026 con una data fuori dal suo periodo');
 
     // Senza il legame con l'emissione è un'emissione qualunque scritta nel 2026 con la data del 2027: il rimedio di prima.
     DB::table('scritture_contabili')->where('scrittura_padre_id', $emissione)->update(['scrittura_padre_id' => null]);
     $senzaPadre = rctPagina($this, $s)['anno_a_cavallo']['rimedi'];
     // Il 2026 è terminato e accetta ancora registrazioni: al rimedio si aggiunge che quelle nuove con la data dopo la sua fine vanno nell'esercizio della loro
     // data (gruppo D della tabella stato × azione, 1.13.0-beta.2).
-    expect($senzaPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI_APERTO)->and($senzaPadre)->not->toContain($regola);
+    expect($senzaPadre)->toContain(\App\Services\Gestionale\AnnoACavallo::rimedioQui($s['e'], 1).' '.\App\Services\Gestionale\AnnoACavallo::rimedioQuiAperto($s['e']))->and($senzaPadre)->not->toContain($regola);
 });
 
 it('il 2026 chiuso a gennaio, la fattura di dicembre senza la spunta: rossa, «costo del 2027 con la data del 2026»; senza fatture l\'esito non dice «non torna» per l\'F24 e l\'incasso', function () {
@@ -775,8 +778,8 @@ it('il confine è il giorno: il 01/01 e il 31/12 dell\'esercizio stanno dentro, 
     $chiuso = rctControlli($s, $s['e']->fresh())['anno_a_cavallo']['rimedi'];
 
     // Il rimedio dallo stato: con il 2026 aperto e una registrazione dopo la sua fine, la frase che dice che il programma non apre il successivo; con il 2026 chiuso, no.
-    expect($aperto)->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI.' '.\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI_APERTO, \App\Services\Gestionale\AnnoACavallo::RIMEDIO_ALTRO])
-        ->and($chiuso)->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_QUI, \App\Services\Gestionale\AnnoACavallo::RIMEDIO_ALTRO]);
+    expect($aperto)->toBe([\App\Services\Gestionale\AnnoACavallo::rimedioQui($s['e'], 1).' '.\App\Services\Gestionale\AnnoACavallo::rimedioQuiAperto($s['e']), \App\Services\Gestionale\AnnoACavallo::rimedioAltro($s['e'], 1, $e2027)])
+        ->and($chiuso)->toBe([\App\Services\Gestionale\AnnoACavallo::rimedioQui($s['e'], 1), \App\Services\Gestionale\AnnoACavallo::rimedioAltro($s['e'], 1, $e2027)]);
 
     expect($del2026)->toBe([$fineNel2027 => 'B', $dopoNel2026 => 'A'])
         ->and($del2027->keys()->sort()->values()->all())->toBe(collect([$fineNel2027, $dopoNel2026])->sort()->values()->all())
@@ -980,7 +983,7 @@ it('una fattura registrata come pregressa nel 2027 con la data di dicembre, senz
 
     // La pregressa è la sola registrazione oltre il confine: nel 2026 (verso B) è «scritta in un altro»; nel 2027 (verso A) una pregressa non ha rimedio.
     expect(array_column($del2026['righe'], 'categoria'))->toBe(['fattura_pregressa'])->and($del2026['versi']['B'])->toBe(['numero' => 1, 'rosse' => 1, 'da_leggere' => 0])
-        ->and($del2026['rimedi'])->toBe([\App\Services\Gestionale\AnnoACavallo::RIMEDIO_ALTRO])
+        ->and($del2026['rimedi'])->toBe(['La registrazione con la data del 2026 scritta nel 2027 sta nel 2027 perché, quando è stata scritta, l\'esercizio aperto era il 2027: il programma non la sposta, e resta lì.'])
         ->and(array_column($del2027['righe'], 'categoria'))->toBe(['fattura_pregressa'])->and($del2027['versi']['A'])->toBe(['numero' => 1, 'rosse' => 0, 'da_leggere' => 1])
         ->and($del2027['rimedi'])->toBe([]);
 });

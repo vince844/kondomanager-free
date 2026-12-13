@@ -208,7 +208,7 @@ class DashboardController extends Controller
                 $fattureSforo = DB::table('righe_fattura')
                     ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
                     ->where('fatture_passive.esercizio_id', $esercizio->id)
-                    ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                    ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                     ->whereNull('righe_fattura.immobile_id') // Esclude le spese ad personam
                     ->select(
                         'righe_fattura.conto_id', 
@@ -224,12 +224,10 @@ class DashboardController extends Controller
 
                 foreach ($fattureSforo as $row) {
                     $datiExtra = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                    $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno'; 
+                    // Decisione 1274 (1): la parte con il rendiconto della fattura mista è l'attesa del conguaglio (la riga dell'imprevisto ha la sua, qui sotto).
+                    $strat = \App\Models\Gestionale\FatturaPassiva::strategiaDellaRigaInSforo($datiExtra, (bool) $row->is_sopravvenienza);
                     // Coda 693 (d): la riga «Fuori preventivo» ha la strategia della sua finestra; con l'urgenza e lo sforo di un'altra riga quella dello sforo
-                    // è delle voci.
-                    if ($row->is_sopravvenienza && ! empty($datiExtra['log_legale_sopravvenienza']['strategia_rientro'])) {
-                        $strat = $datiExtra['log_legale_sopravvenienza']['strategia_rientro'];
-                    }
+                    // è delle voci. Dal rilievo M3 dello scettico lo dice `strategiaDellaRigaInSforo`, per tutti i lettori.
                     $importoRiga = abs((int)$row->importo_imponibile + (int)$row->importo_iva);
 
                     if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {

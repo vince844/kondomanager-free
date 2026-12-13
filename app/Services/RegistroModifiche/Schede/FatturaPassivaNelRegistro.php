@@ -100,6 +100,31 @@ final class FatturaPassivaNelRegistro extends SchedaNelRegistro
 
     public function riepilogo(Model $modello, string $azione): ?string
     {
-        return $azione === 'creata' ? 'Registrata, ' . MoneyHelper::format((int) $modello->getAttribute('totale_documento')) : null;
+        if ($azione !== 'creata') {
+            return null;
+        }
+        $riga = 'Registrata, ' . MoneyHelper::format((int) $modello->getAttribute('totale_documento'));
+        // Coda 1014 (decisione 1264 (2)): la strada scelta quando la spesa supera il preventivo. Lo sforo ordinario resta `approvata` e si legge dai dati
+        // della giustificazione; l'urgente è lo stato `sforo_motivato`. Decisione 1274 (1): la fattura mista dice le due cose.
+        // Rilievo B5 dello scettico: «si approva con il rendiconto» solo per una fattura approvata. Con lo stato scelto a mano `contestata` o
+        // `da_approvare` la strada resta nei dati ma il registro non la racconta come una cosa decisa.
+        $extra = (array) ($modello->getAttribute('dati_extra') ?? []);
+        $strada = $extra['override_budget']['strada'] ?? null;
+        $parte = $extra['override_budget']['parte_con_il_rendiconto'] ?? null;
+        $approvata = $modello->getAttribute('stato_approvazione') === 'approvata';
+        if ($strada === FatturaPassiva::STRADA_RENDICONTO && $approvata) {
+            return $riga . ', oltre il preventivo: spesa ordinaria, si approva con il rendiconto';
+        }
+        if ($modello->getAttribute('stato_approvazione') === 'sforo_motivato') {
+            $urgente = $riga . ', oltre il preventivo: lavori urgenti (art. 1135 c.c.)';
+            if (is_array($parte) && (int) ($parte['importo'] ?? 0) > 0) {
+                $urgente = $riga . ', spesa urgente fuori preventivo (art. 1135 c.c.) di ' . MoneyHelper::format((int) ($extra['override_budget']['importo_sforo'] ?? 0))
+                    . ' da ratificare, e ' . MoneyHelper::format((int) $parte['importo']) . ' oltre il preventivo che si approvano con il rendiconto';
+            }
+
+            return $urgente;
+        }
+
+        return $riga;
     }
 }

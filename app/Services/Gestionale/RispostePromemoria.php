@@ -99,6 +99,15 @@ final class RispostePromemoria
 
     public const FRASE_PROMEMORIA_TOLTO = 'Il promemoria nell\'agenda è stato tolto: il compito è tornato.';
 
+    /** Il messaggio dopo «Elimina» sul compito rimandato dall'agenda (Coda 1027), con il giorno a cui torna al posto di `:giorno`. */
+    public const MESSAGGIO_RINVIO_TOLTO = 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al :giorno.';
+
+    /** Lo stesso messaggio quando il giorno del compito è stato cambiato dopo il rinvio: il giorno scelto dopo resta. */
+    public const MESSAGGIO_RINVIO_TOLTO_GIORNO_CAMBIATO = 'Ho tolto il rinvio. Il giorno del compito l\'avevi cambiato dopo: resta il :giorno.';
+
+    /** La finestra dell'agenda promette di togliere un rinvio (`solo_rinvio`) che intanto non c'è più: il compito non si elimina. */
+    public const MESSAGGIO_RINVIO_NON_C_E_PIU = 'Il rinvio non c\'è più: il compito non è stato eliminato. Ricarica la pagina.';
+
     /**
      * Il titolo del promemoria di «Ricordamelo» sul compito di una segnalazione, con il nome del condominio al posto di `:condominio`. L'agenda dello studio
      * la legge anche chi non apre le segnalazioni: l'oggetto della segnalazione non ci va, si legge solo aprendola. Le parole stanno qui sole.
@@ -220,6 +229,127 @@ final class RispostePromemoria
     }
 
     /**
+     * Coda 1027: il compito rimandato da «Ricordamelo» che è lui stesso l'evento dell'agenda (i tipi senza il promemoria a parte) e aspetta
+     * il suo giorno. Ogni strada che cancella un evento dell'agenda lo chiede qui prima: se è un rinvio non si cancella, si toglie. Null per un evento
+     * qualunque, per un promemoria a parte (si cancella come prima, il compito torna per la chiave esterna) e per un compito già chiuso.
+     */
+    public static function rispostaDelRinvio(Evento $evento, bool $conLucchetto = false): ?RispostaPromemoria
+    {
+        if ($evento->is_completed || ! (($evento->meta ?? [])['requires_action'] ?? false)) {
+            return null;
+        }
+        $q = RispostaPromemoria::where('argomento', self::COMPITO)->where('stato', self::RICORDAMELO)
+            ->where('evento_id', $evento->id)->where('promemoria_evento_id', $evento->id);
+
+        return ($conLucchetto ? $q->lockForUpdate() : $q)->first();
+    }
+
+    /**
+     * Il giorno (e l'ora, in UTC come li scrive `dati.ricordamelo.prima`) che il compito aveva prima del primo rinvio di fila: le righe `ricordamelo` del
+     * registro della risposta, dall'ultima indietro finché c'è un «Ricordamelo» (un «Rinvio tolto», un «Fatto» o un «Riapri» interrompono la fila); vale
+     * la più vecchia della fila, perché `dati.ricordamelo.prima` tiene solo l'ultimo rinvio.
+     */
+    public static function giornoDiPrimaDelRinvio(RispostaPromemoria $r): ?string
+    {
+        $prima = null;
+        foreach (array_reverse((array) ($r->registro ?? [])) as $riga) {
+            if (($riga['tipo'] ?? null) !== self::RICORDAMELO) {
+                break;
+            }
+            $prima = $riga['dati']['prima'] ?? $prima;
+        }
+
+        return $prima ?? ($r->dati['ricordamelo']['prima'] ?? null);
+    }
+
+    /**
+     * Il giorno in cui resterebbe il compito se si togliesse il rinvio (`d/m/Y`) e se è un giorno che l'amministratore ha scelto dopo il rinvio: per la finestra
+     * di conferma dell'agenda. Null se l'evento non è un rinvio.
+     *
+     * @return array{giorno: string, cambiato: bool}|null
+     */
+    public static function giornoDelRinvioTolto(Evento $evento): ?array
+    {
+        $r = self::rispostaDelRinvio($evento);
+        if ($r === null) {
+            return null;
+        }
+        [$inizio, $cambiato] = self::doveTornaIlRinvio($evento, $r);
+
+        return $inizio === null ? null : ['giorno' => $inizio->format('d/m/Y'), 'cambiato' => $cambiato];
+    }
+
+    /**
+     * Dove va il compito quando si toglie il rinvio: il giorno di prima del primo rinvio, solo se il compito è ancora al giorno del rinvio
+     * (`dati.ricordamelo.giorno`). Se il giorno è stato cambiato dopo (dal passo 6 di un'assemblea, dall'agenda), il giorno scelto resta e si toglie solo il
+     * segno del rinvio. Senza nessun «prima» scritto (una risposta fatta a mano) il compito resta al suo giorno.
+     *
+     * @return array{0: Carbon|null, 1: bool} L'inizio, e se è un giorno cambiato a mano dopo il rinvio.
+     */
+    private static function doveTornaIlRinvio(Evento $evento, RispostaPromemoria $r): array
+    {
+        $delRinvio = $r->dati['ricordamelo']['giorno'] ?? null;
+        $cambiato = $delRinvio !== null && self::giornoDellEvento($evento) !== (string) $delRinvio;
+        $prima = self::giornoDiPrimaDelRinvio($r);
+        if ($cambiato || $prima === null) {
+            return [$evento->start_time?->copy(), $cambiato];
+        }
+
+        return [self::dataDelRinvio($prima), false];
+    }
+
+    /** La frase dopo «Elimina» su un compito rimandato, con il giorno in cui resta. */
+    public static function fraseDelRinvioTolto(array $rinvio): string
+    {
+        return strtr($rinvio['cambiato'] ? self::MESSAGGIO_RINVIO_TOLTO_GIORNO_CAMBIATO : self::MESSAGGIO_RINVIO_TOLTO, [':giorno' => $rinvio['giorno']]);
+    }
+
+    private static function dataDelRinvio(string $prima): Carbon
+    {
+        return Carbon::createFromFormat('Y-m-d H:i', $prima, 'UTC')->setTimezone((string) config('app.timezone'));
+    }
+
+    /**
+     * «Elimina» dall'agenda su un compito rimandato (Coda 1027): toglie solo il rinvio. Il compito torna al giorno di prima del primo rinvio, con la stessa
+     * durata, aperto; la risposta resta «Ricordamelo» senza il promemoria, e la riga dice «Il promemoria nell'agenda è stato tolto: il compito è tornato.»
+     * ({@see perCheETornato()}). Il memo e la cosa da fare di una delibera tornano al giorno di prima anche loro. Un registro `rinvio_tolto` per la risposta e
+     * una riga del registro delle modifiche per la persona. Se il giorno del compito è stato cambiato dopo il rinvio, il giorno scelto resta e si toglie solo
+     * il segno del rinvio ({@see doveTornaIlRinvio()}). Rende il giorno in cui il compito resta (`d/m/Y`) e se l'aveva cambiato la persona, o null se l'evento
+     * non è un rinvio (non scrive niente).
+     *
+     * @return array{giorno: string, cambiato: bool}|null
+     */
+    public function togliIlRinvio(Evento $evento, ?User $utente): ?array
+    {
+        $giorno = DB::transaction(function () use ($evento, $utente): ?array {
+            $r = self::rispostaDelRinvio($evento, true);
+            if ($r === null) {
+                return null;
+            }
+            [$inizio, $cambiato] = self::doveTornaIlRinvio($evento, $r);
+            $dal = self::giornoDellEvento($evento);
+            $durata = $evento->end_time === null ? 3600 : max(0, (int) $evento->start_time->diffInSeconds($evento->end_time, false));
+            $parole = $cambiato ? 'Rinvio tolto: il compito resta al ' . $inizio->format('d/m/Y') : 'Rinvio tolto: il compito torna al ' . $inizio->format('d/m/Y');
+            RegistroModifiche::durante(GestiDelRegistro::agenda($evento, $parole), function () use ($evento, $r, $inizio, $durata, $dal, $utente) {
+                $evento->update(['start_time' => $inizio, 'end_time' => $inizio->copy()->addSeconds($durata)]);
+                $r->promemoria_evento_id = null;
+                $r->aggiornata_da = $utente?->id;
+                $r->registro = RegistroDelGesto::registra(['registro' => $r->registro ?? []], 'rinvio_tolto', '', $utente,
+                    ['giorno' => $inizio->format('Y-m-d'), 'dal' => $dal])['registro'];
+                $r->save();
+                // Il memo e la cosa da fare di una delibera hanno il loro giorno: tornano a quello di prima.
+                \App\Services\Assemblee\MemoriaDelCondominio::dopoLaRispostaDelCompito($evento, self::RICORDAMELO, ['giorno' => $inizio->format('Y-m-d')], $utente);
+                \App\Services\Assemblee\Seguito\CoseDaFare::dopoLaRispostaDelCompito($evento, self::RICORDAMELO, ['giorno' => $inizio->format('Y-m-d')], $utente);
+            });
+
+            return ['giorno' => $inizio->format('d/m/Y'), 'cambiato' => $cambiato];
+        });
+        InboxService::clearAdminCache();
+
+        return $giorno;
+    }
+
+    /**
      * Il titolo e la descrizione di serie del promemoria a parte: «Ricordamelo: » con il titolo del compito; per il compito di una segnalazione
      * {@see TITOLO_DEL_PROMEMORIA_DELLA_SEGNALAZIONE}, con il nome del condominio, perché l'agenda la legge anche chi non apre le segnalazioni; per quello di
      * un errore avvisato {@see CompitoDellErrore::TITOLO_DEL_PROMEMORIA}, perché la legge anche chi non ha «Gestisci impostazioni generali».
@@ -240,7 +370,7 @@ final class RispostePromemoria
             return [Str::limit($titolo, 250, '…'), self::DESCRIZIONE_DEL_PROMEMORIA_DELLA_SEGNALAZIONE];
         }
 
-        return [Str::limit('Ricordamelo: ' . $compito->title, 250, '…'), 'Il compito «' . $compito->title . '» resta nell\'agenda al suo giorno.'];
+        return [Str::limit('Ricordamelo: ' . $compito->title, 250, '…'), 'Il compito «' . $compito->title . '» tiene il suo giorno: lo trovi nell\'Action inbox.'];
     }
 
     /**

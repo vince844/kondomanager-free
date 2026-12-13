@@ -73,7 +73,9 @@ final class ControlliDelRendiconto
         $banche = $this->banche->confronto($condominio, $banca ?? NotaSinteticaDelRendiconto::contenuto($esercizio)['banca'], $pagina);
         $controlli = [...$pagina['controlli'], $this->annoACavallo($anno), $costi,
             self::crediti($posizioni['riga_crediti'], $posizioni['riga_anticipi']), $this->gestioni($pagina['per_gestione']['fatture_altra_gestione']),
-            ...ControlliDelConguaglio::tutti($conguaglio, $riepilogo['riconciliazione'], $costi), SaldiDelleBanche::controllo($banche)];
+            ...ControlliDelConguaglio::tutti($conguaglio, $riepilogo['riconciliazione'], $costi), SaldiDelleBanche::controllo($banche),
+            // Le righe «per sapere» dopo gli altri controlli: dicono una cosa e non fermano niente (Coda 984).
+            ...($conguaglio === null ? [] : PerSapereDelConguaglio::tutti($conguaglio))];
 
         return ['controlli' => $controlli, 'esito' => self::esito($controlli), 'anno_a_cavallo' => $anno, 'pagina' => $pagina, 'riepilogo' => $riepilogo,
             // Le righe delle due stampe dei condòmini, dalla stessa lettura: il fascicolo le conta prima di stampare (il tempo e la memoria del totale).
@@ -97,6 +99,8 @@ final class ControlliDelRendiconto
         $costi = collect($c['controlli'])->firstWhere('id', 'CR');
         $nuovi = collect(ControlliDelConguaglio::tutti($letto, $c['riconciliazione'], $costi))->keyBy('id');
         $c['controlli'] = array_map(fn (array $x) => $nuovi[$x['id']] ?? $x, $c['controlli']);
+        // Le righe «per sapere» si rifanno con la lettura: quelle di prima (di una richiesta senza la lettura non ce n'erano) non si ripetono.
+        $c['controlli'] = [...array_filter($c['controlli'], fn (array $x) => $x['esito'] !== PerSapereDelConguaglio::ESITO), ...PerSapereDelConguaglio::tutti($letto)];
         $c['esito'] = self::esito($c['controlli']);
         $c['conguaglio'] = $letto;
 

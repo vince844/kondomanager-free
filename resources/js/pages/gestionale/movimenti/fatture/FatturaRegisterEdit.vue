@@ -1008,7 +1008,7 @@ const pageGuides = [
 
                 <!-- ── Pannello sinistro ── -->
                 <div class="lg:col-span-4 h-full flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 shrink-0">
+                    <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
                         <div class="space-y-3 mb-4">
                             <!-- Tipo documento — SOLO VISUALIZZAZIONE in modifica.
                                  ⚠️ **05/09/2026, revisione avversariale, poi ridisegnata su segnalazione

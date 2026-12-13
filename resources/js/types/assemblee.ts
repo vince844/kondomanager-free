@@ -971,6 +971,8 @@ export interface RigaDelPassoSei {
   /** Il memo delle varie o della comunicazione è già salvato: «Nella memoria del condominio». */
   memo_salvato?: boolean;
   segni: SegnoDellaDelibera[];
+  /** Il punto del rendiconto approvato: «Approva il 2026 ›» se l'esercizio è terminato, «Il 2026 è approvato dal …» se lo è già (tappa 5, 1.13.0-beta.3). */
+  approva_esercizio?: { stato: 'da_approvare' | 'approvato'; frase: string; href: string | null } | null;
   fondo_speciale: FondoSpeciale | null;
   trenta_giorni: TrentaGiorni;
   /** Chi può impugnare (i contrari, gli astenuti, gli assenti), per «Da chi» di «Segna impugnata». */

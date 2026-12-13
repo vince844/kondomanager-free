@@ -62,15 +62,22 @@ class SpesaPerVoceService
      *                                      devono pesare sul budget, altrimenti in edit la
      *                                      fattura conta sé stessa e il form segnala un falso
      *                                      sforamento sommando di nuovo l'importo digitato
+     * @param  string|null  $fino  solo le scritture con la competenza fino a questo giorno (Coda 984, la cifra «a oggi» della stagione); senza, tutte
      * @return array<int,int>
      */
     public function perEsercizio(Esercizio $esercizio, ?array $vociIds = null, ?int $escludiFatturaId = null): array
+    {
+        return $this->perEsercizioFino($esercizio, $vociIds, $escludiFatturaId, null);
+    }
+
+    /** Come `perEsercizio()`, con le sole scritture con la competenza fino a `$fino` (Coda 984). La firma di `perEsercizio` non cambia: qualcuno la estende. */
+    public function perEsercizioFino(Esercizio $esercizio, ?array $vociIds, ?int $escludiFatturaId, ?string $fino): array
     {
         if ($vociIds !== null && $vociIds === []) {
             return [];
         }
 
-        $righe = $this->queryBase($esercizio, $escludiFatturaId)
+        $righe = $this->queryBase($esercizio, $escludiFatturaId, $fino)
             ->when($vociIds !== null, fn ($q) => $q->whereIn('rs.voce_spesa_id', $vociIds))
             ->groupBy('rs.voce_spesa_id')
             ->select([
@@ -96,9 +103,16 @@ class SpesaPerVoceService
      * straordinaria, che divide la spesa riga per riga con la sua competenza.
      *
      * @param  array<int>  $vociIds
+     * @param  string|null  $fino  solo le scritture con la competenza fino a questo giorno (la cifra «a oggi» della stagione)
      * @return list<array{conto_id:int, fattura_id:?int, competenza_dal:?string, competenza_al:?string, importo:int}>
      */
     public function perEsercizioEFattura(Esercizio $esercizio, array $vociIds): array
+    {
+        return $this->perEsercizioEFatturaFino($esercizio, $vociIds, null);
+    }
+
+    /** Come `perEsercizioEFattura()`, con le sole scritture con la competenza fino a `$fino` (Coda 984). */
+    public function perEsercizioEFatturaFino(Esercizio $esercizio, array $vociIds, ?string $fino): array
     {
         if ($vociIds === []) {
             return [];
@@ -108,7 +122,7 @@ class SpesaPerVoceService
             ->select('scrittura_contabile_id', DB::raw('MIN(fattura_passiva_id) as fattura_id'))
             ->groupBy('scrittura_contabile_id');
 
-        return $this->queryBase($esercizio)
+        return $this->queryBase($esercizio, null, $fino)
             ->whereIn('rs.voce_spesa_id', $vociIds)
             ->leftJoinSub($legame, 'fl', 'fl.scrittura_contabile_id', '=', 'sc.id')
             ->leftJoin('fatture_passive as fc', 'fc.id', '=', 'fl.fattura_id')
@@ -328,10 +342,33 @@ class SpesaPerVoceService
     }
 
     /**
+     * Il cumulato di una stagione (Coda 984): le spese delle sue voci in tutti gli esercizi della stagione fino a questo, dal giorno in cui la stagione
+     * comincia. Null se la gestione non è una stagione o se fino a questo esercizio è su un anno solo (la cifra sarebbe quella dell'esercizio). `di` dice che
+     * è di una stagione: la pagina scrive «della stagione», non «dell'opera».
+     *
+     * @return array{dal:string, consuntivo:int, di:string}|null
+     */
+    public function cumulatoDellaStagione(int $gestioneId, Esercizio $esercizio): ?array
+    {
+        $gestione = \App\Models\Gestione::find($gestioneId);
+        $stagione = $gestione === null ? null : \App\Services\Riparto\StagioneDelPiano::stato($gestione, $esercizio);
+        if ($stagione === null || count($stagione['esercizi']) < 2) {
+            return null;
+        }
+        $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')->where('pc.gestione_id', $gestioneId)->where('conti.tipo', 'spesa')->pluck('conti.id')->all();
+        $totale = 0;
+        foreach ($stagione['esercizi'] as $e) {
+            $totale += (int) array_sum($this->perTipo($this->perEsercizio($e, $voci), $e)['spese']);
+        }
+
+        return ['dal' => $stagione['periodo']->dal->toDateString(), 'consuntivo' => $totale, 'di' => 'stagione'];
+    }
+
+    /**
      * Filtri condivisi fra il totale e il dettaglio: se divergessero, la modale
      * mostrerebbe movimenti che non spiegano il numero da cui è stata aperta.
      */
-    private function queryBase(Esercizio $esercizio, ?int $escludiFatturaId = null)
+    private function queryBase(Esercizio $esercizio, ?int $escludiFatturaId = null, ?string $fino = null)
     {
         return DB::table('righe_scritture as rs')
             ->join('scritture_contabili as sc', function ($join) {
@@ -339,6 +376,7 @@ class SpesaPerVoceService
                     ->whereNull('sc.deleted_at');
             })
             ->where('sc.esercizio_id', $esercizio->id)
+            ->when($fino !== null, fn ($q) => $q->where('sc.data_competenza', '<=', $fino))
             ->whereNotNull('rs.voce_spesa_id')
             // Una fattura contestata resta a giornale (il costo di competenza c'è),
             // ma non deve pesare sul budget: è la regola già applicata dalle query

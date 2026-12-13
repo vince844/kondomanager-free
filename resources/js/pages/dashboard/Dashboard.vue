@@ -7,7 +7,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Head, Link, router, usePage, InfiniteScroll } from '@inertiajs/vue3';
-import { oggiLocale, piuGiorni } from '@/lib/giorno';
+import { oggiDiRoma, piuGiorni } from '@/lib/giorno';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { House, TriangleAlert, CalendarClock, HardDrive, Bell, ArrowRight, AlertCircle, Mail, X, Check, Loader2, Heart } from 'lucide-vue-next';
@@ -158,7 +158,7 @@ const navigateToOpenSegnalazioni = () => {
 const navigateToUpcomingEventi = () => {
     if (hasPermission([Permission.VIEW_EVENTS])) {
         // Oggi e fra sette giorni, nel calendario di chi guarda (1.12.0-beta.3).
-        const oggi = oggiLocale();
+        const oggi = oggiDiRoma();
         router.visit(route(generateRoute('eventi.index'), {
             date_from: oggi,
             date_to: piuGiorni(oggi, 7)

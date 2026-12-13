@@ -179,6 +179,23 @@ final class VersioniDelRendiconto
      */
     public static function differenze(array $prima, array $oggi): array
     {
+        return self::confronta($prima, $oggi)['frasi'];
+    }
+
+    /**
+     * Le stesse differenze di {@see differenze()}, e accanto alle frasi le cifre che le hanno scritte: una riga per cifra cambiata, con quella fermata e quella di
+     * oggi, per la tabella «Che cosa è cambiato nei conti» della pagina «Approva». Le righe nascono nello stesso punto delle frasi, così non si separano.
+     *
+     * @return array{frasi:list<string>, voci:list<array{etichetta:string, prima:int, oggi:int, sotto:bool}>}
+     */
+    public static function differenzeConVoci(array $prima, array $oggi): array
+    {
+        return self::confronta($prima, $oggi);
+    }
+
+    /** @return array{frasi:list<string>, voci:list<array{etichetta:string, prima:int, oggi:int, sotto:bool}>} */
+    private static function confronta(array $prima, array $oggi): array
+    {
         $p = self::daConfrontare($prima);
         $o = self::daConfrontare($oggi);
         // Una forma prima della 3 non ha l'impronta del giornale di oggi: il confronto è con le altre cifre, e il registro di contabilità dice le registrazioni.
@@ -187,15 +204,71 @@ final class VersioniDelRendiconto
         } else {
             unset($p['registro'], $o['registro']);
         }
+        // La forma 4 aggiunge a ogni gestione `stagione` e `anni`: una versione di prima non li ha, e senza toglierli tutte le sue gestioni sembrerebbero cambiate.
+        if ((int) ($prima['forma'] ?? 1) < 4 || (int) ($oggi['forma'] ?? 1) < 4) {
+            foreach ([&$p, &$o] as &$parte) {
+                foreach ($parte['conguaglio']['gestioni'] ?? [] as $gid => $g) {
+                    unset($parte['conguaglio']['gestioni'][$gid]['stagione'], $parte['conguaglio']['gestioni'][$gid]['anni']);
+                }
+            }
+            unset($parte);
+        } else {
+            // Di una stagione non si confrontano la fine e il legame con l'esercizio in cui finisce: cambiano quando nasce l'anno dopo, e nessuna cifra con loro.
+            foreach ([&$p, &$o] as &$parte) {
+                foreach ($parte['conguaglio']['gestioni'] ?? [] as $gid => $g) {
+                    if (($g['stagione'] ?? null) !== null) {
+                        unset($parte['conguaglio']['gestioni'][$gid]['stagione']['al'], $parte['conguaglio']['gestioni'][$gid]['stagione']['esercizio_della_fine']);
+                    }
+                }
+            }
+            unset($parte);
+        }
+        // Lo stesso per l'opera in corso (Coda 1038): la fine si scrive l'anno dopo, quando i lavori finiscono, e nell'anno approvato resta in corso.
+        foreach ([&$p, &$o] as &$parte) {
+            foreach ($parte['conguaglio']['gestioni'] ?? [] as $gid => $g) {
+                if (($g['in_corso'] ?? null) !== null) {
+                    unset($parte['conguaglio']['gestioni'][$gid]['in_corso']['data_fine'], $parte['conguaglio']['gestioni'][$gid]['in_corso']['legata_alla_fine']);
+                }
+            }
+        }
+        unset($parte);
+        // Le chiavi nate con la 1.13.0-beta.3 (tappa 4a): l'inquilino senza rate di ogni gestione, le spese personali riga per riga delle persone di altre
+        // gestioni. Una versione di prima, o una forma 4 fermata prima, non le ha: se manca da una parte non si confronta, perché la chiave nuova non dica
+        // «cambiato» a una versione che non ha niente di diverso.
+        foreach ($p['conguaglio']['gestioni'] ?? [] as $gid => $g) {
+            if (! array_key_exists('conduttori_senza_rate', $g) || ! array_key_exists('conduttori_senza_rate', $o['conguaglio']['gestioni'][$gid] ?? [])) {
+                unset($p['conguaglio']['gestioni'][$gid]['conduttori_senza_rate'], $o['conguaglio']['gestioni'][$gid]['conduttori_senza_rate']);
+            }
+        }
+        foreach ($o['conguaglio']['gestioni'] ?? [] as $gid => $g) {
+            if (! array_key_exists('conduttori_senza_rate', $g)) {
+                unset($p['conguaglio']['gestioni'][$gid]['conduttori_senza_rate']);
+            }
+        }
+        foreach ($p['conguaglio']['da_altre_gestioni'] ?? [] as $k => $r) {
+            if (! array_key_exists('personali_righe', $r) || ! array_key_exists('personali_righe', $o['conguaglio']['da_altre_gestioni'][$k] ?? [])) {
+                unset($p['conguaglio']['da_altre_gestioni'][$k]['personali_righe'], $p['conguaglio']['da_altre_gestioni'][$k]['personali_chieste'],
+                    $o['conguaglio']['da_altre_gestioni'][$k]['personali_righe'], $o['conguaglio']['da_altre_gestioni'][$k]['personali_chieste']);
+            }
+        }
+        foreach ($o['conguaglio']['da_altre_gestioni'] ?? [] as $k => $r) {
+            if (! array_key_exists('personali_righe', $r)) {
+                unset($p['conguaglio']['da_altre_gestioni'][$k]['personali_righe'], $p['conguaglio']['da_altre_gestioni'][$k]['personali_chieste']);
+            }
+        }
         // Solo ciò che tutte e due hanno: la forma più vecchia decide che cosa si confronta.
         $p = array_intersect_key($p, $o);
         $o = array_intersect_key($o, $p);
         if ($p == $o) {
-            return [];
+            return ['frasi' => [], 'voci' => []];
         }
         $euro = fn (?int $c) => $c === null ? '—' : '€'."\u{00A0}".number_format($c / 100, 2, ',', '.');
         $data = fn (?string $d) => $d === null ? '—' : Carbon::parse($d)->format('d/m/Y');
         $frasi = [];
+        // Le cifre accanto alle frasi: la riga di una voce dentro un'altra («di cui Pulizia scale») segue la riga delle spese.
+        $righe = [];
+        $sotto = [];
+        $riga = fn (string $etichetta, ?int $prima, ?int $oggi, bool $dentro = false) => ['etichetta' => $etichetta, 'prima' => $prima === null ? null : (int) $prima, 'oggi' => $oggi === null ? null : (int) $oggi, 'sotto' => $dentro];
         if (isset($p['giornale']) && $p['giornale'] !== $o['giornale']) {
             $cosa = ConfrontoDelRendiconto::differenzeDelGiornale(ConfrontoDelRendiconto::mappa((array) ($prima['giornale']['per_scrittura'] ?? [])),
                 ConfrontoDelRendiconto::mappa((array) ($oggi['giornale']['per_scrittura'] ?? [])));
@@ -209,9 +282,11 @@ final class VersioniDelRendiconto
         if (($p['alla'] ?? null) !== ($o['alla'] ?? null)) {
             $frasi[] = 'il giorno delle cifre era il '.$data($p['alla'] ?? null).', oggi è il '.$data($o['alla'] ?? null);
         }
+        $etichette = ['costi' => 'Spese dell\'esercizio', 'quote_giornale' => 'Quote registrate', 'quote_pagate' => 'Quote pagate'];
         foreach (['costi' => 'le spese dell\'esercizio', 'quote_giornale' => 'le quote registrate', 'quote_pagate' => 'le quote pagate'] as $k => $nome) {
             if (($p['prospetto'][$k] ?? null) !== ($o['prospetto'][$k] ?? null)) {
                 $frasi[] = $nome.' erano '.$euro($p['prospetto'][$k] ?? null).', oggi sono '.$euro($o['prospetto'][$k] ?? null);
+                $righe[] = $riga($etichette[$k], $p['prospetto'][$k] ?? null, $o['prospetto'][$k] ?? null);
             }
         }
         // Le voci per id; il nome è quello di oggi (o di allora, per una voce che non c'è più).
@@ -229,12 +304,15 @@ final class VersioniDelRendiconto
         $vociOggi = $voci($o);
         foreach ($vociOggi->filter(fn ($v, $id) => ($vociPrima[$id]['consuntivo'] ?? null) !== $v['consuntivo'])->take(3) as $id => $v) {
             $frasi[] = ($nomi[$id] ?? 'una voce').' era '.$euro($vociPrima[$id]['consuntivo'] ?? null).', oggi è '.$euro($v['consuntivo']);
+            $sotto[] = $riga('di cui '.($nomi[$id] ?? 'una voce'), $vociPrima[$id]['consuntivo'] ?? null, $v['consuntivo'], true);
         }
+        $etichetteDellaSituazione = ['liquidita' => 'Liquidità', 'debiti_fornitori' => 'Debiti verso i fornitori', 'crediti_condomini' => 'Crediti verso i condòmini', 'debiti_erario' => 'Debiti verso l\'erario'];
         foreach (['liquidita' => 'la liquidità', 'debiti_fornitori' => 'i debiti verso i fornitori', 'crediti_condomini' => 'i crediti verso i condòmini',
             'debiti_erario' => 'i debiti verso l\'erario'] as $k => $nome) {
             if (($p['situazione'][$k] ?? null) !== ($o['situazione'][$k] ?? null)) {
                 $plurale = $k !== 'liquidita';
                 $frasi[] = $nome.' '.($plurale ? 'erano' : 'era').' '.$euro($p['situazione'][$k] ?? null).', oggi '.($plurale ? 'sono' : 'è').' '.$euro($o['situazione'][$k] ?? null);
+                $righe[] = $riga($etichetteDellaSituazione[$k], $p['situazione'][$k] ?? null, $o['situazione'][$k] ?? null);
             }
         }
         $righePrima = $p['conguaglio']['righe'] ?? [];
@@ -255,7 +333,14 @@ final class VersioniDelRendiconto
             $frasi[] = 'l\'esito dei controlli è cambiato';
         }
 
-        return $frasi === [] ? ['altre cifre del rendiconto'] : $frasi;
+        // Le voci dentro una riga seguono la riga delle spese dell'esercizio.
+        $posto = array_search('Spese dell\'esercizio', array_column($righe, 'etichetta'), true);
+        // Una riga «di cui» senza la sua voce madre non dice niente: si toglie.
+        if ($posto !== false) {
+            array_splice($righe, $posto + 1, 0, $sotto);
+        }
+
+        return ['frasi' => $frasi === [] ? ['altre cifre del rendiconto'] : $frasi, 'voci' => $righe];
     }
 
     /**
@@ -311,6 +396,28 @@ final class VersioniDelRendiconto
     /** Le cifre senza il controllo della banca: tolto dall'elenco dei controlli e dal conto del suo esito. */
     private static function senzaLaBanca(array $c): array
     {
+        // Le righe «per sapere» non sono cifre da confrontare: fuori dai controlli e dalle righe dell'esito (Coda 984).
+        if (isset($c['controlli'])) {
+            $c['controlli'] = array_values(array_filter($c['controlli'], fn ($x) => ($x['esito'] ?? null) !== PerSapereDelConguaglio::ESITO));
+        }
+        if (isset($c['esito']['righe'])) {
+            $c['esito']['righe'] = array_values(array_filter($c['esito']['righe'], fn ($x) => ($x['esito'] ?? null) !== PerSapereDelConguaglio::ESITO));
+        }
+        // «Il conguaglio divide le spese» che torna ma segnala le date di una gestione: le cifre tornano, e il legame si scrive dopo, quando nasce l'anno dopo.
+        foreach ($c['controlli'] ?? [] as $i => $x) {
+            if ($x['id'] === 'CG' && $x['esito'] === 'segnalazione' && ($x['sinistra'] ?? null) === ($x['destra'] ?? null)) {
+                $c['controlli'][$i]['esito'] = 'quadra';
+                if (isset($c['esito']['da_leggere'], $c['esito']['tornano'])) {
+                    $c['esito']['da_leggere']--;
+                    $c['esito']['tornano']++;
+                }
+                foreach ($c['esito']['righe'] ?? [] as $j => $r) {
+                    if ($r['id'] === 'CG') {
+                        $c['esito']['righe'][$j] = ['esito' => 'quadra', 'breve' => null] + $r;
+                    }
+                }
+            }
+        }
         $banca = collect($c['controlli'] ?? [])->firstWhere('id', 'BC');
         if ($banca === null) {
             return $c;
@@ -387,7 +494,7 @@ final class VersioniDelRendiconto
      * «Registra l'approvazione» di una versione presentata. Dalla delibera (il seguito delle delibere) il verbale non si ricarica: `$documentoDelVerbale` è il
      * documento della copia sottoscritta già nell'archivio, e la versione punta a quello.
      *
-     * @param  array{data_delibera:string, numero_verbale:?string, riparto_approvato:bool, nota_approvazione:?string}  $dati
+     * @param  array{data_delibera:string, numero_verbale:?string, riparto_approvato:?bool, nota_approvazione:?string}  $dati  `riparto_approvato` null: il verbale non lo dice (decisione 1313)
      */
     public function approva(RendicontoVersione $versione, array $dati, ?UploadedFile $verbale, ?User $utente, ?int $documentoDelVerbale = null): void
     {
@@ -396,6 +503,12 @@ final class VersioniDelRendiconto
             DB::transaction(function () use ($versione, $dati, $verbale, $percorso, $utente, $documentoDelVerbale) {
                 $bloccata = RendicontoVersione::whereKey($versione->id)->lockForUpdate()->firstOrFail();
                 abort_unless($bloccata->stato === RendicontoVersione::PRESENTATA, 422, 'Si approva una versione presentata.');
+                // Con il conguaglio già nel nuovo esercizio un'altra approvazione cambierebbe le cifre di un riporto scritto: prima si annulla l'approvazione
+                // (tappa 4a, 4.3). Con il riporto rinviato si può: la chiusura passa alla versione nuova.
+                $fraseDelRiporto = self::fraseDelRiportoGiaScritto((int) $bloccata->esercizio_id);
+                if ($fraseDelRiporto !== null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['versione' => $fraseDelRiporto]);
+                }
                 // Una seconda approvazione dello stesso esercizio: l'assemblea che corregge fa una delibera nuova, e quella di prima resta, sostituita.
                 RendicontoVersione::where('esercizio_id', $bloccata->esercizio_id)->where('stato', RendicontoVersione::APPROVATA)
                     ->update(['stato' => RendicontoVersione::SOSTITUITA]);
@@ -411,7 +524,7 @@ final class VersioniDelRendiconto
                 }
                 $bloccata->update([
                     'stato' => RendicontoVersione::APPROVATA, 'data_delibera' => $dati['data_delibera'], 'numero_verbale' => $dati['numero_verbale'] ?? null,
-                    'riparto_approvato' => (bool) $dati['riparto_approvato'], 'nota_approvazione' => $dati['nota_approvazione'] ?? null,
+                    'riparto_approvato' => ($dati['riparto_approvato'] ?? null) === null ? null : (bool) $dati['riparto_approvato'], 'nota_approvazione' => $dati['nota_approvazione'] ?? null,
                     'verbale_documento_id' => $verbaleId, 'approvata_da' => $utente?->id, 'approvata_il' => now(),
                 ]);
             });
@@ -420,6 +533,25 @@ final class VersioniDelRendiconto
 
             throw $e;
         }
+    }
+
+    /**
+     * La frase del rifiuto di un'altra approvazione quando il riporto è già scritto: «Il conguaglio del 2026 è già nel 2027: prima «Annulla l'approvazione».».
+     * Null: nessuna chiusura valida con il riporto scritto (una `riporto_rinviato` non lo ha scritto).
+     */
+    public static function fraseDelRiportoGiaScritto(int $esercizioId): ?string
+    {
+        $chiusura = \App\Models\Gestionale\ChiusuraEsercizio::valide()->where('stato', \App\Models\Gestionale\ChiusuraEsercizio::APPROVATA)
+            ->where('esercizio_id', $esercizioId)->latest('id')->first();
+        if ($chiusura === null) {
+            return null;
+        }
+        $da = Esercizio::find($esercizioId);
+        $a = Esercizio::find($chiusura->nuovo_esercizio_id);
+        $apertura = \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::class;
+
+        return 'Il conguaglio '.($da === null ? 'dell\'esercizio' : $apertura::detto($da, 'del')).' è già '.($a === null ? 'nel nuovo esercizio' : $apertura::detto($a, 'nel'))
+            .': prima «Annulla l\'approvazione».';
     }
 
     /**
@@ -453,6 +585,13 @@ final class VersioniDelRendiconto
         return $stato + ['dopo' => $stato['stato'] === RendicontoVersione::APPROVATA ? ConfrontoDelRendiconto::avvisoInTesta($esercizio) : null];
     }
 
+    /** Il motivo di un annullamento in parole (decisione 1265). */
+    public static function motivoDelloAnnullamento(string $motivo): string
+    {
+        return ['errore_materiale' => 'errore materiale', 'delibera_impugnata' => 'delibera impugnata o annullata', 'fatto_sopravvenuto' => 'fatto sopravvenuto',
+            'scelte_rifatte' => 'scelte rifatte'][$motivo] ?? $motivo;
+    }
+
     /**
      * Lo stato del rendiconto di più esercizi, con una lettura sola.
      *
@@ -461,18 +600,24 @@ final class VersioniDelRendiconto
      */
     public static function statiInTesta(array $ids): array
     {
+        // Anche le annullate: una versione di cui è stata annullata l'approvazione resta, e la pagina lo dice finché non ne nasce un'altra (tappa 4a, 5.3).
         $tutte = $ids === [] ? collect() : RendicontoVersione::whereIn('esercizio_id', $ids)
-            ->whereIn('stato', [RendicontoVersione::APPROVATA, RendicontoVersione::PRESENTATA])
-            ->orderByDesc('numero')->get(['id', 'esercizio_id', 'numero', 'stato', 'calcolato_il', 'data_delibera', 'numero_verbale'])->groupBy('esercizio_id');
+            ->whereIn('stato', [RendicontoVersione::APPROVATA, RendicontoVersione::PRESENTATA, RendicontoVersione::ANNULLATA])
+            ->orderByDesc('numero')->get(['id', 'esercizio_id', 'numero', 'stato', 'calcolato_il', 'data_delibera', 'numero_verbale', 'annullata_il', 'motivo_annullamento'])->groupBy('esercizio_id');
         $stati = [];
         foreach ($ids as $id) {
             $versioni = $tutte[$id] ?? collect();
             $approvata = $versioni->firstWhere('stato', RendicontoVersione::APPROVATA);
-            $presentata = $versioni->first();
+            // L'ultima fra le fermate e le annullate: se è una fermata dopo l'annullo, vale lei; se è l'annullata, la pagina dice che l'approvazione è annullata.
+            $presentata = $versioni->first(fn ($v) => $v->stato !== RendicontoVersione::APPROVATA);
             $stati[$id] = match (true) {
                 $approvata !== null => ['stato' => RendicontoVersione::APPROVATA, 'versione_id' => (int) $approvata->id,
                     'frase' => 'Approvato il '.$approvata->data_delibera->format('d/m/Y').($approvata->numero_verbale ? ' (verbale n. '.$approvata->numero_verbale.')' : '').'.',
                     'breve' => 'Approvato il '.$approvata->data_delibera->format('d/m/Y')],
+                $presentata?->stato === RendicontoVersione::ANNULLATA => ['stato' => RendicontoVersione::ANNULLATA, 'versione_id' => (int) $presentata->id,
+                    'frase' => 'Approvazione annullata il '.$presentata->annullata_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y')
+                        .($presentata->motivo_annullamento === null ? '' : ': '.self::motivoDelloAnnullamento((string) $presentata->motivo_annullamento)).'.',
+                    'breve' => 'Approvazione annullata'],
                 // Il programma sa quando il rendiconto è stato fermato, non quando è stato presentato all'assemblea (una convocazione si rinvia).
                 $presentata !== null => ['stato' => RendicontoVersione::PRESENTATA, 'versione_id' => (int) $presentata->id,
                     'frase' => 'Fermato per l\'assemblea il '.self::emessaIl($presentata)->format('d/m/Y').'.',
@@ -492,7 +637,7 @@ final class VersioniDelRendiconto
     public static function elenco(Esercizio $esercizio): array
     {
         $versioni = RendicontoVersione::where('esercizio_id', $esercizio->id)->orderByDesc('numero')->get([...RendicontoVersione::COLONNE_DELLA_LISTA, 'nota']);
-        $utenti = User::whereIn('id', $versioni->pluck('creata_da')->merge($versioni->pluck('approvata_da'))->filter()->unique())->pluck('name', 'id');
+        $utenti = User::whereIn('id', $versioni->pluck('creata_da')->merge($versioni->pluck('approvata_da'))->merge($versioni->pluck('annullata_da'))->filter()->unique())->pluck('name', 'id');
         $documenti = Documento::whereIn('id', $versioni->flatMap(fn ($v) => array_column((array) ($v->pdf['documenti'] ?? []), 'documento_id'))
             ->merge($versioni->pluck('verbale_documento_id'))->filter()->unique())->get(['id', 'name', 'path'])->keyBy('id');
         $nomi = $documenti->map(fn ($d) => $d->name);
@@ -503,6 +648,12 @@ final class VersioniDelRendiconto
             'creata_da' => $utenti[$v->creata_da] ?? null,
             'data_delibera' => $v->data_delibera?->format('Y-m-d'), 'numero_verbale' => $v->numero_verbale, 'riparto_approvato' => $v->riparto_approvato,
             'nota_approvazione' => $v->nota_approvazione, 'approvata_da' => $utenti[$v->approvata_da] ?? null,
+            'data_delibera_riparto' => $v->data_delibera_riparto?->format('Y-m-d'), 'numero_verbale_riparto' => $v->numero_verbale_riparto,
+            // L'approvazione annullata (tappa 4a, 5.3): il giorno, il motivo in parole e la nota.
+            'annullata_il' => $v->annullata_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d'),
+            'annullata_da' => $utenti[$v->annullata_da] ?? null,
+            'motivo_annullamento' => $v->motivo_annullamento === null ? null : self::motivoDelloAnnullamento((string) $v->motivo_annullamento),
+            'nota_annullamento' => $v->nota_annullamento,
             'parti' => $v->pdf['parti'] ?? [], 'troppo' => self::fraseSenzaPdf((array) $v->pdf),
             'parti_conservate' => self::partiConservate((array) $v->pdf),
             'cifre_non_tornano' => $nonTornano[$v->id] ?? null,
@@ -552,40 +703,75 @@ final class VersioniDelRendiconto
 
     /**
      * Il contratto con la chiusura dell'esercizio: dalla versione approvata, il conguaglio per persona, unità e gestione com'era il giorno della versione,
-     * la data della delibera, il verbale, e se l'assemblea ha approvato anche lo stato di riparto. Con «riparto: no» il conguaglio resta una proposta: la
-     * chiusura non lo scrive. La chiusura legge da qui, non dalla lettura di oggi; il confronto con oggi lo dice {@see ConfrontoDelRendiconto}. Null: nessuna
-     * versione approvata.
+     * la data della delibera, il verbale, e se l'assemblea ha approvato anche lo stato di riparto (`riparto`: 'si', 'no' o 'non_detto'). Con «riparto: no» il conguaglio resta una proposta: la
+     * chiusura approva l'esercizio e rinvia il riporto, finché il riparto non è approvato ({@see \App\Services\Gestionale\Esercizi\ChiusuraDellEsercizio}).
+     * La chiusura legge da qui, non dalla lettura di oggi; della lettura di oggi prende solo ciò che è stato chiesto dopo `calcolato_il`. Il confronto con oggi
+     * lo dice {@see ConfrontoDelRendiconto}. Null: nessuna versione approvata.
      *
-     * @return array{versione_id:int, numero:int, forma:int, data_delibera:string, numero_verbale:?string, riparto_approvato:bool, verbale_documento_id:?int, delibere:array{rendiconto:?array<string,mixed>, riparto:?array<string,mixed>}, conguaglio:array{gestioni:list<array<string,mixed>>, righe:list<array<string,mixed>>, da_altre_gestioni:list<array<string,mixed>>, condominio:array<string,int>}}|null
+     * @return array{versione_id:int, numero:int, forma:int, data_delibera:string, numero_verbale:?string, riparto_approvato:bool, riparto:string, verbale_documento_id:?int, calcolato_il:?string, data_delibera_riparto:?string, numero_verbale_riparto:?string, delibere:array{rendiconto:?array<string,mixed>, riparto:?array<string,mixed>}, conguaglio:array{gestioni:list<array<string,mixed>>, righe:list<array<string,mixed>>, da_altre_gestioni:list<array<string,mixed>>, condominio:array<string,int>}}|null
      */
     public static function perLaChiusura(Esercizio $esercizio): ?array
     {
         $v = RendicontoVersione::where('esercizio_id', $esercizio->id)->where('stato', RendicontoVersione::APPROVATA)->orderByDesc('numero')->first();
-        if ($v === null) {
-            return null;
-        }
+
+        return $v === null ? null : self::dellaVersione($v);
+    }
+
+    /**
+     * Lo stesso contratto, per una versione data (anche annullata): le stampe della chiusura leggono la versione che la chiusura ha approvato, che resta quella
+     * anche dopo «Annulla l'approvazione».
+     *
+     * @return array<string,mixed>
+     */
+    public static function dellaVersione(RendicontoVersione $v): array
+    {
         // Dalla delibera (il seguito delle delibere): le due delibere che hanno approvato la versione e il riparto, e il giorno da cui i trenta giorni per
         // impugnarle sono passati per tutti (null finché un verbale non è consegnato). La chiusura decide che cosa farne.
         $delibera = fn (string $ruolo) => \App\Services\Assemblee\CollegamentiDelleDelibere::delibera($v, $ruolo);
         $perLaChiusura = fn (?\App\Models\Assemblee\Delibera $d) => $d === null ? null : ['id' => (int) $d->id, 'esito' => (string) $d->esito?->value,
-            'deliberata_il' => $d->deliberata_il?->format('Y-m-d'), 'frase' => \App\Services\Assemblee\DeliberaInParole::breve($d),
+            'deliberata_il' => $d->deliberata_il?->format('Y-m-d'), 'impugnata_il' => $d->impugnata_il?->format('Y-m-d'),
+            'frase' => \App\Services\Assemblee\DeliberaInParole::breve($d),
             'trenta_giorni_per_tutti' => app(\App\Services\Assemblee\Verbale\TerminiDellImpugnazione::class)->perLaDelibera($d)['per_tutti'] ?? null];
         $delibere = ['rendiconto' => $perLaChiusura($delibera(\App\Enums\Assemblee\RuoloCollegamento::APPROVAZIONE->value)),
             'riparto' => $perLaChiusura($delibera(\App\Enums\Assemblee\RuoloCollegamento::RIPARTO->value))];
-        $g = (array) ($v->cifre['conguaglio'] ?? []);
-        $scegli = fn (array $righe, array $chiavi) => array_values(array_map(fn ($r) => array_intersect_key((array) $r, array_flip($chiavi)), $righe));
 
         return [
             'versione_id' => (int) $v->id, 'numero' => (int) $v->numero, 'forma' => (int) $v->forma, 'data_delibera' => $v->data_delibera->format('Y-m-d'),
-            'numero_verbale' => $v->numero_verbale, 'riparto_approvato' => (bool) $v->riparto_approvato, 'verbale_documento_id' => $v->verbale_documento_id,
+            'numero_verbale' => $v->numero_verbale, 'riparto_approvato' => (bool) $v->riparto_approvato,
+            // Le tre risposte del verbale (decisione 1313): 'si', 'no' e 'non_detto' (il vuoto, anche delle versioni di prima). `riparto_approvato` resta vero solo per «sì».
+            'riparto' => $v->riparto_approvato === null ? 'non_detto' : ($v->riparto_approvato ? 'si' : 'no'),
+            'verbale_documento_id' => $v->verbale_documento_id,
+            // Il giorno del calcolo delle cifre, e la delibera del riparto se l'assemblea l'ha registrata dopo («Registra l'approvazione del riparto»).
+            'calcolato_il' => $v->calcolato_il?->format('Y-m-d H:i:s'),
+            'data_delibera_riparto' => $v->data_delibera_riparto?->format('Y-m-d'), 'numero_verbale_riparto' => $v->numero_verbale_riparto,
             'delibere' => $delibere,
-            'conguaglio' => [
-                'gestioni' => $scegli((array) ($g['gestioni'] ?? []), ['gestione_id', 'nome', 'tipo', 'in_corso', 'opera_finita', 'non_calcolabile', 'totali']),
-                'righe' => $scegli((array) ($g['righe'] ?? []), ['gestione_id', 'anagrafica_id', 'immobile_id', 'nome', 'unita', 'a', 'personali', 'conguaglio', 'posizione', 'saldo',
-                    'non_disponibile']),
-                'da_altre_gestioni' => array_values((array) ($g['da_altre_gestioni'] ?? [])),
-                'condominio' => (array) ($g['condominio'] ?? []),
-            ],
+            'conguaglio' => self::conguaglioPerLaChiusura((array) ($v->cifre['conguaglio'] ?? [])),
+            // I piani che la versione ha contato, per gestione (Coda 1038); null per una versione fermata prima che li conservasse.
+            'piani' => PianiDellOpera::perGestione($v->cifre['piani'] ?? null),
+        ];
+    }
+
+    /**
+     * Il conguaglio delle cifre nella forma che legge il riporto della chiusura: la stessa per una versione e per la lettura di oggi («Riporta il conguaglio» delle
+     * righe rimaste fuori).
+     *
+     * @param  array<string,mixed>  $g  la parte `conguaglio` delle cifre
+     * @return array{gestioni:list<array<string,mixed>>, righe:list<array<string,mixed>>, da_altre_gestioni:list<array<string,mixed>>, condominio:array<string,mixed>}
+     */
+    public static function conguaglioPerLaChiusura(array $g): array
+    {
+        $scegli = fn (array $righe, array $chiavi) => array_values(array_map(fn ($r) => array_intersect_key((array) $r, array_flip($chiavi)), $righe));
+
+        return [
+            // `stagione` e `conduttori_senza_rate`, e di ogni riga `b`, `personali_righe` e `personali_chieste`: mancano nelle versioni di prima, e allora sono
+            // `null`, che non è la lista vuota (nessuna spesa). Il riporto della chiusura le ricostruisce, e dice «ferma una versione nuova» se non torna.
+            'gestioni' => array_values(array_map(fn ($r) => $r + ['stagione' => null, 'conduttori_senza_rate' => null],
+                $scegli((array) ($g['gestioni'] ?? []), ['gestione_id', 'nome', 'tipo', 'in_corso', 'opera_finita', 'stagione', 'conduttori_senza_rate', 'non_calcolabile', 'per_voce', 'gia_versato_unita', 'totali']))),
+            'righe' => array_values(array_map(fn ($r) => $r + ['b' => null, 'personali_righe' => null, 'personali_chieste' => null],
+                $scegli((array) ($g['righe'] ?? []), ['gestione_id', 'anagrafica_id', 'immobile_id', 'nome', 'unita', 'a', 'personali', 'b', 'personali_righe', 'personali_chieste',
+                    'conguaglio', 'posizione', 'saldo', 'non_disponibile']))),
+            'da_altre_gestioni' => array_values(array_map(fn ($r) => (array) $r + ['personali_righe' => null, 'personali_chieste' => null], (array) ($g['da_altre_gestioni'] ?? []))),
+            'condominio' => (array) ($g['condominio'] ?? []),
         ];
     }
 
@@ -657,8 +843,11 @@ final class VersioniDelRendiconto
     public function elimina(RendicontoVersione $versione): ?string
     {
         if ($versione->stato !== RendicontoVersione::PRESENTATA) {
-            return 'La versione '.$versione->numero.' è '.($versione->stato === RendicontoVersione::APPROVATA ? 'approvata' : 'sostituita da un\'approvazione successiva')
-                .': resta, con il suo PDF, ed è la delibera dell\'assemblea. Si elimina solo una versione fermata e mai approvata.';
+            return 'La versione '.$versione->numero.' è '.match ($versione->stato) {
+                RendicontoVersione::APPROVATA => 'approvata',
+                RendicontoVersione::ANNULLATA => 'approvata e poi annullata',
+                default => 'sostituita da un\'approvazione successiva',
+            }.': resta, con il suo PDF, ed è la delibera dell\'assemblea. Si elimina solo una versione fermata e mai approvata.';
         }
         // La versione allegata a una convocazione già partita è ciò che i condòmini hanno ricevuto: resta.
         $inAssemblea = \App\Services\Assemblee\Convocazione\RendicontoPerLAssemblea::inAssemblea($versione);
@@ -694,6 +883,7 @@ final class VersioniDelRendiconto
             ->map(fn (RendicontoVersione $v) => 'la versione '.$v->numero.' del rendiconto'.($conEsercizio ? ' «'.$v->esercizio?->nome.'»' : '').', '.match ($v->stato) {
                 RendicontoVersione::PRESENTATA => 'fermata per l\'assemblea il '.self::emessaIl($v)->format('d/m/Y').' e mai approvata: si elimina dalla Sintesi del rendiconto',
                 RendicontoVersione::APPROVATA => 'approvata il '.$v->data_delibera?->format('d/m/Y').': resta, ed è nella Sintesi del rendiconto',
+                RendicontoVersione::ANNULLATA => 'approvata il '.$v->data_delibera?->format('d/m/Y').' e poi annullata: resta, ed è nella Sintesi del rendiconto',
                 default => 'approvata il '.$v->data_delibera?->format('d/m/Y').' e poi sostituita: resta, ed è nella Sintesi del rendiconto',
             })->values()->all();
     }

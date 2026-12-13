@@ -14,6 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import vSelect from 'vue-select';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
@@ -58,18 +59,21 @@ const paginaDellaScheda = (invio: Record<string, unknown> = {}) => ({
 });
 
 let w: VueWrapper | null = null;
+/** Il menu dei modelli è un `v-select`: si legge e si sceglie dal componente. */
+const menuModello = () => w!.findAllComponents(vSelect).find((c) => c.attributes('data-test') === 'modello')!;
 let w2: VueWrapper | null = null;
 const el = (id: string) => document.body.querySelector(`[data-test="${id}"]`) as HTMLElement | null;
 const testo = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 const ultimaChiamata = () => axiosPost.mock.calls.at(-1) as [string, Record<string, any>];
 const monta = () => {
-    w = mount(InvioDeiFogli, { attachTo: document.body, props: { condominioId: 3, esercizioId: 9, chi: 'a_debito', pagina: 2, quante: 3 } });
+    w = mount(InvioDeiFogli, { attachTo: document.body, props: { condominioId: 3, esercizioId: 9, filtri: { verso: 'debito' }, quante: 3 } });
 };
 
 async function apri(o = opzioni()) {
     axiosGet.mockResolvedValueOnce({ data: o });
     monta();
-    el('invia-per-email')!.click();
+    // «Invia per email» è una voce del menu della scheda, che chiama `apri`.
+    void (w!.vm as any).apri();
     await flushPromises();
 }
 async function conAnteprima(dati = anteprima()) {
@@ -98,17 +102,14 @@ describe('la finestra', () => {
     test('parte dall\'ultimo oggetto, dagli ultimi indirizzi e dall\'ultimo modello; la frase della proposta e l\'ora del calcolo sono fuori dal testo', async () => {
         await apri();
         expect((el('oggetto') as HTMLInputElement).value).toBe('[condominio] — il foglio');
-        expect((el('modello') as HTMLSelectElement).value).toBe('21');
+        expect(menuModello().props('modelValue')).toBe(21);
         expect((el('testo') as HTMLTextAreaElement).value).toBe('Ecco il suo foglio, [nome].');
         expect(el('frase-fissa')!.textContent).toContain(PROPOSTA);
         expect(el('frase-fissa')!.textContent).toContain('la data e l\'ora del calcolo');
         // Il menu: il testo del programma, poi i modelli del condominio, poi quelli per tutti.
-        await (async () => {
-            const s = el('modello') as HTMLSelectElement;
-            s.value = '';
-            s.dispatchEvent(new Event('change'));
-            await flushPromises();
-        })();
+        expect((menuModello().props('options') as { nome: string; gruppo: string | null }[])[0]).toEqual({ valore: null, nome: 'Testo del programma', gruppo: null });
+        menuModello().vm.$emit('update:modelValue', null);
+        await flushPromises();
         expect((el('testo') as HTMLTextAreaElement).value).toBe('In allegato il suo foglio.');
     });
 
@@ -147,7 +148,7 @@ describe('la finestra', () => {
     test('l\'anteprima porta le scelte del riquadro e il modello; mostra il messaggio della prima persona, chi non ha un indirizzo, chi ha un foglio «non disponibile»', async () => {
         await conAnteprima();
         expect(ultimaChiamata()).toEqual(['/gestionale.esercizi.rendiconto.conguaglio.invio.anteprima',
-            { chi: 'a_debito', pagina: 2, indirizzi: ['email', 'pec'], oggetto: '[condominio] — il foglio', testo: 'Ecco il suo foglio, [nome].', modello_id: 21 }]);
+            { verso: 'debito', indirizzi: ['email', 'pec'], oggetto: '[condominio] — il foglio', testo: 'Ecco il suo foglio, [nome].', modello_id: 21 }]);
         expect(el('esempio')!.textContent).toContain('Gentile Bianchi,');
         expect(el('esempio')!.textContent).toContain(PROPOSTA);
         expect(el('conteggi')!.textContent).toContain('3 email a 2 persone');
@@ -269,7 +270,10 @@ describe('lo stato accanto alle persone', () => {
     test('«Rimanda i fogli non partiti, con le cifre di oggi»: il numero viene dalla pagina, poi dallo stato riletto', async () => {
         pagina.props = paginaDellaScheda({ da_rimandare: 1 });
         monta();
-        expect(el('rimanda-non-partiti')!.textContent).toContain('con le cifre di oggi (1)');
+        // Con un filtro il pulsante dice che i fogli sono di tutto l'esercizio, non solo delle persone che si vedono; senza filtri basta «non partiti».
+        expect(el('rimanda-non-partiti')!.textContent!.trim()).toBe('Rimanda i fogli non partiti di tutto l\'esercizio, con le cifre di oggi (1)');
+        await w!.setProps({ filtri: {} });
+        expect(el('rimanda-non-partiti')!.textContent!.trim()).toBe('Rimanda i fogli non partiti, con le cifre di oggi (1)');
         axiosPost.mockResolvedValueOnce({ data: { fogli: 1, persone: 1, messaggi: 1, inviate: 1, in_coda: 0, non_partite: 0, errori: [], senza_indirizzo: [], restanti: null } });
         axiosGet.mockResolvedValueOnce({ data: { ultimi: [], da_rimandare: 0, in_coda_da_tempo: 0 } });
         el('rimanda-non-partiti')!.click();

@@ -71,6 +71,7 @@ const conLeScelte = <T extends { parte: Parte | null; rate: string[] | null }>(x
 const pezzi = computed(() => (anteprima.value?.pezzi ?? []).filter((p) => p.file !== null && conLeScelte(p)));
 const fatti = computed(() => (anteprima.value?.fatti ?? []).filter(conLeScelte));
 const mancanze = computed(() => (anteprima.value?.mancanze ?? []).filter(conLeScelte));
+const avvisi = computed(() => (anteprima.value?.avvisi ?? []).filter(conLeScelte));
 const cifre = computed(() => cifreScelte(anteprima.value?.esercizi ?? [], scelte.value));
 const nessunaRata = computed(() => scelte.value.size === 0);
 const senzaRate = computed(() => anteprima.value !== null && anteprima.value.esercizi.length === 0);
@@ -223,6 +224,16 @@ async function scarica() {
                             </li>
                         </ul>
                         <p v-else class="text-xs text-slate-500 dark:text-slate-400">{{ FRASE_NESSUNA_MANCANZA }}</p>
+                    </section>
+
+                    <!-- Per chi prepara il fascicolo: non va nell'indice del legale (decisione 1313) -->
+                    <section v-if="avvisi.length" class="space-y-1.5" data-testid="avvisi">
+                        <ul class="space-y-1.5">
+                            <li v-for="a in avvisi" :key="a.frase" class="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/60 px-2.5 py-2 dark:border-amber-900/50 dark:bg-amber-950/20">
+                                <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                <p class="min-w-0 text-xs text-slate-800 dark:text-slate-100">{{ a.frase }}</p>
+                            </li>
+                        </ul>
                     </section>
 
                     <div class="space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">

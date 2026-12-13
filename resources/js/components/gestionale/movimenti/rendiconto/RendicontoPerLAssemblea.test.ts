@@ -78,7 +78,7 @@ describe('il rendiconto per l\'assemblea', () => {
         const p = monta([versione()]);
         await p.find('[data-test="apri-approvazione"]').trigger('click');
         const radio = p.findAll('[data-test="riparto-scelta"] input[type="radio"]');
-        expect(radio.map((r) => (r.element as HTMLInputElement).checked)).toEqual([false, false]);
+        expect(radio.map((r) => (r.element as HTMLInputElement).checked)).toEqual([false, false, false]);
         await p.find('[data-test="approvazione"] input[type="date"]').setValue('2027-03-15');
         expect(p.find('[data-test="registra-approvazione"]').attributes('disabled')).toBeDefined();
         await radio[1].setValue(true);
@@ -90,17 +90,49 @@ describe('il rendiconto per l\'assemblea', () => {
         expect(post.mock.calls[0][2]).toMatchObject({ forceFormData: true });
     });
 
+    test('la terza risposta «Il verbale non lo dice» (decisione 1313): l\'avviso dell\'art. 63, e parte «non_detto»; nella versione approvata la riga lo dice', async () => {
+        const p = monta([versione()]);
+        await p.find('[data-test="apri-approvazione"]').trigger('click');
+        expect(p.find('[data-test="riparto-avviso"]').exists()).toBe(false);
+        await p.find('[data-test="approvazione"] input[type="date"]').setValue('2027-03-15');
+        await p.find('[data-test="riparto-non-detto"]').setValue(true);
+        await nextTick();
+        expect(p.find('[data-test="riparto-avviso"]').text()).toContain('art. 63 disp. att. c.c.');
+        expect(p.findAll('[data-test="riparto-scelta"] input[type="radio"]').every((r) => r.classes().includes('accent-neutral-950'))).toBe(true);
+        await p.find('[data-test="approvazione"]').trigger('submit');
+        expect(post.mock.calls.at(-1)![1]).toMatchObject({ riparto_approvato: 'non_detto' });
+
+        const q = monta([versione({ stato: 'approvata', data_delibera: '2027-03-15', riparto_approvato: null })]);
+        expect(q.find('[data-test="riparto"]').text()).toBe('Lo stato di riparto: il verbale non lo dice.');
+    });
+
     test('approvata e sostituita: la data, il verbale, lo stato di riparto detto', () => {
         const p = monta([
             versione({ id: 5, numero: 2, stato: 'approvata', data_delibera: '2027-03-15', numero_verbale: '3', riparto_approvato: false, verbale: { id: 40, nome: 'verbale.pdf' } }),
             versione({ stato: 'sostituita', data_delibera: '2027-03-15', numero_verbale: '2', riparto_approvato: true }),
         ]);
         expect(p.find('[data-versione="2"]').text()).toContain('Approvata il 15/03/2027, verbale n. 3');
-        expect(p.find('[data-versione="2"] [data-test="riparto"]').text()).toBe('Anche lo stato di riparto: no, non approvato.');
+        expect(p.find('[data-versione="2"] [data-test="riparto"]').text()).toBe('Lo stato di riparto: no, non approvato.');
         expect(p.find('[data-versione="2"] [data-documento="verbale"]').attributes('href')).toBe('/gestionale.esercizi.rendiconto.versioni.documento/3/9/5/40');
         expect(p.find('[data-versione="1"]').text()).toContain('poi sostituita da un\'approvazione successiva');
-        expect(p.find('[data-versione="1"] [data-test="riparto"]').text()).toBe('Anche lo stato di riparto: sì, approvato.');
+        expect(p.find('[data-versione="1"] [data-test="riparto"]').text()).toBe('Lo stato di riparto: sì, approvato.');
         expect(p.findAll('[data-test="apri-approvazione"]')).toHaveLength(0);
+    });
+
+    test('approvata con «il verbale non lo dice»: «Registra l\'approvazione del riparto» con il giorno e il verbale, e dopo la registrazione la riga dice il giorno', async () => {
+        const p = monta([versione({ stato: 'approvata', data_delibera: '2027-02-10', numero_verbale: '2', riparto_approvato: null })]);
+        expect(p.find('[data-test="riparto"]').text()).toContain('il verbale non lo dice');
+        await p.find('[data-test="apri-riparto"]').trigger('click');
+        expect(p.find('[data-test="registra-riparto"]').attributes('disabled')).toBeDefined();
+        await p.find('[data-test="riparto-giorno"]').setValue('2027-03-01');
+        await p.find('[data-test="riparto-form"] input[placeholder="facoltativo"]').setValue('4/2027');
+        await p.find('[data-test="riparto-form"]').trigger('submit');
+        expect(post.mock.calls.at(-1)?.[0]).toBe('/gestionale.esercizi.approvazione.riparto/3/9');
+        expect(post.mock.calls.at(-1)?.[1]).toEqual({ data_delibera: '2027-03-01', numero_verbale: '4/2027' });
+
+        const dopo = monta([versione({ stato: 'approvata', data_delibera: '2027-02-10', riparto_approvato: true, data_delibera_riparto: '2027-03-01', numero_verbale_riparto: '4/2027' })]);
+        expect(dopo.find('[data-test="apri-riparto"]').exists()).toBe(false);
+        expect(dopo.find('[data-test="riparto-registrato"]').text()).toBe('Il riparto è stato approvato il 01/03/2027, verbale n. 4/2027.');
     });
 
     test('senza PDF: la frase del server, le parti ancora da conservare una per una, il PDF da caricare', async () => {

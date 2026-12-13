@@ -96,7 +96,7 @@ class FoglioConguaglioNotification extends LocalizedNotification implements Shou
             'oggetto'  => trim((string) preg_replace('/\s+/u', ' ', (string) ($dati['oggetto'] ?? ''))),
             'saluto'   => trim($nome) !== '' ? 'Gentile ' . self::nomeComeTesto($nome) . ',' : 'Buongiorno,',
             // Fuori dal testo che si cambia: la frase della proposta, la riga di chi ha una parte del foglio non ancora calcolata, l'ora del calcolo.
-            'righe'    => [...$righe, InvioDeiFogli::FRASE_PROPOSTA, ...(! empty($dati['non_disponibile']) ? [InvioDeiFogli::FRASE_NON_PRONTO] : []),
+            'righe'    => [...$righe, (string) ($dati['frase_proposta'] ?? InvioDeiFogli::FRASE_PROPOSTA), ...(! empty($dati['non_disponibile']) ? [InvioDeiFogli::FRASE_NON_PRONTO] : []),
                 InvioDeiFogli::rigaDelCalcolo($dati)],
             // Chi scrive: lo studio, amministratore del condominio; senza lo studio nelle impostazioni di stampa, l'amministratore.
             'chiusura' => 'Cordiali saluti, ' . self::testoComeTesto(($studio['nome'] !== null ? $studio['nome'] . ', amministratore' : 'l\'amministratore')

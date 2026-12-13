@@ -327,6 +327,7 @@ class RegistroContabilitaService
         'f24' => ['Versamenti F24', ['pagamento_f24']],
         'giroconti' => ['Giroconti fra le casse', ['giroconto']],
         'rimborsi' => ['Rimborsi ai condòmini', ['rimborso_condomino']],
+        'spostamenti_acconto' => ['Spostamenti di acconto', ['spostamento_acconto']],
         'storni' => ['Storni', ['rettifica', 'storno_fattura', 'storno_pagamento_fornitore', 'storno_regolazione_immediata', 'storno_pagamento_f24', 'storno_giroconto', 'storno_incasso_diverso']],
     ];
 

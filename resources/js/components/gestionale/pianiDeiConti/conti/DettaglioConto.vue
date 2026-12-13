@@ -51,6 +51,16 @@ const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 const { euro } = useCurrencyFormatter()
 
+// Rilievo M4 dello scettico delle correzioni: la scheda dice la strategia più urgente della voce, ma ogni fattura dello sforo ha la sua. Dopo la strada, la
+// riga dice come rientra quella fattura; una strategia che non conosciamo non si dice.
+const strategiaDellaFattura = (strategia: string | null | undefined): string => {
+    if (strategia === 'fondo_riserva') return 'dal fondo di riserva'
+    if (strategia === 'rata_integrativa') return 'rata integrativa'
+    if (strategia === 'conguaglio_fine_anno') return 'attesa del conguaglio'
+
+    return ''
+}
+
 // Scorciatoia dallo sforo alla creazione del piano rate, con gestione già scelta e
 // tipo corretto: ordinario se il capitolo era già a preventivo, straordinario per le
 // sopravvenienze (il criterio è come è nata la spesa, non la sua importanza).
@@ -557,7 +567,14 @@ const statusColorClass = computed(() => {
                     <Badge v-else-if="sforo.strategia === 'rata_integrativa'" class="text-[9px] font-black bg-amber-600 text-white uppercase rounded-md border-transparent">Da coprire con rata integrativa</Badge>
                     <Badge v-else class="text-[9px] font-black bg-slate-500 text-white uppercase rounded-md border-transparent">Copertura da definire</Badge>
                   </div>
-                  <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">{{ sforo.motivazione }}</p>
+                  <!-- Con più di una fattura le note stanno nell'elenco; con una sola, la sua nota è sotto il badge. -->
+                  <p v-if="(sforo.fatture?.length || 0) <= 1" class="text-xs text-slate-600 dark:text-slate-400 mt-1">{{ sforo.motivazione }}</p>
+                  <ul v-if="(sforo.fatture?.length || 0) > 0" class="mt-2 space-y-1.5" data-testid="fatture-dello-sforo">
+                    <li v-for="(f, i) in sforo.fatture" :key="i" class="text-xs text-slate-600 dark:text-slate-400" data-testid="fattura-dello-sforo">
+                      <span class="font-semibold">Fattura n. {{ f.numero }}</span><span v-if="f.data">, {{ f.data }}</span>, {{ euro(f.importo) }}:
+                      {{ f.strada === 'rendiconto' ? 'si approva con il rendiconto' : 'lavori urgenti, con la ratifica' }}<span v-if="strategiaDellaFattura(f.strategia)">, {{ strategiaDellaFattura(f.strategia) }}</span><span v-if="f.nota && (sforo.fatture?.length || 0) > 1"> ({{ f.nota }})</span>
+                    </li>
+                  </ul>
 
                   <!-- Solo per la rata integrativa: con la copertura da fondo o a
                        consuntivo una rata non è la risposta, e il link sarebbe un

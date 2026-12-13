@@ -283,9 +283,28 @@ defineEmits(['update:open']);
               <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Quando il capitolo non basta</h3>
               <p class="mb-3">
                 Se il lordo delle righe supera il residuo del capitolo, il pulsante diventa
-                <strong>"Autorizza e Registra"</strong> e si apre la finestra di sforamento: l'eccesso va
-                giustificato con una motivazione (minimo 10 caratteri, resta agli atti) e una
-                <strong>strategia di rientro</strong>:
+                <strong>"Autorizza e Registra"</strong> e si apre la finestra di sforamento. Prima scegli la
+                <strong>strada</strong>: nessuna è già scelta, e senza una scelta non si conferma.
+              </p>
+              <ul class="space-y-2 list-disc pl-5 mb-3">
+                <li><strong>Lavori urgenti (art. 1135 c.c.)</strong> — la motivazione dell'urgenza è obbligatoria
+                    (minimo 10 caratteri, resta agli atti). L'assemblea ratifica la spesa: nello scadenzario nascono
+                    «Convocare Assemblea - Sforo Urgente» a 7 giorni e «Ratifica Assemblea - Sforo budget» a 30.</li>
+                <li><strong>Spesa ordinaria oltre il preventivo: si approva con il rendiconto</strong> — per
+                    un'utenza o una pulizia che costa più del previsto. La nota è facoltativa, la fattura si paga
+                    come ogni spesa ordinaria, non nasce nessun compito per l'assemblea e non entra fra le proposte di ratifica.
+                    Nell'elenco delle fatture ha il badge «Oltre il preventivo».</li>
+                <li><strong>Dopo l'approvazione del rendiconto</strong> — il badge diventa «Approvata con il rendiconto» e la pagina della fattura
+                    dice il giorno della delibera. Se annulli l'approvazione, torna «Oltre il preventivo».</li>
+                <li><strong>Spesa urgente fuori preventivo e parte oltre il preventivo nella stessa fattura</strong> —
+                    le due strade restano. «Lavori urgenti» ha il segno «Consigliata», ma non è già scelta: decidi tu.</li>
+                <li>Con i lavori urgenti si ratifica tutta la fattura. Con la spesa ordinaria si ratifica comunque
+                    la sola spesa urgente (nascono la convocazione e la ratifica) e la parte oltre il preventivo
+                    si approva con il rendiconto. Nell'elenco la fattura ha tutti e due i badge.</li>
+              </ul>
+              <p class="mb-3">
+                Con i lavori urgenti scegli anche la <strong>strategia di rientro</strong>; la spesa ordinaria
+                aspetta il conguaglio del rendiconto:
               </p>
               <ol class="space-y-2 list-decimal pl-5 mb-3">
                 <li><strong>Attesa conguaglio</strong> — registri lo sforo senza una rata: la differenza entra nel

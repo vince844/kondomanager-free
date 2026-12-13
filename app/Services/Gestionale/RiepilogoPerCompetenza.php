@@ -270,7 +270,7 @@ final class RiepilogoPerCompetenza
                 'quote' => $righeQuote,
                 'totale_spese' => $this->somma($spese, ['preventivo', 'deliberato', 'consuntivo', 'anno_prima', 'pagato', 'da_pagare', 'pagato_in_piu', 'ritenute_da_versare']),
                 'totale_entrate' => $this->somma($entrate, ['preventivo', 'deliberato', 'incassato', 'anno_prima', 'consuntivo', 'pagato', 'da_pagare', 'pagato_in_piu']),
-                'cumulato_opera' => $straordinaria ? $this->spese->cumulatoDellaGestione($gestioneId, $dal) : null,
+                'cumulato_opera' => $straordinaria ? $this->spese->cumulatoDellaGestione($gestioneId, $dal) : $this->spese->cumulatoDellaStagione($gestioneId, $esercizio),
                 'versato_accessori' => $versatoAccessori,
                 'totale_versato_accessori' => (int) array_sum(array_column($versatoAccessori, 'importo')),
             ];

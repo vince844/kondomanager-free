@@ -103,6 +103,8 @@ final class AnnullamentoImportazione
         // (che se ne andrebbe con il condominio).
         'rendiconto_versioni' => 'rendiconti conservati per l\'assemblea',
         'note_sintetiche' => 'note sintetiche del rendiconto',
+        // 1.13.0-beta.3: la chiusura di un esercizio ha scritto righe nel nuovo (i saldi del riporto): il condominio non si disfa con quelle dentro.
+        'chiusure_degli_esercizi' => 'chiusure degli esercizi, con i saldi riportati nel nuovo',
 
         // Le assemblee (R15 del progetto della tappa 2): preparate, convocate o registrate a mano, le delibere e la memoria «Da portare in assemblea».
         'assemblee' => 'assemblee',

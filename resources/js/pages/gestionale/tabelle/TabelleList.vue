@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 
-import { computed, h } from "vue";
+import { computed, h, ref } from "vue";
 import { Head, usePage, Link } from "@inertiajs/vue3";
 import GestionaleLayout from "@/layouts/GestionaleLayout.vue";
 import DataTable from "@/components/gestionale/tabelle/DataTable.vue";
@@ -13,6 +13,7 @@ import { getColumns } from "@/components/gestionale/tabelle/columns";
 import Alert from "@/components/Alert.vue";
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import TabelleGuide from '@/components/guides/TabelleGuide.vue';
 import { PieChart, Scale, TableProperties, Plus } from 'lucide-vue-next';
 import type { Flash } from "@/types/flash";
 import type { Tabella } from "@/types/gestionale/tabelle";
@@ -49,7 +50,10 @@ const headerBreadcrumbs = computed(() => [
   { title: 'Tabelle Millesimali' }
 ]);
 
-// Configurazione della guida
+// La guida a cassetto: quale strada per una tabella nuova, che cosa fanno «Duplica» e «Con alcune unità».
+const showGuide = ref(false);
+
+// Le tre schede in testa alla pagina
 const pageGuides = [
   {
     title: 'Motore di Riparto',
@@ -65,7 +69,7 @@ const pageGuides = [
   },
   {
     title: 'Ripartizione Mista',
-    description: 'Crea tabelle specifiche per scale, ascensori, riscaldamento o lastrico solare per gestire le ripartizioni di spesa più complesse.',
+    description: 'Crea tabelle specifiche per scale, ascensori, riscaldamento o lastrico solare per gestire le ripartizioni di spesa più complesse. Con «Duplica», dal menu della riga, parti da una tabella che c\'è già. Il pulsante «Con alcune unità» fa la tabella di una spesa che serve solo ad alcune unità, come il tetto dei box.',
     icon: TableProperties,
     colorVariant: 'amber' as const
   }
@@ -87,6 +91,9 @@ const pageGuides = [
         :video-url="null /* 'https://youtube.com/...' */"
         :condominio="props.condominio"
         :condomini="props.condomini"
+        has-text-guide
+        text-guide-title="Guida"
+        @open-text-guide="showGuide = true"
       />
 
       <div class="w-full">
@@ -106,5 +113,7 @@ const pageGuides = [
         </section>
       </div>
     </div>
+
+    <TabelleGuide v-model:open="showGuide" scheda="elenco" />
   </GestionaleLayout>
 </template>

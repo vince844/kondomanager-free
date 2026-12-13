@@ -35,6 +35,11 @@ class DichiaraOrigineSaldiController extends Controller
         $ids = array_values(array_unique(array_map('intval', (array) $request->validated('saldi'))));
         $saldi = Saldo::query()->whereIn('id', $ids)->where('condominio_id', $condominio->id)->whereNull('fornitore_id')->pluck('id')->all();
         abort_unless(count($saldi) === count($ids), 404);
+        // 1.13.0-beta.3: la riga scritta dalla chiusura ha già la sua origine, l'esercizio che l'ha riportata: non si cambia da qui.
+        $delRiporto = Saldo::query()->whereIn('id', $ids)->whereNotNull('chiusura_id')->orderBy('id')->first();
+        if ($delRiporto !== null) {
+            throw ValidationException::withMessages(['saldi' => $delRiporto->fraseDelRiporto()]);
+        }
         // Solo i saldi di un esercizio che riceve registrazioni (progetto dell'apertura, sezione 2; decisione 1096): l'origine cambia le date dei sei mesi
         // delle rate già emesse, e un anno approvato o bloccato non cambia più. La frase dice quale, invece del rifiuto della guardia.
         $chiuso = Esercizio::query()->whereIn('id', Saldo::query()->whereIn('id', $ids)->distinct()->pluck('esercizio_id')->filter()->all() ?: [0])

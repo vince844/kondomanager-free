@@ -29,6 +29,8 @@ const props = defineProps<{
     esercizio: any;
     incasso: any;
     incassoFormatted: any;
+    /** Quanto del versamento va a ogni gestione, in centesimi; null quando è tutto della gestione dell'incasso. */
+    gestioni?: Array<{ id: number; nome: string; importo: number }> | null;
     utenteCreatore: string | null;
     utenteStornatore: string | null;
     /** A che cosa va il versamento e chi l'ha dichiarato (1.12.0-beta.3): il testo lo compone il server. */
@@ -120,6 +122,22 @@ const statoVariant = computed(() => annullato.value
 // incasso già annullato. «Secondo l'ordine» e «compensazione» sono un calcolo, non una dichiarazione.
 const mostraViaPerCorreggere = computed(() => !annullato.value
     && ['indicata_dal_versante', 'scelta_amministratore', 'fuori_ordine'].includes(props.imputazione?.codice ?? ''));
+
+/** Con rate di più gestioni ogni rata dice la sua: i numeri si ripetono da una gestione all'altra. */
+const ratePiuGestioni = computed(() => new Set((props.incassoFormatted.dettagli_rate || []).map((r: any) => r.gestione).filter(Boolean)).size > 1);
+/**
+ * Le gestioni dell'incasso, una per riga: quanto denaro va a ognuna quando sono più d'una, poi quelle coperte solo dal credito, che fra le righe del denaro non ci
+ * sono. Senza l'elenco del server il denaro va tutto alla gestione dell'intestazione, la prima dei nomi.
+ */
+const gestioniDellIncasso = computed<Array<{ nome: string; importo: number | null; credito: boolean }>>(() => {
+    const nomi = props.incassoFormatted.gestioni_nomi ?? [props.incassoFormatted.gestione_nome];
+    const delDenaro = props.gestioni?.length ? props.gestioni : null;
+    const voci = delDenaro
+        ? delDenaro.map(g => ({ nome: g.nome, importo: delDenaro.length > 1 ? g.importo : null, credito: false }))
+        : nomi.slice(0, 1).map((nome: string) => ({ nome, importo: null, credito: false }));
+
+    return [...voci, ...nomi.filter((n: string) => !voci.some(v => v.nome === n)).map((nome: string) => ({ nome, importo: null, credito: true }))];
+});
 
 const modalitaVersamento = computed(() => {
     const righe = props.incassoFormatted.dettagli_rate || [];
@@ -289,6 +307,12 @@ const modalitaVersamento = computed(() => {
                                 <Landmark class="h-4 w-4 shrink-0 text-slate-400" /> {{ props.incassoFormatted.cassa_nome }}
                             </dd>
                         </div>
+                        <div data-testid="gestioni" class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4 sm:px-6">
+                            <dt class="text-slate-500 dark:text-slate-400">{{ gestioniDellIncasso.length > 1 ? 'Gestioni' : 'Gestione' }}</dt>
+                            <dd class="space-y-0.5 text-slate-900 dark:text-slate-100">
+                                <p v-for="g in gestioniDellIncasso" :key="g.nome" class="break-words">{{ g.nome }}<template v-if="g.importo !== null">{{ ' ' }}<span class="font-semibold">{{ euroDaCentesimi(g.importo) }}</span></template><template v-if="g.credito">, con il credito</template></p>
+                            </dd>
+                        </div>
                         <!-- A che cosa va il versamento (decisioni 217 e 218). Un incasso non si modifica: una dichiarazione sbagliata si corregge
                              stornando e registrando di nuovo. -->
                         <div class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4 sm:px-6">
@@ -337,6 +361,7 @@ const modalitaVersamento = computed(() => {
                             <TableRow v-for="(rata, index) in props.incassoFormatted.dettagli_rate" :key="index">
                                 <TableCell>
                                     <div class="text-sm font-medium text-slate-800 dark:text-slate-200">Rata {{ rata.numero }}</div>
+                                    <div v-if="ratePiuGestioni && rata.gestione" class="text-xs text-slate-500 dark:text-slate-400">{{ rata.gestione }}</div>
                                 </TableCell>
                                 <TableCell>
                                     <!-- Coda 707: l'etichetta del server dice già «Int. …» per un'unità con l'interno, e il nome per una senza. -->

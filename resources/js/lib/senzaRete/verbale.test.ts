@@ -32,6 +32,13 @@ describe('la scritta del salvataggio (N4)', () => {
             .toEqual({ stato: 'di_nuovo_in_linea', titolo: 'Di nuovo in linea: salvato alle 20:19', dettaglio: 'le 3 modifiche sono partite' });
     });
 
+    test('un testo che il server non ha accettato: la scritta non dice «tutto sul server» (Coda 1026)', () => {
+        expect(scrittaDelSalvataggio({ ...base, salvatoAlle: '2026-12-15T19:14:00Z', nonAccettati: 1 })).toEqual({ stato: 'non_accettato',
+            titolo: 'Non salvato: il server non l\'ha accettato. Lo tengo qui, nel browser.', dettaglio: 'il perché è nell\'avviso in alto' });
+        // Si continua a scrivere: il salvataggio in corso viene prima.
+        expect(scrittaDelSalvataggio({ ...base, daMandare: true, nonAccettati: 1 }).stato).toBe('salvataggio');
+    });
+
     test('la sessione scaduta, il permesso, il server che non risponde: il testo resta qui, e la scritta lo dice', () => {
         expect(scrittaDelSalvataggio({ ...base, stato: 'sessione_scaduta', inAttesa: 2 }))
             .toEqual({ stato: 'sessione_scaduta', titolo: 'Non salvato: la sessione è scaduta. Lo tengo qui, nel browser.', dettaglio: '2 modifiche in attesa · rientra' });

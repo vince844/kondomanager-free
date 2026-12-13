@@ -461,3 +461,45 @@ it('859: la ricerca del giornale trova chi ha pagato anche quando non sta sulle 
 
     expect(collect(json_decode(json_encode($trovate), true))->pluck('id')->all())->toContain($sc->id);
 });
+
+/**
+ * Elena paga la sua rata del Tetto (€ 80,00) e il debito ereditato da Ettore, che sta nella gestione di Via Verdi (€ 150,00): la parte in più si può mettere
+ * solo su una gestione delle sue rate. Quella dell'ereditato non è una scelta valida, e il programma non la ripiega in silenzio su un'altra.
+ */
+function idrElenaConUnaRataDelTetto(array $s): RataQuote
+{
+    $tetto = \App\Models\Gestione::create(['condominio_id' => $s['c']->id, 'nome' => 'Tetto', 'tipo' => 'straordinaria', 'data_inizio' => '2026-01-01']);
+    $tetto->esercizi()->attach($s['e']->id, ['attiva' => true]);
+    $piano = \App\Models\Gestionale\PianoRate::create(['condominio_id' => $s['c']->id, 'gestione_id' => $tetto->id, 'nome' => 'Piano Tetto', 'numero_rate' => 1]);
+    $rata = \App\Models\Gestionale\Rata::create(['piano_rate_id' => $piano->id, 'numero_rata' => 1, 'data_scadenza' => '2026-06-30', 'importo_totale' => 8000, 'stato' => 'emessa']);
+
+    return RataQuote::create(['rata_id' => $rata->id, 'anagrafica_id' => $s['persone']['Elena']->id, 'immobile_id' => $s['unita']['U2']->id, 'importo' => 8000,
+        'importo_pagato' => 0, 'stato' => 'da_pagare', 'data_scadenza' => '2026-06-30']);
+}
+
+/** L'incasso di Elena (€ 150,00 sul debito ereditato, € 80,00 sulla sua rata del Tetto, € 20,00 in più), senza il filtro «Gestione», con la gestione della parte in più. */
+function idrVersaElenaConLaParteInPiu($test, array $s, int $subentro, RataQuote $quota, ?int $gestioneParteInPiu)
+{
+    $test->travelTo('2026-11-25 11:00:00');
+
+    return $test->actingAs($test->user)->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
+        'pagante_id' => $s['persone']['Elena']->id, 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-11-25', 'importo_totale' => '250.00',
+        'descrizione' => 'Bonifico', 'eccedenza' => '20.00', 'gestione_id' => null, 'gestione_parte_in_piu_id' => $gestioneParteInPiu,
+        'dettaglio_pagamenti' => [['rata_id' => $quota->id, 'importo' => '80.00']],
+        'debito_ereditato' => [['subentro_id' => $subentro, 'importo' => '150.00']],
+    ]);
+}
+
+it('la parte in più sul debito ereditato non è una scelta: la gestione dell\'ereditato è un errore sul campo e non scrive niente; quella della sua rata va lì', function () {
+    $s = ideCaso($this);
+    $p = ideRegistra($this, $s, ideSuccessione($s));
+    $quota = idrElenaConUnaRataDelTetto($s);
+    $incassi = fn () => \App\Models\Gestionale\ScritturaContabile::where('tipo_movimento', 'incasso_rata')->count();
+
+    // Con il codice di prima la parte in più andava in silenzio sulla sua rata del Tetto, mentre la scelta era la gestione di Via Verdi.
+    idrVersaElenaConLaParteInPiu($this, $s, $p->id, $quota, (int) $s['g']->id)->assertSessionHasErrors('gestione_parte_in_piu_id');
+    expect($incassi())->toBe(0)->and((int) $quota->refresh()->importo_pagato)->toBe(0);
+
+    idrVersaElenaConLaParteInPiu($this, $s, $p->id, $quota, (int) $quota->rata->pianoRate->gestione_id)->assertSessionHasNoErrors();
+    expect($incassi())->toBe(1)->and((int) $quota->refresh()->importo_pagato)->toBe(10000);
+});

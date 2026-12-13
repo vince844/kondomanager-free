@@ -268,3 +268,37 @@ it('F10, il credito restituito col rimborso si toglie come quello usato: € 100
     expect((int) RataQuote::findOrFail(cdpQuota($s, 0))->importo_pagato)->toBe(-10000)
         ->and(cdpStoricoDelPromemoria($this, $s, 2))->toBe(['storico_crediti' => 35000, 'storico_arretrati' => 0]);
 });
+
+/** «Incassato» e saldo della persona nella pagina del piano, come li somma la pagina: il denaro è il pagato meno la parte mossa dal credito. */
+function cdpPaginaDelPiano(array $s): array
+{
+    $rate = collect(app(\App\Services\PianoRateQuoteService::class)->quotePerAnagrafica($s['piano']->fresh(['rate.rateQuote.anagrafica', 'rate.rateQuote.immobile']))->first()['rate']);
+
+    return ['denaro' => (int) $rate->sum(fn ($r) => $r['importo_pagato'] - ($r['credito_mosso'] ?? 0)), 'saldo' => (int) $rate->sum(fn ($r) => $r['importo'] - $r['importo_pagato'])];
+}
+
+it('la pagina del piano: il credito usato e quello rimborsato non sono denaro entrato, e il loro storno torna a zero', function () {
+    $s = cdpScenario(-50000);
+    cdpEmetti($this, $s, range(0, 12), '2026-04-01');
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 0, 'saldo' => 70000]);
+
+    // € 60,00 di credito e € 40,00 in contanti sulla rata 1: entrano € 40,00.
+    cdpUsaCredito($this, $s, 6000);
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 0, 'saldo' => 70000]);
+    cdpVersa($this, $s, [[1, 4000]]);
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 4000, 'saldo' => 66000]);
+
+    // Pagate tutte in contanti, si rimborsano € 100,00 del credito: l'incassato resta, il saldo risale.
+    cdpVersa($this, $s, array_map(fn ($n) => [$n, 10000], range(2, 12)));
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 114000, 'saldo' => -44000]);
+    cdpRimborsa($this, $s, 10000);
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 114000, 'saldo' => -34000]);
+
+    // Lo storno dell'incasso fatto col credito: il credito torna, e di denaro non ne esce.
+    $conCredito = (int) DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'storno_credito')->value('scrittura_padre_id');
+    $this->actingAs($this->user)->post(route('admin.gestionale.movimenti-rate.storno', [$s['c'], $conCredito]), stornoVersamentoTornato())->assertSessionHasNoErrors();
+    expect(cdpPaginaDelPiano($s))->toBe(['denaro' => 114000, 'saldo' => -34000]);
+    $rate = collect(app(\App\Services\PianoRateQuoteService::class)->quotePerImmobile($s['piano']->fresh(['rate.rateQuote.anagrafica', 'rate.rateQuote.immobile']))->first()['rate'])->keyBy('numero');
+    // Per unità la stessa lettura: la rata 1 ha solo i € 40,00 in contanti, e sulla Rata 0 resta mosso solo il rimborso.
+    expect($rate[1]['importo_pagato'] - ($rate[1]['credito_mosso'] ?? 0))->toBe(4000)->and($rate[0]['credito_mosso'])->toBe(-10000);
+});

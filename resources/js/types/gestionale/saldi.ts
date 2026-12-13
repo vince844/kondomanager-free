@@ -26,6 +26,14 @@ export interface Saldo {
    * piano — vedi `SaldoInizialeController::esponiLucchettoCalcolato()`.
    */
   e_bloccato: boolean;
+  /**
+   * 1.13.0-beta.3: la riga scritta dalla chiusura di un esercizio (il conguaglio portato nel nuovo). `riporto_anno` è «2026» o «2025/2026»,
+   * `frase_del_riporto` dice come si toglie; non ha Modifica, Sblocca, Elimina. Li manda `SaldoInizialeController::esponiLucchettoCalcolato`.
+   */
+  chiusura_id?: number | null;
+  e_riporto?: boolean;
+  riporto_anno?: string | null;
+  frase_del_riporto?: string | null;
   /** Una riga del conguaglio di un passaggio di titolarità (B2), una coppia per ogni persona che entra: si tolgono insieme, mai una sola. */
   e_conguaglio?: boolean;
   /** 1.11.0-beta.44: una delle righe dell'arretrato di una successione (decisione 65). */
@@ -35,7 +43,7 @@ export interface Saldo {
   /** Una riga fra le fonti dell'arretrato di una successione: si corregge annullando prima la successione (ultima revisione, UE7). */
   e_fonte_arretrato?: boolean;
   /** Rilievo V9 (1.11.0-beta.42): perché il piano che ha assorbito il saldo non si riscrive più, e come riaprirlo. */
-  fermo_del_piano?: { perche: string | null; rimedi: string[]; ragioni: Array<'scrittura' | 'incasso' | 'credito' | 'conguaglio'> } | null;
+  fermo_del_piano?: { perche: string | null; rimedi: string[]; ragioni: Array<'scrittura' | 'incasso' | 'credito' | 'riporto' | 'conguaglio'> } | null;
   subentro_id?: number | null;
   subentro?: { id: number; decorrenza: string; tipo_passaggio: string } | null;
   /**

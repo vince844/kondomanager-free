@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import TabelleGuide from '@/components/guides/TabelleGuide.vue';
 import { Button } from '@/components/ui/button';
 import { Plus, LoaderCircle, Table, Settings } from 'lucide-vue-next';
 import { Label } from '@/components/ui/label';
@@ -30,6 +31,8 @@ const props = defineProps<{
   /** La tabella di un gruppo (Coda 734): il segno, le unità con la quota e le unità del condominio. */
   gruppo?: { questa: boolean; unita: number; del_condominio: number };
 }>()
+
+const showGuide = ref(false);
 
 type TabellaType = {
   label: string;
@@ -163,6 +166,9 @@ const submit = () => {
         :breadcrumbs="breadcrumbs"
         :back-url="generatePath('gestionale/:condominio/tabelle', { condominio: props.condominio.id })"
         back-text="Torna all'elenco"
+        has-text-guide
+        text-guide-title="Guida"
+        @open-text-guide="showGuide = true"
       >
       </PageHeaderGuide>
 
@@ -333,6 +339,8 @@ const submit = () => {
 
       </form>
     </div>
+
+    <TabelleGuide v-model:open="showGuide" scheda="tipi" />
   </GestionaleLayout>
 </template>
 

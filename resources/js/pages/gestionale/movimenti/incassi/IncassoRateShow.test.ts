@@ -125,3 +125,41 @@ describe('l\'incasso stornato in un anno approvato o bloccato (1.13.0-beta.2, A5
         expect(w.find('[data-testid="riquadro-storno"]').exists()).toBe(false);
     });
 });
+
+describe('un incasso su due gestioni, nel dettaglio', () => {
+    const rata = (rata_id: number, gestione: string, importo: string) => ({ rata_id, numero: 1, gestione, scadenza: '30/11/2026', immobile: 'Int. 1', importo_formatted: importo, tipo: 'contanti', credito_di: null });
+
+    test('la riga «Gestioni» dice quanto va a ognuna, e ogni rata dice la sua', () => {
+        const w = apri([rata(91, 'Ordinaria', '€ 120,00'), rata(95, 'Tetto', '€ 80,00')], { gestioni: [{ id: 4, nome: 'Ordinaria', importo: 12000 }, { id: 7, nome: 'Tetto', importo: 8000 }] });
+
+        const riga = w.find('[data-testid="gestioni"]').text().replace(/\s+/g, ' ');
+        expect(riga).toContain('Ordinaria € 120,00');
+        expect(riga).toContain('Tetto € 80,00');
+        const celle = w.findAll('tbody tr').map((tr: any) => tr.findAll('td')[0].findAll('div').map((d: any) => d.text()));
+        expect(celle).toEqual([['Rata 1', 'Ordinaria'], ['Rata 1', 'Tetto']]);
+    });
+
+    test('con una gestione sola la dice in una riga, e le rate restano come prima', () => {
+        const w = apri([rata(91, 'Ordinaria', '€ 120,00')], { gestioni: null });
+
+        expect(w.find('[data-testid="gestioni"]').text()).toContain('Ordinaria');
+        expect(w.findAll('tbody tr')[0].findAll('td')[0].text()).toBe('Rata 1');
+    });
+
+    test('con la seconda gestione coperta dal credito dice tutte e due, e quale ha pagato il credito', () => {
+        const dettagli = [rata(91, 'Ordinaria', '€ 100,00'), { ...rata(95, 'Tetto', '€ 300,00'), tipo: 'credito' }];
+        const formattato = {
+            dettagli_rate: dettagli, pagante: { principale: 'Mario Rossi', altri_count: 0, lista_completa: 'Mario Rossi', ruolo: 'Proprietario', versato_da: null },
+            cassa_nome: 'Banca', cassa_tipo_label: 'Conto corrente', importo_totale_formatted: '€ 100,00', gestione_nome: 'Ordinaria, Tetto', gestioni_nomi: ['Ordinaria', 'Tetto'],
+        };
+        const righe = (w: any) => w.find('[data-testid="gestioni"]').findAll('p').map((p: any) => p.text());
+
+        let w = apri(dettagli, { gestioni: [{ id: 4, nome: 'Ordinaria', importo: 10000 }], incassoFormatted: formattato });
+        expect(w.find('[data-testid="gestioni"] dt').text()).toBe('Gestioni');
+        expect(righe(w)).toEqual(['Ordinaria', 'Tetto, con il credito']);
+
+        // Anche quando il denaro va alla gestione dell'intestazione, e il server non manda l'elenco.
+        w = apri(dettagli, { gestioni: null, incassoFormatted: formattato });
+        expect(righe(w)).toEqual(['Ordinaria', 'Tetto, con il credito']);
+    });
+});

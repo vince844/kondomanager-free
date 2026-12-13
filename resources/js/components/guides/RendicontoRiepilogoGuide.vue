@@ -41,7 +41,7 @@ defineEmits(['update:open']);
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Le spese di questo esercizio, pagate o no, per gestione e per capitolo. Il consuntivo è quello del giornale; il pagato e il da pagare sono alla data scritta in testa.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per l'esercizio aperto la data è oggi, e le cifre cambiano a ogni lettura; per uno finito è la sua data di fine.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un clic sul nome di un capitolo apre le sue voci, e sotto le fatture e i movimenti, una riga ciascuno, con il pagato e il da pagare.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per una gestione straordinaria c'è anche il cumulato dell'opera.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per una gestione straordinaria c'è anche il cumulato dell'opera, e per una stagione su due esercizi il cumulato della stagione, dal giorno in cui comincia.</span></li>
                             </ul>
                         </div>
                     </section>

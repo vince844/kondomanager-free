@@ -26,11 +26,28 @@ class UpdateGestioneRequest extends FormRequest
     {
         return [
             'nome'                => 'required|string|max:255', 
-            'descrizione'         => 'required|string|max:255',
+            'descrizione'         => 'nullable|string|max:255',
             'data_inizio'         => 'required|date',
-            'data_fine'           => 'required|date|after_or_equal:data_inizio',
+            // Coda 1037 (decisione 1348 (2)): la fine di una straordinaria si scrive solo con «Chiudi i lavori» e si toglie con «Riapri i lavori», che
+            // dicono prima le cifre del conguaglio; qui non arriva. Una straordinaria che diventa ordinaria la chiede, una ordinaria che diventa
+            // straordinaria la tiene se c'è.
+            'data_fine'           => $this->restaStraordinaria() ? 'exclude' : 'nullable|required_if:tipo,ordinaria|date|after_or_equal:data_inizio',
             'tipo'                => 'required|string|in:ordinaria,straordinaria',
             'note'                => 'sometimes|nullable|string',
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['data_fine.required_if' => 'La gestione ordinaria ha una data di fine: quella dell\'anno che copre.'];
+    }
+
+    /** La gestione è straordinaria e resta tale: la fine non si cambia da qui. */
+    private function restaStraordinaria(): bool
+    {
+        $gestione = $this->route('gestione');
+
+        return $gestione instanceof \App\Models\Gestione && $gestione->tipo === 'straordinaria' && $this->input('tipo') === 'straordinaria';
     }
 }

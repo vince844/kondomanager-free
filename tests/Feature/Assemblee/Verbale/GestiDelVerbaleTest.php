@@ -89,6 +89,28 @@ it('due versioni solo se dopo la base ha scritto un altro dispositivo: niente si
         ->and($attesa->attesa)->toBe('due_versioni')->and($attesa->dispositivo)->toBe('tablet di Marco');
 });
 
+/**
+ * Coda 1026 (prova a video del 09/12/2026): Laravel toglie gli spazi in testa e in coda a ogni stringa della richiesta, anche ai pezzi di testo dell'editor. Gli
+ * altri campi della stessa richiesta si puliscono ancora.
+ */
+it('gli spazi accanto a un grassetto restano, e un pezzo di solo spazio non fa rifiutare il testo; gli altri campi si puliscono come prima', function () {
+    [$s, $a, , $id, $parte] = gdvSalaAperta($this);
+    $testo = StrutturaDelVerbale::documento([['type' => 'paragraph', 'content' => [
+        ['type' => 'text', 'text' => 'Parla '],
+        ['type' => 'text', 'text' => 'Mario Rossi', 'marks' => [['type' => 'bold']]],
+        ['type' => 'text', 'text' => ' '],
+        ['type' => 'text', 'text' => 'contrario', 'marks' => [['type' => 'italic']]],
+        ['type' => 'text', 'text' => ' alla spesa.'],
+    ]]]);
+
+    $r = VerbaleDiViaRoma12::manda($this, $s, $a, [VerbaleDiViaRoma12::testo($id, $parte, $testo, '2026-12-15 20:14', 0)], '  portatile di Andrea ')->assertOk()->json('risposte.0');
+
+    $riga = ParteDelVerbale::query()->where('verbale_id', $id)->where('parte', $parte)->firstOrFail();
+    expect($r['esito'])->toBe('applicato')
+        ->and(StrutturaDelVerbale::testo((array) $riga->documento))->toBe('Parla Mario Rossi contrario alla spesa.')
+        ->and($riga->dispositivo)->toBe('portatile di Andrea');
+});
+
 it('la struttura ostile si rifiuta e niente si scrive; la parte di un\'altra assemblea e il verbale intero prima della generazione si rifiutano', function () {
     [$s, $a, , $id, $parte] = gdvSalaAperta($this);
     $ostile = ['type' => 'doc', 'content' => [['type' => 'paragraph', 'attrs' => ['onclick' => 'alert(1)'], 'content' => [['type' => 'text', 'text' => 'x']]]]];

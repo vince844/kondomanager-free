@@ -49,7 +49,8 @@ defineEmits<{ (e: 'scegli'): void }>();
                 :class="numero === 0 ? 'text-slate-300 dark:text-slate-600' : rossa ? 'text-red-600 dark:text-red-400' : ambra ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'">
                 {{ cifra(numero) }}
             </p>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ frase }}</p>
+            <!-- Sempre lo spazio di due righe: «Sei mesi» ne prende una mentre calcola e due alla fine, e l'elenco sotto scendeva mentre lo si cliccava. -->
+            <p class="mt-0.5 min-h-8 text-xs text-slate-500 dark:text-slate-400">{{ frase }}</p>
         </div>
         <div class="flex items-center justify-between border-t px-4 py-2 text-xs"
             :class="rossa && numero > 0

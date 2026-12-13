@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException; 
 use App\Services\Gestionale\ImportoDellaVoce;
+use App\Services\Gestionale\LaVoceSale;
+use App\Services\Gestionale\MillesimiConIlTerminato;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 
 /**
  * Controller per la gestione delle voci di spesa/entrata (Conti) all'interno del piano dei conti.
@@ -40,8 +43,8 @@ class ContoController extends Controller
     {
         // Decisione 1140: dalla pagina dell'esercizio terminato una voce nuova nasce a € 0,00 (l'evento della voce la scrive a € 0,00 nella sua
         // fotografia); con un importo scriverebbe `conti.importo`, il preventivo dell'esercizio dopo. L'importo si scrive dalla pagina dell'in corso.
-        if ($esercizio->terminato() && ! ($request->validated()['isCapitolo'] ?? false) && MoneyHelper::toCents($request->validated()['importo'] ?? 0) !== 0) {
-            throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+        if (ImportoDellaVoce::eFermo($esercizio) && ! ($request->validated()['isCapitolo'] ?? false) && MoneyHelper::toCents($request->validated()['importo'] ?? 0) !== 0) {
+            throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelFermo($esercizio)]);
         }
 
         try {
@@ -86,18 +89,18 @@ class ContoController extends Controller
             // cambierebbe ciò che il motore addebita. Una voce che diventa un capitolo lo porta a zero.
             $nuovoImporto = $isCapitolo ? ($eraGiaCapitolo ? (int) $conto->importo : 0) : MoneyHelper::toCents($data['importo'] ?? 0);
 
-            // Decisione 1138: dalla pagina dell'esercizio terminato l'importo della voce è quello del suo preventivo (la fotografia), e non si cambia.
+            // Decisione 1138 e Coda 964 (anche approvato e bloccato): dalla pagina dell'esercizio terminato l'importo della voce è quello del suo preventivo (la fotografia), e non si cambia.
             // Salvato uguale (il modale manda l'importo che mostra), `conti.importo` resta quello dell'esercizio in corso.
-            if (! $isCapitolo && $esercizio->terminato()) {
+            if (! $isCapitolo && ImportoDellaVoce::eFermo($esercizio)) {
                 if ($nuovoImporto !== ImportoDellaVoce::nellEsercizio($conto, $esercizio)) {
-                    throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+                    throw ValidationException::withMessages(['importo' => ImportoDellaVoce::fraseDelFermo($esercizio)]);
                 }
                 $nuovoImporto = (int) $conto->importo;
             }
             // Decisione 1140: una voce che diventa capitolo porta a € 0,00 `conti.importo`, cioè il preventivo dell'esercizio dopo; dalla pagina del
             // terminato si rifiuta con la stessa frase.
-            if ($isCapitolo && ! $eraGiaCapitolo && $esercizio->terminato()) {
-                throw ValidationException::withMessages(['isCapitolo' => ImportoDellaVoce::fraseDelTerminato($esercizio)]);
+            if ($isCapitolo && ! $eraGiaCapitolo && ImportoDellaVoce::eFermo($esercizio)) {
+                throw ValidationException::withMessages(['isCapitolo' => ImportoDellaVoce::fraseDelFermo($esercizio)]);
             }
 
             // Guard strutturale: un capitolo con sottoconti non può diventare una voce normale
@@ -134,14 +137,29 @@ class ContoController extends Controller
                 $tengonoLaVoce = Conto::pianiCheBloccanoLaVoce([(int) $conto->id])[(int) $conto->id] ?? [];
                 // Decisione 1122: quando cambia solo l'importo, il blocco conta i piani dell'esercizio in corso. Un piano di un esercizio fotografato legge
                 // il suo preventivo dalla fotografia, e l'importo nuovo (il preventivo dell'esercizio dopo) non lo tocca.
-                if ($importoCambia && ! $tipoCambia && ! $padreCambia && ! $tornaVoce && $campoDellaTabella === null) {
-                    $fuori = ImportoDellaVoce::pianiFuoriDalBlocco(array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce));
+                // Coda 956 (scettico B1): per la tabella, il coefficiente e le percentuali lo stesso, con la fotografia dei millesimi della voce. Il tipo, il
+                // padre e il capitolo che torna voce non sono fotografati, e il piano di ogni esercizio li tiene. Un piano è fuori dal blocco se lo è per ogni
+                // cosa che il salvataggio cambia (l'importo e la tabella, insieme).
+                if (! $tipoCambia && ! $padreCambia && ! $tornaVoce) {
+                    $idDeiPiani = array_map(fn (array $p) => (int) $p['id'], $tengonoLaVoce);
+                    $fuori = array_values(array_intersect(
+                        $importoCambia ? ImportoDellaVoce::pianiFuoriDalBlocco($idDeiPiani) : $idDeiPiani,
+                        $campoDellaTabella !== null ? MillesimiDellEsercizio::pianiFuoriDalBlocco((int) $conto->id, $idDeiPiani) : $idDeiPiani,
+                    ));
                     $tengonoLaVoce = array_values(array_filter($tengonoLaVoce, fn (array $p) => ! in_array((int) $p['id'], $fuori, true)));
                 }
                 // Un padre nuovo che sta già sopra la voce è nella sua catena: i piani che lo tengono tengono già lei.
                 $tengonoIlPadre = $padreCambia && $nuovoPadre !== null && ! in_array($nuovoPadre, Conto::catene([(int) $conto->id])[(int) $conto->id], true)
                     ? (Conto::pianiCheBloccanoLaVoce([$nuovoPadre])[$nuovoPadre] ?? [])
                     : [];
+
+                // Coda 962 (decisione 1351, «La voce sale»): se cambia solo l'importo e ogni piano che tiene la voce la tiene con la sua riga e la sua
+                // cifra, il preventivo si può alzare (e riportare giù fino a ciò che le rate chiedono): il piano non cambia, chiede la sua copia, e
+                // nessuna quota si muove. Sotto quella cifra non si scende: lo ferma il blocco elastico qui sotto. Tutto il resto resta com'era.
+                if ($tengonoLaVoce !== [] && $tengonoIlPadre === [] && $importoCambia && ! $tipoCambia && ! $padreCambia && ! $tornaVoce && $campoDellaTabella === null
+                    && LaVoceSale::minimoDellaVoceCheSale((int) $conto->id) !== null) {
+                    $tengonoLaVoce = [];
+                }
 
                 if ($tengonoLaVoce !== [] || $tengonoIlPadre !== []) {
                     // Un capitolo che torna voce si rifiuta sotto «isCapitolo» con la frase del capitolo, anche se la scheda gli scrive un importo: l'importo
@@ -161,6 +179,8 @@ class ContoController extends Controller
                             $tengonoIlPadre === [] ? null : (string) Conto::query()->whereKey($nuovoPadre)->value('nome'),
                             $tengonoIlPadre,
                             $campo === 'isCapitolo',
+                            // Coda 962: la voce che può salire lo dice nella frase, e l'importo non è fra le cose ferme.
+                            $tengonoLaVoce !== [] && ! in_array($campo, ['importo', 'isCapitolo'], true) ? LaVoceSale::minimoDellaVoceCheSale((int) $conto->id) : null,
                         ),
                     ]);
                 }
@@ -183,11 +203,17 @@ class ContoController extends Controller
                 if ($nuovoImporto < $impegnato) {
                     $giaPianificato = number_format($impegnato / 100, 2, ',', '.');
                     throw ValidationException::withMessages([
-                        'importo' => "L'importo minimo consentito è € $giaPianificato (già impegnato nei piani rate)."
+                        'importo' => "La voce non può scendere sotto € $giaPianificato: è quanto chiedono già le rate dei piani."
                     ]);
                 }
 
             }
+
+            // Coda 956 (decisioni 1281 e 1288): se la scheda cambia la tabella o le percentuali della voce, con un esercizio non in corso chiede da quando
+            // valgono, come le altre tre strade (`MillesimiConIlTerminato`). Prima di scrivere la voce: i dati di prima si fotografano e si leggono qui.
+            $terminato = $campoDellaTabella === null ? null
+                : MillesimiConIlTerminato::apri((int) $condominio->id, $request->input(MillesimiConIlTerminato::CAMPO), voce: $conto);
+            $terminato?->primaDelCambio();
 
             // Procediamo con l'aggiornamento dei dati
             $conto->update([
@@ -367,7 +393,12 @@ class ContoController extends Controller
                 }
             }
 
-            GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima);
+            GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima, $terminato?->perIlRegistro());
+            if ($terminato !== null && ($finestra = $terminato->dopoIlCambio()) !== null) {
+                DB::rollBack();
+
+                return MillesimiConIlTerminato::finestraPerLaPagina($finestra);
+            }
             DB::commit();
             return to_route('admin.gestionale.esercizi.piani-conti.show', [$condominio->id, $esercizio->id, $pianoConto->id])
                 ->with($this->flashSuccess($isCapitolo ? 'Il capitolo è stato aggiornato con successo.' : 'La voce è stata aggiornata con successo.'));
@@ -424,6 +455,12 @@ class ContoController extends Controller
             return back()->with($this->flashError($fermato));
         }
 
+        // Coda 956: lo stesso per i millesimi. Una voce con le tabelle fotografate di un esercizio non in corso e le spese in quell'esercizio resta; senza
+        // spese si elimina, e la sua fotografia se ne va (`togli`, più sotto).
+        if (($fermato = \App\Services\Gestionale\MillesimiDellEsercizio::rifiutoDellEliminazioneDellaVoce($conto)) !== null) {
+            return back()->with($this->flashError($fermato));
+        }
+
         // Prevenzione 3: una voce che un piano approvato, emesso o chiuso tiene, con la sua riga o con quella di un capitolo sopra di lei, non si
         // elimina: il piano perderebbe ciò che addebita. È la regola della modifica (`Conto::pianiCheBloccanoLaVoce`); un piano in bozza non blocca.
         $tengonoLaVoce = Conto::pianiCheBloccanoLaVoce([(int) $conto->id])[(int) $conto->id] ?? [];
@@ -444,6 +481,8 @@ class ContoController extends Controller
             DB::beginTransaction();
             // Pulizia delle relazioni (tabella pivot) prima di eliminare il conto
             $conto->tabelle()->detach(); 
+            // La fotografia dei millesimi della voce non ha una chiave esterna verso di lei (l'oggetto è la voce o la tabella): se ne va con la voce.
+            \App\Services\Gestionale\MillesimiDellEsercizio::togli(\App\Services\Gestionale\MillesimiDellEsercizio::VOCE, (int) $conto->id);
             $conto->delete();
             
             DB::commit();

@@ -29,16 +29,18 @@ interface RigaRiepilogo { cassa_id: number; conto_contabile_id: number | null; c
 interface Fondo { cassa_id: number; cassa: string; sottotipo: string | null; sottotipo_label: string; saldo: number; vincolato: boolean; sbloccato?: boolean; vincolo_registrato: number; scoperto: number }
 interface Fattura { id: number; fornitore: string; numero: string | null; data: string | null; scadenza: string | null; residuo: number; nota_credito: boolean; contestata: boolean; pregressa: boolean; esercizio_id: number; gestione_id: number | null }
 interface RigaFondo { cassa_id: number; cassa: string; conto_contabile_id: number; iniziale: number; accantonato: number; utilizzato: number; finale: number; saldo_alla_data: number; vincolo: number; scoperto: number | null }
-interface RigaGestione { gestione: { id: number; nome: string; tipo: string }; costi: number; quote_emesse: number; rettifica_esercizi_precedenti?: number; crediti: number; debiti: number; cumulato_opera: { dal: string | null; consuntivo: number } | null }
+interface RigaGestione { gestione: { id: number; nome: string; tipo: string }; costi: number; quote_emesse: number; rettifica_esercizi_precedenti?: number; crediti: number; debiti: number; cumulato_opera: { dal: string | null; consuntivo: number; di?: 'stagione' } | null }
 
 interface Pagina {
     data: string; dal: string; stato_esercizio: 'futuro' | 'aperto' | 'chiuso';
     situazione: {
         attivo: { gruppi: Gruppo[]; totale: number }; passivo: { gruppi: Gruppo[]; totale: number };
-        costi_voci: Voce[]; ricavi_voci: Voce[]; liquidita_non_contabilizzata: number; costi: number; ricavi: number;
+        costi_voci: Voce[]; costi_etichetta?: string; ricavi_voci: Voce[]; liquidita_non_contabilizzata: number; costi: number; ricavi: number;
         risultato_motore: number; sbilancio: number; quadra: boolean;
     };
     sintesi: { liquidita: number; in_fondi: number; crediti_condomini: number; debiti_fornitori: number; debiti_erario: number; spese_anticipate: number };
+    /** Con la chiusura dell'esercizio dentro la situazione: i crediti com'erano nel rendiconto votato. */
+    prima_della_chiusura?: { crediti_condomini: number } | null;
     /** La rettifica di esercizi precedenti: fuori dalle quote registrate in questo esercizio, dentro il risultato. */
     risultato_gestione: { quote_emesse: number; rettifica_esercizi_precedenti?: number; costi: number; risultato: number; cumulato: number };
     riepilogo: {
@@ -91,7 +93,7 @@ const headerBreadcrumbs = computed(() => [
     { title: 'Gestionale', href: generatePath('gestionale/:condominio', { condominio: props.condominio.id }) },
     { title: 'Movimenti' },
     { title: 'Rendiconto' },
-    { title: 'Situazione patrimoniale' },
+    { title: 'Situazione' },
 ]);
 
 const base = { condominio: props.condominio.id, esercizio: props.esercizio.id };
@@ -137,9 +139,9 @@ function stampaLibroMastro() {
 }
 
 const pageGuides = [
-    { title: 'Una fotografia, non un flusso', description: 'Ogni saldo è quanto c\'era sui conti a quella data, con dentro tutto ciò che è successo prima — anche negli esercizi precedenti. Non si elencano gli anni passati: il loro effetto sta nel numero. Per l\'esercizio aperto la data è oggi; per uno finito, la sua data di fine.', icon: Camera, colorVariant: 'blue' as const },
-    { title: 'Il risultato di gestione', description: 'Quote registrate in questo esercizio meno i costi di questo esercizio: l\'avanzo o il disavanzo; che cosa farne lo decide l\'assemblea. Le quote emesse sono un debito della gestione verso i condòmini, non un ricavo: per questo attività e passività non sono uguali, e in mezzo ci sono i costi — elencati uno per uno.', icon: TrendingUp, colorVariant: 'emerald' as const },
-    { title: 'I controlli, con i numeri veri', description: 'Uguaglianze e conteggi con i numeri del programma, non un semaforo: sono nella scheda «Controlli». Quando uno non torna, la riga dice che cosa è successo, che cosa fare, e porta nella pagina dove si fa.', icon: ListChecks, colorVariant: 'amber' as const },
+    { title: 'Una fotografia, non un flusso', description: 'Quanto c\'era sui conti a quella data: oggi per l\'esercizio aperto, la data di fine per uno finito.', icon: Camera, colorVariant: 'blue' as const },
+    { title: 'Il risultato di gestione', description: 'Quote registrate in questo esercizio meno i costi di questo esercizio: l\'avanzo o il disavanzo; che cosa farne lo decide l\'assemblea.', icon: TrendingUp, colorVariant: 'emerald' as const },
+    { title: 'I controlli, con i numeri veri', description: 'Sono nella scheda «Controlli». Quando uno non torna, la riga dice che cosa fare.', icon: ListChecks, colorVariant: 'amber' as const },
 ];
 </script>
 
@@ -154,6 +156,9 @@ const pageGuides = [
                 page-title="Situazione patrimoniale"
                 :page-subtitle="`Situazione al ${formatData(p.data)}: i conti, le fatture aperte, la divisione per gestione e la liquidità.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -163,8 +168,8 @@ const pageGuides = [
                 <template #actions>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
-                                <Printer class="w-4 h-4" />
+                            <Button variant="outline" class="h-8 px-3 rounded-lg text-xs border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 shadow-sm shrink-0 gap-2">
+                                <Printer class="w-3.5 h-3.5" />
                                 <span class="hidden sm:inline">Stampa</span>
                                 <ChevronDown class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                             </Button>
@@ -245,6 +250,10 @@ const pageGuides = [
                             </div>
                         </div>
 
+                        <p v-if="p.prima_della_chiusura" class="mb-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="con-la-chiusura">
+                            La situazione comprende la chiusura dell'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti.
+                            Nel rendiconto votato i crediti verso i condòmini erano {{ euro(p.prima_della_chiusura.crediti_condomini) }}.
+                        </p>
                         <!-- I controlli e le entrate e uscite per cassa hanno le loro schede: qui la situazione alla data. -->
                         <p class="mb-6 text-[12px] text-slate-600 dark:text-slate-400" data-test="altre-schede">
                             I controlli, con l'esito, sono nella scheda <Link :href="hrefControlli" class="underline">Controlli</Link>; le entrate e le uscite per cassa e il
@@ -281,7 +290,7 @@ const pageGuides = [
                                                  due colonne finiscono sullo stesso numero — idea di Vincenzo al test reale. -->
                                             <template v-if="lato === 'attivo' && p.situazione.costi_voci.length > 0">
                                                 <tr class="bg-amber-50/60 dark:bg-amber-900/10">
-                                                    <td colspan="2" class="pt-2 pb-1 px-2 text-[10.5px] uppercase tracking-wider text-amber-800 dark:text-amber-300 font-bold">Costi non ancora conguagliati</td>
+                                                    <td colspan="2" class="pt-2 pb-1 px-2 text-[10.5px] uppercase tracking-wider text-amber-800 dark:text-amber-300 font-bold">{{ p.situazione.costi_etichetta ?? 'Costi non ancora conguagliati' }}</td>
                                                     <td class="pt-2 pb-1 px-2 text-right tabular-nums font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">{{ euro(p.situazione.costi) }}</td>
                                                 </tr>
                                                 <tr v-for="v in p.situazione.costi_voci" :key="'c' + v.id" class="border-b border-slate-100 dark:border-slate-800">
@@ -414,7 +423,7 @@ const pageGuides = [
                                 <tbody>
                                     <tr v-for="r in p.per_gestione.righe" :key="r.gestione.id" class="border-b border-slate-100 dark:border-slate-800" :data-gestione="r.gestione.id">
                                         <td class="py-2 px-4 text-slate-700 dark:text-slate-300">{{ r.gestione.nome }} <span class="text-[11px] text-slate-400 dark:text-slate-500">· {{ r.gestione.tipo }}</span>
-                                            <div v-if="r.cumulato_opera" class="text-[11px] text-slate-500 dark:text-slate-400">cumulato dell'opera<template v-if="r.cumulato_opera.dal"> dal {{ formatData(r.cumulato_opera.dal) }}</template>: {{ euro(r.cumulato_opera.consuntivo) }}</div></td>
+                                            <div v-if="r.cumulato_opera" class="text-[11px] text-slate-500 dark:text-slate-400">cumulato {{ r.cumulato_opera.di === 'stagione' ? 'della stagione' : 'dell\'opera' }}<template v-if="r.cumulato_opera.dal"> dal {{ formatData(r.cumulato_opera.dal) }}</template>: {{ euro(r.cumulato_opera.consuntivo) }}</div></td>
                                         <td class="py-2 px-4 text-right tabular-nums">{{ euro(r.costi) }}</td>
                                         <td class="py-2 px-4 text-right tabular-nums">{{ euro(r.quote_emesse) }}</td>
                                         <td v-if="rettificaPrecedenti !== 0" class="py-2 px-4 text-right tabular-nums">{{ euro(r.rettifica_esercizi_precedenti ?? 0) }}</td>
@@ -578,7 +587,7 @@ const pageGuides = [
                             <div class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Cosa questa pagina non fa</div>
                             <p><b>Non elenca i condòmini che devono soldi</b> — solo il totale. Le posizioni di ognuno e i crediti per anzianità sono nella scheda <Link :href="hrefCondomini" class="underline">Condòmini</Link>; l'elenco di chi ha rate scadute, con le sue unità, è nella pagina <Link :href="hrefRateScadute" class="underline">Rate scadute</Link>: lì lo scaduto di ognuno è lordo, senza togliere il credito, e non è la voce «Crediti verso i condòmini», che è il saldo di tutte le quote emesse.</p>
                             <p><b>Non confronta con l'estratto conto della banca movimento per movimento.</b> Il programma non ha la riconciliazione bancaria; il saldo alla fine dell'esercizio si confronta nella nota sintetica, se scrivi il saldo che dice la banca.</p>
-                            <p><b>Non chiude l'esercizio.</b> Quote e costi si accumulano dal primo esercizio: il cumulato da conguagliare è {{ euro(p.risultato_gestione.cumulato) }}. Il programma non ha una chiusura guidata dell'esercizio: la fotografia al 31/12 di un esercizio finito si rifà a ogni lettura, con le registrazioni che ci sono.</p>
+                            <p><b>Non chiude l'esercizio.</b> Quote e costi si accumulano dal primo esercizio: il cumulato da conguagliare è {{ euro(p.risultato_gestione.cumulato) }}. La chiusura si fa dalla pagina «Approva»; la fotografia al 31/12 di un esercizio finito si rifà a ogni lettura, con le registrazioni che ci sono.</p>
                             <p><b>Non ha conti di ricavo</b>: le quote chieste ai condòmini sono un debito della gestione, e le entrate da terzi riducono i costi. <b>Non sceglie una data qualunque</b>: oggi per l'esercizio aperto, la data di fine per uno finito.</p>
                         </div>
                     </MovimentiLayout>

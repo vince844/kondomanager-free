@@ -344,6 +344,9 @@ final class AddebitiIndividuali
                 $esito[(int) $rataId] = sprintf(self::FRASE_IN_ACCORDO, self::giorno($accordi[(int) $rataId]));
             } elseif (isset($passaggi[(int) $rataId])) {
                 $esito[(int) $rataId] = sprintf(self::FRASE_PASSATO_AGLI_EREDI, $passaggi[(int) $rataId]->dataDellAtto()?->format('d/m/Y') ?? '?');
+            } elseif ($sue->contains(fn (RataQuote $q) => $q->riportata())) {
+                // 1.13.0-beta.3: l'addebito portato nel nuovo esercizio dalla chiusura non è un incasso: la frase dice dov'è andato.
+                $esito[(int) $rataId] = 'L\'addebito è stato ' . $sue->first(fn (RataQuote $q) => $q->riportata())->paroleDelRiporto() . ' dalla chiusura dell\'esercizio: non si annulla finché l\'approvazione non è annullata.';
             } elseif ($sue->contains(fn (RataQuote $q) => (int) $q->importo_pagato !== 0)) {
                 $esito[(int) $rataId] = self::FRASE_NON_ANNULLABILE;
             }
@@ -425,7 +428,8 @@ final class AddebitiIndividuali
                     'causale' => (string) ($q->rata?->descrizione ?? ''),
                     'unita' => $q->immobile?->etichetta,
                     'importo' => (int) $q->importo,
-                    'versato' => (int) $q->importo_pagato,
+                    // Il versato davvero: `importo_pagato` comprende ciò che la chiusura ha portato nel nuovo esercizio (1.13.0-beta.3).
+                    'versato' => $q->versato(),
                     'scadenza' => $q->rata?->data_scadenza?->format('Y-m-d'),
                     'natura' => (string) ($d['natura'] ?? self::NATURA_CONTRIBUTO),
                     'tipo' => $d['tipo'] ?? null,

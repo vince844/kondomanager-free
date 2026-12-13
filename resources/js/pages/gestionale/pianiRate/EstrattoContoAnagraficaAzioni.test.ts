@@ -30,6 +30,8 @@ import AddebitiDellaPersona from '@/components/gestionale/addebiti/AddebitiDella
 import LettereDialog from '@/components/gestionale/lettere/LettereDialog.vue';
 import EstrattoContoGuide from '@/components/guides/EstrattoContoGuide.vue';
 import FinestraStampaEstratto from '@/components/gestionale/pianiRate/FinestraStampaEstratto.vue';
+import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue';
+import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -220,5 +222,48 @@ describe('le finestre degli addebiti, una volta sola', () => {
             origine.vm.$emit('fatto');
             expect(ricarica).toHaveBeenCalledWith({ only: ['addebiti', 'timeline', 'stats', 'blocchi'] });
         }
+    });
+});
+
+describe('l\'acconto dove la persona non ha quote (Coda 1078)', () => {
+    const senzaQuote = { gestione_id: 1293, gestione: 'Cortile', saldo: 8000, saldo_formattato: '€ 80,00', data: '2026-05-12', data_formattata: '12/05/2026', quanti: 1,
+        anno_dopo: 0, utile: 8000, senza_quote: true, origine: 'versamento', frase: 'Acconto € 80,00, versato il 12/05/2026' };
+    const conQuote = { ...senzaQuote, gestione_id: 1291, gestione: 'Gestione ordinaria', senza_quote: false, frase: 'Acconto € 80,00, versato il 12/05/2026: da scalare dalla prima rata della Gestione ordinaria' };
+
+    test('la frase in nero, quella dell\'acconto in giallo e i due pulsanti blu piccoli «Sposta…» e «Rimborsa…»', () => {
+        const pagina = monta({ acconti: [senzaQuote] as never });
+        expect(pulito(pagina.get('[data-testid="acconto-senza-quote"]').text())).toBe('Senza quote nella gestione Cortile: spostalo o rimborsalo');
+        expect(pulito(pagina.get('[data-testid="acconto-della-persona"]').text())).toBe('Acconto € 80,00, versato il 12/05/2026');
+        const sposta = pagina.get('[data-testid="sposta-acconto"]');
+        const rimborsa = pagina.get('[data-testid="rimborsa-acconto"]');
+        expect(pulito(sposta.text())).toBe('Sposta…');
+        expect(pulito(rimborsa.text())).toBe('Rimborsa…');
+        for (const p of [sposta, rimborsa]) {
+            expect(p.classes()).toEqual(expect.arrayContaining(['h-7', 'rounded-md', 'border-blue-200', 'bg-blue-50', 'text-blue-700']));
+        }
+        // «rimborsa» è il pulsante del credito delle quote: l'acconto ha il suo.
+        expect(pagina.find('[data-testid="rimborsa"]').exists()).toBe(false);
+    });
+
+    test('l\'acconto di chi ha quote resta com\'era: solo la frase, nessun pulsante', () => {
+        const pagina = monta({ acconti: [conQuote] as never });
+        expect(pagina.find('[data-testid="acconto-senza-quote"]').exists()).toBe(false);
+        expect(pagina.find('[data-testid="sposta-acconto"]').exists()).toBe(false);
+        expect(pagina.find('[data-testid="rimborsa-acconto"]').exists()).toBe(false);
+        expect(pulito(pagina.get('[data-testid="acconto-della-persona"]').text())).toContain('da scalare dalla prima rata');
+    });
+
+    test('con due acconti, uno per gestione, i pulsanti sono solo su quello senza quote; ognuno apre la sua finestra con la gestione giusta', async () => {
+        const pagina = monta({ acconti: [conQuote, senzaQuote] as never });
+        expect(pagina.findAll('[data-testid="sposta-acconto"]')).toHaveLength(1);
+        expect(pagina.findComponent(FinestraSpostaAcconto).exists()).toBe(false);
+        await pagina.get('[data-testid="sposta-acconto"]').trigger('click');
+        const sposta = pagina.findComponent(FinestraSpostaAcconto);
+        expect(sposta.props()).toMatchObject({ open: true, condominioId: 28, anagraficaId: 7, gestioneId: 1293 });
+        await pagina.get('[data-testid="rimborsa-acconto"]').trigger('click');
+        expect(pagina.findComponent(FinestraRimborsaAcconto).props()).toMatchObject({ open: true, condominioId: 28, anagraficaId: 7, gestioneId: 1293 });
+        sposta.vm.$emit('update:open', false);
+        await nextTick();
+        expect(pagina.findComponent(FinestraSpostaAcconto).exists()).toBe(false);
     });
 });

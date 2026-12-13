@@ -72,7 +72,7 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         //
         // ⚠️ E l'icona non è `FileText`: in questo stesso modulo significa già
         // «fattura» (FatturaRegisterNew.vue:733, accanto alla parola «Fattura») e
-        // su FatturaShow.vue:502 significa «NESSUN documento allegato», cioè
+        // su FatturaShow.vue:564 significa «NESSUN documento allegato», cioè
         // l'opposto di quello che direbbe qui.
         if (fattura.documenti && fattura.documenti.length > 0) {
             const n = fattura.documenti.length;
@@ -155,18 +155,44 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
 
         // 1.12.0-beta.13 (R12, decisione 561): la fattura sbloccata per l'urgenza aspetta la delibera dell'assemblea, e quella con la delibera è ratificata.
         const ratifica = (row.original as { ratifica?: string | null }).ratifica ?? null;
-        const { label, class: cssClass, icon } = ratifica === 'ratificata'
+        // Coda 1014 (decisione 1264 (2)): la spesa ordinaria oltre il preventivo si approva con il rendiconto, senza ratifica: un badge suo. Lo dice il
+        // server (`oltre_il_preventivo`, rilievo B2 dello scettico della tappa 2).
+        const oltreIlPreventivoDelServer = (row.original as { oltre_il_preventivo?: boolean }).oltre_il_preventivo === true;
+        // Per intero (la fattura resta «Approvata»): il badge prende il posto dello stato.
+        const oltreIlPreventivo = oltreIlPreventivoDelServer && ratifica === null && stato === 'approvata';
+        // Decisione 1274 (1): la fattura mista ha la spesa urgente da ratificare e una parte con il rendiconto: lo stato resta «Da ratificare» e un secondo
+        // badge dice l'altra metà.
+        const accantoOltreIlPreventivo = oltreIlPreventivoDelServer && !oltreIlPreventivo && ratifica !== null;
+        // Dopo «Approva il …» la parte con il rendiconto è approvata: lo dice il server (`approvata_con_il_rendiconto`), derivato dallo stato dell'esercizio.
+        const approvataConIlRendiconto = (row.original as { approvata_con_il_rendiconto?: boolean }).approvata_con_il_rendiconto === true;
+        const badgeApprovata = { label: 'Approvata con il rendiconto', class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900', icon: CheckCircle };
+        const { label, class: cssClass, icon } = oltreIlPreventivo && approvataConIlRendiconto
+            ? badgeApprovata
+            : oltreIlPreventivo
+            ? { label: 'Oltre il preventivo', class: 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-900', icon: AlertTriangle }
+            : ratifica === 'ratificata'
             ? { label: 'Ratificata', class: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900', icon: CheckCircle }
             : ratifica === 'da_ratificare'
                 ? { label: 'Da ratificare', class: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900', icon: AlertTriangle }
                 : (config[stato] ?? config['da_approvare']);
 
-        return h('span', { 
-            class: `inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider whitespace-nowrap ${cssClass}` 
+        const badge = (testo: string, classe: string, icona: any) => h('span', {
+            class: `inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider whitespace-nowrap ${classe}`
         }, [
-            h(icon, { class: 'w-3 h-3 shrink-0' }), 
-            label
+            h(icona, { class: 'w-3 h-3 shrink-0' }),
+            testo
         ]);
+
+        if (accantoOltreIlPreventivo) {
+            return h('div', { class: 'flex flex-col items-start gap-1' }, [
+                badge(label, cssClass, icon),
+                approvataConIlRendiconto
+                    ? badge(badgeApprovata.label, badgeApprovata.class, badgeApprovata.icon)
+                    : badge('Oltre il preventivo', 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-900', AlertTriangle),
+            ]);
+        }
+
+        return badge(label, cssClass, icon);
     }
   },
   {

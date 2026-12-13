@@ -47,7 +47,7 @@ import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
 import LaDeliberaOLUrgenza from '@/components/gestionale/pianiRate/LaDeliberaOLUrgenza.vue';
 import { campiDellUrgenza } from '@/lib/gestionale/pianiRate/urgenza';
 import { eserciziDeiSaldi, saldiCheEntrano, type AltroEsercizioDeiSaldi } from '@/lib/gestionale/pianiRate/saldiDiAltriEsercizi';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import { nomeDelPianoPreparato } from '@/lib/assemblee/pianoStraordinario';
 import {
@@ -138,7 +138,7 @@ const props = defineProps<{
   precompilato?: { origine: 'saldi'; gestione_id: number; nome: string; numero_rate: number; metodo_distribuzione: string; totale: number } | null
 }>()
 
-const euroDeiSaldi = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const euroDeiSaldi = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)}`
 
 const permessi = usePermission()
 const { generateRoute, generatePath } = permessi
@@ -285,7 +285,7 @@ const form = useForm({
   data_delibera_assemblea: '' as string,
   delibera_id: null as number | null,
   // Coda 688: «Lavori ordinati il …», con «Urgenza» su una gestione straordinaria, sulle due schede. Di serie oggi; si cambia.
-  giorno_dei_lavori: oggiLocale() as string | null,
+  giorno_dei_lavori: oggiDiRoma() as string | null,
   accetta_scoperti: false as boolean,
   nota_scoperti: '' as string,
   accetta_destinatari: false as boolean,
@@ -2141,7 +2141,7 @@ const submit = () => {
                 <span class="block text-xs font-medium text-slate-600 dark:text-slate-400">Deliberata il</span>
                 <p class="text-sm text-slate-900 dark:text-slate-100">
                   <template v-if="giornoDellaDelibera"><strong class="tabular-nums">{{ giornoDellaDelibera }}</strong> <span class="text-slate-500 dark:text-slate-400">dalla delibera</span></template>
-                  <span v-else class="text-slate-500 dark:text-slate-400">dalla delibera</span>
+                  <span v-else class="text-slate-500 dark:text-slate-400">arriva dalla delibera che scegli</span>
                 </p>
                 <InputError :message="form.errors.data_delibera_assemblea || form.errors.delibera_id" />
                 <p class="text-xs text-slate-600 leading-relaxed dark:text-slate-400">È il giorno che decide chi paga: chi era titolare quel giorno risponde della spesa, anche se poi vende. Si compila dalla data della riunione quando scegli la delibera.</p>
@@ -2194,7 +2194,7 @@ const submit = () => {
                     <span class="block text-xs font-medium text-slate-600 dark:text-slate-400">Deliberata il</span>
                     <p class="text-sm text-slate-900 dark:text-slate-100">
                       <template v-if="giornoDellaDelibera"><strong class="tabular-nums">{{ giornoDellaDelibera }}</strong> <span class="text-slate-500 dark:text-slate-400">dalla delibera</span></template>
-                      <span v-else class="text-slate-500 dark:text-slate-400">dalla delibera</span>
+                      <span v-else class="text-slate-500 dark:text-slate-400">arriva dalla delibera che scegli</span>
                     </p>
                     <InputError :message="form.errors.data_delibera_assemblea || form.errors.delibera_id" />
                     <p class="text-xs text-slate-600 leading-relaxed dark:text-slate-400">

@@ -20,6 +20,18 @@ final class ParoleDelConguaglio
     /** Che cosa è la proposta e che cosa resta da versare comunque. */
     public const PROPOSTA = 'La proposta di conguaglio va all\'assemblea: finché non è approvata non c\'è niente da pagare per il conguaglio. Le rate già chieste restano da versare come sempre.';
 
+    /**
+     * La frase in testa a un foglio o a un prospetto (Coda 1050): quella della proposta, o con il conguaglio approvato dall'assemblea quella che lo dice con la sua
+     * data. `$stato` è {@see \App\Services\Gestionale\Esercizi\StatoDelConguaglio::per()}; senza, la proposta.
+     */
+    public static function proposta(?array $stato): string
+    {
+        // Con il rendiconto approvato e il riparto no, il foglio lo dice con la data: il conguaglio resta una proposta.
+        $dice = $stato !== null && (($stato['approvato'] ?? false) || ($stato['caso'] ?? null) === \App\Services\Gestionale\Esercizi\StatoDelConguaglio::RINVIATO);
+
+        return $dice ? $stato['frase_foglio'].' Le rate già chieste restano da versare come sempre.' : self::PROPOSTA;
+    }
+
     /** La cifra che ancora non c'è, nelle stampe: al posto di «non disponibile». */
     public const NON_CALCOLATO = 'non ancora calcolato';
 
@@ -142,6 +154,25 @@ final class ParoleDelConguaglio
         }
 
         return $giorni === null ? null : $quanti($giorni);
+    }
+
+    /** Come si leggono le cifre delle stampe: con le parole, non con il segno più o meno. */
+    public const VERSO = '«Da versare» è una cifra che la persona deve, «a credito» una cifra a suo favore.';
+
+    /** Il verso di una cifra del conguaglio: positiva da versare, negativa a credito, niente per zero e per una cifra che ancora non c'è. */
+    public static function verso(?int $centesimi): string
+    {
+        return match (true) {
+            $centesimi > 0 => 'da versare',
+            $centesimi < 0 => 'a credito',
+            default => '',
+        };
+    }
+
+    /** La cifra senza il segno, da scrivere dopo il suo verso: «€ 65,75», «€ 0,00», «non ancora calcolato». */
+    public static function senzaSegno(?int $centesimi): string
+    {
+        return $centesimi === null ? self::NON_CALCOLATO : '€ '.number_format(abs($centesimi) / 100, 2, ',', '.');
     }
 
     /** Una cifra con il suo verbo, per chi non legge i segni: «da versare € 410,00», «a credito € 65,75», «nessuna cifra». */

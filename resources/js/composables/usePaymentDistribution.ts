@@ -46,9 +46,9 @@ export function usePaymentDistribution() {
     
     const getBilancioFinale = (totaleDebito: number, importoTotale: number): BilancioFinale => {
         const differenza = totaleDebito - importoTotale;
-        if (differenza > 0.01) return { label: 'Residuo:', value: differenza, class: 'text-red-600 bg-red-50 border-red-200' };
-        else if (differenza < -0.01) return { label: 'Credito:', value: Math.abs(differenza), class: 'text-emerald-600 bg-emerald-50 border-emerald-200' };
-        else return { label: 'Saldo:', value: 0, class: 'text-gray-600 bg-gray-50 border-gray-200' };
+        if (differenza > 0.01) return { label: 'Residuo:', value: differenza, class: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-900/60' };
+        else if (differenza < -0.01) return { label: 'Credito:', value: Math.abs(differenza), class: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-900/60' };
+        else return { label: 'Saldo:', value: 0, class: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-slate-300 dark:bg-slate-800/40 dark:border-slate-700' };
     };
 
     const distributeGreedy = (rateList: Rata[], importoTotaleEuro: number) => {

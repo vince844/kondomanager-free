@@ -10,11 +10,14 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import DataTable from '@/components/gestionale/esercizi/DataTable.vue';
 import { getColumns, type StatoRendicontoBreve } from '@/components/gestionale/esercizi/columns';
+import type { GruppoDelleStampe } from '@/components/gestionale/esercizi/MenuStampeDellaChiusura.vue';
 import Alert from "@/components/Alert.vue";
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import EserciziGuide from '@/components/guides/EserciziGuide.vue';
-import { CalendarRange, ArrowRightLeft, CalendarPlus, Gavel } from 'lucide-vue-next';
+import { CalendarRange, ArrowRightLeft, CalendarPlus, Check, Gavel } from 'lucide-vue-next';
+import StradaDellaChiusura from '@/components/gestionale/esercizi/approvazione/StradaDellaChiusura.vue';
+import type { StradaDellaChiusura as StradaDellaChiusuraDati } from '@/lib/gestionale/esercizi/stradaDellaChiusura';
 import { giornoItaliano } from '@/lib/giorno';
 import { PULSANTE_CHIARO } from '@/lib/gestionale/esercizi/graficaNuova';
 import type { Flash } from '@/types/flash';
@@ -38,6 +41,14 @@ const props = defineProps<{
   apertura?: { etichetta: string; si_apre_dal: string; attiva: boolean; href: string } | null;
   /** Il riepilogo dell'apertura in PDF (decisione 1154): gli esercizi della pagina che lo hanno, con l'indirizzo per scaricarlo. */
   riepiloghi?: Record<number, string>;
+  /** La decisione 1309: per esercizio, la riga «Conguaglio portato nel 2027 il 15/04/2027». */
+  conguagli_portati?: Record<number, { frase: string }>;
+  /** Le stampe conservate con l'approvazione (decisione 1185): per esercizio, un gruppo per ogni approvazione, la più recente prima. */
+  stampe_chiusura?: Record<number, GruppoDelleStampe[]>;
+  /** La strada della chiusura (tappa 5): dove è arrivato l'esercizio da chiudere; null se non ce n'è uno. */
+  strada_chiusura?: StradaDellaChiusuraDati | null;
+  /** Subito dopo il clic di «Approva il 2026»: la riga verde. */
+  esercizio_approvato?: { esercizio_id: number; nome: string; anno: string; frase: string; rinviato: boolean } | null;
 }>()
 
 /** Il pulsante nero di 30 px della bozza approvata (decisione 1145), come nelle pagine della grafica nuova. */
@@ -45,7 +56,7 @@ const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center
 
 const { generatePath } = usePermission();
 
-const columns = computed(() => getColumns(props.condominio, props.stati_rendiconto ?? {}, props.sovrapposizioni ?? {}, props.riepiloghi ?? {}));
+const columns = computed(() => getColumns(props.condominio, props.stati_rendiconto ?? {}, props.sovrapposizioni ?? {}, props.riepiloghi ?? {}, props.conguagli_portati ?? {}, props.stampe_chiusura ?? {}));
 
 const page = usePage<{ flash: { message?: Flash; esercizio_aperto?: EsercizioAperto | null } }>();
 const flashMessage = computed(() => page.props.flash.message);
@@ -73,6 +84,13 @@ const headerBreadcrumbs = computed(() => [
 // non c'è, e la frase non dice un anno.
 const pulsanteDellaScheda = computed(() => (props.apertura ? `«Apri il ${props.apertura.etichetta}»` : 'il pulsante dell\'apertura'));
 
+/** L'anno del pulsante «Approva il 2026» della scheda: quello che finisce, un anno prima di quello che il pulsante apre. */
+const annoDaApprovare = computed(() => {
+  const etichetta = props.apertura?.etichetta ?? '';
+  // L'anno che si apre meno uno: «2027» → «2026», «2027/2028» → «2026/2027».
+  return etichetta.replace(/\d{4}/g, (a) => String(Number(a) - 1)) || props.strada_chiusura?.esercizio.anno || '…';
+});
+
 // Le tre schede in alto, brevi e della stessa altezza (decisione 1194 (1)): il resto è nella guida a cassetto.
 const pageGuides = computed(() => [
   {
@@ -89,7 +107,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Fine anno',
-    description: `Finito l'anno, ${pulsanteDellaScheda.value} apre il nuovo in cinque passi. Il vecchio resta terminato fino alla chiusura dell'esercizio.`,
+    description: `Finito l'anno, ${pulsanteDellaScheda.value} apre il nuovo in cinque passi. Il vecchio resta terminato finché l'assemblea non approva il rendiconto: poi «Approva il ${annoDaApprovare.value}».`,
     icon: CalendarPlus, // il calendario con il «più» del pulsante dell'apertura
     colorVariant: 'amber' as const
   }
@@ -119,9 +137,17 @@ const pageGuides = computed(() => [
         
       <div class="w-full">
         <section class="w-full">
-          <div v-if="flashMessage" class="py-3">
+          <!-- Dopo «Approva il …» la riga verde qui sotto dice già la stessa frase, e resta: la fascia che si chiude da sola la ripeteva. -->
+          <div v-if="flashMessage && flashMessage.message !== props.esercizio_approvato?.frase" class="py-3">
               <Alert :message="flashMessage.message" :type="flashMessage.type" />
           </div>
+          <!-- La riga verde dopo il clic di «Approva il 2026» (bozza 4 A). -->
+          <div v-if="props.esercizio_approvato" class="mb-3 flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-snug text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+            data-testid="riga-esercizio-approvato">
+            <Check class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span>{{ props.esercizio_approvato.frase }}</span>
+          </div>
+          <!-- La strada della chiusura, sopra la tabella (tappa 5): non c'è prima di «Apri». -->
+          <StradaDellaChiusura v-if="props.strada_chiusura" :strada="props.strada_chiusura" class="mb-3" data-testid="strada-sopra-la-tabella" />
           <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2">
             <!-- La dispensa dell'assemblea dall'agire entro sei mesi: per esercizio, e per alcune persone se la delibera lo dice. Un pulsante chiaro, a sinistra
                  (decisione 1194 (4)). -->

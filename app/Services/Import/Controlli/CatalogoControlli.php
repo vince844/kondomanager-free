@@ -272,6 +272,12 @@ final class CatalogoControlli
                 perche: 'Quale delle due cifre sia quella giusta, il saldo che c\'era già nell\'esercizio in corso o quello del file di un anno passato, '
                     .'lo decide chi conosce la posizione: il programma non sceglie fra due importi di una persona.',
             ),
+            'saldi.posto_gia_occupato' => new VoceCatalogo(
+                rotta: $saldi,
+                etichettaAzione: 'Vai ai saldi',
+                perche: 'Quale delle due cifre sia quella giusta, il saldo già in archivio o quello del file caricato di nuovo, lo decide chi conosce '
+                    .'la posizione: il programma non sceglie fra due importi di una persona.',
+            ),
             'capitoli.nell_anno_in_corso' => new VoceCatalogo(
                 rotta: $struttura,
                 etichettaAzione: 'Vai al piano dei conti',

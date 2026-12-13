@@ -68,7 +68,7 @@ class StatoPatrimonialeController extends Controller
             'esercizio' => $esercizio,
             'stato_rendiconto' => \App\Services\Gestionale\VersioniDelRendiconto::statoInTesta($esercizio),
             'esercizi' => $condominio->esercizi()->orderByDesc('data_inizio')->get(),
-            'pagina' => $this->pagina->costruisci($condominio, $esercizio),
+            'pagina' => $this->pagina->costruisci($condominio, $esercizio, conLaChiusura: true),
             // Gli altri debiti certi, che non sono fatture: li scrive l'amministratore nella nota sintetica, e qui stanno sotto la riga, fuori dal giornale.
             'debiti_certi' => \App\Services\Gestionale\NotaSinteticaDelRendiconto::contenuto($esercizio)['debiti_certi'],
         ]);
@@ -92,7 +92,7 @@ class StatoPatrimonialeController extends Controller
         }
         $parte = in_array($request->query('parte'), self::PARTI, true) ? $request->query('parte') : null;
 
-        $pagina = $this->pagina->costruisci($condominio, $esercizio);
+        $pagina = $this->pagina->costruisci($condominio, $esercizio, conLaChiusura: true);
         $fatture = in_array($parte, [null, 'situazione'], true) ? count($pagina['debiti']['fatture']) : 0;
         if ($fatture > self::fattureStampabiliCon(self::$limiteMemoria ?? ini_get('memory_limit'))) {
             return redirect()->route('admin.gestionale.esercizi.stato-patrimoniale.index', [$condominio->id, $esercizio->id])->with($this->flashError(

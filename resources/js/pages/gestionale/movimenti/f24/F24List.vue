@@ -209,7 +209,7 @@ const calcola = () => {
                 <template #actions>
                     <Button
                         variant="outline"
-                        class="h-9 gap-2 border-amber-200 bg-white font-medium text-amber-700 shadow-sm hover:bg-amber-50 hover:text-amber-800"
+                        class="h-9 gap-2 border-amber-200 dark:border-amber-900/60 bg-white dark:bg-slate-900 font-medium text-amber-700 dark:text-amber-300 shadow-sm hover:bg-amber-50 dark:hover:bg-amber-950/50 hover:text-amber-800"
                         @click="mostraGuida = true"
                     >
                         <BookOpen class="h-4 w-4" /> Guida
@@ -226,7 +226,7 @@ const calcola = () => {
                  il pulsante. -->
             <div v-if="daClassificare.length" class="rounded-xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-900/40 dark:bg-rose-950/20">
                 <div class="flex items-start gap-3">
-                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                     <div class="space-y-2 text-[13px] text-rose-800 dark:text-rose-300">
                         <p class="font-bold">
                             Non posso preparare l'F24: {{ daClassificare.length === 1 ? 'un fornitore non ha' : daClassificare.length + ' fornitori non hanno' }} la natura del percipiente.
@@ -258,7 +258,7 @@ const calcola = () => {
                 class="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30"
             >
                 <div class="flex items-start gap-3">
-                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div class="space-y-2 text-[13px] text-amber-900 dark:text-amber-200">
                         <p class="font-bold">Ritenuta già versata con un'altra delega</p>
                         <ul class="space-y-1">
@@ -283,41 +283,41 @@ const calcola = () => {
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                             <div
                                 class="border rounded-xl p-4 shadow-sm flex items-center gap-4"
-                                :class="riepilogo.scadute > 0 ? 'bg-rose-50 border-rose-200' : 'bg-white border-slate-200'"
+                                :class="riepilogo.scadute > 0 ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'"
                             >
-                                <div class="p-2.5 rounded-lg border" :class="riepilogo.scadute > 0 ? 'bg-white border-rose-200' : 'bg-slate-50 border-slate-100'">
-                                    <AlertTriangle class="w-5 h-5" :class="riepilogo.scadute > 0 ? 'text-rose-600' : 'text-slate-400'" />
+                                <div class="p-2.5 rounded-lg border" :class="riepilogo.scadute > 0 ? 'bg-white dark:bg-slate-900 border-rose-200 dark:border-rose-900/60' : 'bg-slate-50 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800'">
+                                    <AlertTriangle class="w-5 h-5" :class="riepilogo.scadute > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'" />
                                 </div>
                                 <div>
-                                    <p class="text-xs font-medium uppercase tracking-wider" :class="riepilogo.scadute > 0 ? 'text-rose-700' : 'text-slate-500'">
+                                    <p class="text-xs font-medium uppercase tracking-wider" :class="riepilogo.scadute > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'">
                                         Scadute
                                     </p>
-                                    <p class="text-2xl font-black" :class="riepilogo.scadute > 0 ? 'text-rose-700' : 'text-slate-900'">
+                                    <p class="text-2xl font-black" :class="riepilogo.scadute > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-900 dark:text-slate-100'">
                                         {{ riepilogo.scadute }}
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                                <div class="bg-amber-50 p-2.5 rounded-lg border border-amber-100">
-                                    <CalendarClock class="w-5 h-5 text-amber-600" />
+                            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                                <div class="bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-lg border border-amber-100 dark:border-amber-900/60">
+                                    <CalendarClock class="w-5 h-5 text-amber-600 dark:text-amber-400" />
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Da versare</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ euro(riepilogo.da_versare_cents) }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Da versare</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ euro(riepilogo.da_versare_cents) }}</p>
                                     <p v-if="riepilogo.prossima_scadenza" class="text-[11px] text-slate-400">
                                         prossima il {{ dataIt(riepilogo.prossima_scadenza) }}
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                                <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-100">
-                                    <CheckCircle2 class="w-5 h-5 text-emerald-600" />
+                            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                                <div class="bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-100 dark:border-emerald-900/60">
+                                    <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Versato</p>
-                                    <p class="text-2xl font-black text-slate-900">{{ euro(riepilogo.versato_cents) }}</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Versato</p>
+                                    <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ euro(riepilogo.versato_cents) }}</p>
                                     <!-- Coda 314: l'elenco mostra anche le versate dei vecchi esercizi, ma il totale è solo quello dell'esercizio corrente. -->
                                     <p v-if="esercizio" class="text-[11px] text-slate-400">
                                         dell'esercizio «{{ esercizio.nome }}»
@@ -351,7 +351,7 @@ const calcola = () => {
                                                 Aggiorna scadenze
                                                 <span
                                                     v-if="serveRicalcolo && !daClassificare.length"
-                                                    class="ml-2 rounded bg-white/25 px-1.5 py-0.5 text-[10px] font-black"
+                                                    class="ml-2 rounded bg-white/25 dark:bg-slate-900/25 px-1.5 py-0.5 text-[10px] font-black"
                                                 >{{ props.da_calcolare.numero }}</span>
                                             </Button>
                                           </span>

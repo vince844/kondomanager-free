@@ -29,7 +29,15 @@ const props = defineProps<{
     hasSpesePrivate: boolean;
     fondiRiserva: FondoRiserva[];
     isProcessing: boolean;
+    /**
+     * Decisione 1274 (1): la fattura ha anche una spesa urgente fuori preventivo (la riga «Fuori preventivo» con «Intervento d'urgenza», art. 1135 c.c.),
+     * in centesimi. Con quella le due strade restano, ma la finestra lo sa: «Lavori urgenti» è la consigliata (non già scelta) e dice che si ratifica
+     * tutta la fattura, «Spesa ordinaria» dice che la spesa urgente va comunque ratificata e solo la parte oltre il preventivo si approva con il rendiconto.
+     */
+    imprevistoUrgenteCents?: number;
 }>();
+
+const conImprevistoUrgente = computed(() => (props.imprevistoUrgenteCents ?? 0) > 0);
 
 // Voci con già-versato attivo: solo per queste il piano integrativo chiede meno dello sforo, perché il
 // motore toglie il già versato nella parte che il piano chiede della voce alzata alla spesa
@@ -38,12 +46,16 @@ const vociConGiaVersato = computed(() => props.vociInSforo.filter(v => v.giaVers
 
 const emit = defineEmits<{
     (e: 'update:show', value: boolean): void;
-    (e: 'confirm', payload: { strategia: 'conguaglio_fine_anno' | 'rata_integrativa' | 'fondo_riserva', fondoId: number | null, motivazione: string }): void;
+    (e: 'confirm', payload: { strada: StradaDelloSforo; strategia: 'conguaglio_fine_anno' | 'rata_integrativa' | 'fondo_riserva', fondoId: number | null, motivazione: string }): void;
 }>();
 
 // ---------------------------------------------------------------------------
 // Stato interno
 // ---------------------------------------------------------------------------
+// Coda 1014 (decisione 1264 (2)): lo sforo ha due strade, e nessuna è già scelta. Con i lavori urgenti (art. 1135 c.c.) la motivazione è obbligatoria e
+// l'assemblea ratifica; con la spesa ordinaria oltre il preventivo la nota è facoltativa e la spesa si approva con il rendiconto, senza compiti.
+type StradaDelloSforo = 'urgente' | 'rendiconto';
+const strada = ref<StradaDelloSforo | null>(null);
 const overrideStrategia = ref<'conguaglio_fine_anno' | 'rata_integrativa' | 'fondo_riserva'>('conguaglio_fine_anno');
 const overrideFondoId   = ref<number | null>(null);
 const overrideMotivazione = ref('');
@@ -58,9 +70,18 @@ const { fondiUtilizzabili } = useFondiRiserva(fondiRiservaRef);
 // Watchers
 // ---------------------------------------------------------------------------
 
+// Rilievo B1 dello scettico della tappa 2: strategia, fondo e testo sono dei lavori urgenti. Al cambio di strada si azzerano: il menu del fondo con
+// l'asterisco non resta a video sulla spesa ordinaria, e la nota «aumento ISTAT» non vale come motivazione dell'urgenza se si torna indietro.
+watch(strada, () => {
+    overrideStrategia.value = 'conguaglio_fine_anno';
+    overrideFondoId.value   = null;
+    overrideMotivazione.value = '';
+});
+
 // Reset dello stato quando la modale si apre
 watch(() => props.show, (isOpen) => {
     if (isOpen) {
+        strada.value = null;
         overrideStrategia.value = 'conguaglio_fine_anno';
         overrideFondoId.value   = null;
         overrideMotivazione.value = '';
@@ -78,11 +99,19 @@ watch(() => props.hasSpesePrivate, (newVal) => {
 // ---------------------------------------------------------------------------
 // Computed
 // ---------------------------------------------------------------------------
-const isValid = computed(() => {
-    if (overrideMotivazione.value.length < 10) return false;
-    if (overrideStrategia.value === 'fondo_riserva' && !overrideFondoId.value) return false;
-    return true;
+// Che cosa manca per registrare, a parole accanto a «Conferma e registra»: il corpo della finestra scorre, e il campo da riempire può stare sotto il bordo.
+const cheCosaManca = computed<string | null>(() => {
+    if (strada.value === null) return 'Scegli come si approva lo sforo.';
+    // La spesa ordinaria: la nota è facoltativa, la strategia è l'attesa del conguaglio (si approva con il rendiconto).
+    if (strada.value === 'rendiconto') return null;
+    const manca = [
+        ...(overrideStrategia.value === 'fondo_riserva' && !overrideFondoId.value ? ['scegli il fondo'] : []),
+        ...(overrideMotivazione.value.length < 10 ? ['scrivi la motivazione dell\'urgenza (almeno 10 caratteri)'] : []),
+    ];
+
+    return manca.length > 0 ? `Per registrare ${manca.join(' e ')}.` : null;
 });
+const isValid = computed(() => cheCosaManca.value === null);
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -91,7 +120,12 @@ const handleCancel  = () => emit('update:show', false);
 
 const handleConfirm = () => {
     if (!isValid.value) return;
+    if (strada.value === 'rendiconto') {
+        emit('confirm', { strada: 'rendiconto', strategia: 'conguaglio_fine_anno', fondoId: null, motivazione: overrideMotivazione.value.trim() });
+        return;
+    }
     emit('confirm', {
+        strada:      'urgente',
         strategia:   overrideStrategia.value,
         fondoId:     overrideStrategia.value === 'fondo_riserva' ? overrideFondoId.value : null,
         motivazione: overrideMotivazione.value,
@@ -102,34 +136,89 @@ const handleConfirm = () => {
 <template>
     <Teleport to="body">
         <div v-if="show" class="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200 dark:border-slate-800">
 
                 <!-- Header -->
-                <div class="bg-rose-50 dark:bg-rose-950/30 p-7 border-b border-rose-100 dark:border-rose-900/30 flex items-start gap-4">
+                <div class="bg-rose-50 dark:bg-rose-950/30 p-7 border-b border-rose-100 dark:border-rose-900/30 flex items-start gap-4 shrink-0">
                     <div class="bg-rose-100 dark:bg-rose-900/50 p-2.5 rounded-xl shrink-0">
                         <ShieldAlert class="w-6 h-6 text-rose-600 dark:text-rose-400" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <h3 class="font-black text-rose-900 dark:text-rose-100 text-lg">Sforamento budget rilevato</h3>
-                        <p class="text-xs text-rose-700/70 dark:text-rose-300/80 mt-1">
-                            Eccesso complessivo: <span class="font-black">{{ euro(sforoTotale) }}</span>
-                        </p>
-                        <!-- Dettaglio per voce: una fattura può toccare più capitoli, mostriamo
-                             ciascuno invece di nascondere il quadro dietro un unico numero. -->
-                        <ul v-if="vociInSforo.length > 1" class="mt-2 space-y-0.5">
-                            <li v-for="v in vociInSforo" :key="v.id"
-                                class="text-xs text-rose-700/80 dark:text-rose-200/80 flex items-center justify-between gap-3">
-                                <span class="truncate">{{ v.nome }}</span>
-                                <span class="font-bold shrink-0">{{ euro(v.sforoLordoCents) }}</span>
+                        <h3 class="font-black text-rose-900 dark:text-rose-100 text-lg">Spesa oltre il preventivo</h3>
+                        <!-- Sotto, la voce con la cifra; con più voci una riga per voce (decisione 1333). -->
+                        <ul class="mt-1 space-y-0.5" data-testid="voci-oltre-il-preventivo">
+                            <li v-for="v in vociInSforo" :key="v.id" class="text-xs text-rose-700/80 dark:text-rose-200/80">
+                                {{ v.nome }}: <span class="font-bold">{{ euro(v.sforoLordoCents) }}</span> in più del preventivo
                             </li>
                         </ul>
+                        <p v-if="vociInSforo.length === 0" class="text-xs text-rose-700/80 dark:text-rose-200/80 mt-1">
+                            <span class="font-bold">{{ euro(sforoTotale) }}</span> in più del preventivo
+                        </p>
                     </div>
                 </div>
 
-                <div class="p-7 space-y-6">
+                <!-- Il corpo scorre e i pulsanti restano in vista: con «Lavori urgenti» e «Fondo di riserva» la finestra è più alta di uno schermo da portatile. -->
+                <div class="p-7 space-y-6 overflow-y-auto flex-1 min-h-0" data-testid="corpo-dello-sforo">
 
-                    <!-- Strategia di rientro -->
-                    <div class="space-y-3">
+                    <!-- Coda 1014: le due strade dello sforo, a scheda; nessuna è già scelta -->
+                    <div class="space-y-3" data-testid="strada-dello-sforo">
+                        <h4 class="text-sm font-bold text-slate-600 dark:text-slate-300">Come si approva questo sforo? *</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <label class="flex flex-col p-5 rounded-xl border cursor-pointer transition-all relative h-full"
+                                :class="strada === 'rendiconto'
+                                    ? 'bg-blue-50 border-blue-400 dark:bg-blue-900/20 dark:border-blue-600 shadow-md ring-1 ring-blue-400'
+                                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'">
+                                <div class="flex items-start justify-between w-full mb-3">
+                                    <div class="font-black text-sm"
+                                        :class="strada === 'rendiconto' ? 'text-blue-800 dark:text-blue-200' : 'text-slate-700 dark:text-slate-200'">
+                                        Spesa ordinaria oltre il preventivo: si approva con il rendiconto
+                                    </div>
+                                    <input type="radio" v-model="strada" value="rendiconto"
+                                        class="w-4 h-4 mt-0.5 accent-neutral-950 dark:accent-white shrink-0" />
+                                </div>
+                                <p class="text-xs leading-relaxed flex-1"
+                                    :class="strada === 'rendiconto' ? 'text-blue-700/80 dark:text-blue-400/80' : 'text-slate-500 dark:text-slate-400'">
+                                    <template v-if="conImprevistoUrgente">
+                                        <span data-testid="frase-della-fattura-mista">
+                                            La spesa urgente fuori preventivo, {{ euro(imprevistoUrgenteCents ?? 0) }}, va comunque ratificata: nascono la convocazione e la ratifica.
+                                            I {{ euro(sforoTotale) }} oltre il preventivo si approvano con il rendiconto.
+                                        </span>
+                                    </template>
+                                    <template v-else>
+                                        Per un'utenza o una pulizia che costa più del previsto. La nota è facoltativa, la fattura si paga come ogni spesa ordinaria e non nasce nessun compito per l'assemblea.
+                                    </template>
+                                </p>
+                            </label>
+
+                            <label class="flex flex-col p-5 rounded-xl border cursor-pointer transition-all relative h-full"
+                                :class="strada === 'urgente'
+                                    ? 'bg-rose-50 border-rose-400 dark:bg-rose-900/20 dark:border-rose-600 shadow-md ring-1 ring-rose-400'
+                                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'">
+                                <div class="flex items-start justify-between w-full mb-3">
+                                    <div class="font-black text-sm"
+                                        :class="strada === 'urgente' ? 'text-rose-800 dark:text-rose-200' : 'text-slate-700 dark:text-slate-200'">
+                                        Lavori urgenti (art. 1135 c.c.)
+                                        <span v-if="conImprevistoUrgente" class="ml-1.5 inline-block align-middle text-xs font-semibold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900"
+                                            data-testid="strada-consigliata">Consigliata</span>
+                                    </div>
+                                    <input type="radio" v-model="strada" value="urgente"
+                                        class="w-4 h-4 mt-0.5 accent-neutral-950 dark:accent-white shrink-0" />
+                                </div>
+                                <p class="text-xs leading-relaxed flex-1"
+                                    :class="strada === 'urgente' ? 'text-rose-700/80 dark:text-rose-300/80' : 'text-slate-500 dark:text-slate-400'">
+                                    Scrivi la motivazione dell'urgenza. L'assemblea ratifica la spesa: nello scadenzario nascono la convocazione e la ratifica.
+                                    <template v-if="conImprevistoUrgente">
+                                        <span class="block mt-1.5" data-testid="urgente-ratifica-tutta">
+                                            Si ratifica tutta la fattura: {{ euro((imprevistoUrgenteCents ?? 0) + sforoTotale) }} oltre il preventivo.
+                                        </span>
+                                    </template>
+                                </p>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Strategia di rientro: solo con i lavori urgenti; la spesa ordinaria aspetta il conguaglio del rendiconto -->
+                    <div v-if="strada === 'urgente'" class="space-y-3">
                         <h4 class="text-sm font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
                             <TriangleAlert class="w-4 h-4 text-slate-500 dark:text-slate-400" /> Scegli la strategia di rientro *
                         </h4>
@@ -147,7 +236,7 @@ const handleConfirm = () => {
                                         1. Attesa conguaglio
                                     </div>
                                     <input type="radio" v-model="overrideStrategia" value="conguaglio_fine_anno"
-                                        class="w-4 h-4 mt-0.5 text-blue-600 dark:text-blue-400 border-slate-300 dark:border-slate-600 focus:ring-blue-600 shrink-0" />
+                                        class="w-4 h-4 mt-0.5 accent-neutral-950 dark:accent-white shrink-0" />
                                 </div>
                                 <p class="text-xs leading-relaxed flex-1"
                                     :class="overrideStrategia === 'conguaglio_fine_anno' ? 'text-blue-700/80 dark:text-blue-400/80' : 'text-slate-500 dark:text-slate-400'">
@@ -215,7 +304,7 @@ const handleConfirm = () => {
                         enter-active-class="transition-all duration-300 ease-out"
                         enter-from-class="opacity-0 -translate-y-4"
                         enter-to-class="opacity-100 translate-y-0">
-                        <div v-if="overrideStrategia === 'rata_integrativa' && vociConGiaVersato.length > 0"
+                        <div v-if="strada === 'urgente' && overrideStrategia === 'rata_integrativa' && vociConGiaVersato.length > 0"
                             class="bg-indigo-50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/40 rounded-xl p-4 space-y-2.5">
                             <div class="flex items-start gap-2.5">
                                 <Wallet class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
@@ -243,7 +332,7 @@ const handleConfirm = () => {
                     </Transition>
 
                     <!-- Citazione legale -->
-                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed italic border-l-4 border-rose-200 dark:border-rose-900 pl-4">
+                    <p v-if="strada === 'urgente'" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed italic border-l-4 border-rose-200 dark:border-rose-900 pl-4">
                         "L'amministratore non può ordinare lavori di manutenzione straordinaria, salvo carattere urgente..." — Art. 1135 c.c.
                     </p>
 
@@ -252,7 +341,7 @@ const handleConfirm = () => {
                         enter-active-class="transition-all duration-300 ease-out"
                         enter-from-class="opacity-0 -translate-y-4"
                         enter-to-class="opacity-100 translate-y-0">
-                        <div v-if="overrideStrategia === 'fondo_riserva'">
+                        <div v-if="strada === 'urgente' && overrideStrategia === 'fondo_riserva'">
                             <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
                                 Seleziona il fondo da utilizzare *
                             </Label>
@@ -292,8 +381,25 @@ const handleConfirm = () => {
                         </div>
                     </Transition>
 
-                    <!-- Motivazione -->
-                    <div>
+                    <!-- Motivazione dei lavori urgenti, oppure nota facoltativa della spesa ordinaria -->
+                    <div v-if="strada === 'rendiconto'">
+                        <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
+                            Nota (facoltativa)
+                        </Label>
+                        <textarea
+                            v-model="overrideMotivazione"
+                            rows="2"
+                            data-testid="nota-sforo-ordinario"
+                            class="w-full border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm bg-slate-50 dark:bg-slate-800 outline-none resize-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all"
+                            placeholder="Es: aumento ISTAT del contratto di pulizia" />
+                        <p v-if="conImprevistoUrgente" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            La nota è della parte oltre il preventivo, che si approva con il rendiconto.
+                        </p>
+                        <p v-else class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            Lo sforo si approva con il rendiconto: non serve convocare un'assemblea per ratificarlo.
+                        </p>
+                    </div>
+                    <div v-else-if="strada === 'urgente'">
                         <Label class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
                             Motivazione dell'urgenza *
                         </Label>
@@ -309,19 +415,20 @@ const handleConfirm = () => {
                             </span>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Azioni -->
-                    <div class="flex gap-3">
-                        <Button variant="outline" class="flex-1 h-11 rounded-xl font-bold" @click="handleCancel">
-                            Annulla
-                        </Button>
-                        <Button
-                            class="flex-1 h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black disabled:opacity-50"
-                            :disabled="!isValid || isProcessing"
-                            @click="handleConfirm">
-                            {{ isProcessing ? 'Registrazione in corso...' : 'Conferma e registra' }}
-                        </Button>
-                    </div>
+                <!-- Azioni -->
+                <div class="px-7 py-5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-3 shrink-0" data-testid="azioni-dello-sforo">
+                    <p v-if="cheCosaManca" class="w-full text-xs text-slate-500 dark:text-slate-400" data-testid="che-cosa-manca">{{ cheCosaManca }}</p>
+                    <Button variant="outline" class="flex-1 h-[30px] rounded-xl text-xs font-bold" @click="handleCancel">
+                        Annulla
+                    </Button>
+                    <Button
+                        class="flex-1 h-[30px] rounded-xl text-xs bg-rose-600 hover:bg-rose-700 text-white font-black disabled:opacity-50"
+                        :disabled="!isValid || isProcessing"
+                        @click="handleConfirm">
+                        {{ isProcessing ? 'Registrazione in corso...' : 'Conferma e registra' }}
+                    </Button>
                 </div>
             </div>
         </div>

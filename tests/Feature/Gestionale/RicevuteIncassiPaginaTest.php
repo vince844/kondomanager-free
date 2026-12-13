@@ -89,7 +89,9 @@ test('i filtri: periodo del versamento, gestione, cassa, email, importo sopra o 
 
     $straordinaria = Gestione::create(['condominio_id' => $s->condominio->id, 'nome' => 'Tetto', 'tipo' => 'straordinaria', 'data_inizio' => '2026-01-01']);
     $marzo->update(['gestione_id' => $straordinaria->id]);
-    expect(idsDellaPagina(paginaRicevute($this, $s, $tutte + ['gestione_id' => $straordinaria->id])))->toBe([$marzo->id]);
+    // Il filtro guarda la gestione delle rate che l'incasso paga: l'intestazione cambiata non sposta un incasso che paga rate dell'ordinaria.
+    expect(idsDellaPagina(paginaRicevute($this, $s, $tutte + ['gestione_id' => $straordinaria->id])))->toBe([])
+        ->and(idsDellaPagina(paginaRicevute($this, $s, $tutte + ['gestione_id' => $s->gestione->id])))->toContain($marzo->id);
 });
 
 test('il filtro sulle persone ne prende una, alcune o tutte, e conta anche chi ha versato per conto di altri', function () {

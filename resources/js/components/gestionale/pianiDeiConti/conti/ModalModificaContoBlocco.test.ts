@@ -158,3 +158,21 @@ describe('l\'errore del tipo', () => {
         expect(testo()).toContain('Modifica inibita: l\'importo, il padre, il tipo, la tabella e le percentuali della voce non si cambiano');
     });
 });
+
+describe('«La voce sale» (Coda 962, decisione 1351)', () => {
+    test('la voce che il piano tiene con la sua cifra lascia scrivere l\'importo, e dice che non scende sotto quanto chiedono le rate; il resto resta fermo', async () => {
+        await monta({ ...voce, blocco: { piani: [{ id: 9, nome: 'Preventivo B' }], frase: 'Il padre, il tipo, la tabella e le percentuali della voce non si cambiano', importo_sale_da: 12000 } });
+
+        expect(campo('input#importo').disabled).toBe(false);
+        expect(testo()).toContain('Il preventivo può salire: il piano resta com\'è e le sue rate non cambiano. Sotto');
+        expect(testo()).toContain('120,00');
+        expect(testo()).toContain('quanto chiedono le rate, non scende.');
+    });
+
+    test('controprova: senza «importo_sale_da» l\'importo resta fermo e non c\'è la nota', async () => {
+        await monta({ ...voce, blocco: { piani: [{ id: 9, nome: 'Preventivo B' }], frase: FRASE } });
+
+        expect(campo('input#importo').disabled).toBe(true);
+        expect(testo()).not.toContain('Il preventivo può salire');
+    });
+});

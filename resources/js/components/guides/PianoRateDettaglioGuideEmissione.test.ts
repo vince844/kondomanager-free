@@ -27,7 +27,7 @@ describe('PianoRateDettaglioGuide — la scheda «Emissione»', () => {
         expect(t).toContain('Premi «Emetti» e scegli la data di registrazione, la causale (facoltativa: senza, il programma usa una dicitura standard) e se mostrarle subito ai condòmini.');
     });
 
-    test('che cosa va a giornale e che cosa no; fuori dal giornale solo i tre casi con «No», e l\'esito dice perché', () => {
+    test('che cosa va a giornale e che cosa no; fuori dal giornale i casi con «No», anche la quota riportata dalla chiusura, e l\'esito dice perché', () => {
         const t = testo();
 
         expect(t).toContain('Rata di soli creditiPer ogni quota a credito: la spesa della rata in dare e il credito riportato che la paga in avere, a nome del condòmino.');
@@ -35,7 +35,20 @@ describe('PianoRateDettaglioGuide — la scheda «Emissione»', () => {
         expect(t).toContain('Rata vuota, o con il credito già usato o rimborsato per interoNon ha niente da portare.');
         expect(t).toContain('Solo quote a credito o a zero senza il dettaglio del calcoloPiani di prima della 1.8.0: vedi sotto.');
         expect(t).toContain('Rata «emessa» senza scrittureL\'ha presa così un passaggio registrato con una versione di prima.');
-        expect(t).toContain('Non vanno a giornale solo le rate dei tre casi con «No», e l\'esito dell\'emissione dice perché.');
+        // La chiusura della 1.13.0-beta.3: una quota riportata non va a giornale (`EmissioneRateController::fraseQuoteRiportate`).
+        expect(t).toContain('Quota riportata dalla chiusura dell\'esercizioIl suo importo è già nel conguaglio o nel saldo del nuovo esercizio. Una rata fatta solo di quote riportate non si emette e resta com\'è.');
+        expect(t).toContain('Non vanno a giornale le rate e le quote dei casi con «No», e l\'esito dell\'emissione dice perché.');
+    });
+
+    test('l\'acconto scalato all\'emissione: che cosa mostra, spuntato di serie, che cosa scrive, come si annulla', () => {
+        const t = testo();
+
+        // prova: resources/js/lib/gestionale/pianiRate/accontiDaScalare.ts «export function spuntateDiSerie»
+        expect(t).toContain('Di serie è spuntato: chi ha versato in anticipo si aspetta di trovarlo scalato.');
+        expect(t).toContain('Che cosa scrive: una compensazione con la data dell\'emissione. Rossi ha € 120,00 di acconto e la rata chiede € 400,00: restano € 280,00 da pagare.');
+        // prova: app/Http/Controllers/Gestionale/PianiRate/EmissioneRateController.php «$soloScali»
+        expect(t).toContain('Come si annulla: annullando l\'emissione; lo scalo non la blocca, e l\'acconto torna alla persona.');
+        expect(t).toContain('Una rata con una quota riportata dalla chiusura dell\'esercizio non si annulla: si annulla prima l\'approvazione dell\'esercizio.');
     });
 
     test('una rata emessa, anche di soli crediti, ferma il ricalcolo: si storna e si annulla l\'emissione', () => {

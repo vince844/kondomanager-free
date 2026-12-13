@@ -54,7 +54,7 @@ final class PosizioniDeiCondomini
     private const TIPI_LETTERA = ['promemoria' => 'promemoria', 'sollecito' => 'sollecito', 'diffida' => 'diffida', 'messa_in_mora' => 'messa in mora'];
 
     /** Le colonne del § 9 che si sommano nel totale, nell'ordine della pagina. */
-    public const COLONNE_POSIZIONI = ['ordinarie', 'straordinarie', 'precedenti', 'successivi', 'non_emesse', 'crediti'];
+    public const COLONNE_POSIZIONI = ['ordinarie', 'straordinarie', 'precedenti', 'conguagli', 'successivi', 'non_emesse', 'crediti'];
 
     public function __construct(
         private readonly LetturaDebiti $lettura,
@@ -139,6 +139,15 @@ final class PosizioniDeiCondomini
             }
         }
 
+        // Il conguaglio che la chiusura di un altro esercizio ha approvato e che non è ancora in una rata: la lettura per persona non lo ha, e fra i crediti verso
+        // i condòmini c'è. Dopo l'emissione della rata che lo prende sta in quella rata.
+        foreach ($this->lettura->conguagliSenzaRata((int) $condominio->id, $alla, (int) $esercizio->id) as $k => $importo) {
+            [$persona, $immobile] = array_map('intval', explode('|', $k));
+            $k = $persona.'|'.($immobile ?: '');
+            $righe[$k] ??= ['anagrafica_id' => $persona, 'immobile_id' => $immobile ?: null] + array_fill_keys([...self::COLONNE_POSIZIONI, 'anticipi'], 0) + ['pregresso_nella_rata' => false];
+            $righe[$k]['conguagli'] += $importo;
+        }
+
         // Una riga nasce solo da una chiave della lettura, che ha sempre un saldo diverso da zero: le posizioni a zero non ci sono.
         foreach ($righe as $k => $r) {
             // Il totale prima degli anticipi, che non ne fanno parte.
@@ -155,11 +164,15 @@ final class PosizioniDeiCondomini
                 $totali[$c] += $r[$c];
             }
         }
-        $foto = $this->statoPatrimoniale->calcola($condominio, allaData: $alla);
+        $foto = $this->statoPatrimoniale->calcola($condominio, allaData: $alla, senzaLaChiusuraDi: (int) $esercizio->id);
         $saldo = fn (string $ruolo) => (int) collect([...$foto['attivo']['voci'], ...$foto['passivo']['voci']])->where('ruolo', $ruolo)->sum('saldo');
         $crediti = $saldo('crediti_condomini');
-        $anticipate = $this->lettura->senzaPersona((int) $condominio->id, $alla)['totale'];
+        $anticipate = $this->lettura->senzaPersona((int) $condominio->id, $alla, (int) $esercizio->id)['totale'];
         $contoAnticipi = $saldo('anticipi_condomini');
+        // I conguagli approvati a credito non sono fra i crediti verso i condòmini: stanno su «Riporti da esercizi precedenti» finché un piano rate non li scala.
+        // Senza dirlo, chi ha un conguaglio a debito su una gestione e uno a credito su un'altra si legge solo come debitore.
+        $aCredito = -(int) DB::table('saldi')->where('condominio_id', $condominio->id)->where('esercizio_id', $esercizio->id)->whereNotNull('chiusura_id')
+            ->whereNull('piano_rate_id')->where('saldo_iniziale', '<', 0)->sum('saldo_iniziale');
 
         return [
             'esercizio' => ['id' => (int) $esercizio->id, 'nome' => $esercizio->nome, 'dal' => $inizio, 'al' => $esercizio->data_fine->format('Y-m-d')],
@@ -168,8 +181,9 @@ final class PosizioniDeiCondomini
             'righe' => $righe,
             'rate_non_pagate' => $rateNonPagate,
             'totali' => $totali,
-            'mostra' => ['successivi' => $totali['successivi'] !== 0, 'non_emesse' => $totali['non_emesse'] !== 0, 'anticipi' => $totali['anticipi'] !== 0],
+            'mostra' => ['conguagli' => array_filter(array_column($righe, 'conguagli')) !== [], 'successivi' => $totali['successivi'] !== 0, 'non_emesse' => $totali['non_emesse'] !== 0, 'anticipi' => $totali['anticipi'] !== 0],
             'riga_crediti' => ['crediti' => $crediti, 'posizioni' => $totali['totale'], 'spese_anticipate' => $anticipate, 'differenza' => $crediti - $totali['totale'] - $anticipate],
+            'conguagli_a_credito' => $aCredito,
             'riga_anticipi' => ['anticipi' => -$totali['anticipi'], 'conto' => $contoAnticipi, 'differenza' => $contoAnticipi + $totali['anticipi']],
             'avvertenze' => [
                 'data' => self::fraseData($alla, $finito),

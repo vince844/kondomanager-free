@@ -62,6 +62,8 @@ export function testoCausa(causa: string): string {
         scadenza: 'dalla scadenza',
         versamento: 'dopo un versamento',
         storno: 'dopo un versamento tornato indietro',
+        // La parte della rata che la chiusura dell'esercizio ha portato nel saldo del nuovo (1.13.0-beta.3): da lì in poi gli interessi su di lei si fermano.
+        riporto: 'una parte della rata è passata nel saldo del nuovo esercizio',
         credito: 'un credito o un anticipo copre una parte',
         anno: 'anno nuovo, tasso dell\'anno',
         regola: 'regola nuova del condominio',

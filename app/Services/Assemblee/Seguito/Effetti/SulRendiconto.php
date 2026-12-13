@@ -57,7 +57,8 @@ final class SulRendiconto implements Effetto
         if ($versione->stato !== RendicontoVersione::PRESENTATA && ! $giaDiQuesta) {
             $perche = $versione->stato === RendicontoVersione::APPROVATA ? 'La versione ' . $versione->numero . ' è già approvata'
                 . ($versione->data_delibera !== null ? ' dal ' . $versione->data_delibera->format('d/m/Y') : '') . '.'
-                : 'La versione ' . $versione->numero . ' non è presentata: si approva una versione presentata.';
+                : ($versione->stato === RendicontoVersione::ANNULLATA ? 'L\'approvazione della versione ' . $versione->numero . ' è stata annullata: si approva una versione fermata dopo.'
+                    : 'La versione ' . $versione->numero . ' non è presentata: si approva una versione presentata.');
 
             return [RigaDelSeguito::senzaSpunta($c, 'fuori', 'rendiconto', $titolo, $perche, $perche, $versione, false, [], RuoloCollegamento::APPROVAZIONE->value)];
         }
@@ -88,6 +89,10 @@ final class SulRendiconto implements Effetto
         }
         if ($versione->stato !== RendicontoVersione::PRESENTATA) {
             throw ValidationException::withMessages(['riga' => 'La versione ' . $versione->numero . ' non è presentata: si approva una versione presentata.']);
+        }
+        // Con il conguaglio già nel nuovo esercizio un'altra approvazione si rifiuta: prima «Annulla l'approvazione» (tappa 4a).
+        if (($frase = VersioniDelRendiconto::fraseDelRiportoGiaScritto((int) $versione->esercizio_id)) !== null) {
+            throw ValidationException::withMessages(['riga' => $frase]);
         }
         $riparto = $this->ripartoApprovato($c);
         app(VersioniDelRendiconto::class)->approva($versione, ['data_delibera' => (string) $c->delibera->deliberata_il?->format('Y-m-d'),

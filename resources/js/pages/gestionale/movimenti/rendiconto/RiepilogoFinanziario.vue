@@ -93,7 +93,7 @@ interface Riepilogo {
         quote: RigaQuote[];
         totale_spese: Record<string, number | null>;
         totale_entrate?: Record<string, number | null>;
-        cumulato_opera: { dal: string | null; consuntivo: number } | null;
+        cumulato_opera: { dal: string | null; consuntivo: number; di?: 'stagione' } | null;
         /** Il versato dai condòmini per interessi e spese, per voce: non è un'entrata da terzi, e riduce le spese da dividere. */
         versato_accessori?: Array<{ voce_id: number; nome: string; importo: number }>;
         totale_versato_accessori?: number;
@@ -172,29 +172,19 @@ const headerBreadcrumbs = computed(() => [
     { title: 'Gestionale', href: generatePath('gestionale/:condominio', { condominio: props.condominio.id }) },
     { title: 'Movimenti' },
     { title: 'Rendiconto' },
-    { title: 'Riepilogo finanziario' },
+    { title: 'Riepilogo' },
 ]);
 
 const pageGuides = [
-    {
-        title: 'Per competenza',
-        description: 'Le spese dell\'esercizio, pagate o no, per capitolo: il consuntivo è quello del giornale, il pagato e il da pagare sono alla data scritta in testa. Le entrate da terzi riducono le spese, come il piano riduce già le quote.',
-        icon: BookOpenCheck,
-        colorVariant: 'blue' as const,
-    },
-    {
-        title: 'Il preventivo e il deliberato',
-        description: 'Il deliberato con le rate è quanto i piani approvati dell\'esercizio chiedono per la voce. Il preventivo è l\'importo della voce finché la gestione non passa all\'esercizio dopo: da lì la voce porta di solito il nuovo preventivo, e la colonna rimanda al verbale dell\'assemblea.',
-        icon: Scale,
-        colorVariant: 'emerald' as const,
-    },
-    {
-        title: 'Le spese di una sola unità',
-        description: 'Una fattura con un\'unità non è un\'uscita di una voce: è un credito verso quell\'unità. Quelle chieste con le rate sono in una riga loro, dopo il totale delle spese, dentro le quote deliberate; quelle non ancora chieste sono nella scheda «Conguaglio».',
-        icon: Home,
-        colorVariant: 'amber' as const,
-    },
+    { title: 'Per competenza', description: 'Le spese dell\'esercizio, pagate o no, per capitolo. Le entrate da terzi le riducono.', icon: BookOpenCheck, colorVariant: 'blue' as const },
+    { title: 'Il preventivo e il deliberato', description: 'Il preventivo è l\'importo della voce; il deliberato è quanto chiedono i piani rate approvati.', icon: Scale, colorVariant: 'emerald' as const },
+    { title: 'Le spese di una sola unità', description: 'Sono un credito verso quell\'unità, non un\'uscita di una voce.', icon: Home, colorVariant: 'amber' as const },
 ];
+
+/** I riquadri delle tabelle, come nelle altre schede: la riga del titolo, e le celle con lo stesso margine del titolo. */
+const RIQUADRO = 'rounded-md border bg-white dark:bg-slate-900';
+const TESTA = 'border-b bg-gray-50/50 px-4 py-3 dark:bg-slate-800/30';
+const TABELLA = 'w-full text-sm [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4 [&_tbody_tr:last-child]:border-b-0';
 </script>
 
 <template>
@@ -208,6 +198,9 @@ const pageGuides = [
                 page-title="Riepilogo finanziario"
                 :page-subtitle="`${r.esercizio.nome}: per competenza, ${r.avvertenze.data}.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -217,7 +210,7 @@ const pageGuides = [
                 <template #actions>
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 gap-2"><Printer class="w-4 h-4" /> Stampa <ChevronDown class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" /></Button>
+                            <Button variant="outline" class="h-8 px-3 gap-2 rounded-lg text-xs shadow-sm"><Printer class="w-3.5 h-3.5" /> Stampa <ChevronDown class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" class="w-72">
                             <DropdownMenuItem class="flex-col items-start gap-0.5 py-2" data-test="stampa" @click="stampa(false)">
@@ -239,18 +232,21 @@ const pageGuides = [
                         <RendicontoSchede :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id" attiva="riepilogo" />
 
                         <p class="text-[12px] text-slate-500 dark:text-slate-400 mb-4" data-test="come-leggere">
-                            Gli importi sono per competenza: le spese di questo esercizio, pagate o no. {{ r.avvertenze.pagato_diviso }}
-                            {{ r.avvertenze.perimetro_da_pagare }}
-                            <template v-if="r.avvertenze.anno_prima">La colonna «Anno prima» è vuota: {{ r.avvertenze.anno_prima }}.</template>
+                            Per competenza: le spese di questo esercizio, pagate o no.
+                            <template v-if="r.avvertenze.anno_prima">La colonna «Anno prima» è vuota: {{ r.avvertenze.anno_prima }}.</template>{{ ' ' }}
+                            <button type="button" class="font-semibold underline underline-offset-2" data-test="come-si-legge" @click="mostraGuida = true">Come si legge</button>
                         </p>
 
-                        <div v-for="b in r.blocchi" :key="b.gestione.id" class="mb-8" :data-gestione="b.gestione.id">
-                            <h2 class="text-base font-semibold text-slate-800 dark:text-slate-200 mb-2">{{ b.gestione.nome }}</h2>
-                            <p v-if="b.cumulato_opera" class="text-[12px] text-slate-500 dark:text-slate-400 mb-2">
-                                Cumulato dell'opera<template v-if="b.cumulato_opera.dal"> dal {{ formatData(b.cumulato_opera.dal) }}</template>: {{ euro(b.cumulato_opera.consuntivo) }}.
+                        <div v-for="b in r.blocchi" :key="b.gestione.id" class="mb-6" :class="RIQUADRO" :data-gestione="b.gestione.id">
+                            <div :class="TESTA">
+                            <h2 class="text-base font-semibold text-slate-800 dark:text-slate-200">{{ b.gestione.nome }}</h2>
+                            <p v-if="b.cumulato_opera" class="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
+                                Cumulato {{ b.cumulato_opera.di === 'stagione' ? 'della stagione' : 'dell\'opera' }}<template v-if="b.cumulato_opera.dal"> dal {{ formatData(b.cumulato_opera.dal) }}</template>: {{ euro(b.cumulato_opera.consuntivo) }}.
                             </p>
+                            </div>
 
-                            <table class="w-full text-sm" data-test="spese">
+                            <div class="overflow-x-auto">
+                            <table class="min-w-[860px]" :class="TABELLA" data-test="spese">
                                 <thead>
                                     <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         <th class="text-left py-2">Spese</th>
@@ -290,7 +286,7 @@ const pageGuides = [
                                         <template v-if="aperte[c.voce_id]">
                                             <template v-for="v in c.voci ?? []" :key="(v.proprio ? 'p' : 'v') + v.voce_id">
                                             <tr class="border-b border-slate-50 dark:border-slate-800 text-[13px]" :data-voce="v.proprio ? undefined : v.voce_id" :data-proprio="v.proprio ? c.voce_id : undefined">
-                                                <td class="py-1.5 pl-6 text-slate-600 dark:text-slate-400" :class="v.proprio ? 'italic' : ''">{{ v.nome }}</td>
+                                                <td class="py-1.5 !pl-9 text-slate-600 dark:text-slate-400" :class="v.proprio ? 'italic' : ''">{{ v.nome }}</td>
                                                 <td class="py-1.5 text-right tabular-nums">{{ v.preventivo_stato === 'conservato' ? importo(v.preventivo) : perche(v.preventivo_stato) }}</td>
                                                 <td class="py-1.5 text-right tabular-nums">{{ cellaDeliberato(v) }}</td>
                                                 <td class="py-1.5 text-right tabular-nums">{{ importo(v.consuntivo) }}</td>
@@ -300,7 +296,7 @@ const pageGuides = [
                                                 <td class="py-1.5 text-right tabular-nums">{{ importo(v.da_pagare) }}</td>
                                             </tr>
                                             <tr v-for="(d, i) in v.dettaglio ?? []" :key="'vd' + v.voce_id + '-' + i" class="border-b border-slate-50 dark:border-slate-800 text-[12px] text-slate-600 dark:text-slate-400" data-test="dettaglio">
-                                                <td class="py-1.5 pl-10" colspan="3">{{ formatData(d.data) }} · {{ d.numero ?? '' }}<template v-if="d.fornitore"> · {{ d.fornitore }}</template><template v-if="d.descrizione"> · {{ d.descrizione }}</template></td>
+                                                <td class="py-1.5 !pl-14" colspan="3">{{ formatData(d.data) }} · {{ d.numero ?? '' }}<template v-if="d.fornitore"> · {{ d.fornitore }}</template><template v-if="d.descrizione"> · {{ d.descrizione }}</template></td>
                                                 <td class="py-1.5 text-right tabular-nums">{{ euro(d.consuntivo) }}</td>
                                                 <td></td>
                                                 <td></td>
@@ -309,7 +305,7 @@ const pageGuides = [
                                             </tr>
                                             </template>
                                             <tr v-for="(d, i) in c.dettaglio ?? []" :key="'d' + i" class="border-b border-slate-50 dark:border-slate-800 text-[12px] text-slate-600 dark:text-slate-400" data-test="dettaglio">
-                                                <td class="py-1.5 pl-6" colspan="3">{{ formatData(d.data) }} · {{ d.numero ?? '' }}<template v-if="d.fornitore"> · {{ d.fornitore }}</template><template v-if="d.descrizione"> · {{ d.descrizione }}</template></td>
+                                                <td class="py-1.5 !pl-9" colspan="3">{{ formatData(d.data) }} · {{ d.numero ?? '' }}<template v-if="d.fornitore"> · {{ d.fornitore }}</template><template v-if="d.descrizione"> · {{ d.descrizione }}</template></td>
                                                 <td class="py-1.5 text-right tabular-nums">{{ euro(d.consuntivo) }}</td>
                                                 <td></td>
                                                 <td></td>
@@ -320,16 +316,18 @@ const pageGuides = [
                                     </template>
                                 </tbody>
                             </table>
+                            </div>
 
                             <!-- Le spese per singole unità chieste con le rate: dopo il totale delle spese, che non le conta, con le quote deliberate. -->
-                            <p v-if="b.spese_personali" class="text-[12px] text-slate-600 dark:text-slate-400 mt-2" data-test="spese-personali">
+                            <p v-if="b.spese_personali" class="border-t px-4 py-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="spese-personali">
                                 Deliberato con le rate: totale delle spese {{ euro(b.totale_spese.deliberato ?? 0) }}<template v-if="b.totale_entrate?.deliberato"> − entrate da terzi {{ euro(b.totale_entrate.deliberato) }}</template>
                                 + <Link :href="hrefFattureConUnita" class="underline decoration-dotted underline-offset-4">spese personali chieste con le rate</Link> {{ euro(b.spese_personali) }}
                                 = quote deliberate {{ b.quote[0]?.deliberate === null || b.quote[0]?.deliberate === undefined ? 'non disponibile' : euro(b.quote[0].deliberate) }}.
                                 <span class="text-slate-500 dark:text-slate-400">Sono spese di una sola unità: non stanno in nessuna voce.</span>
                             </p>
 
-                            <table v-if="b.entrate.length" class="w-full text-sm mt-4" data-test="entrate">
+                            <div v-if="b.entrate.length" class="overflow-x-auto border-t">
+                            <table class="min-w-[560px]" :class="TABELLA" data-test="entrate">
                                 <thead>
                                     <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         <th class="text-left py-2">Entrate da terzi</th>
@@ -350,7 +348,7 @@ const pageGuides = [
                                         <td class="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{{ importo(e.anno_prima) }}</td>
                                     </tr>
                                     <tr v-if="e.consuntivo" class="border-b border-slate-50 dark:border-slate-800 text-[12px] text-slate-600 dark:text-slate-400" :data-spese-entrata="e.voce_id">
-                                        <td class="py-1.5 pl-6" colspan="4">
+                                        <td class="py-1.5 !pl-9" colspan="4">
                                             Spese scritte sulla voce di entrata: {{ euro(e.consuntivo) }}, pagate {{ euro(e.pagato ?? 0) }}, da pagare {{ euro(e.da_pagare ?? 0) }}
                                             <template v-for="(d, i) in e.dettaglio ?? []" :key="'ed' + i"> · {{ d.numero ?? '' }}<template v-if="d.fornitore"> ({{ d.fornitore }})</template></template>
                                         </td>
@@ -358,15 +356,17 @@ const pageGuides = [
                                     </template>
                                 </tbody>
                             </table>
+                            </div>
 
                             <!-- Gli interessi e le spese versati dai condòmini: sulla loro voce, fuori dalle entrate da terzi. -->
-                            <p v-if="(b.versato_accessori ?? []).length" class="text-[12px] text-slate-600 dark:text-slate-400 mt-2" data-test="versato-accessori">
+                            <p v-if="(b.versato_accessori ?? []).length" class="border-t px-4 py-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="versato-accessori">
                                 Interessi e spese versati dai condòmini: {{ euro(b.totale_versato_accessori ?? 0) }}
                                 ({{ (b.versato_accessori ?? []).map((v) => `${v.nome} ${euro(v.importo)}`).join(', ') }}).
                                 <span class="text-slate-500 dark:text-slate-400">Non sono entrate da terzi: addebitati a singole persone, sono del condominio da quando sono versati e riducono le spese da dividere.</span>
                             </p>
 
-                            <table v-if="b.quote.length" class="w-full text-sm mt-4" data-test="quote">
+                            <div v-if="b.quote.length" class="overflow-x-auto border-t">
+                            <table class="min-w-[760px]" :class="TABELLA" data-test="quote">
                                 <thead>
                                     <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         <th class="text-left py-2">Quote dei condòmini</th>
@@ -393,6 +393,7 @@ const pageGuides = [
                                     </tr>
                                 </tbody>
                             </table>
+                            </div>
                         </div>
 
                         <p v-if="r.avvertenze.deliberato" class="text-[12px] text-slate-500 dark:text-slate-400" :class="(r.avvertenze.deliberato_piani ?? []).length > 0 ? 'mb-1' : 'mb-6'" data-test="deliberato-non-disponibile">{{ r.avvertenze.deliberato }}</p>
@@ -402,9 +403,10 @@ const pageGuides = [
                         <p v-if="r.avvertenze.deliberato_ricostruito" class="text-[12px] text-slate-500 dark:text-slate-400 mb-2" data-test="deliberato-ricostruito">{{ r.avvertenze.deliberato_ricostruito }}</p>
                         <p v-if="r.avvertenze.deliberato_diviso" class="text-[12px] text-slate-500 dark:text-slate-400 mb-6" data-test="deliberato-diviso">{{ r.avvertenze.deliberato_diviso }}</p>
 
-                        <section class="mb-6" data-test="fuori-capitoli">
-                            <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Fuori dai capitoli</h3>
-                            <table class="w-full text-sm">
+                        <section class="mb-6" :class="RIQUADRO" data-test="fuori-capitoli">
+                            <div :class="TESTA"><h2 class="text-base font-semibold text-slate-800 dark:text-slate-200">Fuori dai capitoli</h2></div>
+                            <div class="overflow-x-auto">
+                            <table class="min-w-[560px]" :class="TABELLA">
                                 <thead>
                                     <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                         <th class="text-left py-2"></th>
@@ -440,12 +442,13 @@ const pageGuides = [
                                     </tr>
                                 </tbody>
                             </table>
-                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2" data-test="pregresse">
+                            </div>
+                            <p class="border-t px-4 py-2 text-[11px] text-slate-500 dark:text-slate-400" data-test="pregresse">
                                 Le fatture di un anno passato registrate come pregresse non sono costi di questo esercizio e non compaiono qui, tranne la parte non coperta dai saldi iniziali, se c'è: quella è un costo di questo esercizio, e sta fra le spese.
                             </p>
                         </section>
 
-                        <section class="rounded-lg border border-slate-200 dark:border-slate-800 p-4 text-sm space-y-1" data-test="risultato">
+                        <section class="p-4 text-sm space-y-1" :class="RIQUADRO" data-test="risultato">
                             <div class="font-semibold text-slate-800 dark:text-slate-200">
                                 Risultato: quote registrate in questo esercizio {{ euro(r.risultato.quote_emesse) }}<template v-if="r.risultato.rettifica_esercizi_precedenti">{{ ` ${r.risultato.rettifica_esercizi_precedenti < 0 ? '−' : '+'} rettifica di esercizi precedenti ${euro(Math.abs(r.risultato.rettifica_esercizi_precedenti))}` }}</template> − costi {{ euro(r.risultato.costi) }} =
                                 <span :class="r.risultato.risultato < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'">{{ euro(r.risultato.risultato) }}</span>

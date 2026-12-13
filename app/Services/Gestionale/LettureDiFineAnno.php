@@ -190,7 +190,7 @@ final class LettureDiFineAnno
      * @param  list<int>  $contoIds
      * @return array<int, array<int, float>>
      */
-    public static function coefficienti(array $contoIds, int $esercizioId): array
+    public static function coefficienti(array $contoIds, int $esercizioId, ?MillesimiDellEsercizio $millesimi = null): array
     {
         static $tabellaCe = null;
         $tabellaCe ??= \Illuminate\Support\Facades\Schema::hasTable(self::TABELLA);
@@ -201,10 +201,12 @@ final class LettureDiFineAnno
         if ($righe->isEmpty()) {
             return [];
         }
-        $legami = DB::table('conto_tabella_millesimale')->whereIn('conto_id', $righe->keys()->all())->orderBy('id')->get(['conto_id', 'tabella_id'])->groupBy('conto_id');
+        // Le tabelle della voce in quell'anno (Coda 956): la fotografia se c'è, altrimenti quelle di oggi. Senza il lettore di chi calcola, se ne fa uno.
+        $millesimi ??= MillesimiDellEsercizio::per($esercizioId);
+        $legami = $millesimi->legami($righe->keys()->map(fn ($id) => (int) $id)->all());
         $esito = [];
         foreach ($righe as $contoId => $sue) {
-            $calcolo = self::calcolaDalleRighe($sue->all(), ($legami[$contoId] ?? collect())->pluck('tabella_id')->map(fn ($id) => (int) $id)->all());
+            $calcolo = self::calcolaDalleRighe($sue->all(), array_map(fn (object $l) => (int) $l->tabella_id, $legami[(int) $contoId] ?? []));
             if ($calcolo !== null && $calcolo['errori'] === []) {
                 $esito[(int) $contoId] = $calcolo['percentuali'];
             }
@@ -264,6 +266,22 @@ final class LettureDiFineAnno
     }
 
     /**
+     * Le tabelle della voce nell'esercizio, nell'ordine dei legami, con il nome e il coefficiente del preventivo (Coda 956): la fotografia di quell'anno
+     * se c'è (la gestione della voce decide fra la sua riga e quella di tutte), altrimenti le tabelle di oggi. La usano la pagina della voce e la
+     * convalida del salvataggio.
+     *
+     * @return \Illuminate\Support\Collection<int, object{tabella_id: int, nome: string, coefficiente: mixed}>
+     */
+    public static function tabelleDellaVoce(Conto $conto, Esercizio $esercizio): \Illuminate\Support\Collection
+    {
+        $gestione = $conto->piano_conto_id === null ? null : DB::table('piani_conti')->where('id', $conto->piano_conto_id)->value('gestione_id');
+        $legami = MillesimiDellEsercizio::per($esercizio, $gestione === null ? null : (int) $gestione)->legami([(int) $conto->id])[(int) $conto->id] ?? [];
+        $nomi = DB::table('tabelle')->whereIn('id', array_map(fn (object $l) => (int) $l->tabella_id, $legami) ?: [0])->pluck('nome', 'id');
+
+        return collect($legami)->map(fn (object $l) => (object) ['tabella_id' => (int) $l->tabella_id, 'nome' => (string) ($nomi[(int) $l->tabella_id] ?? ''), 'coefficiente' => $l->coefficiente]);
+    }
+
+    /**
      * Quello che la pagina della voce mostra: le tabelle con il coefficiente del preventivo, le letture salvate e le percentuali del consuntivo; senza
      * letture salvate, in un esercizio non chiuso, le iniziali da proporre ({@see inizialiProposte()}).
      *
@@ -271,8 +289,7 @@ final class LettureDiFineAnno
      */
     public static function perLaVoce(Conto $conto, Esercizio $esercizio): array
     {
-        $tabelle = DB::table('conto_tabella_millesimale as ctm')->join('tabelle as t', 't.id', '=', 'ctm.tabella_id')->where('ctm.conto_id', $conto->id)
-            ->orderBy('ctm.id')->get(['ctm.tabella_id', 't.nome', 'ctm.coefficiente']);
+        $tabelle = self::tabelleDellaVoce($conto, $esercizio);
         $salvate = DB::table('letture_consuntivo')->where('conto_id', $conto->id)->where('esercizio_id', $esercizio->id)->get();
         $nomi = $tabelle->mapWithKeys(fn ($t) => [(int) $t->tabella_id => (string) $t->nome])->all();
         $calcolo = $salvate->isEmpty() ? null : self::calcolaDalleRighe($salvate->all(), array_keys($nomi), $nomi);
@@ -327,7 +344,17 @@ final class LettureDiFineAnno
         if ($inizio === null) {
             return null;
         }
-        $prima = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->whereKeyNot($esercizio->id)
+        // Una stagione a cavallo di due esercizi si legge una volta sola, dall'inizio alla fine (Coda 984, scettico M1): la lettura iniziale è quella
+        // di prima dell'inizio della stagione, non quella con cui si è chiuso l'esercizio di mezzo, che è una lettura a metà stagione.
+        $gestioneId = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')->where('conti.id', $conto->id)->value('pc.gestione_id');
+        $gestione = $gestioneId === null ? null : \App\Models\Gestione::find($gestioneId);
+        $stagione = $gestione === null ? null : \App\Services\Riparto\StagioneDelPiano::stato($gestione, $esercizio);
+        $daEscludere = [(int) $esercizio->id];
+        if ($stagione !== null) {
+            $inizio = $stagione['periodo']->dal;
+            $daEscludere = array_map(fn (Esercizio $e) => (int) $e->id, $stagione['tutti']);
+        }
+        $prima = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->whereNotIn('id', $daEscludere)
             ->whereDate('data_inizio', '<', $inizio->toDateString())->orderByDesc('data_inizio')->orderByDesc('id')->first();
         if ($prima?->data_fine === null || ! $prima->data_fine->lt($inizio)) {
             return null;

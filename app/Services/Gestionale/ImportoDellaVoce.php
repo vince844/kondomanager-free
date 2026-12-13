@@ -8,6 +8,7 @@ namespace App\Services\Gestionale;
 use App\Models\Esercizio;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\PianoRate;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -128,6 +129,33 @@ final class ImportoDellaVoce
 
         return 'Il preventivo dell\'esercizio ' . $terminato->nomeEStato() . ', è ' . ($quando ?? 'fermato all\'apertura ' . ($dopo !== null ? $periodo($dopo) : 'dell\'esercizio dopo'))
             . ': lo cambia solo la rata integrativa di una fattura ' . $periodo($terminato) . '. L\'importo di oggi si cambia dalla pagina dell\'esercizio in corso.';
+    }
+
+    /**
+     * Il rifiuto dell'importo dalla pagina di un esercizio approvato o bloccato (Coda 964): «Il preventivo dell'«Esercizio 2026», bloccato, non cambia più.
+     * L'importo di oggi si cambia dalla pagina dell'esercizio in corso.» Il nome con `AperturaDellEsercizio::nominato`: un nome che comincia già con
+     * «Esercizio» non ripete la parola. A differenza del terminato, lì non c'è più nemmeno la rata integrativa: una rettifica va nell'anno in corso (1096).
+     */
+    public static function fraseDelChiuso(Esercizio $chiuso): string
+    {
+        return 'Il preventivo ' . AperturaDellEsercizio::nominato((string) $chiuso->nome, 'del') . ', ' . Esercizio::statoInParole($chiuso->stato)
+            . ', non cambia più. L\'importo di oggi si cambia dalla pagina dell\'esercizio in corso.';
+    }
+
+    /** Se l'importo della voce è fermo in questo esercizio: terminato, approvato o bloccato (non in corso). */
+    public static function eFermo(Esercizio $esercizio): bool
+    {
+        return $esercizio->terminato() || $esercizio->chiusoAllaScrittura();
+    }
+
+    /** La frase del rifiuto per l'esercizio dato, quella del suo momento; null nell'in corso. */
+    public static function fraseDelFermo(Esercizio $esercizio): ?string
+    {
+        if ($esercizio->terminato()) {
+            return self::fraseDelTerminato($esercizio);
+        }
+
+        return $esercizio->chiusoAllaScrittura() ? self::fraseDelChiuso($esercizio) : null;
     }
 
     /**

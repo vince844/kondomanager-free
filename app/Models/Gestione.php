@@ -36,6 +36,8 @@ class Gestione extends Model
         'data_inizio' => 'date',
         'data_fine'   => 'date',
         'saldo_applicato' => 'boolean',
+        // Coda 956 (decisione 1288): la gestione è una stagione già conguagliata, e il suo anno legge i millesimi dalla sua fotografia. La scrive la migrazione.
+        'stagione_per_anno' => 'boolean',
     ];
 
     public function condominio()

@@ -30,6 +30,8 @@ class GestioneResource extends JsonResource
             'data_fine'         => $this->data_fine,
             'esercizio'         => EsercizioResource::collection($this->whenLoaded('esercizi')),
             'periodo'           => $this->periodoNellEsercizio(),
+            // Coda 1037: nell'elenco delle gestioni, «In corso» nella colonna della fine e «Chiudi i lavori» o «Riapri i lavori» nel menu della riga.
+            'lavori'            => $this->resource->relationLoaded('pivot') ? \App\Services\Riparto\LavoriDellOpera::stato($this->resource) : new \Illuminate\Http\Resources\MissingValue(),
         ];
     }
 

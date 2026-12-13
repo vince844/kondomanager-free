@@ -11,8 +11,8 @@
  * (`comunicazioni.label.ask_acknowledgement`) e la sua spiegazione (`comunicazioni.tooltip.ask_acknowledgement`), ed è
  * legata al campo `chiedi_presa_visione` del modulo.
  * - **Crea**: parte spenta, e la pagina manda sempre il campo.
- * - **Modifica**: parte dal valore ricevuto e lo rimanda; quando il server rimanda la pagina, il campo segue il valore
- *   nuovo. Come `commenti_moderati`, il campo è nel modulo solo se la comunicazione ricevuta lo porta.
+ * - **Modifica**: parte dal valore ricevuto e lo rimanda; quando il server rimanda la pagina, chi l'ha cambiato ritrova la
+ *   sua scelta e chi non ha toccato niente vede il valore nuovo. Come `commenti_moderati`, il campo è nel modulo solo se la comunicazione ricevuta lo porta.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
  */
@@ -150,8 +150,18 @@ describe('ComunicazioniEdit — «Chiedi la presa visione»', () => {
         expect(mandatoModifica()).toMatchObject({ chiedi_presa_visione: false });
     });
 
-    test('quando il server rimanda la pagina, il campo segue il valore nuovo', async () => {
-        // È ciò che succede dopo un errore di validazione, o dopo un salvataggio che resta sulla pagina.
+    test('quando il server rimanda la pagina a chi non ha toccato niente, il campo segue il valore nuovo', async () => {
+        const pagina = montaModifica({ chiedi_presa_visione: false });
+        await flushPromises();
+
+        await pagina.setProps({ comunicazione: comunicazione({ chiedi_presa_visione: true }) as never });
+        await flushPromises();
+        stato(pagina).submit();
+
+        expect(mandatoModifica()).toMatchObject({ chiedi_presa_visione: true });
+    });
+
+    test('quando il server rimanda la pagina dopo un errore, la scelta fatta resta', async () => {
         const pagina = montaModifica({ chiedi_presa_visione: true });
         await flushPromises();
         stato(pagina).form.chiedi_presa_visione = false;
@@ -160,6 +170,6 @@ describe('ComunicazioniEdit — «Chiedi la presa visione»', () => {
         await flushPromises();
         stato(pagina).submit();
 
-        expect(mandatoModifica()).toMatchObject({ chiedi_presa_visione: true });
+        expect(mandatoModifica()).toMatchObject({ chiedi_presa_visione: false });
     });
 });

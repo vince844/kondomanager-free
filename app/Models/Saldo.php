@@ -55,6 +55,8 @@ class Saldo extends Model
         'esercizio_origine_id',
         'origine_dichiarata_da',
         'origine_dichiarata_il',
+        // La chiusura dell'esercizio che ha scritto la riga (1.13.0-beta.3): il conguaglio riportato. Nulla per tutte le altre.
+        'chiusura_id',
     ];
 
     /**
@@ -81,7 +83,9 @@ class Saldo extends Model
             ->where('immobile_id', $immobileId)
             ->where('anagrafica_id', $anagraficaId)
             ->whereNull('subentro_id')
-            ->whereNull('passaggio_id');
+            ->whereNull('passaggio_id')
+            // Il riporto della chiusura (1.13.0-beta.3) non occupa il posto di una riga scritta a mano: le due si sommano.
+            ->whereNull('chiusura_id');
     }
 
     // --- RELAZIONI ---
@@ -90,6 +94,34 @@ class Saldo extends Model
     public function esercizioOrigine(): BelongsTo
     {
         return $this->belongsTo(Esercizio::class, 'esercizio_origine_id');
+    }
+
+    /** La chiusura dell'esercizio che ha scritto questa riga: il conguaglio dell'anno approvato, portato nel nuovo (1.13.0-beta.3). */
+    public function chiusura(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Gestionale\ChiusuraEsercizio::class, 'chiusura_id');
+    }
+
+    /** La riga viene dalla chiusura di un esercizio: non si modifica e non si cancella da sola. */
+    public function delRiporto(): bool
+    {
+        return $this->chiusura_id !== null;
+    }
+
+    /**
+     * Perché una riga del riporto non si modifica, non si sblocca e non si cancella da qui; null se la riga non è del riporto. La frase sta in
+     * un posto solo, con l'anno dell'esercizio d'origine («2026», o «2025/2026» per un esercizio a cavallo).
+     */
+    public function fraseDelRiporto(): ?string
+    {
+        if (! $this->delRiporto()) {
+            return null;
+        }
+        $origine = $this->esercizioOrigine ?? $this->chiusura?->esercizio;
+        $anni = $origine !== null ? \App\Services\Gestionale\Esercizi\AggancioDellaGestione::anni($origine) : null;
+
+        return 'Questa riga viene dalla chiusura' . ($anni !== null ? ' del ' . $anni : ' dell\'esercizio')
+            . ': si toglie con «Annulla l\'approvazione» o «Rifai le scelte».';
     }
 
     /**

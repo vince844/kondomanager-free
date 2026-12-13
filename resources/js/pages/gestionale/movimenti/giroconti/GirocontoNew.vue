@@ -28,7 +28,7 @@ import { Repeat2, Landmark, AlertTriangle, PiggyBank, Info } from 'lucide-vue-ne
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 
 interface Cassa {
     id: number;
@@ -106,7 +106,7 @@ const pageGuides = [
 ];
 
 // Oggi nel calendario di chi usa la pagina, non il giorno di Greenwich (1.12.0-beta.3): alle 00:30 del 01/01 era ancora il 31/12.
-const oggi = oggiLocale();
+const oggi = oggiDiRoma();
 
 interface FormGiroconto {
     gestione_id: number | null;

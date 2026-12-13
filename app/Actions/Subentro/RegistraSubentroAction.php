@@ -34,6 +34,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Services\Subentro\GiorniDellAnnoChiuso;
 use App\Services\Subentro\SuccessioneTardiva;
 use App\Services\Subentro\TitolaritaNellAnnoChiuso;
 
@@ -277,7 +278,11 @@ final class RegistraSubentroAction
                         // Decisione 1146: nella successione tardiva, la scelta sulle spese dell'anno chiuso dopo il decesso, con la cifra e il periodo; gli
                         // id delle righe, con «Passano agli eredi», li aggiunge il passo 6-quater.
                         + (($anteprima['rate']['spese_dopo_il_decesso'] ?? null) !== null ? ['spese_dopo_il_decesso' => collect($anteprima['rate']['spese_dopo_il_decesso'])
-                            ->only(['scelta', 'importo', 'dal', 'al', 'esercizi', 'per_erede'])->all()] : []),
+                            ->only(['scelta', 'importo', 'dal', 'al', 'esercizi', 'per_erede'])->all()] : [])
+                        // Coda 1008: nella vendita con l'atto in un anno chiuso, la scelta sui giorni di quell'anno, con la cifra, le spese approvate e la nota del perché; gli
+                        // id delle righe, con «Pareggia», li aggiunge il passo 6-quinquies.
+                        + (($anteprima['rate']['giorni_dell_anno_chiuso'] ?? null) !== null ? ['giorni_dell_anno_chiuso' => collect($anteprima['rate']['giorni_dell_anno_chiuso'])
+                            ->only(['scelta', 'importo', 'spese', 'atto', 'esercizi', 'origine', 'nota', 'alla_data'])->all()] : []),
                 ]);
 
                 // 5. Le pertinenze spuntate: la stessa operazione, una riga `subentri` ciascuna.
@@ -314,6 +319,13 @@ final class RegistraSubentroAction
                 if ($tipo === 'successione' && ($anteprima['rate']['spese_dopo_il_decesso']['scelta'] ?? null) === SuccessioneTardiva::AGLI_EREDI) {
                     $this->scriviSpeseDopoIlDecesso($condominio, $subentro, $anteprima['rate']['spese_dopo_il_decesso_coppie'] ?? [], (int) $uscente?->anagrafica_id,
                         CarbonImmutable::instance($dati['data_atto']));
+                }
+
+                // 6-quinquies. Coda 1008: nella vendita con l'atto in un anno chiuso e «Pareggia i giorni», la coppia dei giorni dopo l'atto nei saldi dell'in corso,
+                // con quell'anno come origine. Anche qui è una scelta sua, fuori dal conguaglio: si toglie con il passaggio.
+                if ($tipo === 'vendita' && ($anteprima['rate']['giorni_dell_anno_chiuso']['scelta'] ?? null) === GiorniDellAnnoChiuso::PAREGGIA) {
+                    $this->scriviGiorniDellAnnoChiuso($condominio, $subentro, $anteprima['rate']['giorni_dell_anno_chiuso_coppie'] ?? [], (int) $uscente?->anagrafica_id,
+                        $dati['data_atto'] instanceof \DateTimeInterface ? CarbonImmutable::instance($dati['data_atto']) : CarbonImmutable::parse((string) $dati['data_atto']));
                 }
 
                 // 7. Il PDF del titolo: documento dell'unità, dell'amministratore. Il file si scrive qui, così
@@ -1071,6 +1083,51 @@ final class RegistraSubentroAction
         }
         $registro = $subentro->fresh()->registro ?? [];
         $registro['spese_dopo_il_decesso'] = ($registro['spese_dopo_il_decesso'] ?? []) + ['saldi' => $ids];
+        $subentro->forceFill(['registro' => $registro])->save();
+    }
+
+    /**
+     * Coda 1008: i giorni dopo l'atto dell'anno chiuso che passano a chi compra. Per ogni coppia del riquadro (gestione, unità, esercizio chiuso) una riga a
+     * credito di chi vende e una a debito di chi compra, che sommano zero, nei saldi dell'in corso con l'esercizio chiuso come origine
+     * (`Saldo::doveScriveIlPassaggio`), con il `subentro_id` del passaggio: l'annullamento le toglie con le altre. Gli id vanno nel registro.
+     *
+     * Ogni riga passa da `Saldo::create`, quindi dalla guardia sui modelli (`SottoLaGuardiaDegliEsercizi`). Senza l'in corso la registrazione si rifiuta con la
+     * frase: la scelta è dell'amministratore, e non si scrive in un altro esercizio.
+     *
+     * @param list<array{gestione_id: int, gestione: ?string, immobile_id: int, esercizio_id: int, anagrafica_entrante_id: int, importo: int}> $coppie
+     */
+    private function scriviGiorniDellAnnoChiuso(Condominio $condominio, Subentro $subentro, array $coppie, int $uscenteId, CarbonImmutable $atto): void
+    {
+        if ($coppie === [] || $uscenteId === 0) {
+            return;
+        }
+        $nomi = Anagrafica::whereKey([$uscenteId, ...array_map(fn (array $c) => (int) $c['anagrafica_entrante_id'], $coppie)])->pluck('nome', 'id');
+        $esercizi = \App\Models\Esercizio::whereIn('id', array_map(fn (array $c) => (int) $c['esercizio_id'], $coppie))->get()->keyBy('id');
+        $ids = [];
+        foreach ($coppie as $c) {
+            if ((int) $c['importo'] === 0) {
+                continue;
+            }
+            [$esercizioId, $origine] = $this->esercizioDeiSaldi($condominio, (int) $c['esercizio_id']);
+            $esercizio = $esercizi->get((int) $c['esercizio_id']);
+            $deiGiorni = $esercizio !== null ? SuccessioneTardiva::detto($esercizio, 'del') : 'dell\'anno chiuso';
+            if ($esercizioId === null) {
+                throw ValidationException::withMessages(['giorni_dell_anno_chiuso' => sprintf(
+                    'Non c\'è un esercizio in corso su cui scrivere i giorni %s: il passaggio non è stato registrato. Apri il nuovo esercizio, o scegli «Restano %s».',
+                    $deiGiorni, isset($nomi[$uscenteId]) ? \App\Services\Subentro\FrasiObbligati::a((string) $nomi[$uscenteId]) : 'a chi vende')]);
+            }
+            $testa = sprintf('Giorni %s, vendita del %s', $deiGiorni, $atto->format('d/m/Y'));
+            $descrizione = $this->testaConParti($testa, ($nomi[$uscenteId] ?? '?') . ' → ' . ($nomi[(int) $c['anagrafica_entrante_id']] ?? '?'));
+            foreach ([[$uscenteId, -(int) $c['importo']], [(int) $c['anagrafica_entrante_id'], (int) $c['importo']]] as [$anagraficaId, $importo]) {
+                $ids[] = (int) Saldo::create([
+                    'esercizio_id' => $esercizioId, 'condominio_id' => $condominio->id, 'gestione_id' => $c['gestione_id'], 'immobile_id' => $c['immobile_id'],
+                    'anagrafica_id' => $anagraficaId, 'saldo_iniziale' => $importo, 'origine' => 'automatico', 'is_applicato' => false,
+                    'subentro_id' => $subentro->id, 'descrizione' => $descrizione,
+                ] + $origine)->id;
+            }
+        }
+        $registro = $subentro->fresh()->registro ?? [];
+        $registro['giorni_dell_anno_chiuso'] = ($registro['giorni_dell_anno_chiuso'] ?? []) + ['saldi' => $ids];
         $subentro->forceFill(['registro' => $registro])->save();
     }
 

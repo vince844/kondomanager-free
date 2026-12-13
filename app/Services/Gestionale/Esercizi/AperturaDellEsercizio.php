@@ -24,6 +24,7 @@ use App\Services\Gestionale\AnnoACavallo;
 use App\Services\Gestionale\CreazioneDellaGestione;
 use App\Services\Gestionale\Debiti\SeiMesiPerAgire;
 use App\Services\Gestionale\ImportoDellaVoce;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 use App\Services\Gestionale\PlafondRitenuteService;
 use App\Services\Gestionale\RiportoDiCassa;
 use App\Services\RegistroModifiche\Gesto;
@@ -915,6 +916,8 @@ final class AperturaDellEsercizio
             ->where('piani_rate.condominio_id', $condominio->id)->where('piani_rate.esercizio_id', $uscente->id)->where('piani_rate.stato', '!=', 'bozza')
             ->when($passano !== [], fn ($q) => $q->whereNotIn('piani_rate.id', $passano))
             ->whereNotExists(Rata::aGiornale('rate.id'))
+            // 1.13.0-beta.3: una rata con le sole quote riportate da una chiusura non è da emettere.
+            ->where(fn ($q) => \App\Services\Treasury\DatiDelleAzioni::senzaLeSoleQuoteRiportate($q, 'rate.id'))
             ->orderBy('rate.data_scadenza')->orderBy('piani_rate.id')->orderBy('rate.numero_rata')
             ->get(['rate.numero_rata', 'rate.data_scadenza', 'rate.importo_totale', 'piani_rate.id as piano_id', 'piani_rate.nome as piano']);
         $fatture = FatturaPassiva::query()->where('condominio_id', $condominio->id)->where('esercizio_id', $uscente->id)
@@ -1341,6 +1344,9 @@ final class AperturaDellEsercizio
 
                     // La fotografia prima di toccare un importo (1122, 1138).
                     ImportoDellaVoce::fotografa($uscente, $nuovo);
+                    // La fotografia dei millesimi dell'esercizio che si chiude (Coda 956), nella stessa transazione: se l'apertura fallisce non ne resta traccia.
+                    // Va prima di ogni cambio che il nuovo esercizio potrà fare a tabelle, unità e percentuali.
+                    MillesimiDellEsercizio::scatta($uscente, MillesimiDellEsercizio::APERTURA);
 
                     // Le voci delle ordinarie agganciate a tutti e due gli esercizi. «Parti vuoto» (1147): tutte a € 0,00, **della prima ordinaria e delle altre che valgono tutto l'anno**. «Parti dagli importi»: solo le tecniche e i loro figli (sopravvenienze, ripianamento del deficit; 1148), che
                     // vengono dai debiti del vecchio esercizio e non sono spese del nuovo. Il vecchio le legge dalla fotografia; le altre gestioni portate,

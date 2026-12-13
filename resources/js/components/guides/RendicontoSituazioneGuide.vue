@@ -39,6 +39,7 @@ defineEmits(['update:open']);
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Ogni saldo è quanto c'era sul conto a quella data, con dentro tutto ciò che è successo prima, anche negli esercizi precedenti. Per l'esercizio aperto la data è oggi; per uno finito, la sua data di fine.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per un esercizio non ancora cominciato la situazione è quella di oggi, e la pagina lo dice.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per un esercizio approvato comprende la chiusura: i conguagli sono già fra i crediti e fra i riporti. Una riga dice quanto erano i crediti nel rendiconto votato.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un clic su un conto apre il suo mastrino: tutti i movimenti di quel conto, nello stesso esercizio.</span></li>
                             </ul>
                         </div>

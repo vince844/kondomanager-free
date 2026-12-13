@@ -27,9 +27,7 @@ const RADICE = join(__dirname, '..');
 const ANCORA_CON_SELECT = [
     'components/gestionale/movimenti/incassi/CompensazioniSenzaAvviso.vue',
     'components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue',
-    'components/gestionale/rendiconto/InvioDeiFogli.vue',
     'components/gestionale/saldi/SaldiDetailPanel.vue',
-    'pages/gestionale/movimenti/rendiconto/Controlli.vue',
     'pages/impostazioni/ModelliLettere.vue',
 ];
 

@@ -214,6 +214,8 @@ export interface AnteprimaPassaggioDati {
     arretrato?: ArretratoDelDefunto | null;
     /** Decisioni 1143 e 1146: la successione con il decesso in un esercizio che non cambia più, e le spese di quell'anno dopo il decesso. */
     spese_dopo_il_decesso?: SpeseDopoIlDecesso | null;
+    /** Coda 1008: la vendita con l'atto in un esercizio che non cambia più, e i giorni di quell'anno dopo l'atto. */
+    giorni_dell_anno_chiuso?: GiorniDellAnnoChiuso | null;
     frasi: string[];
     /** 1.11.0-beta.48 (rilievo R2): quando il conguaglio della successione si sceglie, le frasi del calcolo, che valgono solo se si scrive. */
     frasi_del_conguaglio?: string[];
@@ -585,6 +587,68 @@ export interface StoricoTitolaritaDati {
   gruppi: { diritto: string; righe: RigaStorico[] }[];
   /** I passaggi registrati sull'unità, uno per passaggio, dal più recente (S6). */
   subentri?: PassaggioRegistrato[];
+}
+
+/** Le due scelte del riquadro «Il 2025 dell'ordinaria resta a …» (Coda 1008). */
+export type SceltaGiorniDellAnnoChiuso = 'restano' | 'pareggia';
+
+/**
+ * Coda 1008 (decisioni 1231 (1) e 1352 (3)): la vendita con l'atto in un esercizio approvato o bloccato. La base sono le spese approvate dell'unità nel
+ * rendiconto di quell'anno; «Restano» (la proposta) non scrive niente, «Pareggia i giorni» scrive nei saldi dell'in corso una coppia con l'anno chiuso come origine.
+ * Le frasi le scrive il server; la nota («Perché», facoltativa) la scrive l'amministratore e va nel registro.
+ */
+export interface GiorniDellAnnoChiuso {
+  scelta: SceltaGiorniDellAnnoChiuso;
+  titolo: string;
+  /** Il titolo della sezione di «Cosa cambierà»: «I giorni del 2025». */
+  titolo_pannello: string;
+  importo: number;
+  importo_formattato: string;
+  spese: number;
+  spese_formattate: string;
+  atto: string;
+  esercizi: { id: number; nome: string; stato: string; giorni: number; totale_giorni: number; spese: number; importo: number }[];
+  esercizio_in_corso: string | null;
+  frase: string;
+  etichetta_restano: string;
+  frase_restano: string;
+  etichetta_pareggia: string;
+  frase_pareggia: string;
+  titolo_saldi: string;
+  origine: string;
+  righe: { anagrafica_id: number; nome: string; importo: number; importo_formattato: string; segno: 'credito' | 'debito' }[];
+  frase_solo_ordinaria: string;
+  frase_cosa_cambia: string;
+  nota: string | null;
+  /** Il cassetto delle spese una per una (decisione 1352 (3) ampliata): null se le spese non si leggono una per una e la base è la riga del rendiconto. */
+  /** Perché le spese una per una non ci sono (note di credito, somma che non torna), quando la cifra è divisa a giorni sul totale. */
+  spese_ripiego?: string | null;
+  spese_titolo?: string | null;
+  spese_frase?: string;
+  spese_totale?: number;
+  spese_totale_formattato?: string;
+  righe_spese?: SpesaDellAnnoChiuso[];
+  /** Gli id delle spese messe «alla data», verificati dal server. */
+  alla_data?: number[];
+}
+
+export interface SpesaDellAnnoChiuso {
+  id: number;
+  gestione_id: number;
+  immobile_id: number;
+  conto_id: number;
+  voce: string;
+  gruppo: string;
+  data: string;
+  descrizione: string;
+  importo: number;
+  quota: number;
+  quota_formattata: string;
+  modo: 'giorni' | 'alla_data';
+  di_chi_compra: number;
+  di_chi_compra_formattato: string;
+  /** «prima dell'atto: di Paola Galli» o «dopo l'atto: di Luca Neri», solo per le spese «alla data». */
+  dove: string | null;
 }
 
 /** Le due scelte del riquadro «Le spese del 2026 dopo il decesso» (decisione 1146). */

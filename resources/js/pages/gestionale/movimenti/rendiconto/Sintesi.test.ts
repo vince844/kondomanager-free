@@ -33,7 +33,8 @@ const Pagina = (await import('./Sintesi.vue')).default;
 const PARTI = ['riepilogo', 'situazione', 'cassa', 'condomini', 'conguaglio', 'registro', 'controlli'];
 const sintesi = (extra: Record<string, unknown> = {}) => ({
     esercizio: { id: 9, nome: 'Esercizio 2026', dal: '2026-01-01', al: '2026-12-31' },
-    stato: { finito: true, alla: '2026-12-31', frase: 'Esercizio finito al 31/12/2026: sono alla data di fine la situazione patrimoniale, le fatture aperte, il pagato e le quote dei piani; costi, quote registrate, risultato ed entrate e uscite per cassa contano le registrazioni dell\'esercizio, anche con la data dopo la fine; i vincoli dei fondi sono a oggi.' },
+    stato: { finito: true, alla: '2026-12-31', frase: 'Esercizio finito al 31/12/2026: sono alla data di fine la situazione patrimoniale, le fatture aperte, il pagato e le quote dei piani; costi, quote registrate, risultato ed entrate e uscite per cassa contano le registrazioni dell\'esercizio, anche con la data dopo la fine; i vincoli dei fondi sono a oggi.',
+        frase_stampa: 'Le cifre sono quelle dell\'esercizio finito il 31/12/2026. I vincoli dei fondi sono invece di oggi.' },
     esito: {
         tornano: 8, non_tornano: 1, da_leggere: 1, frase: '8 tornano, 1 non torna, 1 da leggere', riga_fissa: 'I controlli verificano che i numeri del programma tornino fra loro.',
         righe: [{ id: 'R2', nome: 'Liquidità e riepilogo', esito: 'quadra' }, { id: 'AC', nome: 'Registrazioni oltre il confine dell\'esercizio', esito: 'non_quadra' }, { id: 'R8', nome: 'Vincoli e casse fondo', esito: 'segnalazione' }],
@@ -116,13 +117,23 @@ describe('la Sintesi del rendiconto', () => {
 
     test('il riquadro del conguaglio: le cifre del condominio dalla scheda, con il più sul conguaglio a debito; sopra la soglia la frase che rimanda alla scheda', () => {
         const cifre = { a: 420000, personali: 8000, b: 400000, conguaglio: 28000, saldo: 58000, non_disponibili: 0 };
-        const con = monta({ riquadri: { ...sintesi().riquadri, conguaglio: { cifre, non_attribuite: '€ 123,45 di spese non attribuite a nessuno: le dice la scheda Conguaglio, con il perché.', frase: 'Proposta di conguaglio, da approvare dall\'assemblea: il programma la calcola e la stampa, non la registra.', data: { frase: 'Alla fine dell\'esercizio, il 31/12/2026.' } } } });
+        const con = monta({ riquadri: { ...sintesi().riquadri, conguaglio: { cifre, non_attribuite: '€ 123,45 di spese non attribuite a nessuno: le dice la scheda Conguaglio, con il perché.', frase: 'Proposta di conguaglio, da approvare dall\'assemblea: si registra quando il rendiconto è approvato.', data: { frase: 'Alla fine dell\'esercizio, il 31/12/2026.' } } } });
         const t = testo(con.find('[data-test="riquadro-conguaglio"]').html());
         expect(t).toContain('€ +280,00');
         expect(testo(con.find('[data-test="riquadro-conguaglio-non-attribuite"]').html())).toBe('€ 123,45 di spese non attribuite a nessuno: le dice la scheda Conguaglio, con il perché.');
         expect(t).toContain('spese dell\'esercizio € 4.200,00 + spese personali non chieste € 80,00 − quote dei piani € 4.000,00');
         expect(t).toContain('Proposta di conguaglio, da approvare dall\'assemblea');
         expect(con.find('[data-test="riquadro-conguaglio"] a').attributes('href')).toBe('/gestionale/3/esercizi/9/rendiconto/conguaglio');
+
+        expect(con.find('[data-test="riquadro-conguaglio-in-corso"]').exists()).toBe(false);
+
+        // Con una gestione in corso, o finita qui con le spese di prima, «spese» non sono tutte e sole quelle dell'esercizio: la riga dice quali.
+        const inCorso = 'Senza «Riscaldamento 2025/2026» (€ 4.270,00): il conguaglio si propone quando finisce.';
+        const prima = 'Con le spese degli anni prima di «Facciata» (€ 1.000,00): il conguaglio è sull\'intera gestione.';
+        const conLeGestioni = monta({ riquadri: { ...sintesi().riquadri, conguaglio: { cifre, in_corso: inCorso, anni_prima: prima, frase: '' } } });
+        expect(testo(conLeGestioni.find('[data-test="riquadro-conguaglio-in-corso"]').html())).toBe(inCorso);
+        expect(testo(conLeGestioni.find('[data-test="riquadro-conguaglio-anni-prima"]').html())).toBe(prima);
+        expect(testo(conLeGestioni.find('[data-test="riquadro-conguaglio"]').html())).toContain('spese € 4.200,00 + spese personali');
 
         const rimanda = monta({ riquadri: { ...sintesi().riquadri, conguaglio: { cifre: null, frase: 'Si calcola nella scheda Conguaglio: con questo condominio la lettura chiede troppo tempo per la Sintesi.' } } });
         expect(rimanda.find('[data-test="riquadro-conguaglio-rimanda"]').text()).toBe('Si calcola nella scheda Conguaglio: con questo condominio la lettura chiede troppo tempo per la Sintesi.');
@@ -305,10 +316,10 @@ describe('la Sintesi del rendiconto', () => {
         }
     });
 
-    test('il sottotitolo separa il nome dell\'esercizio dalla frase dello stato con un punto in mezzo, non con i due punti: la frase comincia già con «Esercizio aperto:»', () => {
-        const aperto = monta({ stato: { finito: false, alla: '2026-04-15', frase: 'Esercizio aperto: i numeri sono a oggi e cambiano a ogni registrazione.' } });
-        expect(aperto.find('[data-test="sottotitolo"]').text()).toBe('Esercizio 2026 · Esercizio aperto: i numeri sono a oggi e cambiano a ogni registrazione.');
-        expect(monta().find('[data-test="sottotitolo"]').text()).toBe('Esercizio 2026 · Esercizio finito al 31/12/2026: sono alla data di fine la situazione patrimoniale, le fatture aperte, il pagato e le quote dei piani; costi, quote registrate, risultato ed entrate e uscite per cassa contano le registrazioni dell\'esercizio, anche con la data dopo la fine; i vincoli dei fondi sono a oggi.');
+    test('il sottotitolo ha la frase breve dello stato, in una riga, separata con un punto in mezzo: la frase comincia già con «Esercizio aperto:»', () => {
+        const aperto = monta({ stato: { finito: false, alla: '2026-04-15', frase: '…', frase_stampa: 'Esercizio aperto: le cifre sono a oggi e cambiano a ogni registrazione.' } });
+        expect(aperto.find('[data-test="sottotitolo"]').text()).toBe('Esercizio 2026 · Esercizio aperto: le cifre sono a oggi e cambiano a ogni registrazione.');
+        expect(monta().find('[data-test="sottotitolo"]').text()).toBe('Esercizio 2026 · Le cifre sono quelle dell\'esercizio finito il 31/12/2026. I vincoli dei fondi sono invece di oggi.');
     });
 
     test('il rendiconto per l\'assemblea in fondo: le versioni del server, e «Ferma» con le parti scelte del fascicolo', () => {

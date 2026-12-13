@@ -110,3 +110,24 @@ describe('il riepilogo dell\'apertura sotto il nome (decisione 1154)', () => {
         expect(w.text()).toBe('Esercizio 2027');
     });
 });
+
+describe('«Le stampe della chiusura (n)» sotto il nome (decisione 1185)', () => {
+    const gruppo = (titolo: string, annullata: boolean, n: number) => ({ titolo, annullata, stampe: Array.from({ length: n }, (_, i) => ({ chiave: 'riepilogo', nome: `Stampa ${i}`, sotto: '', href: `/s/${i}` })) });
+    const cellaDelNome = (stampe: Record<number, unknown[]>, id: number) => {
+        const colonna = getColumns({ id: 3, nome: 'Via Verdi' } as any, {}, {}, {}, {}, stampe as any).find((c: any) => c.accessorKey === 'nome')!;
+        const Cella = defineComponent({ render: () => h('div', [(colonna.cell as any)({ row: { original: { id }, getValue: () => 'Esercizio 2026' } })]) });
+
+        return mount(Cella);
+    };
+
+    test('il menu conta le stampe del gruppo più recente', () => {
+        const w = cellaDelNome({ 9: [gruppo('Approvato il 15/04/2027', false, 4), gruppo('Approvazione annullata il 10/05/2027', true, 3)] }, 9);
+        expect(w.get('[data-stampe-chiusura]').text()).toBe('Le stampe della chiusura (4)');
+    });
+
+    test('un esercizio senza stampe ha solo il nome', () => {
+        const w = cellaDelNome({ 9: [gruppo('x', false, 1)] }, 8);
+        expect(w.find('[data-stampe-chiusura]').exists()).toBe(false);
+        expect(w.text()).toBe('Esercizio 2026');
+    });
+});

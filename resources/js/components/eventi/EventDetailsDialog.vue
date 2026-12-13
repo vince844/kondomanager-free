@@ -51,13 +51,16 @@ const importoRestante = computed<number>(() => props.evento?.meta?.importo_resta
 
 const importoPagato = computed<number>(() => Number(props.evento?.meta?.importo_pagato || 0));
 
+// Quanto la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3): sta in `importo_pagato`, ma non è un versamento. Assente se la rata non è riportata.
+const riportatoDallaChiusura = computed<number>(() => Number(props.evento?.meta?.importo_riportato || 0));
 // «Già versato» è il contante che la persona ha dato (`importo_versato`); `importo_pagato` è il pagato netto, che un credito usato su un'altra
 // rata o restituito riduce, e un credito di un'altra rata usato qui aumenta. Un promemoria salvato prima non ha `importo_versato`: allora il
 // pagato era l'unico numero e vale lui.
 const importoVersato = computed<number>(() => Number(props.evento?.meta?.importo_versato ?? props.evento?.meta?.importo_pagato ?? 0));
 // Ciò che separa il versato dal pagato, perché la colonna torni: positivo se un credito è uscito dalla rata (usato altrove o restituito),
-// negativo se un credito è entrato in questa (di un'altra rata o di un'altra quota della stessa rata).
-const creditoFuoriDallaRata = computed<number>(() => importoVersato.value - importoPagato.value);
+// negativo se un credito è entrato in questa (di un'altra rata o di un'altra quota della stessa rata). Ciò che la chiusura dell'esercizio ha portato
+// nel nuovo non è un credito: ha la sua riga.
+const creditoFuoriDallaRata = computed<number>(() => importoVersato.value + riportatoDallaChiusura.value - importoPagato.value);
 // Il credito che resta a favore della persona quando non resta niente da versare: il pagato supera il netto (un credito di un'altra quota non è
 // stato usato, o c'è uno strapagamento) e il restante si ferma a zero. La colonna torna solo con una riga che dica quanto resta. Un promemoria
 // salvato prima non ha `importo_versato`, e il suo pagato conta le sole quote positive: un credito già usato lo fa sembrare più alto del netto, e
@@ -70,6 +73,7 @@ const creditoRimasto = computed<number>(() => {
 
 // Stati di pagamento
 const isPaid = computed(() => props.evento?.meta?.status === 'paid'); 
+const doveRiportata = computed<string>(() => (props.evento?.meta?.riportata_nel ? `nel ${props.evento.meta.riportata_nel}` : 'nel nuovo esercizio'));
 const isReported = computed(() => props.evento?.meta?.status === 'reported');
 const isRejected = computed(() => props.evento?.meta?.status === 'rejected');
 // Dopo la chiusura della segnalazione, se il versamento è andato su altre rate: dove, con le cifre (la frase la scrive il server).
@@ -169,8 +173,7 @@ const scontrinoData = computed<ScontrinoItem[]>(() => {
 // LOGICA WALLET: Rileva se c'è un credito di Rata Zero (salvato nel meta come credito_rata_zero)
 const creditoDisponibile = computed<number>(() => {
     // `credito_rata_zero` è il credito della rata 0 ancora DISPONIBILE, cioè al netto di
-    // quanto ne è già stato speso: non il credito originario. È la stessa misura su cui il
-    // motore decide quanto si può compensare.
+    // quanto ne è già stato speso, chiesto su un'altra rata o preso dalle rate che scadono prima (Coda 1051). La cifra la dà il server.
     return Number(props.evento?.meta?.credito_rata_zero || 0);
 });
 
@@ -255,7 +258,7 @@ const reportPaymentWithCredit = () => {
                                                     <div class="w-1.5 h-1.5 rounded-full" :class="item.saldo_applicato_diretto > 0 ? 'bg-red-500' : 'bg-emerald-500'"></div>
                                                     {{ item.saldo_applicato_diretto > 0 ? 'Debito pregresso integrato:' : 'Credito pregresso applicato:' }}
                                                 </span>
-                                                <span class="font-mono font-medium">{{ euro(item.saldo_applicato_diretto, { forcePlus: item.saldo_applicato_diretto > 0 }) }}</span>
+                                                <span class="font-mono font-medium">{{ item.saldo_applicato_diretto > 0 ? euro(item.saldo_applicato_diretto) : `− ${euro(Math.abs(item.saldo_applicato_diretto))}` }}</span>
                                             </div>
 
                                             <div v-if="item.quota_pura !== 0 && item.saldo_applicato_diretto !== 0" class="border-t border-slate-100 dark:border-slate-700 pt-1.5 mt-1 flex justify-between items-center">
@@ -269,7 +272,7 @@ const reportPaymentWithCredit = () => {
                                 </div>
                             </div>
                             
-                            <div v-if="importoVersato > 0.01 || importoPagato > 0.01 || Math.abs(creditoFuoriDallaRata) > 0.01" class="mt-4 bg-slate-50/50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 -mx-2 px-3 py-3 rounded">
+                            <div v-if="importoVersato > 0.01 || importoPagato > 0.01 || riportatoDallaChiusura || Math.abs(creditoFuoriDallaRata) > 0.01" class="mt-4 bg-slate-50/50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 -mx-2 px-3 py-3 rounded">
                                 <div class="flex justify-between text-slate-500 dark:text-slate-400 mb-1 text-xs">
                                     <span>Totale rata calcolato</span>
                                     <span>{{ euro(importoOriginale) }}</span>
@@ -278,6 +281,10 @@ const reportPaymentWithCredit = () => {
                                     <div v-if="importoVersato > 0.01" class="flex justify-between text-emerald-600 dark:text-emerald-500 font-medium">
                                         <span class="flex items-center gap-1"><CheckCircle class="w-3 h-3" /> Già versato</span>
                                         <span>- {{ euro(importoVersato) }}</span>
+                                    </div>
+                                    <div v-if="riportatoDallaChiusura" data-testid="riga-riportato" class="flex justify-between text-sky-700 dark:text-sky-400 font-medium">
+                                        <span>Riportato {{ doveRiportata }}</span>
+                                        <span>{{ riportatoDallaChiusura > 0 ? '-' : '+' }} {{ euro(Math.abs(riportatoDallaChiusura)) }}</span>
                                     </div>
                                     <div v-if="creditoFuoriDallaRata > 0.01" class="flex justify-between text-slate-500 dark:text-slate-400">
                                         <span>Credito usato altrove o restituito</span>
@@ -358,10 +365,20 @@ const reportPaymentWithCredit = () => {
                                 <CheckCircle class="w-8 h-8" />
                             </div>
                             <div>
-                                <h4 class="text-lg font-bold text-emerald-800 mb-1">Rata Saldata</h4>
-                                <p class="text-sm text-emerald-700 leading-relaxed">
-                                    Il pagamento per questo documento è stato registrato e validato dall'amministratore. Non è richiesta alcuna azione.
-                                </p>
+                                <!-- 1.13.0-beta.3: la parte che la chiusura dell'esercizio ha portato nel nuovo non è un pagamento: «riportata nel 2027». -->
+                                <template v-if="riportatoDallaChiusura">
+                                    <h4 data-testid="rata-riportata" class="text-lg font-bold text-emerald-800 mb-1">Rata riportata {{ doveRiportata }}</h4>
+                                    <p class="text-sm text-emerald-700 leading-relaxed">
+                                        {{ importoVersato > 0 ? `Hai versato ${euro(importoVersato)}, e ${euro(Math.abs(riportatoDallaChiusura))} sono stati riportati ${doveRiportata} con la chiusura dell'esercizio.` : `L'importo è stato riportato ${doveRiportata} con la chiusura dell'esercizio.` }}
+                                        Non è richiesta alcuna azione.
+                                    </p>
+                                </template>
+                                <template v-else>
+                                    <h4 class="text-lg font-bold text-emerald-800 mb-1">Rata Saldata</h4>
+                                    <p class="text-sm text-emerald-700 leading-relaxed">
+                                        Il pagamento per questo documento è stato registrato e validato dall'amministratore. Non è richiesta alcuna azione.
+                                    </p>
+                                </template>
                             </div>
                         </div>
 
@@ -374,8 +391,8 @@ const reportPaymentWithCredit = () => {
                                 <div>
                                     <h4 class="text-sm font-bold text-blue-800 mb-1">Hai un credito disponibile</h4>
                                     <p class="text-xs text-blue-700 leading-relaxed">
-                                        Dalle gestioni o rate precedenti risulta un credito non utilizzato di <span class="font-bold">{{ euro(evento.meta.storico_crediti) }}</span>. 
-                                        Puoi usarlo per compensare questa rata.
+                                        Dalle rate precedenti risulta un credito non utilizzato di <span class="font-bold">{{ euro(evento.meta.storico_crediti) }}</span>. 
+                                        {{ creditoDisponibile > 0 ? 'Puoi usarlo per compensare questa rata.' : 'L\'amministratore può usarlo per compensare una tua rata da pagare.' }}
                                     </p>
                                 </div>
                             </div>
@@ -387,7 +404,7 @@ const reportPaymentWithCredit = () => {
                                 <div>
                                     <h4 class="text-sm font-bold text-orange-800 mb-1">Attenzione: rate precedenti insolute</h4>
                                     <p class="text-xs text-orange-700 leading-relaxed mb-2">
-                                        Oltre a questa rata, risultano arretrati non saldati per un totale di <span class="font-bold">{{ euro(evento.meta.storico_arretrati) }}</span>.
+                                        Oltre a questa rata, risultano arretrati non saldati per un totale di <span class="font-bold">{{ euro(evento.meta.storico_arretrati) }}</span><template v-if="evento.meta?.storico_credito_tolto > 0.01">, già al netto del tuo credito di <span class="font-bold">{{ euro(evento.meta.storico_credito_tolto) }}</span>, che qui non si usa una seconda volta</template>.
                                     </p>
                                 </div>
                             </div>
@@ -411,7 +428,8 @@ const reportPaymentWithCredit = () => {
                                 <div>
                                     <h4 class="text-sm font-bold text-emerald-800 mb-1">Nessun pagamento richiesto</h4>
                                     <p class="text-xs text-emerald-700 leading-relaxed">
-                                        Il credito di questa rata è stato usato o restituito: non resta niente da versare né da ricevere.
+                                        <template v-if="riportatoDallaChiusura">Il credito di questa rata è stato riportato {{ doveRiportata }} con la chiusura dell'esercizio: qui non resta niente da versare né da ricevere.</template>
+                                        <template v-else>Il credito di questa rata è stato usato o restituito: non resta niente da versare né da ricevere.</template>
                                     </p>
                                 </div>
                             </div>
@@ -524,7 +542,7 @@ const reportPaymentWithCredit = () => {
                                                     </div>
                                                     <div class="flex justify-between text-emerald-600 font-medium mb-2.5">
                                                         <span>Credito applicato:</span>
-                                                        <span class="font-mono">-{{ euro(creditoDisponibile) }}</span>
+                                                        <span class="font-mono">− {{ euro(creditoDisponibile) }}</span>
                                                     </div>
                                                     <div class="flex justify-between text-blue-900 font-bold pt-2 border-t border-slate-100 items-center">
                                                         <span class="text-[10px] uppercase tracking-wider text-blue-500">Nuovo totale:</span>

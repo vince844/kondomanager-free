@@ -9,7 +9,7 @@
  * (`EsercizioDellaData::perLoStorno`): con l'esercizio terminato passano come con l'in corso, salvo le regole dei punti.
  *
  * La prova legge il codice per tutte e trenta, file per file, e prova il comportamento dove la guardia si raggiunge da un modello o da un servizio:
- * la fattura (`FatturaPassiva.php:320`, `FatturaPassivaService.php:1122`) e lo storno della regolazione (`StornaRegolazioneImmediataAction.php:68`).
+ * la fattura (`FatturaPassiva.php:322`, `FatturaPassivaService.php:1205`) e lo storno della regolazione (`StornaRegolazioneImmediataAction.php:68`).
  * Lo storno dell'incasso delle rate nel terminato è in `Beta2_113GuardieChiusoAllaScritturaTest`, quello dell'incasso da terzi in `IncassoDaTerziTest`,
  * quello della fattura (G19) e del pagamento (G22) in `Beta2_113PuntiDelGiornaleTest`.
  */

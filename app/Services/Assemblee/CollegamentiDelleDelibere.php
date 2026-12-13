@@ -140,7 +140,7 @@ final class CollegamentiDelleDelibere
         }
         $pezzi = array_map(fn ($p) => $p['nome'] . ($p['data'] !== null ? ' dice ' . \Illuminate\Support\Carbon::parse($p['data'])->format('d/m/Y') : ''), $posti);
 
-        return 'La usano ' . (count($posti) === 1 ? '1 scheda' : count($posti) . ' schede') . ': ' . implode(', ', $pezzi);
+        return (count($posti) === 1 ? 'La usa 1 scheda' : 'La usano ' . count($posti) . ' schede') . ': ' . implode(', ', $pezzi);
     }
 
     /**

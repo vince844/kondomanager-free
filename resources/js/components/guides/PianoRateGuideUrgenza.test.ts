@@ -7,7 +7,7 @@
  * La guida della creazione del piano rate (`PianoRateGuide.vue`), i lavori urgenti su una gestione straordinaria (Coda 688), una prova per frase:
  * - la scelta sola, uguale sulle due schede: `LaDeliberaOLUrgenza.vue`, montato in `PianiRateNew.vue` per la gestione straordinaria;
  * - il motivo obbligatorio: `CreatePianoRateRequest`, `motivazione_autorizzazione` con «Urgenza» su una gestione straordinaria;
- * - «Lavori ordinati il …», di serie oggi, su tutte e due le schede: `giorno_dei_lavori` con `oggiLocale()` nel modulo, `campiDellUrgenza`; chi era titolare
+ * - «Lavori ordinati il …», di serie oggi, su tutte e due le schede: `giorno_dei_lavori` con `oggiDiRoma()` nel modulo, `campiDellUrgenza`; chi era titolare
  *   quel giorno paga tutto (`GiornoDellUrgenza`, che lo legge da `piani_rate.giorno_dei_lavori`);
  * - sulle fatture, la fattura senza periodo prende il giorno del piano: `CalcoloQuoteService::calcolaDaFattureStraordinarie`, con la competenza del piano
  *   (`CompetenzaDelPiano`); quella con il suo periodo tiene il suo (`RisolutoreCompetenza::perStraordinaria`, il primo gradino);

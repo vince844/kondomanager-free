@@ -60,6 +60,7 @@ import { apriPdfInUnaScheda, fraseDaErroreConFile } from '@/lib/gestionale/incas
 // Oggi a Roma, dove il programma conta i giorni, non sul computer: su un altro fuso il giorno del computer può essere ancora ieri (rilievo C54).
 import { giornoDiRoma } from '@/components/assemblee/sala/sala';
 import { useVerbaleSenzaRete } from '@/lib/senzaRete/useVerbaleSenzaRete';
+import { tipoDiDispositivo } from '@/lib/senzaRete/sala';
 import { nomeDellaParte } from '@/lib/senzaRete/verbale';
 import { usePermission } from '@/composables/permissions';
 import type { CifraCheNonTorna, PaginaDelVerbale, ParteDelVerbale, StatoDiChiScrive } from '@/types/verbale';
@@ -124,12 +125,21 @@ async function rimettiNellEditor(gesto: string) {
     const d = rete.daRivedere.value.find((x) => x.gesto === gesto);
     if (await rete.riprendi(gesto) && d?.parte === 'intero' && d.documento) testoIntero.value = d.documento;
 }
+/** Il testo non accettato di cui si chiede «Togli?»: come nella sala, una conferma breve, perché da qui il testo non torna. */
+const daTogliere = ref<string | null>(null);
+const questoDispositivo = tipoDiDispositivo();
+async function togliDaQui(gesto: string) {
+    daTogliere.value = null;
+    // Tolto, il verbale intero non ha più un testo in sospeso: il testo del server torna nell'editor (il `watch` qui sotto).
+    await rete.togli(gesto);
+}
 
 // ─── Il verbale intero ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const testoIntero = ref<NodoDelVerbale | null>(documentoDi('intero'));
 // Il testo del server (un ripristino, «Aggiorna le parti segnate», una scelta, la generazione) entra nell'editor appena qui non c'è niente da mandare: mai
 // dopo dieci secondi, che lascerebbero la lettera dopo disfare il ripristino.
-watch(() => rete.vista.value.intero, (p) => { if (p && !p.qui) testoIntero.value = p.documento; });
+// Con un testo non accettato in sospeso il server ha ancora quello di prima: l'editor tiene il testo scritto qui, e la frase dopo ci si scrive sopra (M2).
+watch(() => [rete.vista.value.intero, rete.inSospeso('intero')] as const, ([p, inSospeso]) => { if (p && !p.qui && !inSospeso) testoIntero.value = p.documento; });
 const versione = computed(() => v.value?.versioni.filter((x) => !x.in_attesa).reduce((n, x) => Math.max(n, x.numero), 0) || null);
 function rimetti(c: CifraCheNonTorna) {
     if (!testoIntero.value) return;
@@ -281,7 +291,15 @@ const breadcrumbs = computed(() => [
                     <p class="font-medium">{{ d.nome.charAt(0).toUpperCase() + d.nome.slice(1) }}: il server non l'ha accettato. Il testo resta su questo computer.</p>
                     <p v-if="d.messaggio" class="text-xs">{{ d.messaggio }}</p>
                     <p class="break-words text-xs opacity-80">«{{ testoSemplice(d.documento ?? { type: 'doc' }).slice(0, 160) }}»</p>
-                    <button v-if="puo.gestire" type="button" :class="PULSANTE" data-testid="rimetti-nell-editor" @click="rimettiNellEditor(d.gesto)">Rimettilo nell'editor</button>
+                    <div v-if="puo.gestire" class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" :class="PULSANTE" data-testid="rimetti-nell-editor" @click="rimettiNellEditor(d.gesto)">Rimettilo nell'editor</button>
+                        <template v-if="daTogliere === d.gesto">
+                            <span class="text-xs">Si toglie da questo {{ questoDispositivo }}, e non si rimanda più.</span>
+                            <button type="button" :class="PULSANTE" data-testid="togli-conferma" @click="togliDaQui(d.gesto)">Togli</button>
+                            <button type="button" :class="PULSANTE" @click="daTogliere = null">Tienilo</button>
+                        </template>
+                        <button v-else type="button" :class="PULSANTE" data-testid="togli" @click="daTogliere = d.gesto">Togli</button>
+                    </div>
                 </div>
                 <AvvisoDelBrowserDelVerbale v-if="puo.gestire" v-model:open="avvisoDelBrowser" :tenuta="rete.tenuta.value" @apri-lo-stesso="avvisoDelBrowser = false" />
             </div>

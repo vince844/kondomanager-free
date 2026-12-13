@@ -597,6 +597,14 @@ class ImmobileController extends Controller
                 ->with($this->flashError('Questa unità ha passaggi di titolarità registrati (vendita, locazione o usufrutto): non si elimina, perché lo storico «Chi ha avuto questa unità» e il conguaglio in saldi la nominano.'));
         }
 
+        // 1.13.0-beta.3: una riga del riporto di una chiusura, anche annullabile, fa rifiutare: la chiave a cascata di `saldi.immobile_id` la
+        // toglierebbe in silenzio, e il conguaglio di chi ci abita sparirebbe dal nuovo esercizio.
+        $delRiporto = \App\Models\Saldo::where('immobile_id', $immobile->id)->whereNotNull('chiusura_id')->orderBy('id')->first();
+        if ($delRiporto !== null) {
+            return to_route('admin.gestionale.immobili.index', $condominio)
+                ->with($this->flashError('L\'unità «' . $immobile->nome . '» non si elimina: ' . lcfirst((string) $delRiporto->fraseDelRiporto())));
+        }
+
         // Decisione 1139: le righe del giornale (`immobile_id` a null) e i saldi (cancellati a cascata) di un esercizio approvato o bloccato non cambiano
         // più, e la cascata li cambierebbe senza passare dalla guardia. Il primo esercizio così, per data, fra le righe e i saldi dell'unità.
         $chiuso = collect([
@@ -607,6 +615,11 @@ class ImmobileController extends Controller
             return to_route('admin.gestionale.immobili.index', $condominio)
                 ->with($this->flashError('L\'unità «' . $immobile->nome . '» ha registrazioni nell\'esercizio ' . $chiuso->nomeEStato() . ', che non cambia più: '
                     . 'eliminata, quelle righe resterebbero senza l\'unità. Lasciala in elenco.'));
+        }
+
+        // Coda 956: i millesimi dell'unità nelle fotografie (la cascata li toglierebbe). In un esercizio chiuso restano; in uno terminato si porta prima a zero.
+        if (($fotografata = \App\Services\Gestionale\MillesimiDellEsercizio::rifiutoDellEliminazioneDellUnita($immobile)) !== null) {
+            return to_route('admin.gestionale.immobili.index', $condominio)->with($this->flashError($fotografata));
         }
 
         try {

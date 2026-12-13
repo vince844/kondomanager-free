@@ -9,6 +9,7 @@ use App\Helpers\MoneyHelper;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Models\Gestione;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\Rata;
 use App\Models\Gestionale\RataQuote;
@@ -16,6 +17,7 @@ use App\Models\Gestionale\Subentro;
 use App\Models\Saldo;
 use App\Services\CalcoloQuoteService;
 use App\Services\Riparto\CompetenzaDelPiano;
+use App\Services\Riparto\StagioneDelPiano;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -62,6 +64,9 @@ final class PianiDelNuovoPeriodo
 
     /** Nella gestione del piano c'è un altro piano senza le voci scritte: spostando questo, le sue quote cambierebbero. */
     public const SENZA_VOCI = 'senza_voci';
+
+    /** Il piano è di una stagione a cavallo di due esercizi che non è finita: segue la sua gestione e resta dov'è (Coda 984, scettico M11). */
+    public const STAGIONE_IN_CORSO = 'stagione_in_corso';
 
     /** Spostato nel nuovo, il piano sforerebbe il tetto di una voce. */
     public const TETTO = 'tetto';
@@ -123,7 +128,9 @@ final class PianiDelNuovoPeriodo
                 continue;
             }
             [$primo, $ultimo] = [substr((string) $r->dal, 0, 10), substr((string) $r->al, 0, 10)];
-            if ($largo ? $primo <= $fine : ($primo < $dal || $ultimo > $al)) {
+            // Il piano di una stagione che continua nel nuovo esercizio non sparisce dall'elenco: resta, con il suo motivo scritto (M11).
+            $dellaStagione = ($g = Gestione::find($piano->gestione_id)) !== null && StagioneDelPiano::inCorso($g, $uscente);
+            if (! $dellaStagione && ($largo ? $primo <= $fine : ($primo < $dal || $ultimo > $al))) {
                 continue;
             }
             $stato = $piano->stato instanceof \BackedEnum ? (string) $piano->stato->value : (string) $piano->stato;
@@ -143,6 +150,7 @@ final class PianiDelNuovoPeriodo
                 'catena' => ['dal' => null, 'al' => null, 'storno' => false, 'maturato' => null, 'gestioni' => []],
                 'insieme' => [],
                 'ricalcolo' => ['dal' => $dal, 'al' => $al, 'uguali' => true, 'frase' => null],
+                'della_stagione' => $dellaStagione,
                 'ids' => ['scritture' => [], 'fatture' => [], 'deleghe' => []],
             ];
         }
@@ -183,6 +191,11 @@ final class PianiDelNuovoPeriodo
             $c['annullabile'] = $c['catena']['dal'] !== null && $c['catena']['dal'] < $dal && $this->siPuoAnnullare($id, $c['ids'], $emissioniDelPiano[$id], $dal, $al);
             if ($c['prima'] === null && count($c['insieme']) !== count($altri)) {
                 $c['prima'] = self::PIANO_CHE_RESTA;
+            }
+            // La stagione che non è finita resta con la sua gestione: il piano non passa e il motivo lo dice, qualunque altro fosse.
+            if ($c['della_stagione']) {
+                $c['prima'] = self::STAGIONE_IN_CORSO;
+                $c['frase_prima'] = null;
             }
         }
         unset($c);
@@ -400,7 +413,7 @@ final class PianiDelNuovoPeriodo
      *
      * @return array<int, array<int, int>>
      */
-    private function quote(PianoRate $piano, Esercizio $esercizio): array
+    public function quote(PianoRate $piano, Esercizio $esercizio): array
     {
         $motore = new CalcoloQuoteService();
         $competenza = app(CompetenzaDelPiano::class)->perPiano($piano, $esercizio);
@@ -642,6 +655,7 @@ final class PianiDelNuovoPeriodo
             self::PREVENTIVO_VUOTO => 'con «Parti vuoto» le sue voci ripartirebbero da € 0,00: scegli «Parti dagli importi» al passo 4 per portarlo',
             self::NON_SCELTO => 'l\'hai lasciato ' . $nelVecchio . ' al passo 5',
             self::PIANO_CHE_RESTA => 'è legato a un piano rate che resta ' . $nelVecchio,
+            self::STAGIONE_IN_CORSO => 'è il piano di una stagione che continua oltre ' . AperturaDellEsercizio::detto($uscente, 'il') . ': resta con la sua gestione fino alla fine della stagione',
         ];
     }
 

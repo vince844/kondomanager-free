@@ -111,3 +111,33 @@ it('una ratifica di prima resta ratificata: fuori dai sospesi, dai punti propost
         ->and($extra['note'])->toBe('Ratificata nell\'assemblea del 10/05/2025')->and($extra['deliberata_il'])->toBe('2025-05-10')
         ->and(fn () => RatificaDelloSforo::ratifica($f->fresh(), $d, null, $s->admin))->toThrow(ValidationException::class);
 });
+
+it('Coda 1061 — la card «Da ratificare» e il suo filtro contano le stesse fatture del badge: in sforo e sbloccate per l\'urgenza, non le ratificate', function () {
+    $s = ViaRoma12::nuovo($this);
+    $inSforo = ViaRoma12::fatturaInSforo($s);
+    $urgente = ViaRoma12::fatturaInSforo($s, '46', 90000, 'approvata');
+    $urgente->update(['dati_extra' => ['ratifica_assembleare' => ['note' => 'Perdita in cantina', 'approvato_il' => '2026-11-12T10:00:00+00:00',
+        'approvato_da' => $s->admin->id, 'urgenza' => true]]]);
+    $diPrima = ViaRoma12::fatturaInSforo($s, '47', 90000, 'approvata');
+    $diPrima->update(['dati_extra' => ['ratifica_assembleare' => ['note' => 'Ratificata a maggio', 'approvato_il' => '2025-05-12T10:00:00+00:00', 'approvato_da' => $s->admin->id]]]);
+
+    $elenco = function (array $filtri = []) use ($s) {
+        $p = $this->actingAs($s->admin)->get(route('admin.gestionale.fatture.index', [$s->c] + $filtri))->assertOk()->viewData('page')['props'];
+
+        return ['card' => $p['stats']['totale_sfori'], 'righe' => collect($p['fatture']['data'])->pluck('id')->sort()->values()->all(),
+            'badge' => collect($p['fatture']['data'])->where('aspetta_la_ratifica', true)->pluck('id')->sort()->values()->all()];
+    };
+
+    $tutte = $elenco();
+    expect($tutte['righe'])->toHaveCount(3)
+        ->and($tutte['badge'])->toBe([$inSforo->id, $urgente->id])
+        ->and($tutte['card'])->toBe(2)
+        ->and($elenco(['stato_approvazione' => 'sforo_motivato'])['righe'])->toBe([$inSforo->id, $urgente->id])
+        // Gli altri stati si filtrano come prima.
+        ->and($elenco(['stato_approvazione' => 'approvata'])['righe'])->toBe([$urgente->id, $diPrima->id]);
+
+    // L'assemblea ratifica la spesa urgente: ne resta una.
+    RatificaDelloSforo::ratifica($urgente->fresh(), ViaRoma12::delibera($s, '2026-11-18', 'Ratifica della perdita', 'approvata', '42'), null, $s->admin);
+    expect($elenco()['card'])->toBe(1)
+        ->and($elenco(['stato_approvazione' => 'sforo_motivato'])['righe'])->toBe([$inSforo->id]);
+});

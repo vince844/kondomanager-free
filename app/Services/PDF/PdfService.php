@@ -167,6 +167,10 @@ class PdfService
 
         $mpdf->WriteHTML($html);
 
+        // mPDF prende il titolo del documento da `<title>` così com'è scritto nell'HTML: un apostrofo, che Blade scrive `&#039;`, finiva
+        // tale e quale nella scheda del visualizzatore («Riepilogo dell&#039;apertura», Coda 999).
+        $mpdf->SetTitle(html_entity_decode((string) $mpdf->title, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
         return $mpdf;
     }
 

@@ -27,7 +27,7 @@ uses(RefreshDatabase::class);
 function b2cgChiaviDelloSchema(): array
 {
     $chiavi = [];
-    foreach (['scritture_contabili', 'righe_scritture', 'saldi', 'fotografie_del_preventivo'] as $tabella) {
+    foreach (['scritture_contabili', 'righe_scritture', 'saldi', 'fotografie_del_preventivo', 'fotografie_dei_millesimi', 'fotografie_dei_valori', 'fotografie_delle_divisioni'] as $tabella) {
         foreach (DB::select("PRAGMA foreign_key_list({$tabella})") as $fk) {
             if (in_array(strtoupper((string) $fk->on_delete), ['CASCADE', 'SET NULL'], true)) {
                 $chiavi[$tabella . '.' . $fk->from] = [(string) $fk->table, strtoupper((string) $fk->on_delete)];

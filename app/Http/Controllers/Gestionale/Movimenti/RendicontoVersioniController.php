@@ -108,19 +108,24 @@ class RendicontoVersioniController extends Controller
         $dati = $request->validate([
             'data_delibera' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.DateHelper::oggiUtente()],
             'numero_verbale' => ['nullable', 'string', 'max:50'],
-            'riparto_approvato' => ['required', Rule::in(['0', '1', 0, 1, true, false], true)],
+            'riparto_approvato' => ['required', Rule::in(['0', '1', 0, 1, true, false, 'non_detto'], true)],
             'nota_approvazione' => ['nullable', 'string', 'max:2000'],
             'verbale' => ['nullable', 'file', 'extensions:pdf,jpg,jpeg,png', 'max:'.LimiteCaricamento::regolaMax(10.0), FileComeIlNome::regola()],
         ], [
             'data_delibera.required' => 'Scrivi la data dell\'assemblea che ha approvato il rendiconto.',
             'data_delibera.before_or_equal' => 'La data della delibera non può essere dopo oggi.',
-            'riparto_approvato.required' => 'Di\' se l\'assemblea ha approvato anche lo stato di riparto: sì o no, lo dice il verbale.',
-            'riparto_approvato.in' => 'Di\' se l\'assemblea ha approvato anche lo stato di riparto: sì o no, lo dice il verbale.',
+            'riparto_approvato.required' => 'Di\' se l\'assemblea ha approvato anche lo stato di riparto: sì, no o il verbale non lo dice.',
+            'riparto_approvato.in' => 'Di\' se l\'assemblea ha approvato anche lo stato di riparto: sì, no o il verbale non lo dice.',
         ]);
         if ($v->stato !== RendicontoVersione::PRESENTATA) {
             return back()->with($this->flashError('La versione '.$v->numero.' non è presentata: si registra l\'approvazione di una versione presentata.'));
         }
-        $dati['riparto_approvato'] = filter_var($dati['riparto_approvato'], FILTER_VALIDATE_BOOLEAN);
+        // Con il conguaglio già nel nuovo esercizio un'altra approvazione si rifiuta: prima «Annulla l'approvazione» (tappa 4a).
+        if (($frase = VersioniDelRendiconto::fraseDelRiportoGiaScritto((int) $esercizio->id)) !== null) {
+            return back()->with($this->flashError($frase));
+        }
+        // «Il verbale non lo dice» (decisione 1313) si salva come vuoto.
+        $dati['riparto_approvato'] = $dati['riparto_approvato'] === 'non_detto' ? null : filter_var($dati['riparto_approvato'], FILTER_VALIDATE_BOOLEAN);
         $this->versioni->approva($v, $dati, $request->file('verbale'), $request->user());
 
         return back()->with($this->flashSuccess('Approvazione registrata sulla versione '.$v->numero.'. Lo stato dell\'esercizio non cambia.'));

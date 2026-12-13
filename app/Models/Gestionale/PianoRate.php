@@ -245,6 +245,51 @@ class PianoRate extends Model
         return $ragione === null ? null : 'Il piano ' . $ragione . '.';
     }
 
+    /**
+     * Perché le quote del piano non cambiano: il suo esercizio, o il conguaglio di un'opera che «Approva» ha già portato nel nuovo esercizio contando questo
+     * piano (Coda 1038). Eliminarlo, ricalcolarlo o togliergli una voce cambierebbe ciò che ha chiesto, e la differenza non la chiederebbe più nessuno. Lo
+     * chiedono i punti che cambiano le quote; lo stato, l'emissione e gli incassi no, perché il piano deve potersi incassare.
+     */
+    public function fraseDelleQuoteFerme(): ?string
+    {
+        return self::frase($this->ragioneDelleQuoteFerme());
+    }
+
+    /** Solo il conguaglio già portato, non l'esercizio: il piano di un anno terminato si sposta ancora in quello in corso (riga P04). */
+    public function fraseDelConguaglioPortato(): ?string
+    {
+        return self::frase($this->ragioneDelConguaglioPortato());
+    }
+
+    /** @param  array{ragione: string, rimedio: ?string}|null  $ragione */
+    private static function frase(?array $ragione): ?string
+    {
+        return $ragione === null ? null : 'Il piano ' . $ragione['ragione'] . '.' . ($ragione['rimedio'] === null ? '' : ' ' . $ragione['rimedio'] . '.');
+    }
+
+    /** @return array{ragione: string, rimedio: ?string}|null */
+    private function ragioneDelleQuoteFerme(): ?array
+    {
+        if (($ragione = $this->ragioneDellEsercizio()) !== null) {
+            return ['ragione' => $ragione, 'rimedio' => null];
+        }
+
+        return $this->ragioneDelConguaglioPortato();
+    }
+
+    /** @return array{ragione: string, rimedio: string}|null */
+    private function ragioneDelConguaglioPortato(): ?array
+    {
+        $chiusura = \App\Services\Gestionale\PianiDellOpera::chiLoHaPortato($this);
+        if ($chiusura === null) {
+            return null;
+        }
+        $detto = fn (?\App\Models\Esercizio $e, string $come) => $e === null ? ($come === 'nel' ? 'nel nuovo esercizio' : 'dell\'esercizio') : \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($e, $come);
+
+        return ['ragione' => 'è nel conguaglio di «' . $this->gestione?->nome . '» ' . $detto($chiusura->esercizio, 'del') . ', già portato ' . $detto($chiusura->nuovoEsercizio, 'nel') . ': si emette e si incassa, ma le sue quote non cambiano più',
+            'rimedio' => 'Per cambiarle annulla prima l\'approvazione ' . $detto($chiusura->esercizio, 'del')];
+    }
+
     /** La stessa ragione senza soggetto, per il pulsante «Ricalcola» della pagina («il piano …»): un piano non in corso non si ricalcola (1122). */
     public function ragioneDellEsercizio(): ?string
     {
@@ -262,17 +307,24 @@ class PianoRate extends Model
      * una quota da pagare (un incasso, anche con la compensazione); `credito` un movimento su una quota a credito (un credito usato
      * o rimborsato).
      *
-     * @return list<'scrittura'|'incasso'|'credito'|'conguaglio'>
+     * `riporto` (1.13.0-beta.3): una quota che la chiusura dell'esercizio ha portato nel nuovo, distinta dall'incasso.
+     *
+     * @return list<'scrittura'|'incasso'|'credito'|'riporto'|'conguaglio'>
      */
     public function ragioniDelFermo(): array
     {
+        // 1.13.0-beta.3: `importo_pagato` comprende ciò che la chiusura dell'esercizio ha portato nel nuovo (`riportato`): un incasso è quello che resta
+        // tolto il riportato, e il riporto è una ragione sua, con la sua frase. Il blocco è lo stesso, le parole no.
         $movimenti = \Illuminate\Support\Facades\DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
-            ->where('rate.piano_rate_id', $this->id)->where('rate_quote.importo_pagato', '!=', 0);
+            ->where('rate.piano_rate_id', $this->id)->whereRaw('rate_quote.importo_pagato - COALESCE(rate_quote.riportato, 0) != 0');
+        $riportate = \Illuminate\Support\Facades\DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
+            ->where('rate.piano_rate_id', $this->id)->whereNotNull('rate_quote.chiusura_id');
 
         return array_values(array_filter([
             $this->haRateEmesse() ? 'scrittura' : null,
             (clone $movimenti)->where('rate_quote.importo', '>=', 0)->exists() ? 'incasso' : null,
             (clone $movimenti)->where('rate_quote.importo', '<', 0)->exists() ? 'credito' : null,
+            $riportate->exists() ? 'riporto' : null,
             $this->conguagliato() ? 'conguaglio' : null,
         ]));
     }
@@ -344,6 +396,7 @@ class PianoRate extends Model
             'scrittura' => 'ha già quote a giornale',
             'incasso' => 'ha un incasso su una sua quota',
             'credito' => 'ha un credito usato o rimborsato su una sua quota',
+            'riporto' => $this->fraseDelRiporto(),
             'conguaglio' => match (true) {
                 $nonScritti && $passaggiAParte => count($this->passaggiDaAnnullare()) === 1 ? 'è tenuto fermo da questo passaggio' : 'è tenuto fermo da questi passaggi',
                 $nonScritti => 'è tenuto fermo ' . (count($c = $this->passaggiDaAnnullare()) === 1 ? ($c[0]->successione() ? 'dalla ' : 'dal passaggio ') : 'dai passaggi ') . self::elencoPassaggi($c),
@@ -356,6 +409,18 @@ class PianoRate extends Model
                     : 'dei passaggi ') . self::elencoPassaggi($c),
             },
         }, $this->ragioniDelFermo());
+    }
+
+    /**
+     * La ragione `riporto` in parole (1.13.0-beta.3): «ha una quota portata nel 2027 dalla chiusura dell'esercizio». Non è un incasso: la quota è stata
+     * portata nel saldo o nel conguaglio del nuovo esercizio, e si riapre solo annullando l'approvazione.
+     */
+    public function fraseDelRiporto(): string
+    {
+        $quota = RataQuote::query()->whereNotNull('chiusura_id')->whereIn('rata_id', $this->rate()->select('rate.id'))->with('chiusura.nuovoEsercizio')->first();
+        $dove = $quota?->riportataNel();
+
+        return 'ha una quota portata ' . ($dove !== null ? 'nel ' . $dove : 'nel nuovo esercizio') . ' dalla chiusura dell\'esercizio';
     }
 
     /** Decisione 72: fra i passaggi che tengono fermo il piano c'è una successione con il conguaglio non scritto (rilievo R11). */
@@ -391,6 +456,8 @@ class PianoRate extends Model
         $ragioni = $this->ragioniDelFermo();
         $poi = $inElenco ? '' : 'poi ';
         $movimento = array_intersect($ragioni, ['incasso', 'credito']) !== [];
+        // 1.13.0-beta.3: la quota riportata si riapre solo annullando l'approvazione dell'esercizio: viene prima di ogni altro rimedio.
+        $riporto = in_array('riporto', $ragioni, true);
 
         // Rilievi T6 e W9 del giro sulle correzioni: nell'ordine che funziona — prima i movimenti (un'emissione con incassi non
         // si annulla), poi le emissioni, poi i passaggi, e la nuova registrazione dei passaggi quando non resta nessun'altra
@@ -411,6 +478,7 @@ class PianoRate extends Model
         // (l'annullamento del passaggio le vuole annullate), poi il passaggio, poi le altre emissioni (la guardia della 49 le
         // rifiuta finché il passaggio c'è), poi la nuova registrazione.
         return array_values(array_filter([
+            $riporto ? 'annulla l\'approvazione dell\'esercizio, o rifai le scelte della chiusura' : null,
             $movimento ? match (true) {
                 $finoAlRicalcolo => 'annulla quel movimento',
                 $inElenco => 'annulla quel movimento (lo registri di nuovo dopo il ricalcolo)',
@@ -508,8 +576,8 @@ class PianoRate extends Model
     public function fermoPerLaPagina(): ?array
     {
         // Il piano di un anno che non è in corso non si ricalcola, qualunque sia lo stato delle sue rate (decisioni 1117, 1122).
-        if (($ragione = $this->ragioneDellEsercizio()) !== null) {
-            return ['ragioni' => [$ragione], 'passaggi' => [], 'rimedi' => []];
+        if (($ferme = $this->ragioneDelleQuoteFerme()) !== null) {
+            return ['ragioni' => [$ferme['ragione']], 'passaggi' => [], 'rimedi' => $ferme['rimedio'] === null ? [] : [lcfirst($ferme['rimedio'])]];
         }
 
         return $this->conIPassaggiCalcolati(function (self $piano) {

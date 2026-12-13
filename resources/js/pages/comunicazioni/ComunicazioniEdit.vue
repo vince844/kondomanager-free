@@ -182,6 +182,9 @@ onMounted(() => {
 watch(
   () => props.comunicazione,
   (newComunicazione) => {
+    // Anche dopo un errore la pagina torna dal server, e un «creata 5 minuti fa» cambiato basta a far scattare questa copia: chi ha
+    // già scritto qualcosa tiene tutto com'è, palazzi e destinatari compresi.
+    if (form.isDirty) return;
     if (newComunicazione) {
       form.condomini_ids = newComunicazione.condomini?.options?.map(c => c.value) ?? [];
       form.anagrafiche = newComunicazione.anagrafiche?.map(a => a.id) ?? [];
@@ -201,12 +204,14 @@ watch(
       const prog = isProg && !portaleSpento.value;
       statoSelezionato.value = prog ? 'scheduled' : Boolean(newComunicazione.is_published);
       form.data_programmata = prog ? (newComunicazione.data_programmata ?? null) : null;
+      // Da qui si riparte: senza, questi dati sembrerebbero scritti a mano e l'aggiornamento dopo non passerebbe.
+      form.defaults();
     }
   },
   { deep: true }
 );
 
-/** Gli stessi palazzi, in qualunque ordine: riassegnarli (il `watch` delle props) non è cambiarli. */
+/** Gli stessi palazzi, in qualunque ordine: riassegnarli (il `watch` delle props, a chi non ha toccato niente) non è cambiarli. */
 const stessiPalazzi = (nuovi: number[], vecchi: number[] | undefined): boolean =>
   vecchi !== undefined && nuovi.length === vecchi.length && nuovi.every((id) => vecchi.includes(id));
 
@@ -217,10 +222,8 @@ const destinatariSalvati = () => (props.comunicazione?.anagrafiche ?? []).map(a 
 /**
  * Le anagrafiche dei palazzi scelti, per l'elenco dei destinatari. Con `filtraScelti` (i palazzi sono
  * cambiati) i destinatari che non sono fra quelle anagrafiche si tolgono, tranne, quando i palazzi sono
- * di nuovo quelli salvati, i destinatari salvati: tornare ai palazzi salvati non è sceglierne altri, e
- * succede anche quando il server rimanda la pagina dopo un salvataggio rifiutato (Inertia tiene lo
- * stato e il `watch` delle props riscrive palazzi e destinatari). Senza `filtraScelti` (all'apertura)
- * i destinatari restano. Un destinatario scelto che non è fra le anagrafiche dei palazzi resta
+ * di nuovo quelli salvati, i destinatari salvati: tornare ai palazzi salvati non è sceglierne altri.
+ * Senza `filtraScelti` (all'apertura) i destinatari restano. Un destinatario scelto che non è fra le anagrafiche dei palazzi resta
  * nell'elenco, con il nome che la comunicazione ha salvato, così si vede come scelto.
  */
 const caricaAnagrafiche = async (condominiIds: number[], filtraScelti: boolean) => {
@@ -243,7 +246,7 @@ const caricaAnagrafiche = async (condominiIds: number[], filtraScelti: boolean) 
   }
 
   // La risposta vale solo per i palazzi di adesso: se nel frattempo sono cambiati (chi modifica ne ha
-  // scelti altri, o il server ha rimandato la pagina), conta la risposta della richiesta che è partita dopo.
+  // scelti altri), conta la risposta della richiesta che è partita dopo.
   if (!stessiPalazzi(condominiIds, form.condomini_ids)) {
     return;
   }

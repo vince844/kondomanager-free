@@ -374,6 +374,9 @@ class StornoFatturaController extends Controller
 
             // Il «Pagare» della fattura stornata si chiude con la frase; la nota non ne ha uno (Coda 947, decisione 1032).
             app(CompitoPagareDellaFattura::class)->segui($fattura);
+            // Rilievo M2 dello scettico delle correzioni: i compiti dello sforo («Convocare Assemblea» e «Ratifica Assemblea») si chiudono con lo storno: la
+            // fattura registrata di nuovo ha i suoi, e quelli della stornata restavano aperti a chiedere una ratifica che non c'è più.
+            \App\Services\Assemblee\ChiusuraDeiCompiti::delloSforo($fattura, \App\Services\Assemblee\ChiusuraDeiCompiti::FRASE_STORNATA);
 
             RegistroModifiche::chiudiGesto($protocolloNC);
             DB::commit();

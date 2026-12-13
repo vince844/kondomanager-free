@@ -101,7 +101,7 @@ it('l\'accordo con il calendario, la ricevuta del versamento dell\'accordo e l\'
     $ricevuta = $this->actingAs($this->user)->post(route('admin.gestionale.ricevute.pdf-anteprima', ['condominio' => $s['c']->id]), ['incassi' => [$incasso], 'bollo' => 'assolta']);
     expect($ricevuta->status())->toBe(200, (string) $ricevuta->getContent());
     arsImmagini((string) $ricevuta->getContent(), 'ricevuta-accordo-' . $nome);
-    expect(arsTesto((string) $ricevuta->getContent()))->toContain('Imputazione: versamento dell\'accordo di rientro.')
+    expect(arsTesto((string) $ricevuta->getContent()))->toContain('Versamento dell\'accordo di rientro.')
         ->toContain('Interessi di mora al 29/06/2026')->toContain('Spese di sollecito');
 
     $elenco = $this->actingAs($this->user)->get(route('admin.gestionale.rate-scadute.stampa', ['condominio' => $s['c']->id, 'tutte' => 1]));

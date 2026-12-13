@@ -13,6 +13,7 @@ use App\Models\Esercizio;
 use App\Models\Gestione;
 use App\Services\CondominioService;
 use App\Services\Gestionale\ImportoDellaVoce;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use Illuminate\Support\Facades\DB;
 
@@ -106,6 +107,9 @@ final class CreazioneDellEsercizio
             // preventivo dell'in corso, e il suo residuo è quello che il programma leggeva già.
             if ($stato !== Esercizio::IN_CORSO) {
                 ImportoDellaVoce::fotografaOggi($esercizio);
+                // Lo stesso per i millesimi (Coda 956): ciò che c'è oggi di tabelle e voci. Se le tabelle arrivano dopo (l'importazione), le fotografa la
+                // chiusura dell'importazione (`LivelloEsercizi`); quelle nate dopo la fotografia non ci sono, e si leggono come oggi.
+                MillesimiDellEsercizio::scattaCioCheManca($esercizio, MillesimiDellEsercizio::IMPORTAZIONE);
             }
 
             return new EsercizioCreato($esercizio, $gestione);

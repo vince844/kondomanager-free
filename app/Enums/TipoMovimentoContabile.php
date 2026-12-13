@@ -25,6 +25,7 @@ namespace App\Enums;
  * Aggiunto in v1.10.0-beta.21: storno_pagamento_f24
  * Aggiunto in v1.12.0-beta.5: storno_incasso_diverso (e `incasso_diverso` ha un movimento che lo scrive)
  * Aggiunti in v1.12.0-beta.14: ripianamento_debito, storno_ripianamento_debito (Coda 743)
+ * Aggiunto in v1.13.0-beta.3: spostamento_acconto (Coda 1078)
  */
 enum TipoMovimentoContabile: string
 {
@@ -41,6 +42,12 @@ enum TipoMovimentoContabile: string
     case STORNO_CREDITO              = 'storno_credito';
     case STRALCIO_CREDITO            = 'stralcio_credito';
     case RIMBORSO_CONDOMINO          = 'rimborso_condomino';
+    /**
+     * Lo spostamento di un acconto dove non ci sono quote (Coda 1078, decisione 1358): l'acconto della persona in una gestione va a pagare le rate di
+     * un'altra (una scrittura, DARE «Anticipi da condomini» / AVERE «Crediti verso condomini») oppure vi resta acconto (due scritture legate dal padre,
+     * con una cassa come contropartita). Non è un incasso né un rimborso: il denaro non entra e non esce, né entrata né uscita di cassa.
+     */
+    case SPOSTAMENTO_ACCONTO         = 'spostamento_acconto';
     /**
      * L'incasso da terzi (`RegistraIncassoDaTerziAction`): denaro che entra in una cassa reale da chi non è un condòmino (l'affitto
      * dell'antenna, gli interessi del conto, un rimborso), in diminuzione della voce di entrata del piano dei conti.
@@ -120,6 +127,7 @@ enum TipoMovimentoContabile: string
             self::STORNO_CREDITO             => 'Storno credito',
             self::STRALCIO_CREDITO           => 'Stralcio credito',
             self::RIMBORSO_CONDOMINO         => 'Rimborso condòmino',
+            self::SPOSTAMENTO_ACCONTO        => 'Spostamento di acconto',
             self::INCASSO_DIVERSO            => 'Incasso da terzi',
             self::STORNO_INCASSO_DIVERSO     => 'Storno incasso da terzi',
             self::RIMBORSO_ASSICURATIVO      => 'Rimborso assicurativo',

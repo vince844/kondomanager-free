@@ -30,6 +30,9 @@ const sorgenteGuida = leggi('resources/js/components/guides/EstrattoContoGuide.v
 // Nei sorgenti l'apostrofo dentro le stringhe è `\'`: si legge com'è a video.
 const sorgentiPagina = [
     'resources/js/pages/gestionale/pianiRate/EstrattoContoAnagrafica.vue',
+    'resources/js/components/gestionale/incassi/FinestraSpostaAcconto.vue', 'resources/js/components/gestionale/incassi/FinestraRimborsaAcconto.vue',
+    'resources/js/lib/gestionale/incassi/acconto.ts', 'resources/js/pages/gestionale/dashboard/components/CreditiDaCompensareWidget.vue',
+    'resources/js/components/gestionale/movimenti/incassi/DataTableRowActions.vue',
     'resources/js/lib/gestionale/pianiRate/statoRigaEstratto.ts',
     'resources/js/components/gestionale/addebiti/AddebitiDellaPersona.vue',
     'resources/js/components/gestionale/addebiti/NuovoAddebitoDialog.vue',
@@ -72,7 +75,7 @@ describe('la guida dell\'estratto conto', () => {
         const guida = document.body.querySelector('[data-testid="guida-estratto-conto"]');
         expect(guida).not.toBeNull();
         expect([...guida!.querySelectorAll('h3')].map((h) => (h.textContent ?? '').trim())).toEqual([
-            'Il menu «Azioni»', 'Gli esercizi', 'Le sei card', 'Gli addebiti personali', 'Quando un addebito non si annulla', 'Il credito: «Compensa» e «Rimborsa»',
+            'Il menu «Azioni»', 'Gli esercizi', 'Le sei card', 'Gli addebiti personali', 'Quando un addebito non si annulla', 'Il credito: «Compensa» e «Rimborsa»', 'L\'acconto senza quote: «Sposta…» e «Rimborsa…»',
             'Gli accordi di rientro', 'I versamenti per conto di altri', 'Chi risponde in solido', 'Le lettere e la corrispondenza', 'La lettera per PEC nella corrispondenza', 'La tabella dei movimenti',
             'La stampa',
         ]);
@@ -129,6 +132,18 @@ describe('la guida dell\'estratto conto', () => {
         const testo = (document.body.querySelector('[data-testid="guida-estratto-conto"]')!.textContent ?? '').replace(/\s+/g, ' ');
         for (const frase of ['lo stato che avevano alla sua fine', 'conta quelli fino a quell\'esercizio', 'una riga sotto il menu lo dice',
             'nella stampa «A DEBITO» al posto di «DA VERSARE»', 'e il pulsante che registra resta spento finché non cambi qualcosa']) {
+            expect(testo, frase).toContain(frase);
+        }
+    });
+
+    test('l\'acconto senza quote: la frase, «Sposta…» che paga le rate come «Nuovo incasso» e «Rimborsa…» dalla cassa, con «Storna» per tornare indietro', async () => {
+        w = mount(Guida, { attachTo: document.body, props: { open: true } });
+        await flushPromises();
+        const sezione = document.body.querySelector('[data-testid="guida-acconto-senza-quote"]');
+        expect(sezione).not.toBeNull();
+        const testo = (sezione!.textContent ?? '').replace(/\s+/g, ' ');
+        for (const frase of ['non ha quote', 'Senza quote nella gestione Cortile: spostalo o rimborsalo e due pulsanti', 'la dashboard, in «Crediti da compensare»', 'dalla più vecchia, come in «Nuovo incasso»',
+            'il resto rimane dov\'era', 'la prima emissione propone di scalarlo', 'La parte versata per le rate dell\'anno dopo non si sposta', 'denaro che esce da una cassa', 'con «Storna»']) {
             expect(testo, frase).toContain(frase);
         }
     });

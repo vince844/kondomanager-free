@@ -39,6 +39,8 @@ class AccordoRientro extends Model
         'condominio_id', 'anagrafica_id', 'data_accordo', 'fino_al', 'autorizzato_assemblea', 'data_autorizzazione', 'verbale_autorizzazione', 'nota',
         'decadenza_rate', 'decadenza_giorni', 'chiuso_il', 'decadenza_registrata_il', 'nota_chiusura', 'registrato_da', 'chiuso_da', 'interessi_parte_fuori',
         'registro', 'chiusura_per_successione',
+        // La chiusura dell'esercizio che ha chiuso l'accordo, portando le sue rate nel nuovo (decisione 1302).
+        'chiusura_id',
     ];
 
     /** Sulla parte della rata fuori dall'accordo gli interessi continuano: il di serie (decisione 450). */

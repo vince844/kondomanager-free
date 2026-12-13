@@ -2,8 +2,8 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
-import { describe, it, expect } from 'vitest';
-import { creditoDisponibileCents, haCreditoDisponibile, versatoRataCents } from './credito';
+import { describe, it, expect, test } from 'vitest';
+import { creditoDisponibileCents, denaroDellaRataCents, haCreditoDisponibile, pagatoPerIlSaldoCents, riportatoRataCents, versatoRataCents } from './credito';
 
 /**
  * Coda 69: PianiRateShow.vue riconosceva il credito solo su `importo < 0` (saldo iniziale /
@@ -86,5 +86,54 @@ describe('versatoRataCents — cosa è davvero entrato in cassa per questa rata'
 
     it('rata credito (saldo iniziale negativo): il consumo del credito non è cassa versata', () => {
         expect(versatoRataCents({ stato: 'credito', importo: -8000, importo_pagato: -3000 })).toBe(0);
+    });
+});
+
+describe('la rata portata nel nuovo esercizio dalla chiusura (1.13.0-beta.3)', () => {
+    it('€ 100,00 versati e € 200,00 riportati: il versato è € 100,00, e non c\'è nessun credito', () => {
+        const rata = { stato: 'riportata', importo: 30000, importo_pagato: 10000, riportato: 20000 };
+        expect(versatoRataCents(rata)).toBe(10000);
+        expect(riportatoRataCents(rata)).toBe(20000);
+        expect(haCreditoDisponibile(rata)).toBe(false);
+    });
+
+    it('un credito di € 50,00 riportato non è più disponibile qui', () => {
+        expect(haCreditoDisponibile({ importo: -5000, importo_pagato: 0, riportato: -5000 })).toBe(false);
+        expect(haCreditoDisponibile({ importo: -5000, importo_pagato: 0 })).toBe(true);
+    });
+});
+
+describe('pagatoPerIlSaldoCents e denaroDellaRataCents — il credito usato non cambia quanto si deve, e non è un incasso (Coda 1044)', () => {
+    const creditoUsato = { stato: 'credito', importo: -5000, importo_pagato: -5000, credito_mosso: -5000 };
+    const rataPagataColCredito = { stato: 'parzialmente_pagata', importo: 45000, importo_pagato: 5000, credito_mosso: 5000 };
+
+    test('il credito usato pesa meno sulla sua riga e più sulla rata che paga: insieme fanno zero, e di denaro non ne entra', () => {
+        expect(pagatoPerIlSaldoCents(creditoUsato) + pagatoPerIlSaldoCents(rataPagataColCredito)).toBe(0);
+        expect(denaroDellaRataCents(creditoUsato)).toBe(0);
+        expect(denaroDellaRataCents(rataPagataColCredito)).toBe(0);
+    });
+
+    test('due unità nella stessa rata: il pagato conta con il suo segno in qualunque stato', () => {
+        // Rata 0 da + € 100,00 e − € 50,00, con i € 50,00 usati: arriva «da pagare» con un pagato negativo.
+        expect(pagatoPerIlSaldoCents({ stato: 'da_pagare', importo: 5000, importo_pagato: -5000, credito_mosso: -5000 })).toBe(-5000);
+        // Rata 0 da − € 350,00 e + € 83,34: € 50,00 di credito usati e € 83,34 in contanti. Arriva a credito con un pagato positivo.
+        const mista = { stato: 'credito', importo: -26666, importo_pagato: 3334, credito_mosso: -5000 };
+        expect(pagatoPerIlSaldoCents(mista)).toBe(3334);
+        expect(denaroDellaRataCents(mista)).toBe(8334);
+    });
+
+    test('rata annullata e rata da pagare: nessun peso', () => {
+        expect(pagatoPerIlSaldoCents({ stato: 'annullata', importo: -5000, importo_pagato: -5000 })).toBe(0);
+        expect(denaroDellaRataCents({ stato: 'annullata', importo: 5000, importo_pagato: 5000 })).toBe(0);
+        expect(pagatoPerIlSaldoCents({ stato: 'da_pagare', importo: 45000, importo_pagato: 0 })).toBe(0);
+    });
+
+    test('lo strapagamento è tutto denaro, anche quando la parte in più è usata su un\'altra rata', () => {
+        expect(denaroDellaRataCents({ stato: 'pagata', importo: 10000, importo_pagato: 20000 })).toBe(20000);
+        expect(denaroDellaRataCents({ stato: 'pagata', importo: 10000, importo_pagato: 15000, credito_mosso: -5000 })).toBe(20000);
+    });
+
+    test('un credito consumato senza il suo movimento (dati di prima) non toglie dal denaro', () => {
+        expect(denaroDellaRataCents({ stato: 'credito', importo: -5000, importo_pagato: -5000 })).toBe(0);
     });
 });

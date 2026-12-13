@@ -272,6 +272,39 @@ defineEmits(['update:open']);
                         </div>
                     </section>
 
+                    <section data-testid="guida-acconto-senza-quote">
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Coins class="w-4 h-4" /> L'acconto senza quote: «Sposta…» e «Rimborsa…»</h3>
+                        <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50">
+                            <div class="space-y-2 border-b border-slate-200 p-4 dark:border-slate-700">
+                                <p>Un acconto è il versamento di chi non ha ancora una rata. Se la persona <strong>non ha quote</strong> nella gestione dell'acconto, nessuna rata lo scalerà mai: nella card del credito, sotto la cifra, c'è la frase <em>Senza quote nella gestione Cortile: spostalo o rimborsalo</em> e due pulsanti.</p>
+                                <p>Gli stessi due gesti ci sono nella dashboard, in «Crediti da compensare», e nel menu «⋯» della riga dell'incasso. La finestra è la stessa.</p>
+                            </div>
+                            <div class="space-y-2 border-b border-slate-200 p-4 dark:border-slate-700">
+                                <p><strong>«Sposta…»</strong> porta l'acconto in una gestione aperta dove la persona ha quote.</p>
+                                <ul class="list-disc space-y-1 pl-5">
+                                    <li>In «Dove va» scegli la gestione, con le sue rate emesse da pagare.</li>
+                                    <li>In «Che cosa paga» vedi le rate che l'acconto paga, dalla più vecchia, come in «Nuovo incasso». Non va oltre quanto resta da pagare: il resto rimane dov'era.</li>
+                                    <li>Se lì la persona non ha rate, l'acconto resta un acconto, e la prima emissione propone di scalarlo.</li>
+                                    <li>Se ha rate non ancora emesse, il programma lo dice: prima le emetti, poi sposti.</li>
+                                    <li>La parte versata per le rate dell'anno dopo non si sposta: si può solo rimborsare.</li>
+                                </ul>
+                                <p>In «Quanto e quando» scrivi l'importo, al massimo quello che la finestra offre, e la data, al più oggi. La nota è facoltativa.</p>
+                            </div>
+                            <div class="space-y-2 border-b border-slate-200 p-4 dark:border-slate-700">
+                                <p><strong>«Rimborsa…»</strong> registra il denaro che esce da una cassa del condominio verso la persona, fino al saldo dell'acconto.</p>
+                                <ul class="list-disc space-y-1 pl-5">
+                                    <li>In «Da dove esce» scegli la cassa.</li>
+                                    <li>L'importo parte dal saldo intero; la data è quella del bonifico.</li>
+                                    <li>Se l'acconto ha anche una parte per le rate dell'anno dopo, in «Da quale acconto» la finestra propone prima l'acconto utile: la cifra la puoi cambiare.</li>
+                                    <li>Il bonifico lo fai dalla banca: qui si registra l'uscita, nella gestione dell'acconto.</li>
+                                </ul>
+                            </div>
+                            <div class="space-y-2 p-4">
+                                <p>Lo spostamento e il rimborso restano nel libro dei movimenti, con «Storna»: lo storno rimette le cose com'erano. L'incasso dell'acconto, una volta spostato o rimborsato, non si storna finché non annulli prima lo spostamento o il rimborso.</p>
+                            </div>
+                        </div>
+                    </section>
+
                     <section>
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Handshake class="w-4 h-4" /> Gli accordi di rientro</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">

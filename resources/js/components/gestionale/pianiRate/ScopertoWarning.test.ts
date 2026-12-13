@@ -269,3 +269,13 @@ describe('i giorni senza titolare', () => {
         expect(w.text()).toContain('procedi con una nota: la parte resta scoperta');
     });
 });
+
+describe('l\'unità divisa dopo la delibera dell\'opera', () => {
+    test('dice i millesimi che aveva nell\'anno della delibera e le due strade, non «Censisci le anagrafiche»', () => {
+        const w = monta([quotaOrfana({ immobile_nome: 'Interno 2', importo: 250000, ruolo_richiesto: 'proprietario', della_delibera: { anno: '2026', millesimi: '500.00' } })]);
+
+        expect(w.text()).toContain('Interno 2: nel 2026 aveva 500.00 millesimi, e oggi non ne ha');
+        expect(w.text()).toContain('premi «Usa questi anche per il 2026»; se no scrivi nell\'unità chi paga la sua quota');
+        expect(w.text()).not.toContain('Censisci le anagrafiche mancanti');
+    });
+});

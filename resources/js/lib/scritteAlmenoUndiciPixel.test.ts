@@ -102,7 +102,6 @@ const ARRETRATO: Record<string, number> = {
     'pages/gestionale/movimenti/pagamenti/PagamentoShow.vue': 11,
     'pages/gestionale/movimenti/regolazioni/RegolazioneImmediataNew.vue': 4,
     'pages/gestionale/movimenti/rendiconto/Cassa.vue': 2,
-    'pages/gestionale/movimenti/rendiconto/Controlli.vue': 1,
     'pages/gestionale/movimenti/scritture/List.vue': 8,
     'pages/gestionale/movimenti/scritture/Show.vue': 28,
     'pages/gestionale/movimenti/statoPatrimoniale/Show.vue': 6,

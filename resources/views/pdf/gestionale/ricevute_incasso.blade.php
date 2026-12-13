@@ -48,7 +48,12 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 @section('content')
 @foreach($ricevute as $i => $voce)
-    @php $r = $voce['contenuto']; @endphp
+    @php
+        $r = $voce['contenuto'];
+        // Le parole nuove della tabella solo nelle ricevute che portano il segno; una copia di un originale di prima resta com'era, parole comprese.
+        $nuova = (int) ($r['forma'] ?? 1) >= 2;
+        $piuGestioni = $nuova && count($r['gestioni'] ?? []) > 1;
+    @endphp
     @if($i > 0)
         <pagebreak resetpagenum="1" />
     @endif
@@ -202,7 +207,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 <td style="padding: 3px 0; vertical-align: top;">{{ $entratoIn }}</td>
             </tr>
         @endif
-        @if(!empty($r['gestione']))
+        @if($piuGestioni)
+            <tr>
+                <td style="width: 38mm; padding: 3px 0; vertical-align: top; color: #555;">Di cui</td>
+                <td style="padding: 3px 0; vertical-align: top;">
+                    @foreach($r['gestioni'] as $g){!! $loop->first ? '' : '<br>' !!}{{ $g['nome'] }}: <strong>{{ $euro($g['importo']) }}</strong>@endforeach
+                </td>
+            </tr>
+        @elseif(!empty($r['gestione']))
             <tr>
                 <td style="width: 38mm; padding: 3px 0; vertical-align: top; color: #555;">Gestione</td>
                 <td style="padding: 3px 0; vertical-align: top;">{{ $r['gestione'] }}</td>
@@ -218,7 +230,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     </table>
 
     <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; color: #1e3a5f; border-bottom: 1px solid #cbd5e0; padding-bottom: 3px; margin-bottom: 4px;">
-        {{ $r['credito_usato'] > 0 ? 'Quote a cui sono imputati il versamento e il credito usato' : 'Quote a cui è imputato il versamento' }}
+        @if($nuova)
+            {{ $r['credito_usato'] > 0 ? 'Le rate pagate con questo versamento e con il credito' : 'Le rate pagate con questo versamento' }}
+        @else
+            {{ $r['credito_usato'] > 0 ? 'Quote a cui sono imputati il versamento e il credito usato' : 'Quote a cui è imputato il versamento' }}
+        @endif
     </div>
     {{-- Il criterio dell'imputazione (decisione 218, punto 4), una riga: la nota solo se è di chi ha versato. Niente per «fuori ordine» e per gli
          incassi di prima, e niente in una copia di un originale emesso prima (il suo contenuto non ha la chiave). --}}
@@ -245,7 +261,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     <th style="width: 13%; padding: 4px; text-align: left; border-bottom: 1px solid #b8c5d6;">Scadenza</th>
                     <th style="width: 11%; padding: 4px; text-align: right; border-bottom: 1px solid #b8c5d6;">Quota</th>
                     <th style="width: 12%; padding: 4px; text-align: right; border-bottom: 1px solid #b8c5d6;">Già versato</th>
-                    <th style="width: 12%; padding: 4px; text-align: right; border-bottom: 1px solid #b8c5d6;">Imputato</th>
+                    <th style="width: 12%; padding: 4px; text-align: right; border-bottom: 1px solid #b8c5d6;">{{ $nuova ? 'Pagato ora' : 'Imputato' }}</th>
                     <th style="width: 12%; padding: 4px; text-align: right; border-bottom: 1px solid #b8c5d6;">Resta</th>
                 </tr>
             </thead>
@@ -295,6 +311,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         </table>
     @endif
 
+    @if(!empty($r['acconto']))
+        <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-top: 8px;">
+            <tr>
+                <td style="width: 38mm; padding: 3px 0; vertical-align: top; color: #555;">Acconto</td>
+                <td style="padding: 3px 0; vertical-align: top;"><strong>{{ $r['acconto']['frase'] }}</strong></td>
+            </tr>
+        </table>
+    @endif
+
     @if($r['credito_usato'] > 0 || $r['eccedenza'] > 0)
         <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-top: 8px;">
             @if($r['credito_usato'] > 0)
@@ -316,10 +341,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                         <strong>{{ $euro($r['eccedenza']) }}</strong>
                         @foreach($r['eccedenze'] as $e)
                             @if(($e['riduce'] ?? 0) > 0)
-                                <br><span style="color: #666;">{{ $euro($e['riduce']) }} a {{ $e['persona'] ?? '—' }}: riduce la sua {{ $e['rata'] }}</span>
+                                <br><span style="color: #666;">{{ $euro($e['riduce']) }} a {{ $e['persona'] ?? '—' }}: riduce la sua {{ $e['rata'] }}{{ $piuGestioni && filled($e['gestione'] ?? null) ? ' (' . $e['gestione'] . ')' : '' }}</span>
                             @endif
                             @if(($e['a_credito'] ?? 0) > 0)
-                                <br><span style="color: #666;">{{ $euro($e['a_credito']) }} a credito di {{ $e['persona'] ?? '—' }}@if(!empty($e['rata'])), sulla {{ $e['rata'] }}@endif</span>
+                                <br><span style="color: #666;">{{ $euro($e['a_credito']) }} a credito di {{ $e['persona'] ?? '—' }}@if(!empty($e['rata'])), sulla {{ $e['rata'] }}@endif{{ $piuGestioni && filled($e['gestione'] ?? null) ? ' (' . $e['gestione'] . ')' : '' }}</span>
                             @endif
                         @endforeach
                     </td>

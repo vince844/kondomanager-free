@@ -49,7 +49,7 @@ describe('la guida dei saldi: «Dichiara l\'origine del pregresso»', () => {
             'la fascia di ritardo e le date dei sei mesi per agire',
             'L\'importo del saldo non cambia',
             '«origine non dichiarata»',
-            '«Dichiara l\'origine del pregresso, in blocco»',
+            'il pulsante «Dichiara l\'origine», nella testata della pagina',
             '«Dovuto con questo piano»',
             '«Prima del primo esercizio»',
             '«Togli l\'origine (non dichiarata)»',

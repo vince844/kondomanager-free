@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Prossiga com cuidado, esta ação é irreversível.',
         'button' => 'Eliminar conta',
         'confirm_title' => 'Tem a certeza de que pretende eliminar a sua conta?',
-        'confirm_description' => 'As suas ocorrências e comunicações ficam, com autor «utilizador eliminado». Introduza a sua palavra-passe para confirmar.',
+        'confirm_description' => 'As suas ocorrências e comunicações ficam, com os seus anexos e com autor «utilizador eliminado». Introduza a sua palavra-passe para confirmar.',
         'password' => 'Palavra-passe',
         'password_placeholder' => 'Palavra-passe',
         'cancel' => 'Cancelar',

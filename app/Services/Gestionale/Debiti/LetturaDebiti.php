@@ -7,6 +7,8 @@ namespace App\Services\Gestionale\Debiti;
 
 use App\Helpers\DateHelper;
 use App\Services\Gestionale\CreditoService;
+use App\Services\Gestionale\Esercizi\CorrezioneDelRiporto;
+use App\Services\Gestionale\Esercizi\ScrittureDiChiusura;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -125,6 +127,9 @@ final class LetturaDebiti
             ->where('sc.data_competenza', '<', $dopo)
             ->whereIn('cc.ruolo', ['crediti_condomini', 'anticipi_condomini'])
             ->whereNotNull('rs.anagrafica_id')
+            // Le scritture di chiusura non sono una posizione della persona: il suo conguaglio è nel saldo del nuovo esercizio (tappa 4b). Fa eccezione il conto
+            // degli anticipi: un acconto che la chiusura toglie da una gestione e mette in un'altra è ancora un acconto della persona (Coda 1078).
+            ->where(fn ($q) => $q->whereNull('sc.chiusura_id')->orWhere('cc.ruolo', 'anticipi_condomini'))
             ->distinct()->pluck('rs.anagrafica_id')->map(fn ($id) => (int) $id)->all();
         if ($alla === DateHelper::oggiUtente()) {
             $ids = [...$ids, ...array_keys(array_filter($this->creditoDi($condominioId, $alla, null, null), fn ($c) => $c['totale'] > 0))];
@@ -140,9 +145,12 @@ final class LetturaDebiti
      * parte ad personam di una fattura, art. 63, prima che un piano la emetta), il complemento esatto delle righe che la lettura per persona
      * legge. Il saldo (dare − avere), in tutto e per gestione della scrittura.
      *
+     * Comprende le scritture di chiusura: la spesa portata nel conguaglio non è più anticipata. Il rendiconto di un esercizio passa `$senzaLaChiusuraDi`, il suo
+     * stesso esercizio, e resta quello votato.
+     *
      * @return array{totale:int, per_gestione: array<int, int>}
      */
-    public function senzaPersona(int $condominioId, ?string $alla = null): array
+    public function senzaPersona(int $condominioId, ?string $alla = null, ?int $senzaLaChiusuraDi = null): array
     {
         $alla = Scadenza::giorno($alla ?? DateHelper::oggiUtente());
         $dopo = CarbonImmutable::parse($alla, 'UTC')->addDay()->format('Y-m-d');
@@ -154,6 +162,7 @@ final class LetturaDebiti
             ->where('sc.data_competenza', '<', $dopo)
             ->where('cc.ruolo', 'crediti_condomini')
             ->whereNull('rs.anagrafica_id')
+            ->tap(fn ($q) => ScrittureDiChiusura::senzaQuelleDi($q, $senzaLaChiusuraDi))
             ->groupBy('sc.gestione_id')
             ->select('sc.gestione_id')
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as saldo")
@@ -162,6 +171,36 @@ final class LetturaDebiti
             ->mapWithKeys(fn ($r) => [(int) $r->gestione_id => (int) $r->saldo])->all();
 
         return ['totale' => (int) array_sum($perGestione), 'per_gestione' => $perGestione];
+    }
+
+    /**
+     * Il conguaglio che una chiusura ha approvato e che non è ancora in una rata, alla data, per persona e unità: è ciò che i «Crediti verso condomini» hanno in
+     * più delle posizioni di {@see perCondominio()}. Sono le scritture di chiusura con la persona, meno la correzione delle rate portate, che quella lettura ha
+     * già tolto. Il rendiconto di un esercizio lo legge senza la sua chiusura.
+     *
+     * @return array<string, int> persona|unità => centesimi, i soli diversi da zero
+     */
+    public function conguagliSenzaRata(int $condominioId, string $alla, ?int $senzaLaChiusuraDi = null): array
+    {
+        $alla = Scadenza::giorno($alla);
+        $esito = [];
+        foreach (DB::table('righe_scritture as rs')
+            ->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
+            ->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')
+            ->whereNull('sc.deleted_at')->where('sc.condominio_id', $condominioId)->whereNotNull('sc.chiusura_id')
+            ->where('sc.data_competenza', '<', CarbonImmutable::parse($alla, 'UTC')->addDay()->format('Y-m-d'))
+            ->where('cc.ruolo', 'crediti_condomini')->whereNotNull('rs.anagrafica_id')
+            ->tap(fn ($q) => ScrittureDiChiusura::senzaQuelleDi($q, $senzaLaChiusuraDi))
+            ->groupBy('rs.anagrafica_id', 'rs.immobile_id')->select('rs.anagrafica_id', 'rs.immobile_id')
+            ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as saldo")->get() as $r) {
+            $esito[(int) $r->anagrafica_id . '|' . (int) $r->immobile_id] = (int) $r->saldo;
+        }
+        foreach ((new CorrezioneDelRiporto)->quote($condominioId, $alla) as $q) {
+            $k = $q->anagrafica_id . '|' . (int) $q->immobile_id;
+            $esito[$k] = ($esito[$k] ?? 0) - $q->correzione;
+        }
+
+        return array_filter($esito, fn (int $c) => $c !== 0);
     }
 
     /**
@@ -202,8 +241,8 @@ final class LetturaDebiti
 
     /**
      * Le anticipazioni per singole unità non ancora chieste a nessuno, alla data, per gestione della scrittura e per unità: le stesse righe
-     * di {@see senzaPersona()} (stessi predicati), divise anche per unità. Sommate per gestione danno `senzaPersona`; una riga senza unità
-     * sta sotto l'unità 0.
+     * di {@see senzaPersona()} (stessi predicati), divise anche per unità. Una riga senza unità sta sotto l'unità 0. Senza le scritture di chiusura: la legge
+     * il conguaglio, che conta da sé ciò che una chiusura ha portato.
      *
      * @return array<int, array<int, int>>  gestione => unità => centesimi
      */
@@ -220,6 +259,7 @@ final class LetturaDebiti
             ->where('sc.data_competenza', '<', $dopo)
             ->where('cc.ruolo', 'crediti_condomini')
             ->whereNull('rs.anagrafica_id')
+            ->whereNull('sc.chiusura_id')
             ->groupBy('sc.gestione_id', 'rs.immobile_id')
             ->select('sc.gestione_id', 'rs.immobile_id')
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as saldo")
@@ -297,7 +337,10 @@ final class LetturaDebiti
         // Le righe con la rata per (mastro, persona, unità, rata); quelle senza rata anche per gestione. Solo le chiavi a saldo diverso da zero.
         $righe = $this->righeSommate($condominioId, $dopo, $anagraficheIds, true)->concat($this->righeSommate($condominioId, $dopo, $anagraficheIds, false));
 
-        $rataIds = $righe->pluck('rata_id')->filter()->unique()->values()->all();
+        // Le quote che una chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3): la correzione al netto del giornale, che non ha ancora le scritture
+        // di chiusura ({@see CorrezioneDelRiporto}). Prima del giorno del riporto non c'è.
+        $portate = (new CorrezioneDelRiporto)->quote($condominioId, $alla, $anagraficheIds);
+        $rataIds = $righe->pluck('rata_id')->merge($portate->pluck('rata_id'))->filter()->unique()->values()->all();
         $rate = $rataIds === [] ? collect() : DB::table('rate')->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
             ->whereIn('rate.id', $rataIds)
             ->get(['rate.id', 'rate.numero_rata', 'rate.data_scadenza', 'rate.piano_rate_id', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione', 'piani_rate.esercizio_id as esercizio_del_piano'])
@@ -330,6 +373,7 @@ final class LetturaDebiti
             $gruppi[$persona][$kg]['dovuto'] += (int) $r->dovuto;
             $gruppi[$persona][$kg]['versato'] += (int) $r->versato;
         }
+        $this->sommaLeQuotePortate($gruppi, $portate, $rate, $gestioneId);
 
         $pregressi = $this->pregressi($gruppi, $emesse, $tipi);
 
@@ -346,12 +390,14 @@ final class LetturaDebiti
                 $k = $g['chiave'];
                 if ($g['rata'] !== null && isset($emesse[$k])) {
                     $scadenza = Scadenza::giorno($g['rata']->data_scadenza);
-                    $residuo = max(0, $g['dovuto'] - $g['versato']);
+                    // Il netto della chiave: il giornale più la correzione del riporto (zero se nessuna quota è stata portata nel nuovo esercizio).
+                    $netto = $g['dovuto'] - $g['versato'] + $g['correzione'];
+                    $residuo = max(0, $netto);
                     $scaduta = Scadenza::scaduta($scadenza, $alla);
                     $pregresso = $pregressi['origini'][$k] ?? null;
                     // La parte di pregresso dentro una rata ordinaria: il versamento paga prima il debito più vecchio.
                     $inRata = (int) ($pregressi['parte_nella_rata'][$k] ?? 0);
-                    $pregressoResiduo = $inRata > 0 ? min($residuo, max(0, $inRata - $g['versato'])) : 0;
+                    $pregressoResiduo = $inRata > 0 ? min($residuo, max(0, $inRata - $g['versato'] - $g['riportato'])) : 0;
                     // Un pregresso senza un numero di giorni (un esercizio, prima del primo, non dichiarata): la lettura non dice un'età.
                     $giorni = $pregresso !== null && ! OriginePregresso::haGiorni($pregresso['origine']) && $scaduta
                         ? null
@@ -359,7 +405,9 @@ final class LetturaDebiti
                     $l['rate'][] = [
                         'rata_id' => $g['rata_id'], 'immobile_id' => $g['immobile_id'], 'numero_rata' => (int) $g['rata']->numero_rata,
                         'piano_rate_id' => (int) $g['rata']->piano_rate_id, 'gestione_id' => $g['gestione_id'], 'scadenza' => $scadenza,
-                        'dovuto' => $g['dovuto'], 'versato' => $g['versato'], 'residuo' => $residuo, 'credito' => max(0, $g['versato'] - $g['dovuto']),
+                        'dovuto' => $g['dovuto'], 'versato' => $g['versato'], 'residuo' => $residuo, 'credito' => max(0, -$netto),
+                        // Quanto della rata la chiusura ha portato nel saldo del nuovo esercizio: non è versato, e non è più da pagare.
+                        'riportato' => $g['riportato'],
                         'scaduta' => $scaduta, 'giorni_ritardo' => $giorni,
                         'pregresso' => $pregresso, 'pregresso_nella_rata' => isset($pregressi['nella_rata'][$k]),
                         'pregresso_in_rata' => $inRata, 'pregresso_residuo' => $pregressoResiduo,
@@ -368,7 +416,8 @@ final class LetturaDebiti
                 } else {
                     $l['non_emesse'][] = [
                         'rata_id' => $g['rata_id'], 'immobile_id' => $g['immobile_id'], 'numero_rata' => $g['rata'] !== null ? (int) $g['rata']->numero_rata : null,
-                        'gestione_id' => $g['gestione_id'], 'dovuto' => $g['dovuto'], 'versato' => $g['versato'], 'saldo' => $g['dovuto'] - $g['versato'],
+                        'gestione_id' => $g['gestione_id'], 'dovuto' => $g['dovuto'], 'versato' => $g['versato'], 'saldo' => $g['dovuto'] - $g['versato'] + $g['correzione'],
+                        'riportato' => $g['riportato'],
                     ];
                 }
             }
@@ -379,6 +428,57 @@ final class LetturaDebiti
         }
 
         return $esito;
+    }
+
+    /**
+     * Somma ai gruppi del giornale la correzione delle quote portate nel nuovo esercizio (1.13.0-beta.3), e toglie i gruppi che con la correzione tornano a zero:
+     * una chiave a zero non c'è più, come per le chiavi del giornale. I gruppi che il giornale non ha (una quota mai emessa e senza acconti) nascono qui, con
+     * dovuto e versato a zero, perché uno storno dopo il riporto può riaprirne una parte. Ogni gruppo ha `correzione` e `riportato` (la parte portata delle
+     * quote emesse: quella che le righe della rata dicono come «riportata», e che nel pregresso conta come già pagata).
+     *
+     * @param array<int, array<string, array<string,mixed>>> $gruppi
+     */
+    private function sommaLeQuotePortate(array &$gruppi, \Illuminate\Support\Collection $portate, \Illuminate\Support\Collection $rate, ?int $gestioneId): void
+    {
+        foreach ($gruppi as $persona => $chiavi) {
+            foreach ($chiavi as $kg => $g) {
+                $gruppi[$persona][$kg]['correzione'] = 0;
+                $gruppi[$persona][$kg]['riportato'] = 0;
+            }
+        }
+        if ($portate->isEmpty()) {
+            return;
+        }
+        foreach ($portate as $q) {
+            $rata = $rate->get($q->rata_id);
+            $gestione = $rata !== null ? (int) $rata->gestione_id : null;
+            if ($rata === null || ($gestioneId !== null && $gestione !== $gestioneId)) {
+                continue;
+            }
+            // Una quota emessa senza righe di giornale sulla sua chiave è a saldo zero: non c'è niente da correggere, e un credito finto non nasce.
+            if ($q->emessa && ! isset($gruppi[$q->anagrafica_id][$q->chiave])) {
+                continue;
+            }
+            if ($q->correzione === 0 && ! isset($gruppi[$q->anagrafica_id][$q->chiave])) {
+                continue; // mai emessa e riportata per intero: la chiave non c'è, come prima del riporto
+            }
+            $gruppi[$q->anagrafica_id][$q->chiave] ??= ['chiave' => $q->chiave, 'rata' => $rata, 'rata_id' => $q->rata_id, 'immobile_id' => $q->immobile_id,
+                'gestione_id' => $gestione, 'dovuto' => 0, 'versato' => 0, 'correzione' => 0, 'riportato' => 0];
+            $gruppi[$q->anagrafica_id][$q->chiave]['correzione'] += $q->correzione;
+            if ($q->emessa) {
+                $gruppi[$q->anagrafica_id][$q->chiave]['riportato'] += $q->riportato;
+            }
+        }
+        foreach ($gruppi as $persona => $chiavi) {
+            foreach ($chiavi as $kg => $g) {
+                if ($g['correzione'] !== 0 && $g['dovuto'] - $g['versato'] + $g['correzione'] === 0) {
+                    unset($gruppi[$persona][$kg]);
+                }
+            }
+            if ($gruppi[$persona] === []) {
+                unset($gruppi[$persona]);
+            }
+        }
     }
 
     /**
@@ -420,6 +520,8 @@ final class LetturaDebiti
      * - emesse: il DARE delle scritture di emissione;
      * - non pagate: il residuo di ogni chiave, max(0, dare − avere), lordo come nella lettura per persona (il credito di un'altra rata non lo riduce);
      * - crediti sulle rate: max(0, avere − dare) di ogni chiave;
+     * - riportate: ciò che una chiusura dell'esercizio ha portato nel saldo del nuovo (la parte non pagata delle quote emesse), dal giorno del riporto. Non è
+     *   pagato né da pagare: emesse = pagate + non pagate + riportate − crediti + credito riportato;
      * - pagate (versate o compensate): emesse − non pagate + crediti, cioè quanto chiude le quote, in cassa o con un credito (il credito riportato chiuso
      *   all'emissione, una compensazione): quanto di questo è passato dalla cassa lo dice il registro di contabilità, non la chiave;
      * - credito riportato: sulle chiavi del pregresso, l'avere scritto dall'emissione oltre il suo dare (il credito di un esercizio prima, chiuso in
@@ -449,6 +551,13 @@ final class LetturaDebiti
         }
         [$emesse, $tipi] = $this->emesseAllaData($rate->keys()->map(fn ($id) => (int) $id)->all(), $dopo);
         $parti = $this->partiDiPrimaNelleRate($tipi, $emesse, $rate);
+        // Ciò che la chiusura dell'esercizio ha portato nel nuovo, per le quote emesse: non è più da pagare, e non è pagato (1.13.0-beta.3).
+        $portata = [];
+        foreach ((new CorrezioneDelRiporto)->quote($condominioId, $alla, null, $rate->keys()->map(fn ($id) => (int) $id)->all()) as $q) {
+            if ($q->emessa) {
+                $portata[$q->chiave] = ($portata[$q->chiave] ?? 0) + $q->riportato;
+            }
+        }
 
         $chiavi = [];
         foreach (DB::table('righe_scritture as rs')
@@ -479,7 +588,7 @@ final class LetturaDebiti
             }
         }
 
-        $vuoto = ['emesse' => 0, 'pagate' => 0, 'non_pagate' => 0, 'scadute' => 0, 'crediti' => 0, 'credito_riportato' => 0, 'emesse_altrove' => 0, 'emesse_scadute' => 0];
+        $vuoto = ['emesse' => 0, 'pagate' => 0, 'non_pagate' => 0, 'riportate' => 0, 'scadute' => 0, 'crediti' => 0, 'credito_riportato' => 0, 'emesse_altrove' => 0, 'emesse_scadute' => 0];
         $esito = [];
         foreach ($chiavi as $k => $c) {
             if (! isset($emesse[$k])) {
@@ -489,12 +598,16 @@ final class LetturaDebiti
             $gestione = (int) $rata->gestione_id;
             $riga = ($tipi[$k] ?? []) !== [] && count(array_filter($tipi[$k], fn ($t) => $t !== 'saldo_iniziale')) === 0 ? 'pregresso' : 'quote';
             $esito[$gestione] ??= ['quote' => $vuoto, 'pregresso' => $vuoto];
+            $portataQui = (int) ($portata[$k] ?? 0);
+            // Con la quota portata nel nuovo esercizio il netto è quello del giornale meno la parte portata: è come se fosse stata versata, ma non lo è
+            // (le «pagate» non la comprendono, le «riportate» la dicono).
+            $c['avere'] += $portataQui;
             $residuo = max(0, $c['dare'] - $c['avere']);
             $credito = max(0, $c['avere'] - $c['dare']);
             // Il credito riportato non ancora usato: quello scritto dall'emissione oltre il suo dare, fino al credito che la chiave ha ancora. Usato dopo
             // l'emissione (una compensazione su un'altra rata), esce dalla chiave e le pagate lo contano dove ha chiuso una quota.
             $riportato = $riga === 'pregresso' ? min($credito, max(0, $c['avere_emissione'] - $c['emesse'])) : 0;
-            $pagate = $c['emesse'] - $residuo + $credito - $riportato;
+            $pagate = $c['emesse'] - $residuo + $credito - $riportato - $portataQui;
             $scaduta = Scadenza::scaduta(Scadenza::giorno($rata->data_scadenza), $alla);
             // La parte di prima dentro una rata ordinaria: al pregresso, con il versato che la paga per prima.
             $parte = $riga === 'quote' ? min(max(0, $parti[$k] ?? 0), $c['emesse']) : 0;
@@ -521,6 +634,7 @@ final class LetturaDebiti
             $e['non_pagate'] += $residuo;
             $e['crediti'] += $credito;
             $e['pagate'] += $pagate;
+            $e['riportate'] += $portataQui;
             $e['credito_riportato'] += $riportato;
             $e['emesse_altrove'] += $c['emesse_altrove'];
             if ($scaduta) {
@@ -588,6 +702,8 @@ final class LetturaDebiti
             ->where('sc.data_competenza', '<', $dopo)
             ->whereIn('cc.ruolo', ['crediti_condomini', 'anticipi_condomini'])
             ->whereNotNull('rs.anagrafica_id')
+            // Le scritture di chiusura non sono una posizione della persona, tranne sul conto degli anticipi (Coda 1078).
+            ->where(fn ($q) => $q->whereNull('sc.chiusura_id')->orWhere('cc.ruolo', 'anticipi_condomini'))
             ->when($conRata, fn ($q) => $q->whereNotNull('rs.rata_id'), fn ($q) => $q->whereNull('rs.rata_id'))
             ->when($anagraficheIds !== null, fn ($q) => $q->whereIn('rs.anagrafica_id', $anagraficheIds))
             ->groupBy($colonne)
@@ -624,7 +740,7 @@ final class LetturaDebiti
         foreach ($gruppi as $chiavi) {
             foreach ($chiavi as $g) {
                 $k = $g['chiave'];
-                if ($g['rata'] === null || ! isset($emesse[$k]) || $g['dovuto'] - $g['versato'] <= 0 || ($tipi[$k] ?? []) === []) {
+                if ($g['rata'] === null || ! isset($emesse[$k]) || $g['dovuto'] - $g['versato'] + ($g['correzione'] ?? 0) <= 0 || ($tipi[$k] ?? []) === []) {
                     continue;
                 }
                 $esercizioDelPiano[$k] = isset($g['rata']->esercizio_del_piano) ? (int) $g['rata']->esercizio_del_piano : null;
@@ -831,6 +947,6 @@ final class LetturaDebiti
 
     private static function chiave(mixed $anagraficaId, mixed $immobileId, mixed $rataId): string
     {
-        return ((int) $anagraficaId) . '|' . ($immobileId === null ? '' : (int) $immobileId) . '|' . ($rataId === null ? '' : (int) $rataId);
+        return CorrezioneDelRiporto::chiave($anagraficaId, $immobileId, $rataId);
     }
 }

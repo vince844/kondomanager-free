@@ -4,14 +4,15 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Link, Head, useForm } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, Head, useForm, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import Alert from '@/components/Alert.vue';
 import { usePermission } from "@/composables/permissions";
 import CondominioDropdown from '@/components/CondominioDropdown.vue';
 import { Button } from '@/components/ui/button';
-import { Save, LoaderCircle, FolderTree, Layers, CalendarRange } from 'lucide-vue-next';
+import { Save, LoaderCircle, FolderTree, Layers, CalendarRange, Flag, Undo2 } from 'lucide-vue-next';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
@@ -22,17 +23,27 @@ import vSelect from "vue-select";
 import VueDatePicker from '@vuepic/vue-datepicker';
 import '@vuepic/vue-datepicker/dist/main.css';
 import type { Building } from '@/types/buildings';
+import type { Flash } from '@/types/flash';
 import type { BreadcrumbItem } from '@/types';
 import type { DropdownType } from '@/types/dropdown';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 import type { Gestione } from '@/types/gestionale/gestioni';
 import EsitiDellaScheda from '@/components/assemblee/seguito/EsitiDellaScheda.vue';
+import FinestraChiudiILavori from '@/components/gestionale/gestioni/FinestraChiudiILavori.vue';
+import FinestraRiapriILavori from '@/components/gestionale/gestioni/FinestraRiapriILavori.vue';
+import { giornoItaliano } from '@/lib/giorno';
+import type { StatoDeiLavori } from '@/lib/gestionale/gestioni/lavori';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 const props = defineProps<{
   condominio: Building;
   condomini: Building[];
   esercizio: Esercizio;
   gestione: Gestione;
+  /** La fine di un'opera che un rendiconto approvato ha già conguagliato (ferma) o detto in corso (solo dopo quell'anno). */
+  fine_dell_opera?: { ferma: boolean; frase: string } | null;
+  /** I lavori di una straordinaria (Coda 1037): la fine si scrive con «Chiudi i lavori» e si toglie con «Riapri i lavori», non con il campo. */
+  lavori?: StatoDeiLavori | null;
 }>()
 
 const { generatePath, generateRoute } = usePermission();
@@ -61,7 +72,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Date di competenza',
-    description: 'Le date definiscono il periodo contabile della gestione. Di norma coincidono con quelle dell\'esercizio, ma per gestioni straordinarie puoi impostare un intervallo diverso legato alla durata dei lavori.',
+    description: 'Le date definiscono il periodo contabile della gestione. Di norma coincidono con quelle dell\'esercizio. Per una straordinaria la fine è il giorno in cui finiscono i lavori: si scrive con «Chiudi i lavori», che dice prima le cifre del conguaglio, e si toglie con «Riapri i lavori».',
     icon: CalendarRange,
     colorVariant: 'emerald' as const
   },
@@ -72,21 +83,31 @@ const tipologie = [
   { label: 'Straordinaria', id: 'straordinaria' },
 ];
 
+const page = usePage<{ flash: { message?: Flash } }>();
+const avviso = computed(() => page.props.flash?.message);
+
 const form = useForm({
   nome: props.gestione.nome,
-  descrizione: props.gestione.descrizione,
+  descrizione: props.gestione.descrizione ?? '',
   note: props.gestione.note,
   data_inizio: props.gestione.data_inizio,
   data_fine: props.gestione.data_fine,
   tipo: props.gestione.tipo,
 });
 
+// Una straordinaria che resta tale non ha il campo della fine (decisione 1348 (2)): lo stato dei lavori e il gesto. Cambiando la tipologia il campo torna.
+const restaStraordinaria = computed(() => !!props.lavori && form.tipo === 'straordinaria');
+const finestra = ref<'chiudi' | 'riapri' | null>(null);
+// Dopo «Chiudi» o «Riapri» la pagina torna con la fine nuova: il modulo la prende, così un cambio di tipologia parte da lì.
+watch(() => props.gestione.data_fine, (fine) => { form.data_fine = fine; form.defaults('data_fine', fine); });
+
 const submit = () => {
     form.data_inizio = toBackend(form.data_inizio);
     form.data_fine   = toBackend(form.data_fine);
 
     form.put(route(...generateRoute('gestionale.esercizi.gestioni.update', { condominio: props.condominio.id, esercizio: props.esercizio.id, gestione: props.gestione.id })), {
-        preserveScroll: true,
+        // Con un errore in un campo la pagina resta ferma; con un rifiuto torna in cima, dove c'è l'avviso.
+        preserveScroll: 'errors',
         // In fase di modifica è preferibile non resettare il form onSuccess, 
         // così l'utente vede i dati aggiornati ricaricarsi o rimanere a schermo.
     });
@@ -112,6 +133,11 @@ const submit = () => {
                 :back-url="generatePath('gestionale/:condominio/esercizi/:esercizio/gestioni', { condominio: props.condominio.id, esercizio: props.esercizio.id })"
                 back-text="Torna all'elenco"
             />
+
+            <!-- Il rifiuto del server (per esempio le date che lascerebbero fuori una spesa): senza, «Salva» non direbbe niente. -->
+            <div v-if="avviso" data-test="avviso">
+                <Alert :message="avviso.message" :type="avviso.type" />
+            </div>
 
             <!-- Gli esiti delle delibere sulla gestione: «Lavori respinti dall'assemblea …», «Rinviati …», i segni; con «Apri l'assemblea». -->
             <EsitiDellaScheda :condominio-id="props.condominio.id" tipo="gestione" :id="props.gestione.id" class="mb-4" />
@@ -183,8 +209,26 @@ const submit = () => {
                                 <InputError :message="form.errors.data_inizio" />
                             </div>
 
-                            <div class="sm:col-span-3">
-                                <Label for="data_fine">Data fine</Label>
+                            <div v-if="restaStraordinaria && lavori" class="sm:col-span-3" data-test="stato-dei-lavori">
+                                <Label>Data fine</Label>
+                                <div class="mt-1 flex min-h-9 flex-wrap items-center gap-2">
+                                    <span v-if="lavori.in_corso" class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Lavori in corso</span>
+                                    <span v-else class="text-sm text-slate-900 dark:text-slate-100">Finiti il {{ giornoItaliano(lavori.fine) }}</span>
+                                    <Button v-if="lavori.in_corso" type="button" variant="outline" class="h-[30px] gap-1.5" data-test="chiudi-lavori" @click="finestra = 'chiudi'">
+                                        <Flag class="h-4 w-4" /> Chiudi i lavori
+                                    </Button>
+                                    <Button v-else-if="lavori.si_riapre" type="button" variant="outline" class="h-[30px] gap-1.5" data-test="riapri-lavori" @click="finestra = 'riapri'">
+                                        <Undo2 class="h-4 w-4" /> Riapri i lavori
+                                    </Button>
+                                </div>
+                                <p v-if="fine_dell_opera" class="mt-1 text-xs text-muted-foreground">{{ fine_dell_opera.frase }}</p>
+                            </div>
+
+                            <div v-else class="sm:col-span-3">
+                                <div class="flex items-center gap-1.5">
+                                    <Label for="data_fine">Data fine <span v-if="form.tipo === 'straordinaria'" class="font-normal text-muted-foreground">(facoltativa)</span></Label>
+                                    <SuggerimentoDellaI v-if="form.tipo === 'straordinaria'" testo="Lasciala vuota se non sai quando finiscono i lavori: restano in corso finché non premi «Chiudi i lavori», e il conguaglio si fa allora." testid="fine-facoltativa" />
+                                </div>
                                 <VueDatePicker
                                     v-model="form.data_fine"
                                     class="w-full mt-1"
@@ -192,9 +236,11 @@ const submit = () => {
                                     locale="it"
                                     :enable-time-picker="false"
                                     auto-apply
+                                    :disabled="fine_dell_opera?.ferma ?? false"
                                     @update:modelValue="form.clearErrors('data_fine')"
-                                    placeholder="Seleziona data"
+                                    :placeholder="form.tipo === 'straordinaria' ? 'Lavori in corso' : 'Seleziona data'"
                                 />
+                                <p v-if="fine_dell_opera" class="mt-1 text-xs text-muted-foreground">{{ fine_dell_opera.frase }}</p>
                                 <InputError :message="form.errors.data_fine" />
                             </div>
                         </div>
@@ -245,6 +291,11 @@ const submit = () => {
                 </div>
 
             </form>
+
+            <FinestraChiudiILavori v-if="lavori?.in_corso && finestra === 'chiudi'" :open="true" :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id"
+                :gestione-id="props.gestione.id" :nome="props.gestione.nome" @update:open="finestra = $event ? 'chiudi' : null" />
+            <FinestraRiapriILavori v-if="lavori?.si_riapre && finestra === 'riapri'" :open="true" :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id"
+                :gestione-id="props.gestione.id" :nome="props.gestione.nome" @update:open="finestra = $event ? 'riapri' : null" />
         </div>
     </GestionaleLayout>
 </template>

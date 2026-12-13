@@ -279,7 +279,7 @@ class FascicoloDellAssemblea
             return null;
         }
 
-        return RendicontoVersione::query()->where('esercizio_id', $punto->esercizio_id)->where('stato', '!=', 'sostituita')->orderByDesc('numero')->first();
+        return RendicontoVersione::query()->where('esercizio_id', $punto->esercizio_id)->whereNotIn('stato', ['sostituita', 'annullata'])->orderByDesc('numero')->first();
     }
 
     /** @return array{0: string, 1: bool, 2: ?array{parola: string, colore: string}, 3: ?string} */

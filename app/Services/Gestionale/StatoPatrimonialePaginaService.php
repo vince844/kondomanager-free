@@ -9,6 +9,7 @@ use App\Enums\TipoMovimentoContabile;
 use App\Helpers\DateHelper;
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Models\Gestionale\ChiusuraEsercizio;
 use App\Models\Gestionale\FatturaPassiva;
 use App\Services\Gestionale\Debiti\LetturaDebiti;
 use Carbon\Carbon;
@@ -115,7 +116,20 @@ class StatoPatrimonialePaginaService
         private readonly AnnoACavallo $annoACavallo,
     ) {}
 
-    public function costruisci(Condominio $condominio, Esercizio $esercizio, ?string $oggi = null): array
+    /** Il titolo dei costi: «Costi non ancora conguagliati», o con la chiusura registrata «Costi conguagliati con la chiusura del 15/04/2027». */
+    private function etichettaDeiCosti(Esercizio $esercizio, bool $conLaChiusura): string
+    {
+        $stato = $conLaChiusura ? \App\Services\Gestionale\Esercizi\StatoDelConguaglio::per($esercizio) : null;
+
+        return $stato !== null && $stato['caso'] === \App\Services\Gestionale\Esercizi\StatoDelConguaglio::PORTATO
+            ? 'Costi conguagliati con la chiusura del '.$stato['data'] : 'Costi non ancora conguagliati';
+    }
+
+    /**
+     * @param  bool  $conLaChiusura  la pagina «Stato patrimoniale» mostra la situazione di oggi, con le scritture di chiusura dell'esercizio; il rendiconto, il fascicolo e
+     *                               i controlli la leggono senza, com'era quando l'assemblea l'ha votato (tappa 4b). Costi, quote, risultato e raccordo sono sempre senza.
+     */
+    public function costruisci(Condominio $condominio, Esercizio $esercizio, ?string $oggi = null, bool $conLaChiusura = false): array
     {
         $oggi = $oggi ?? DateHelper::oggiUtente();
         $dal = $esercizio->data_inizio->format('Y-m-d');
@@ -123,13 +137,15 @@ class StatoPatrimonialePaginaService
         $stato = $dal > $oggi ? 'futuro' : ($fine < $oggi ? 'chiuso' : 'aperto');
         $al = $stato === 'chiuso' ? $fine : $oggi;
 
-        $foto = $this->statoPatrimoniale->calcola($condominio, allaData: $al);
+        $senza = $conLaChiusura ? null : (int) $esercizio->id;
+        $foto = $this->statoPatrimoniale->calcola($condominio, allaData: $al, senzaLaChiusuraDi: $senza);
         $flussi = $this->flussi($condominio, $esercizio);
         $riepilogo = $this->riepilogo->perEsercizio($esercizio, $oggi);
         $liquidita = $this->liquidita->allaData($condominio, $foto['attivo']['voci'], $foto['liquidita_non_contabilizzata'], $stato);
 
-        $risultatoGestione = $this->risultatoGestione($foto, $flussi, $this->rettifica($condominio, $esercizio));
-        $raccordo = $this->raccordo($flussi, $risultatoGestione['risultato']);
+        $tardi = $this->statoPatrimoniale->quoteDiAltreChiusure($condominio, $esercizio);
+        $risultatoGestione = $this->risultatoGestione($foto, $flussi, $this->rettifica($condominio, $esercizio), $tardi);
+        $raccordo = $this->raccordo($flussi, $risultatoGestione['risultato'], $tardi);
         $debiti = $this->debiti($condominio, $foto, $al);
         $oltreIlConfine = $this->annoACavallo->perLaCassa($condominio, $esercizio, $al);
         $controlli = $this->controlli($foto, $riepilogo, $liquidita, $raccordo, $stato, $oltreIlConfine, $this->righeSenzaLaLoroCassa($condominio, $esercizio));
@@ -144,6 +160,8 @@ class StatoPatrimonialePaginaService
                 'attivo' => ['gruppi' => $this->raggruppa($foto['attivo']['voci'], 'attivo'), 'totale' => $foto['attivo']['totale']],
                 'passivo' => ['gruppi' => $this->raggruppa($foto['passivo']['voci'], 'passivo'), 'totale' => $foto['passivo']['totale']],
                 'costi_voci' => $foto['costi_voci'],
+                // Con il conguaglio già portato nel nuovo esercizio i costi sono conguagliati con la chiusura (Coda 1050); altrimenti non ancora.
+                'costi_etichetta' => $this->etichettaDeiCosti($esercizio, $conLaChiusura),
                 'ricavi_voci' => $foto['ricavi_voci'],
                 'liquidita_non_contabilizzata' => $foto['liquidita_non_contabilizzata'],
                 'costi' => $foto['costi'],
@@ -160,26 +178,42 @@ class StatoPatrimonialePaginaService
                 'debiti_erario' => $vociPerRuolo($foto['passivo']['voci'], 'debiti_erario_ritenute'),
                 // Dentro i crediti verso i condòmini: le righe del conto senza una persona, cioè le spese anticipate per singole unità e non ancora
                 // chieste a nessuno (art. 63), il complemento delle righe che la lettura dei debiti per persona legge.
-                'spese_anticipate' => $this->letturaDebiti->senzaPersona((int) $condominio->id, $al)['totale'],
+                'spese_anticipate' => $this->letturaDebiti->senzaPersona((int) $condominio->id, $al, $senza)['totale'],
             ],
+            'prima_della_chiusura' => $conLaChiusura ? $this->primaDellaChiusura($condominio, $esercizio, $al) : null,
             'risultato_gestione' => $risultatoGestione,
             'riepilogo' => $riepilogo,
             'liquidita' => $liquidita,
             'movimento_fondi' => $this->movimentoFondi($riepilogo, $liquidita, $stato, $al),
             'raccordo' => $raccordo,
             'debiti' => $debiti,
-            'per_gestione' => $this->perGestione($condominio, $esercizio, $al, $risultatoGestione, $foto, $debiti, self::creditiNelleVoci($foto['attivo']['voci'])),
+            'per_gestione' => $this->perGestione($condominio, $esercizio, $al, $risultatoGestione, $foto, $debiti, self::creditiNelleVoci($foto['attivo']['voci']), $conLaChiusura),
             'controlli' => $controlli,
         ];
     }
 
     /**
-     * I crediti verso i condòmini alla data, come li dice la situazione: la voce «Crediti verso i condòmini» della fotografia del giornale. La legge il
-     * secondo momento del conguaglio ({@see ConguaglioDelRendiconto::secondoMomento()}): una fonte sola.
+     * I crediti verso i condòmini com'erano nel rendiconto votato, se la situazione alla data ha dentro la chiusura dell'esercizio: la pagina lo dice, perché la scheda
+     * «Condòmini» mostra quelli. Null senza una chiusura con le sue scritture.
+     *
+     * @return array{crediti_condomini:int}|null
      */
-    public function creditiVersoICondomini(Condominio $condominio, string $al): int
+    private function primaDellaChiusura(Condominio $condominio, Esercizio $esercizio, string $al): ?array
     {
-        return self::creditiNelleVoci($this->statoPatrimoniale->calcola($condominio, allaData: $al)['attivo']['voci']);
+        $scritta = DB::table('scritture_contabili as sc')->join('chiusure_degli_esercizi as ch', 'ch.id', '=', 'sc.chiusura_id')
+            ->where('ch.esercizio_id', $esercizio->id)->where('ch.stato', ChiusuraEsercizio::APPROVATA)->whereNull('sc.deleted_at')
+            ->where('sc.data_competenza', '<', Carbon::parse($al)->addDay()->format('Y-m-d'))->exists();
+
+        return $scritta ? ['crediti_condomini' => $this->creditiVersoICondomini($condominio, $al, (int) $esercizio->id)] : null;
+    }
+
+    /**
+     * I crediti verso i condòmini alla data, come li dice la situazione: la voce «Crediti verso i condòmini» della fotografia del giornale. La legge il
+     * secondo momento del conguaglio ({@see ConguaglioDelRendiconto::secondoMomento()}): una fonte sola. Con `$senzaLaChiusuraDi`, come il rendiconto.
+     */
+    public function creditiVersoICondomini(Condominio $condominio, string $al, ?int $senzaLaChiusuraDi = null): int
+    {
+        return self::creditiNelleVoci($this->statoPatrimoniale->calcola($condominio, allaData: $al, senzaLaChiusuraDi: $senzaLaChiusuraDi)['attivo']['voci']);
     }
 
     /** La somma delle voci dell'attivo con il ruolo dei crediti verso i condòmini. */
@@ -200,8 +234,8 @@ class StatoPatrimonialePaginaService
         $fine = $esercizio->data_fine->format('Y-m-d');
         $al = $fine < $oggi ? $fine : $oggi;
 
-        return $this->risultatoGestione($this->statoPatrimoniale->calcola($condominio, allaData: $al), $this->flussi($condominio, $esercizio),
-            $this->rettifica($condominio, $esercizio));
+        return $this->risultatoGestione($this->statoPatrimoniale->calcola($condominio, allaData: $al, senzaLaChiusuraDi: (int) $esercizio->id), $this->flussi($condominio, $esercizio),
+            $this->rettifica($condominio, $esercizio), $this->statoPatrimoniale->quoteDiAltreChiusure($condominio, $esercizio));
     }
 
     /** La rettifica di esercizi precedenti dell'esercizio, tutte le gestioni insieme ({@see StatoPatrimonialeService::rettificaDiEserciziPrecedenti()}). */
@@ -210,10 +244,10 @@ class StatoPatrimonialePaginaService
         return (int) array_sum($this->statoPatrimoniale->rettificaDiEserciziPrecedenti($condominio, $esercizio));
     }
 
-    /** I flussi dell'esercizio: per esercizio_id, senza le aperture. Stesso perimetro del prospetto per cassa e del risultato, da un posto solo. */
+    /** I flussi dell'esercizio: per esercizio_id, senza le aperture e senza la sua chiusura. Stesso perimetro del prospetto per cassa e del risultato, da un posto solo. */
     private function flussi(Condominio $condominio, Esercizio $esercizio): array
     {
-        return $this->statoPatrimoniale->calcola($condominio, $esercizio, escludiAperture: true);
+        return $this->statoPatrimoniale->calcola($condominio, $esercizio, escludiAperture: true, senzaLaChiusuraDi: (int) $esercizio->id);
     }
 
     /**
@@ -223,10 +257,12 @@ class StatoPatrimonialePaginaService
      *
      * La rettifica di esercizi precedenti (la spesa ad personam contata due volte da un'emissione di un esercizio chiuso, tolta in questo)
      * è una riga sua, fuori dalle quote registrate in questo esercizio: il risultato la conta, quindi resta lo stesso.
+     *
+     * `$tardi` ({@see StatoPatrimonialeService::quoteDiAltreChiusure()}) non sta né fra le quote né nel risultato: nel raccordo è con i riporti.
      */
-    private function risultatoGestione(array $foto, array $flussi, int $rettifica = 0): array
+    private function risultatoGestione(array $foto, array $flussi, int $rettifica, int $tardi): array
     {
-        $quote = $this->saldoPerRuolo($flussi['passivo']['voci'], 'gestione_rate') - $rettifica;
+        $quote = $this->saldoPerRuolo($flussi['passivo']['voci'], 'gestione_rate') - $rettifica - $tardi;
         $costi = $flussi['costi'];
 
         return [
@@ -251,7 +287,7 @@ class StatoPatrimonialePaginaService
      * quando c'è, quella dei debiti verso l'Erario (ritenute maturate, F24). Ogni riga ha il nome della sua
      * posta, non un nome generico, ed è una variazione dell'esercizio: non il residuo a fine anno.
      */
-    private function raccordo(array $flussi, int $risultatoGestione): array
+    private function raccordo(array $flussi, int $risultatoGestione, int $tardi): array
     {
         $att = $flussi['attivo']['voci'];
         $pas = $flussi['passivo']['voci'];
@@ -263,7 +299,7 @@ class StatoPatrimonialePaginaService
         $debitiFornitori = $ruolo($pas, 'debiti_fornitori');
         $debitiErario = $ruolo($pas, 'debiti_erario_ritenute');
         $anticipi = $ruolo($pas, 'anticipi_condomini');
-        $riporti = $ruolo($pas, 'passate_gestioni');
+        $riporti = $ruolo($pas, 'passate_gestioni') + $tardi;
         $accessori = $ruolo($pas, 'accessori_da_incassare');
         $altriPassivi = $this->sommaSe($pas, fn ($v) => ! in_array($v['ruolo'], ['gestione_rate', 'passate_gestioni', 'debiti_fornitori', 'debiti_erario_ritenute', 'anticipi_condomini',
             'accessori_da_incassare'], true));
@@ -315,14 +351,15 @@ class StatoPatrimonialePaginaService
      * segno: una nota di credito aperta con la sua ritenuta la toglie): fino al pagamento sono un debito verso il fornitore. I debiti per gestione
      * seguono la scrittura di competenza della fattura (la testata).
      */
-    private function debiti(Condominio $condominio, array $foto, string $al): array
+    /**
+     * Le fatture da non elencare fra le aperte: una nota nata da uno storno annulla la sua fattura, e la coppia, entro la data, non è un debito né un credito.
+     * Fino alla beta.20 la nota restava fra le aperte e la fattura no, con una «differenza» col conto che non esiste («Via delle Acacie», 12/09/2026).
+     *
+     * @param  array<int, array<string,mixed>>  $tutte  {@see PagatoAllaData::perFatture()}
+     * @return array<int, true>  gli id della nota e della sua fattura
+     */
+    public static function coppieDiStorno(array $tutte): array
     {
-        $saldoFornitori = $this->saldoPerRuolo($foto['passivo']['voci'], 'debiti_fornitori');
-        $saldoErario = $this->saldoPerRuolo($foto['passivo']['voci'], 'debiti_erario_ritenute');
-        $tutte = $this->pagato->perFatture((int) $condominio->id, $al, null, true);
-
-        // Una nota nata da uno storno annulla la sua fattura: la coppia, entro la data, non è un debito né un credito da elencare. Fino alla
-        // beta.20 la nota restava fra le aperte e la fattura no, con una «differenza» col conto che non esiste («Via delle Acacie», 12/09/2026).
         $fuori = [];
         $note = array_keys(array_filter($tutte, fn ($f) => $f['nota_credito']));
         if ($note !== []) {
@@ -335,6 +372,17 @@ class StatoPatrimonialePaginaService
                 }
             }
         }
+
+        return $fuori;
+    }
+
+    private function debiti(Condominio $condominio, array $foto, string $al): array
+    {
+        $saldoFornitori = $this->saldoPerRuolo($foto['passivo']['voci'], 'debiti_fornitori');
+        $saldoErario = $this->saldoPerRuolo($foto['passivo']['voci'], 'debiti_erario_ritenute');
+        $tutte = $this->pagato->perFatture((int) $condominio->id, $al, null, true);
+
+        $fuori = self::coppieDiStorno($tutte);
 
         $fatture = [];
         $pagatoInPiu = [];
@@ -580,9 +628,9 @@ class StatoPatrimonialePaginaService
      *
      * @param  array{quote_emesse:int, rettifica_esercizi_precedenti:int, costi:int}  $risultato
      */
-    private function perGestione(Condominio $condominio, Esercizio $esercizio, string $al, array $risultato, array $foto, array $debiti, int $crediti): array
+    private function perGestione(Condominio $condominio, Esercizio $esercizio, string $al, array $risultato, array $foto, array $debiti, int $crediti, bool $conLaChiusura): array
     {
-        $somme = $this->statoPatrimoniale->perGestione($condominio, $esercizio, $al);
+        $somme = $this->statoPatrimoniale->perGestione($condominio, $esercizio, $al, $conLaChiusura);
         $collegate = DB::table('esercizio_gestione')->where('esercizio_id', $esercizio->id)->pluck('gestione_id')->map(fn ($id) => (int) $id)->all();
         $ids = array_values(array_unique(array_filter([...$collegate, ...array_keys($somme['costi']), ...array_keys($somme['quote_emesse']), ...array_keys($somme['rettifica_esercizi_precedenti']),
             ...array_keys($somme['crediti']), ...array_keys($debiti['per_gestione'])])));
@@ -603,7 +651,7 @@ class StatoPatrimonialePaginaService
                 'rettifica_esercizi_precedenti' => $somme['rettifica_esercizi_precedenti'][$id] ?? 0,
                 'crediti' => $somme['crediti'][$id] ?? 0,
                 'debiti' => $debiti['per_gestione'][$id] ?? 0,
-                'cumulato_opera' => $g->tipo === 'straordinaria' ? $this->spese->cumulatoDellaGestione($id, $dal) : null,
+                'cumulato_opera' => $g->tipo === 'straordinaria' ? $this->spese->cumulatoDellaGestione($id, $dal) : $this->spese->cumulatoDellaStagione($id, $esercizio),
             ];
         }
 

@@ -46,6 +46,8 @@ const props = defineProps<{
         created_at: string | null;
         esercizio: { id: number; nome: string } | null;
         gestione: { id: number; nome: string } | null;
+        /** Quanto è andato a ogni gestione (centesimi) quando le righe di un incasso non sono tutte della gestione dell'intestazione; altrimenti null e vale `gestione`. */
+        gestioni?: Array<{ id: number; nome: string; importo: number }> | null;
         righe: Array<{
             id: number;
             tipo_riga: 'dare' | 'avere';
@@ -524,7 +526,10 @@ const confermaStorno = () => {
                                     <span class="text-slate-500 font-medium flex items-center gap-1.5">
                                         <Building2 class="w-3.5 h-3.5" /> Gestione
                                     </span>
-                                    <span class="font-bold text-slate-800">{{ scrittura.gestione?.nome || 'N/D' }}</span>
+                                    <span v-if="scrittura.gestioni && scrittura.gestioni.length > 0" class="flex min-w-0 flex-col items-end gap-0.5" data-testid="gestioni-della-scrittura">
+                                        <span v-for="g in scrittura.gestioni" :key="g.id" class="flex min-w-0 items-baseline gap-1 font-bold text-slate-800" :title="g.nome"><span class="min-w-0 truncate">{{ g.nome }}</span> <span class="shrink-0 tabular-nums">{{ euro(g.importo) }}</span></span>
+                                    </span>
+                                    <span v-else class="font-bold text-slate-800">{{ scrittura.gestione?.nome || 'N/D' }}</span>
                                 </div>
                                 <div class="h-px bg-slate-200 w-full my-2"></div>
                                 <div class="flex justify-between items-center text-sm">

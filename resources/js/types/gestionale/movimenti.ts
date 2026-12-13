@@ -9,6 +9,8 @@ export interface Incasso {
     data_registrazione: string; // YYYY-MM-DD
     causale: string;
     gestione_nome: string;
+    /** Le gestioni delle rate pagate, quando sono più d'una; altrimenti vuoto e vale `gestione_nome`. */
+    gestioni_nomi?: string[];
     cassa_nome: string;
     stato: 'registrata' | 'annullata' | 'bozza';
     /**
@@ -35,6 +37,9 @@ export interface Incasso {
     
     // CAMPO DETTAGLI AGGIORNATO (Non è più string!)
     dettagli_rate: Array<{
+        /** La rata e la sua gestione: il numero da solo non distingue le rate di due gestioni. */
+        rata_id?: number;
+        gestione?: string | null;
         numero: number;
         scadenza: string;
         importo_formatted: string;
@@ -43,6 +48,14 @@ export interface Incasso {
     }>;
     
     anagrafica_id_principale: number | null; // Meglio number se l'ID è int
+
+    /** Decisione 1311: il versamento di chi non aveva ancora una rata nella gestione, registrato come acconto. */
+    acconto?: boolean;
+    /** Coda 1078: la gestione del versamento, la persona dell'acconto e se non ha quote nella gestione; il saldo dell'acconto ancora in piedi, in centesimi. */
+    gestione_id?: number | null;
+    acconto_anagrafica_id?: number | null;
+    senza_quote?: boolean;
+    acconto_saldo?: number;
 
     /**
      * Decisione 539 (5), come il dettaglio (538): chi ha pagato davvero, composto dal server per i versamenti che hanno scritto le coppie degli eredi

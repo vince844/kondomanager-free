@@ -13,7 +13,7 @@ process.env.TZ = 'Europe/Rome';
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CalendarDate } from '@internationalized/date';
-import { giornoDelCalendario, giornoItaliano, oggiLocale, piuGiorni } from './giorno';
+import { giornoDelCalendario, giornoItaliano, oggiDiRoma, oggiLocale, piuGiorni } from './giorno';
 
 afterEach(() => vi.useRealTimers());
 
@@ -88,5 +88,35 @@ describe('giornoDelCalendario: il giorno scelto in un calendario', () => {
         expect(giornoDelCalendario(mezzanotte)).toBe('2026-11-06');
         expect(giornoDelCalendario('2026-11-06')).toBe('2026-11-06');
         expect(giornoDelCalendario(null)).toBeUndefined();
+    });
+});
+
+describe('oggiDiRoma (Coda 1011): il giorno di Roma con il computer su un altro fuso', () => {
+    const conIlFuso = (fuso: string, istante: string) => {
+        const prima = process.env.TZ;
+        process.env.TZ = fuso;
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(istante));
+        try {
+            return { locale: oggiLocale(), roma: oggiDiRoma() };
+        } finally {
+            process.env.TZ = prima;
+        }
+    };
+
+    test('alle 00:51 del 09/12/2026 a Roma (le 23:51 dell\'08/12 a Londra) il computer dice 08/12 e Roma dice 09/12', () => {
+        expect(conIlFuso('Europe/London', '2026-12-08T23:51:00Z')).toEqual({ locale: '2026-12-08', roma: '2026-12-09' });
+    });
+
+    test('alle 00:30 del 01/01/2027 a Roma con il computer a Londra è il 01/01/2027', () => {
+        expect(conIlFuso('Europe/London', '2026-12-31T23:30:00Z').roma).toBe('2027-01-01');
+    });
+
+    test('con l\'ora legale: alle 01:30 del 01/07 a Roma con il computer a Londra è il 01/07', () => {
+        expect(conIlFuso('Europe/London', '2026-06-30T23:30:00Z').roma).toBe('2026-07-01');
+    });
+
+    test('alle 23:30 del 31/12 a Roma è ancora il 31/12, anche con il computer a Tokyo (già il 01/01)', () => {
+        expect(conIlFuso('Asia/Tokyo', '2026-12-31T22:30:00Z')).toEqual({ locale: '2027-01-01', roma: '2026-12-31' });
     });
 });

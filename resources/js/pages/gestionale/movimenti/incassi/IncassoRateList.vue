@@ -216,41 +216,41 @@ const pageGuides = [
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
 
               <!-- Card: Totale Incassi (statica) -->
-              <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                <div class="bg-blue-100 p-2.5 rounded-lg border border-blue-200">
-                  <Wallet class="w-5 h-5 text-blue-600" />
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                <div class="bg-blue-100 dark:bg-blue-900/40 p-2.5 rounded-lg border border-blue-200 dark:border-blue-900/60">
+                  <Wallet class="w-5 h-5 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Totale Incassi</p>
-                  <p class="text-2xl font-black text-slate-900">{{ stats.totale_incassi }}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Totale Incassi</p>
+                  <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ stats.totale_incassi }}</p>
                 </div>
               </div>
 
               <!-- Card: Incassi Questo Mese (statica) -->
-              <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4">
-                <div class="bg-emerald-100 p-2.5 rounded-lg border border-emerald-200">
-                  <CheckCircle class="w-5 h-5 text-emerald-600" />
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4">
+                <div class="bg-emerald-100 dark:bg-emerald-900/40 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60">
+                  <CheckCircle class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div>
-                  <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Incassi Questo Mese</p>
-                  <p class="text-2xl font-black text-slate-900">{{ stats.incassi_mese }}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Incassi Questo Mese</p>
+                  <p class="text-2xl font-black text-slate-900 dark:text-slate-100">{{ stats.incassi_mese }}</p>
                 </div>
               </div>
 
               <!-- Card: Stornati (toggle filtro) -->
               <button
                 @click="router.visit(route(generateRoute('gestionale.movimenti-rate.index'), { condominio: props.condominio.id, stato: filters.stato === 'annullata' ? undefined : 'annullata' }), { preserveState: true })"
-                class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all text-left outline-none hover:opacity-100 hover:border-rose-300 hover:ring-2 hover:ring-rose-100 cursor-pointer"
+                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all text-left outline-none hover:opacity-100 hover:border-rose-300 hover:ring-2 hover:ring-rose-100 cursor-pointer"
                 :class="filters.stato === 'annullata' ? 'ring-2 ring-rose-500 border-rose-500 opacity-100' : 'opacity-80'"
               >
-                <div class="bg-slate-100 p-2.5 rounded-lg border border-slate-200" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'bg-rose-50 border-rose-100' : ''">
-                  <RotateCcw class="w-5 h-5 text-slate-500" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'text-rose-600' : ''" />
+                <div class="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-100 dark:border-rose-900/60' : ''">
+                  <RotateCcw class="w-5 h-5 text-slate-500 dark:text-slate-400" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'text-rose-600 dark:text-rose-400' : ''" />
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <p class="text-xs text-slate-500 font-medium uppercase tracking-wider">Stornati</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium uppercase tracking-wider">Stornati</p>
                   </div>
-                  <p class="text-2xl font-black text-slate-900" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'text-rose-700' : ''">
+                  <p class="text-2xl font-black text-slate-900 dark:text-slate-100" :class="stats.stornati > 0 || filters.stato === 'annullata' ? 'text-rose-700 dark:text-rose-300' : ''">
                     {{ stats.stornati }}
                   </p>
                 </div>
@@ -420,7 +420,7 @@ const pageGuides = [
     <Dialog v-model:open="isRiallineaModalOpen">
       <DialogContent class="sm:max-w-[460px]">
         <DialogHeader>
-          <DialogTitle class="flex items-center gap-2 text-amber-600">
+          <DialogTitle class="flex items-center gap-2 text-amber-600 dark:text-amber-400">
             <AlertTriangle class="w-5 h-5" />
             Riallinea i crediti
           </DialogTitle>

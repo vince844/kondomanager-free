@@ -9,7 +9,9 @@ use App\Enums\NaturaGestione;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper;
+use App\Models\Esercizio;
 use App\Models\Gestionale\Conto;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -329,6 +331,52 @@ final class VociDaSpostare
     }
 
     /**
+     * Coda 956: lo spostamento cambia la divisione delle voci per i piani che verranno, non per gli anni già fatti. Prima di riscrivere le ripartizioni,
+     * ogni esercizio che non è in corso fotografa com'erano le voci toccate (la fotografia che c'è già non si tocca): il suo conguaglio non cambia.
+     *
+     * @param list<array{id: int}> $voci
+     */
+    private function fotografaGliAnniChiusi(array $voci): void
+    {
+        if ($voci === []) {
+            return;
+        }
+        $legami = DB::table('conto_tabella_millesimale')->whereIn('id', array_column($voci, 'id'))->pluck('conto_id');
+        $contiIds = $legami->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $condominioId = (int) (DB::table('conti')->join('piani_conti', 'piani_conti.id', '=', 'conti.piano_conto_id')->whereIn('conti.id', $contiIds)->value('piani_conti.condominio_id') ?? 0);
+        if ($contiIds === [] || $condominioId === 0) {
+            return;
+        }
+        foreach (Esercizio::query()->where('condominio_id', $condominioId)->where('stato', '!=', Esercizio::IN_CORSO)->get() as $esercizio) {
+            MillesimiDellEsercizio::scattaCioCheManca($esercizio, MillesimiDellEsercizio::CAMBIO, [], $contiIds);
+        }
+    }
+
+    /**
+     * Dopo lo spostamento: una stagione ancora aperta ha giorni anche dopo il passaggio, e le sue spese di un anno fatto si dividono sui giorni di tutta la stagione.
+     * Con la divisione di prima, dal giorno della vendita la parte «Proprietario» andrebbe al nudo proprietario, mentre il pannello ha detto che le spese
+     * ordinarie sono dell'usufruttuario. Per quella stagione l'anno fatto prende la divisione nuova; per le altre gestioni resta la sua.
+     *
+     * @param list<int> $legami gli id delle associazioni spostate
+     */
+    private function fotografaLeStagioniAperte(array $legami): void
+    {
+        $perGestione = DB::table('conto_tabella_millesimale as ctm')->join('conti', 'conti.id', '=', 'ctm.conto_id')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
+            ->whereIn('ctm.id', $legami)->get(['ctm.conto_id', 'pc.gestione_id'])->groupBy('gestione_id');
+        foreach ($perGestione as $gestioneId => $righe) {
+            $gestione = \App\Models\Gestione::find((int) $gestioneId);
+            foreach ($gestione === null ? [] : Esercizio::query()->where('condominio_id', $gestione->condominio_id)->where('stato', '!=', Esercizio::IN_CORSO)->get() as $esercizio) {
+                $stagione = \App\Services\Riparto\StagioneDelPiano::stato($gestione, $esercizio);
+                $fine = $stagione['esercizio_della_fine'] ?? null;
+                if (($stagione['stato'] ?? null) !== 'in_corso' || ($fine !== null && MillesimiDellEsercizio::approvato($fine))) {
+                    continue;
+                }
+                MillesimiDellEsercizio::riscrivi($esercizio, MillesimiDellEsercizio::CAMBIO, [], $righe->pluck('conto_id')->map(fn ($id) => (int) $id)->unique()->values()->all(), (int) $gestioneId);
+            }
+        }
+    }
+
+    /**
      * Sposta su «Usufruttuario» la parte «Proprietario» delle associazioni date, e restituisce per ognuna i coefficienti di
      * prima e di dopo, che il passaggio scrive nel suo registro (decisione 31.7: l'annullamento li nomina, non li disfa).
      * Se l'associazione ha già una riga «Usufruttuario», la parte si somma a quella.
@@ -338,6 +386,7 @@ final class VociDaSpostare
      */
     public function sposta(array $voci): array
     {
+        $this->fotografaGliAnniChiusi($voci);
         $registro = [];
         foreach ($voci as $v) {
             $righe = DB::table('conto_tabella_ripartizioni')->where('conto_tabella_millesimale_id', $v['id'])->lockForUpdate()->orderBy('id')->get();
@@ -368,6 +417,7 @@ final class VociDaSpostare
                 + (($v['tipo'] ?? 'spesa') === 'entrata' ? ['tipo' => 'entrata'] : [])
                 + ['tabella' => $v['tabella'], 'gestione' => $v['gestione'], 'prima' => $prima, 'dopo' => $dopo];
         }
+        $this->fotografaLeStagioniAperte(array_column($registro, 'id'));
 
         return $registro;
     }

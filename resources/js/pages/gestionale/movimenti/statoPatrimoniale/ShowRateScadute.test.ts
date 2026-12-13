@@ -79,3 +79,11 @@ describe('il collegamento alle rate scadute', () => {
         expect(href).toBe('/gestionale/3/rate-scadute?alla=2027-01-17');
     });
 });
+
+describe('un esercizio con la chiusura registrata', () => {
+    test('la pagina dice quanto erano i crediti nel rendiconto votato; senza la chiusura, niente', () => {
+        const riga = monta({ prima_della_chiusura: { crediti_condomini: 20000 } }).get('[data-test="con-la-chiusura"]').text().replace(/\s+/g, ' ');
+        expect(riga).toBe('La situazione comprende la chiusura dell\'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. Nel rendiconto votato i crediti verso i condòmini erano € 200,00.');
+        expect(monta({ prima_della_chiusura: null }).find('[data-test="con-la-chiusura"]').exists()).toBe(false);
+    });
+});

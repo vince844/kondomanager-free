@@ -42,6 +42,9 @@ beforeEach(function () {
 /** Quello che il programma dice di non cambiare, nel rifiuto della modifica di una voce. */
 const B53TB_COSA = 'l\'importo, il padre, il tipo, la tabella e le percentuali della voce non si cambiano';
 
+/** Coda 962: la voce che il piano tiene con la sua riga e la sua cifra può salire, quindi l'importo non è fra le cose ferme, e la frase lo dice. */
+const B53TB_COSA_SE_SALE = 'il padre, il tipo, la tabella e le percentuali della voce non si cambiano';
+
 /** La strada della bozza, in coda a ogni rifiuto del blocco. */
 const B53TB_BOZZA_PER_LA_VOCE = ': riporta prima il piano in bozza dalla sua pagina, poi modifica la voce. Riportandolo in bozza si azzerano il numero del verbale e la nota '
     .'dell\'approvazione: annotali prima; con delle rate emesse, prima vanno annullate le emissioni.';
@@ -109,7 +112,8 @@ it('la tabella o le percentuali di una voce che un piano approvato tiene non si 
     b53tbModifica($this, $s, $s['scale'], $campi);
 
     expect($prima)->toBe(['voci' => [(int) $s['scale']->id => 50000], 'persone' => ['Bice' => 25000, 'Ugo' => 25000]])
-        ->and(b53snErrori())->toBe([$errore => ['Modifica inibita: '.B53TB_COSA.' finché '.$chi.' è nel piano «Preventivo B», approvato'.B53TB_BOZZA_PER_LA_VOCE]])
+        ->and(b53snErrori())->toBe([$errore => ['Modifica inibita: '.($chi === 'la voce' ? B53TB_COSA_SE_SALE : B53TB_COSA).' finché '.$chi.' è nel piano «Preventivo B», approvato'.B53TB_BOZZA_PER_LA_VOCE
+            .($chi === 'la voce' ? ' L\'importo si può alzare: il piano resta com\'è e le sue rate non cambiano. Sotto € 500,00, quanto chiedono le rate, non si scende.' : '')]])
         ->and(b53tbTabelle($s['scale']))->toBe($tabelle)
         ->and(b53tbPiano($s, $s['b']))->toBe($prima);
 

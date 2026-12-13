@@ -310,11 +310,17 @@ class Conto extends Model
             $quote = DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
                 ->whereIn('rate.piano_rate_id', $righe->pluck('id')->unique()->values()->all())
                 ->where('rate_quote.importo_pagato', '!=', 0)
-                ->selectRaw('rate.piano_rate_id as piano, rate_quote.importo >= 0 as da_pagare')
+                // 1.13.0-beta.3: `importo_pagato` comprende ciò che la chiusura dell'esercizio ha portato nel nuovo: l'incasso è il resto, il riporto è un movimento suo.
+                ->selectRaw('rate.piano_rate_id as piano, rate_quote.importo >= 0 as da_pagare, (rate_quote.importo_pagato - COALESCE(rate_quote.riportato, 0)) != 0 as versata, rate_quote.chiusura_id IS NOT NULL as riportata')
                 ->distinct()
                 ->get();
             foreach ($quote as $q) {
-                $movimenti[(int) $q->piano][(bool) $q->da_pagare ? 'incasso' : 'credito'] = true;
+                if ((bool) $q->versata) {
+                    $movimenti[(int) $q->piano][(bool) $q->da_pagare ? 'incasso' : 'credito'] = true;
+                }
+                if ((bool) $q->riportata) {
+                    $movimenti[(int) $q->piano]['riporto'] = true;
+                }
             }
 
             // Un passaggio di titolarità registrato prima della 1.11.0-beta.42 (senza `piani_presi`) dopo l'emissione di una rata, che ha preso il
@@ -345,7 +351,7 @@ class Conto extends Model
                 }
             }
         }
-        $diCheTipo = fn (int $piano) => array_values(array_filter(['incasso', 'credito', 'passaggio', 'passaggio_senza_registro'], fn (string $m) => isset($movimenti[$piano][$m])));
+        $diCheTipo = fn (int $piano) => array_values(array_filter(['incasso', 'credito', 'riporto', 'passaggio', 'passaggio_senza_registro'], fn (string $m) => isset($movimenti[$piano][$m])));
 
         $piani = [];
         foreach ($contiIds as $id) {

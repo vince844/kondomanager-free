@@ -5,8 +5,12 @@
 
 namespace App\Services\Gestionale;
 
+use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper;
 use App\Models\Anagrafica;
+use App\Models\Gestionale\ChiusuraEsercizio;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
+use App\Services\Gestionale\Esercizi\CorrezioneDelRiporto;
 use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
@@ -94,6 +98,14 @@ final class EstrattoContoDellaPersona
         }
 
         return $registrazione->format('d/m/Y');
+    }
+
+    /** Il tipo della scrittura che la scrittura della riga storna (la madre della rettifica), come stringa, o null. */
+    private static function tipoDelPadre($riga): ?string
+    {
+        $tipo = $riga->scrittura->padre?->tipo_movimento ?? null;
+
+        return $tipo instanceof \BackedEnum ? $tipo->value : $tipo;
     }
 
     /** Il tipo della scrittura di una riga, come stringa (`tipo_movimento` è un Backed Enum dalla v1.9.1). */
@@ -308,12 +320,17 @@ final class EstrattoContoDellaPersona
      * credito nel salvadanaio»), con i totali gonfiati. Si riconoscono dalla struttura, come le riconosce lo storno
      * (`StornoIncassoRateAction::famiglia`), non cercando il marcatore dentro la causale (rilievo S1 della Fase 1-bis): la causale di un incasso è la
      * sua descrizione, quella di un rimborso contiene il nome dell'anagrafica, e lo storno la ricopia; con il marcatore nel testo libero spariva lo
-     * storno vero. Solo le righe sui mastri della posizione di condòmino (Code 288 e 317): vedi MASTRI_DELLA_PERSONA.
+     * storno vero. Solo le righe sui mastri della posizione di condòmino (Code 288 e 317): vedi MASTRI_DELLA_PERSONA. Fuori anche le scritture di chiusura
+     * (1.13.0-beta.3, tappa 4b): il conguaglio è nel saldo del nuovo esercizio, e nel libro sarebbe una seconda volta.
      */
     private function movimentiDellaPersona(Condominio $condominio, Anagrafica $anagrafica): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $anagrafica->movimenti()
             ->whereHas('scrittura', fn ($q) => $q->where('condominio_id', $condominio->id))
+            // Le scritture di chiusura non sono nel libro (il conguaglio è nel saldo del nuovo esercizio), tranne le righe sul conto degli anticipi (Coda 1078):
+            // l'acconto che «Nel conguaglio» toglie dalla gestione che finisce, o che «Resta un acconto» porta nell'ordinaria nuova, ha le sue righe qui.
+            ->where(fn ($q) => $q->whereHas('scrittura', fn ($s) => $s->whereNull('chiusura_id'))
+                ->orWhereHas('contoContabile', fn ($c) => $c->where('ruolo', \App\Services\Gestionale\AccontiDellePersone::RUOLO)))
             ->whereHas('contoContabile', fn ($q) => $q->whereIn('ruolo', self::MASTRI_DELLA_PERSONA))
             ->whereNotIn('scrittura_id', $this->rettificheDelRiallineamento($condominio))
             ->whereNull('cassa_id');
@@ -336,7 +353,7 @@ final class EstrattoContoDellaPersona
         $pianiPagina = $this->pianiDellaPagina($condominio, $esercizio, $anagrafica)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $movimenti = $this->movimentiDellaPersona($condominio, $anagrafica)
-            ->with(['scrittura.gestione', 'scrittura.padre:id,tipo_movimento,stato,data_competenza', 'rata', 'immobile'])
+            ->with(['scrittura.gestione', 'scrittura.padre:id,tipo_movimento,stato,data_competenza', 'rata.pianoRate.gestione', 'immobile', 'contoContabile:id,ruolo'])
             ->orderBy('created_at', 'asc') 
             ->orderBy('id', 'asc')
             ->get();
@@ -461,6 +478,10 @@ final class EstrattoContoDellaPersona
             return false;
         })->values();
 
+        // Le quote che una chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3): una riga il giorno del riporto, con la stessa correzione delle
+        // letture dei debiti. Le scritture di chiusura non sono nel libro: senza la riga l'estratto sommerebbe la rata e il saldo.
+        $movimenti = $movimenti->toBase()->concat($this->righeDelRiporto($condominio, $anagrafica));
+
         // Per esercizi: solo i movimenti degli esercizi chiesti, dopo i pesi (che restano quelli del libro di sempre). L'esercizio di una riga è quello
         // della sua scrittura, non la sua data.
         if ($dentro !== null) {
@@ -499,6 +520,34 @@ final class EstrattoContoDellaPersona
     }
 
     /**
+     * L'altra gestione di ogni spostamento di acconto «resta acconto» (Coda 1078): per S_out la gestione di S_in, per S_in quella di S_out. Una query sola.
+     *
+     * @return array<int, string> scrittura => nome della gestione dall'altra parte
+     */
+    private function gestioniDegliSpostamenti(\Illuminate\Support\Collection $movimenti): array
+    {
+        $ids = $movimenti->filter(fn ($riga) => self::tipoDi($riga) === 'spostamento_acconto' && $riga->scrittura_id !== null)->pluck('scrittura_id')->unique()->values()->all();
+        if ($ids === []) {
+            return [];
+        }
+        $esito = [];
+        // Solo S_in: la rettifica dello storno è figlia anche lei, e dava a S_out la sua stessa gestione («nella gestione Facciata dalla gestione Facciata»).
+        $legami = DB::table('scritture_contabili as f')->join('gestioni as g', 'g.id', '=', 'f.gestione_id')->whereIn('f.scrittura_padre_id', $ids)->whereNull('f.deleted_at')
+            ->where('f.tipo_movimento', 'spostamento_acconto')
+            ->get(['f.id', 'f.scrittura_padre_id', 'g.nome']);
+        foreach ($legami as $l) {
+            $esito[(int) $l->scrittura_padre_id] = (string) $l->nome;
+        }
+        $figli = DB::table('scritture_contabili as f')->join('scritture_contabili as p', 'p.id', '=', 'f.scrittura_padre_id')->join('gestioni as g', 'g.id', '=', 'p.gestione_id')
+            ->whereIn('f.id', $ids)->get(['f.id', 'g.nome']);
+        foreach ($figli as $l) {
+            $esito[(int) $l->id] = (string) $l->nome;
+        }
+
+        return $esito;
+    }
+
+    /**
      * Lo stato della rata di un esercizio chiuso è quello che aveva alla sua fine, come le sue cifre: dei versamenti sulla quota contano quelli scritti
      * negli esercizi fino a lui, con la regola di `RataQuote::ricalcolaStato()`. Una quota senza movimenti scritti dopo tiene lo stato di oggi.
      *
@@ -525,7 +574,8 @@ final class EstrattoContoDellaPersona
             if ($dopo === 0 || $quota->stato === 'annullata') {
                 continue;
             }
-            $allora = (int) $quota->importo_pagato - $dopo;
+            // Il versato davvero: ciò che una chiusura dell'esercizio ha portato nel nuovo non è mai arrivato sulla quota (1.13.0-beta.3).
+            $allora = $quota->versato() - $dopo;
             $riga->statoAllaFine = match (true) {
                 // Una quota a credito non ancora toccata aveva il suo stato di nascita.
                 $allora === 0 && (int) $quota->importo <= 0 => 'credito',
@@ -534,6 +584,51 @@ final class EstrattoContoDellaPersona
                 default => 'da_pagare',
             };
         }
+    }
+
+    /**
+     * Le righe del riporto nel libro della persona (1.13.0-beta.3, decisione 1183): per ogni rata portata nel nuovo esercizio, il giorno del riporto, la
+     * correzione di {@see CorrezioneDelRiporto} (− ciò che è passato nel saldo; + l'importo di una rata mai emessa, che compensa il suo acconto sul
+     * giornale). Sono righe del libro come le altre, ma non vengono dal giornale: la riga ha la forma delle sue, e sta nell'esercizio nuovo.
+     * Le scritture di chiusura non le sostituiscono: nel libro della persona non ci sono ({@see movimentiDellaPersona()}).
+     *
+     * @return list<object>
+     */
+    private function righeDelRiporto(Condominio $condominio, Anagrafica $anagrafica): array
+    {
+        $quote = (new CorrezioneDelRiporto)->quote((int) $condominio->id, DateHelper::oggiUtente(), [(int) $anagrafica->id]);
+        if ($quote->isEmpty()) {
+            return [];
+        }
+        $chiusure = ChiusuraEsercizio::whereIn('id', $quote->pluck('chiusura_id')->unique()->all())->with('nuovoEsercizio')->get()->keyBy('id');
+        $rate = \App\Models\Gestionale\Rata::whereIn('id', $quote->pluck('rata_id')->unique()->all())->with('pianoRate.gestione')->get()->keyBy('id');
+        $unita = \App\Models\Immobile::whereIn('id', $quote->pluck('immobile_id')->filter()->unique()->all())->get()->keyBy('id');
+
+        $righe = [];
+        foreach ($quote->groupBy(fn ($q) => $q->chiusura_id . '|' . $q->chiave . '|' . $q->riportata_il) as $gruppo) {
+            $q = $gruppo->first();
+            $centesimi = (int) $gruppo->sum('correzione');
+            $rata = $rate->get($q->rata_id);
+            $nuovo = $chiusure->get($q->chiusura_id)?->nuovoEsercizioDella((int) $q->quota_id);
+            if ($centesimi === 0 || $rata === null || $nuovo === null) {
+                continue;
+            }
+            $anno = AggancioDellaGestione::anni($nuovo);
+            $causale = sprintf('Rata %s, riportata nel %s: %s%s', $rata->numero_rata ?? '', $anno, $centesimi < 0 ? '−' : '+', MoneyHelper::format(abs($centesimi)));
+            $righe[] = (object) [
+                'id' => 'riporto-' . $q->chiusura_id . '-' . $q->rata_id . '-' . ($q->immobile_id ?? 0),
+                'tipo_riga' => $centesimi > 0 ? 'dare' : 'avere', 'importo' => abs($centesimi), 'rata' => $rata, 'immobile' => $q->immobile_id === null ? null : $unita->get($q->immobile_id),
+                'scrittura_id' => null, 'note' => null, 'delRiporto' => true,
+                'quotaPura' => abs($centesimi), 'saldoUsato' => 0, 'totaleRichiesto' => abs($centesimi), 'quotaRecord' => null, 'importoNelLedger' => null,
+                'scrittura' => (object) [
+                    'id' => null, 'tipo_movimento' => 'riporto_chiusura', 'stato' => 'registrata', 'causale' => $causale, 'numero_protocollo' => null, 'padre' => null,
+                    'gestione' => $rata->pianoRate?->gestione, 'esercizio_id' => (int) $nuovo->id, 'data_registrazione' => null, 'created_at' => null,
+                    'data_competenza' => \Carbon\Carbon::parse($q->riportata_il),
+                ],
+            ];
+        }
+
+        return $righe;
     }
 
     /** La chiave dell'ordine del libro di una riga (vedi «STEP 3» in {@see calcolo()}). */
@@ -545,7 +640,7 @@ final class EstrattoContoDellaPersona
             $padre = $tipo === 'rettifica' ? $riga->scrittura->padre : null;
             // L'importo con cui la riga entra nel saldo progressivo: la quota pura per l'emissione, l'importo della scrittura per lo storno
             // (la rettifica in dare di un incasso ha la quota pura della rata, uguale per tutte le righe, e non le ordinerebbe).
-            $peso = $riga->tipo_riga === 'dare' && in_array($tipo, ['rettifica', 'storno_credito', 'rimborso_condomino'], true) ? $riga->importo : $riga->quotaPura;
+            $peso = $riga->tipo_riga === 'dare' && in_array($tipo, ['rettifica', 'storno_credito', 'rimborso_condomino', 'spostamento_acconto'], true) ? $riga->importo : $riga->quotaPura;
 
             if ($padre !== null && $padre->data_competenza?->format('Y-m-d') === $giorno) {
                 return [$giorno, 1, (int) $padre->id, 1, $ordineRiga, (int) $riga->scrittura_id, -abs($peso)];
@@ -565,7 +660,8 @@ final class EstrattoContoDellaPersona
         // B9 (1.13.0-beta.2): le scritture stornate, anche quelle che restano «registrata» in un anno approvato o bloccato (decisione 1081), per
         // l'etichetta e per «stornabile». I totali leggono ancora lo stato: in quell'anno l'originale conta, e la rettifica conta nell'in corso.
         $stornate = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornateFra($movimenti->pluck('scrittura_id'));
-        return $movimenti->map(function ($riga) use (&$runningBalance, $addebiti, $conEsercizio, $stornate) {
+        $altreGestioni = $this->gestioniDegliSpostamenti($movimenti);
+        return $movimenti->map(function ($riga) use (&$runningBalance, $addebiti, $conEsercizio, $stornate, $altreGestioni) {
             
             $importoContabile = $riga->importoNelLedger ?? $riga->importo;
             $quotaPura        = $riga->quotaPura;
@@ -590,7 +686,7 @@ final class EstrattoContoDellaPersona
                 // re-incrementano fisicamente il debito globale.
                 // Il rimborso del credito (B2, S6) pesa l'importo contabile, come la rettifica: con `quotaPura`
                 // la quota a credito della rata zero vale 0, e il saldo resterebbe «a credito» dopo il bonifico.
-                if ($tipoMovimento === 'rettifica' || $tipoMovimento === 'storno_credito' || $tipoMovimento === 'rimborso_condomino') {
+                if ($tipoMovimento === 'rettifica' || $tipoMovimento === 'storno_credito' || $tipoMovimento === 'rimborso_condomino' || $tipoMovimento === 'spostamento_acconto') {
                     $importoDaSommare = $importoContabile;
                 } else {
                     // Emissione standard (ignora i crediti figurativi)
@@ -621,11 +717,53 @@ final class EstrattoContoDellaPersona
             if ($tipoMovimento === 'rettifica') $icona = 'rotate-ccw';
             if ($tipoMovimento === 'storno_credito') $icona = 'coins';
             if ($tipoMovimento === 'rimborso_condomino') $icona = 'banknote';
+            if ($tipoMovimento === 'spostamento_acconto') $icona = 'coins';
             
             $dettagli  = [];
             $breakdown = null;
 
-            if ($riga->rata) {
+            // L'acconto (decisione 1311, Coda 1042): una riga sul conto «Anticipi da condomini» senza rata. L'incasso la scrive in AVERE, lo scalo sulla rata in DARE.
+            // Dalla Coda 1078 la scrivono anche il rimborso dell'acconto (DARE), lo spostamento (DARE in A, AVERE in B), la chiusura dell'esercizio e i loro storni:
+            // nessuna di queste è «Acconto scalato dalla rata».
+            $sulGliAnticipi = ! $riga->rata && (($riga->contoContabile ?? null)?->ruolo === \App\Services\Gestionale\AccontiDellePersone::RUOLO);
+            if ($sulGliAnticipi) {
+                $icona = $riga->tipo_riga === 'avere' ? 'payment' : 'coins';
+                $gestioneDelloAcconto = \App\Services\Subentro\FrasiObbligati::gestione($riga->scrittura->gestione?->nome);
+                $nomeGestione = (string) $riga->scrittura->gestione?->nome;
+                $padreTipo = $riga->scrittura->padre?->tipo_movimento instanceof \BackedEnum ? $riga->scrittura->padre->tipo_movimento->value : ($riga->scrittura->padre?->tipo_movimento ?? null);
+                $stornata = isset($stornate[(int) $riga->scrittura_id]);
+                if ($tipoMovimento === 'rimborso_condomino') {
+                    $icona = 'banknote';
+                    $dettagli[] = ['type' => 'info', 'text' => 'Rimborso dell\'acconto della ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione) . ($stornata ? ' (stornato)' : ''), 'status' => null];
+                } elseif ($tipoMovimento === 'spostamento_acconto') {
+                    $icona = 'coins';
+                    $altra = $altreGestioni[(int) $riga->scrittura_id] ?? null;
+                    $dettagli[] = $riga->scrittura->padre === null
+                        ? ['type' => 'info', 'text' => $altra === null
+                            ? 'Acconto spostato dalla ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione) . ' a pagare le rate di un\'altra gestione' . ($stornata ? ' (stornato)' : '')
+                            : 'Acconto spostato nella ' . \App\Services\Subentro\FrasiObbligati::gestione($altra) . ' dalla ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione) . ($stornata ? ' (stornato)' : ''), 'status' => null]
+                        : ['type' => 'info', 'text' => 'Acconto spostato dalla ' . ($altra === null ? 'altra gestione' : \App\Services\Subentro\FrasiObbligati::gestione($altra)) . ' nella ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione) . ($stornata ? ' (stornato)' : ''), 'status' => null];
+                } elseif ($tipoMovimento === 'chiusura') {
+                    $icona = 'landmark';
+                    $dettagli[] = ['type' => 'info', 'text' => $riga->tipo_riga === 'avere' ? 'Acconto portato con la chiusura dell\'esercizio' : 'Acconto portato fuori dalla ' . $nomeGestione . ' con la chiusura dell\'esercizio', 'status' => null];
+                } elseif ($tipoMovimento === 'rettifica' && $padreTipo === 'rimborso_condomino') {
+                    $dettagli[] = ['type' => 'rata', 'text' => 'Storno del rimborso: l\'acconto torna disponibile', 'status' => 'stornata'];
+                } elseif ($tipoMovimento === 'rettifica' && $padreTipo === 'spostamento_acconto') {
+                    $dettagli[] = ['type' => 'rata', 'text' => $riga->tipo_riga === 'avere' ? 'Storno dello spostamento: l\'acconto torna nella ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione) : 'Storno dello spostamento: l\'acconto lascia la ' . \App\Services\Subentro\FrasiObbligati::gestione($nomeGestione), 'status' => 'stornata'];
+                } else {
+                    $dettagli[] = $riga->tipo_riga === 'avere'
+                        ? ['type' => 'rata', 'text' => ($riga->anagrafica_id !== null && $riga->scrittura->gestione_id !== null
+                                && app(\App\Services\Gestionale\AccontiDellePersone::class)->senzaQuote((int) $riga->scrittura->condominio_id, (int) $riga->anagrafica_id, (int) $riga->scrittura->gestione_id)
+                                ? 'Acconto nella ' . $gestioneDelloAcconto . ', dove non ha quote'
+                                : 'Acconto da scalare dalle rate della ' . $gestioneDelloAcconto),
+                            'status' => $stornata ? 'stornata' : 'acconto']
+                        : ['type' => 'info', 'text' => 'Acconto scalato dalla rata', 'status' => null];
+                }
+            } elseif ($riga->rata && $tipoMovimento === 'riporto_chiusura') {
+                // La riga del riporto (1.13.0-beta.3): la causale dice già la rata, l'anno e la cifra. Non è un incasso: sta fuori dal «versato».
+                $icona = 'landmark';
+                $dettagli[] = ['type' => 'rata', 'text' => 'Parte della rata portata nel saldo del nuovo esercizio', 'status' => 'riportata'];
+            } elseif ($riga->rata) {
     
                 $labelBase = isset($addebiti[(int) $riga->rata->id]) ? \App\Models\Gestionale\PianoRate::nomeDellAddebito($addebiti[(int) $riga->rata->id])
                     : "Rata" . ($riga->rata->numero_rata ? " n.{$riga->rata->numero_rata}" : "");
@@ -640,7 +778,8 @@ final class EstrattoContoDellaPersona
                     if ($tipoMovimento === 'rettifica') {
                         $dettagli[] = [
                             'type'   => 'rata',
-                            'text'   => "Storno incasso su " . $labelBase,
+                            // Lo storno dello spostamento di un acconto non storna un incasso (Coda 1078).
+                            'text'   => (self::tipoDelPadre($riga) === 'spostamento_acconto' ? 'Storno dello spostamento su ' : 'Storno incasso su ') . $labelBase,
                             'status' => 'stornata' // Badge grigio visivo
                         ];
                         $breakdown = [
@@ -684,6 +823,10 @@ final class EstrattoContoDellaPersona
                     // CASO C: EMISSIONE STANDARD
                     else {
                         $statoRata = $riga->statoAllaFine ?? ($quota ? $quota->stato : ($waterfallEnd <= 0 ? 'credito' : 'da_pagare'));
+                        // Una quota portata nel nuovo esercizio non si dice «pagata»: il suo residuo è nel saldo del 2027 (1.13.0-beta.3).
+                        if ($statoRata === 'pagata' && $quota && $quota->riportata()) {
+                            $statoRata = 'riportata';
+                        }
                         
                         if ($saldoUsato > 0) {
                             $labelBase .= " + Recupero debito";
@@ -733,9 +876,18 @@ final class EstrattoContoDellaPersona
                     } elseif ($tipoMovimento === 'storno_credito') {
                         $dettagli[] = [
                             'type'   => 'rata',
-                            'text'   => "Pagamento tramite credito su " . $labelBase,
+                            // Lo scalo di un acconto non è figlio di un incasso: è la compensazione che l'emissione scrive per la persona (Coda 1042).
+                            'text'   => ($riga->scrittura->padre === null ? "Acconto scalato su " : "Pagamento tramite credito su ") . $labelBase,
                             // Decisione 75.5 (1.11.0-beta.49): la compensazione stornata resta nell'elenco, con il bollino, ma non nei totali.
                             'status' => isset($stornate[(int) $riga->scrittura_id]) ? 'stornata' : null
+                        ];
+                    } elseif ($tipoMovimento === 'spostamento_acconto') {
+                        // Il pagamento di una rata con l'acconto spostato da un'altra gestione (Coda 1078): non è un incasso né uno scalo dell'emissione.
+                        $dettagli[] = [
+                            'type'   => 'rata',
+                            'text'   => 'Acconto spostato dalla ' . \App\Services\Subentro\FrasiObbligati::gestione((string) $riga->scrittura->gestione?->nome) . ' sulla rata n. ' . $riga->rata->numero_rata
+                                . ($riga->rata->data_scadenza ? ' (Scad. ' . $riga->rata->data_scadenza->format('d/m/Y') . ')' : ''),
+                            'status' => $stornate[(int) $riga->scrittura_id] ?? false ? 'stornata' : null,
                         ];
                     } elseif ($tipoMovimento === 'emissione_rata' && isset($riga->agliEredi)) {
                         // Il debito del defunto passato agli eredi con la successione: a chi è andato, e quanto.
@@ -782,7 +934,7 @@ final class EstrattoContoDellaPersona
             // Coda 317: la data della riga è la data di competenza, in pagina e nel PDF. La data di registrazione (il giorno in cui il movimento
             // è stato inserito) va all'amministratore e solo quando è diversa (D6): la pagina la mostra, il PDF che si consegna alla persona no.
             $dataCompetenza = $riga->scrittura->data_competenza?->format('d/m/Y');
-            $dataRegistrazione = self::giornoDiRegistrazione($riga->scrittura);
+            $dataRegistrazione = ($riga->delRiporto ?? false) ? null : self::giornoDiRegistrazione($riga->scrittura);
 
             return ($conEsercizio ? ['esercizio_id' => (int) $riga->esercizioDelLibro] : []) + [
                 'id'          => $riga->id,
@@ -790,7 +942,9 @@ final class EstrattoContoDellaPersona
                 'data_registrazione' => $dataRegistrazione !== null && $dataRegistrazione !== $dataCompetenza ? $dataRegistrazione : null,
                 'protocollo'  => $riga->scrittura->numero_protocollo,
                 'descrizione' => $riga->scrittura->causale ?: 'Movimento Contabile',
-                'gestione'    => $riga->scrittura->gestione ? $riga->scrittura->gestione->nome : null,
+                // La gestione della rata della riga, poi l'intestazione della scrittura: un incasso su due gestioni è intestato a una, e le sue righe dicono
+                // ognuna la propria.
+                'gestione'    => $riga->rata?->pianoRate?->gestione?->nome ?? $riga->scrittura->gestione?->nome,
                 'dettagli'    => $dettagli, 
                 // L'incasso scrive «Incasso rata n.N» anche per un addebito: si rilegge con la causale, anche per gli incassi già scritti.
                 'note'        => $riga->rata !== null && isset($addebiti[(int) $riga->rata->id]) && is_string($riga->note)
@@ -804,7 +958,20 @@ final class EstrattoContoDellaPersona
                 'scrittura_id'    => $riga->scrittura_id,
                 'tipo_movimento'  => $tipoMovimento,
                 'stato_scrittura' => $riga->scrittura->stato,
-                'stornabile'      => ($tipoMovimento === 'rimborso_condomino') && ! isset($stornate[(int) $riga->scrittura_id]),
+                // Il rimborso e lo spostamento dell'acconto (Coda 1078) si stornano dalla loro riga: per lo spostamento da quella sul conto degli anticipi
+                // in DARE, una sola per scrittura (S_out se sono due: S_in da sola non si storna).
+                'stornabile'      => (($tipoMovimento === 'rimborso_condomino')
+                        || ($tipoMovimento === 'spostamento_acconto' && $riga->scrittura->padre === null && $riga->tipo_riga === 'dare' && ! $riga->rata))
+                    && ! isset($stornate[(int) $riga->scrittura_id]),
+                // Che cosa storna il pulsante della riga, per l'etichetta e la conferma (Coda 1078): lo spostamento dell'acconto, il rimborso dell'acconto
+                // (la riga sul conto degli anticipi) o il rimborso del credito. Con la gestione come la dice una frase.
+                'storno_di'       => match (true) {
+                    $tipoMovimento === 'spostamento_acconto' => 'spostamento',
+                    $tipoMovimento === 'rimborso_condomino' && (($riga->contoContabile ?? null)?->ruolo === \App\Services\Gestionale\AccontiDellePersone::RUOLO) => 'rimborso_acconto',
+                    $tipoMovimento === 'rimborso_condomino' => 'rimborso',
+                    default => null,
+                },
+                'gestione_detta'  => \App\Services\Subentro\FrasiObbligati::gestione($riga->scrittura->gestione?->nome),
                 // La rettifica di uno storno (la scrittura madre è annullata): fuori dai totali, come la madre (decisione 75.5).
                 'storna_annullata' => $tipoMovimento === 'rettifica' && $riga->scrittura->padre?->stato === 'annullata',
             ];
@@ -893,8 +1060,8 @@ final class EstrattoContoDellaPersona
         $neiTotali = $righe->reject(fn (array $r) => $r['stato_scrittura'] === 'annullata' || $r['storna_annullata']);
 
         return [
-            (int) ($neiTotali->sum('dare') - $neiTotali->where('tipo_movimento', 'emissione_rata')->sum('avere')),
-            (int) $neiTotali->where('tipo_movimento', '!=', 'emissione_rata')->sum('avere'),
+            (int) ($neiTotali->sum('dare') - $neiTotali->whereIn('tipo_movimento', ['emissione_rata', 'riporto_chiusura'])->sum('avere')),
+            (int) $neiTotali->whereNotIn('tipo_movimento', ['emissione_rata', 'riporto_chiusura'])->sum('avere'),
         ];
     }
 
@@ -915,7 +1082,7 @@ final class EstrattoContoDellaPersona
             'compensazioni'          => (int) $credito->sum('avere'),
             'rimborsi'               => (int) $neiTotali->where('tipo_movimento', 'rimborso_condomino')->sum('dare'),
             // Il versato che non è un incasso, né una compensazione, né una riga d'emissione (quelle stanno fuori dal versato).
-            'altro_versato'          => (int) $neiTotali->whereNotIn('tipo_movimento', ['emissione_rata', 'incasso_rata', 'incasso_diverso', 'storno_credito'])->sum('avere'),
+            'altro_versato'          => (int) $neiTotali->whereNotIn('tipo_movimento', ['emissione_rata', 'riporto_chiusura', 'incasso_rata', 'incasso_diverso', 'storno_credito'])->sum('avere'),
         ];
     }
 
@@ -1225,6 +1392,8 @@ final class EstrattoContoDellaPersona
             ->whereNull('scrittura_contabile_id')
             ->where('importo', '>', 0)
             ->where('importo_pagato', '>', 0)
+            // Una quota portata nel nuovo esercizio non è «versata su una rata non emessa»: ciò che resta è nel saldo del nuovo (1.13.0-beta.3).
+            ->whereNull('chiusura_id')
             ->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')->whereHas('pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id)))
             ->with('rata:id,piano_rate_id')
             ->get()
@@ -1232,8 +1401,8 @@ final class EstrattoContoDellaPersona
                 ['spesa' => $spesa, 'riporto' => $riporto] = $q->componenti();
                 $dellaPagina = in_array((int) $q->rata?->piano_rate_id, $pianiPagina, true);
                 $sullaSpesa = $dellaPagina
-                    ? min(max(0, $spesa), max(0, (int) $q->importo_pagato - max(0, $riporto)))
-                    : min((int) $q->importo, (int) $q->importo_pagato);
+                    ? min(max(0, $spesa), max(0, $q->versato() - max(0, $riporto)))
+                    : min((int) $q->importo, $q->versato());
                 if ($sullaSpesa > 0) {
                     $perRata[(int) $q->rata_id] = ($perRata[(int) $q->rata_id] ?? 0) + $sullaSpesa;
                 }

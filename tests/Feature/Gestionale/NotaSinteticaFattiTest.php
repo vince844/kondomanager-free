@@ -83,7 +83,9 @@ it('Via Verdi: ogni fatto con la frase esatta e la cifra della scheda da cui vie
 
     // I criteri in fondo, e dopo il primo le tabelle di riparto usate (Coda 648); senza fondi e senza vincoli il controllo dei
     // vincoli torna (Coda 556) e non ha il suo fatto.
-    expect(array_keys($f))->toBe(['G1', 'G2', 'N3', 'G6', 'G7', 'G9:R6', 'G11', 'R3', 'Q1', 'Q3', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
+    expect(array_keys($f))->toBe(['G1', 'G2', 'N3', 'G6', 'G7', 'G9:R6', 'G11', 'R3', 'Q1', 'Q3', 'Q10:1', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
+        // Q10 (decisione 1274 (2)): le Pulizie, € 3.300,00 su € 3.000,00 di preventivo, un fatto per voce; le Manutenzioni (€ 900,00 su € 1.000,00) no.
+        ->and($f['Q10:1']['testo'])->toBe('La voce «Pulizie» ha superato di '.nsfE('300,00').' il preventivo; si approva con il rendiconto.')
         ->and($f['K1']['testo'])->toBe(FattiDellaNota::K1)
         ->and($f['K6']['testo'])->toBe('Le spese sono ripartite con la tabella: Generali.')
         // Esercizio finito, nessun fondo: la seconda frase della stampa, sui vincoli dei fondi, non riguarda questo condominio.
@@ -129,7 +131,7 @@ it('Via Roma: ogni fatto con la frase esatta e la cifra della scheda da cui vien
     ['fatti' => $f, 'letture' => $l] = nsfFatti($s);
     $crediti = app(\App\Services\Gestionale\PosizioniDeiCondomini::class)->crediti($s['c'], $s['e']);
 
-    expect(array_keys($f))->toBe(['G1', 'G2', 'G4', 'N3', 'G6', 'G7', 'G8', 'G12', 'R3', 'Q1', 'Q3', 'Q4', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
+    expect(array_keys($f))->toBe(['G1', 'G2', 'G4', 'N3', 'G6', 'G7', 'G8', 'G12', 'R3', 'Q1', 'Q3', 'Q4', 'Q10:2', 'N4', 'N5', 'K1', 'K6', 'K2', 'K3', 'K4'])
         ->and($f['K6']['testo'])->toBe('Le spese sono ripartite con la tabella: Proprietà.')
         // G1: i costi del giornale 4.131,00 e le quote 4.110,00 (12 rate da 342,50): 4.110,00 − 4.131,00 = −21,00.
         ->and($f['G1']['testo'])->toBe('Le spese dell\'esercizio sono '.nsfE('4.131,00').' e le quote chieste ai condòmini con le rate sono '.nsfE('4.110,00').': le spese superano le quote di '.nsfE('21,00').' (disavanzo).')

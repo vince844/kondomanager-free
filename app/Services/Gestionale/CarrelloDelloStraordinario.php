@@ -29,7 +29,7 @@ final class CarrelloDelloStraordinario
      * Le fatture che il carrello può offrire, con i numeri in centesimi. Con `$esercizioId` nullo, di tutti gli esercizi della gestione.
      *
      * @return list<array{id: int, esercizio_id: int, fornitore: string, numero_documento: ?string, data_documento: string, competenza_dal: ?string,
-     *   competenza_al: ?string, is_pregresso: bool, totale: int, netto: int, gia: int, residuo: int, note: list<array<string, mixed>>}>
+     *   competenza_al: ?string, is_pregresso: bool, totale: int, netto: int, gia: int, portata: int, portata_frase: ?string, residuo: int, note: list<array<string, mixed>>}>
      */
     public function righe(int $condominioId, int $gestioneId, ?int $esercizioId, ?int $pianoCorrente = null): array
     {
@@ -123,6 +123,9 @@ final class CarrelloDelloStraordinario
             }
         }
 
+        // Le spese personali che una chiusura ha già portato nel nuovo esercizio (tappa 4a, 3.8): non si mettono a rate di nuovo. Portata solo in parte,
+        // si offre il resto.
+        $portate = SpesePersonaliPortate::perFatture($condominioId, $ids);
         $avvisi = $this->avvisiDiSostituzione($condominioId, $ids);
         $risultato = [];
         foreach ($tutte as [$f, $pregressa]) {
@@ -141,7 +144,9 @@ final class CarrelloDelloStraordinario
                 'totale' => $totale,
                 'netto' => $netto,
                 'gia' => $gia,
-                'residuo' => max(0, $netto - $gia),
+                'portata' => (int) ($portate[(int) $f->id]['importo'] ?? 0),
+                'portata_frase' => $portate[(int) $f->id]['frase'] ?? null,
+                'residuo' => max(0, $netto - $gia - (int) ($portate[(int) $f->id]['importo'] ?? 0)),
                 'note' => $netti[$f->id]['note'] ?? [],
                 'avviso_sostituzione' => $avvisi[(int) $f->id] ?? null,
             ];

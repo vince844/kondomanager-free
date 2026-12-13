@@ -3,6 +3,7 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { describe, expect, test } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
 import { leggiNovita } from './novita';
 
 describe('le novità di una versione, dalle voci «TIPO: titolo — testo»', () => {
@@ -33,5 +34,20 @@ describe('le novità di una versione, dalle voci «TIPO: titolo — testo»', ()
     test('ogni voce ha un numero proprio, anche dopo l\'ordine', () => {
         const n = leggiNovita(['CORRETTO: A — x', 'CAMBIA: B — x']);
         expect(new Set(n.map((v) => v.id)).size).toBe(2);
+    });
+});
+
+// «Novità» mostra solo il changelog della versione installata: un'etichetta che non conosce (nel portoghese della 1.12.0 era «ALTERA A BASE DE
+// DADOS») manda la voce in fondo, senza tipo e con l'etichetta nel titolo (Coda 937). I changelog delle versioni di prima non si riaprono.
+describe('il changelog della versione di oggi', () => {
+    const versione = readFileSync('config/app.php', 'utf8').match(/'version'\s*=>\s*env\('APP_VERSION',\s*'([^']+)'\)/)?.[1];
+
+    test.each(['it', 'en', 'pt'])('ogni voce comincia con un\'etichetta che la pagina conosce (%s)', (lingua) => {
+        const file = `resources/data/changelogs/${lingua}/${versione}.json`;
+        expect(existsSync(file), file).toBe(true);
+        const voci: string[] = JSON.parse(readFileSync(file, 'utf8')).features;
+
+        expect(voci.length).toBeGreaterThan(0);
+        expect(leggiNovita(voci).filter((voce) => voce.tipo === 'altro').map((voce) => voce.titolo)).toEqual([]);
     });
 });

@@ -783,14 +783,14 @@ class PianoRateController extends Controller
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
                 ->where('fatture_passive.esercizio_id', $esercizio->id)
-                ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereNull('righe_fattura.immobile_id')
-                ->select('righe_fattura.conto_id', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
+                ->select('righe_fattura.conto_id', 'righe_fattura.is_sopravvenienza', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
 
             $coperturaVirtualeMap = [];
             foreach ($fattureSforo as $row) {
                 $datiE = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                $strat = $datiE['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno';
+                $strat = \App\Models\Gestionale\FatturaPassiva::strategiaDellaRigaInSforo($datiE, (bool) $row->is_sopravvenienza);
                 if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
                     $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
                 }
@@ -1175,14 +1175,14 @@ class PianoRateController extends Controller
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
                 ->where('fatture_passive.esercizio_id', $esercizio->id)
-                ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereNull('righe_fattura.immobile_id')
-                ->select('righe_fattura.conto_id', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
+                ->select('righe_fattura.conto_id', 'righe_fattura.is_sopravvenienza', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
 
             $coperturaVirtualeMap = [];
             foreach ($fattureSforo as $row) {
                 $datiExtra = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno';
+                $strat = \App\Models\Gestionale\FatturaPassiva::strategiaDellaRigaInSforo($datiExtra, (bool) $row->is_sopravvenienza);
                 if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
                     $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
                 }
@@ -1354,6 +1354,8 @@ class PianoRateController extends Controller
             'usufrutti_con_l_ordinaria_al_nudo' => app(\App\Services\Subentro\UsufruttiConLOrdinariaAlNudo::class)->perLaPagina($pianoRate),
             // La riga «Esercizio: 2026 · Cambia»: gli esercizi aperti della gestione del piano, o la frase che dice perché non si cambia.
             'cambio_esercizio' => $this->cambioDellEsercizio($pianoRate),
+            // Coda 1009: il piano rimasto nell'anno vecchio che con il preventivo del nuovo si dividerebbe in altro modo (null se non c'è niente da proporre).
+            'ridivisione' => app(\App\Services\Gestionale\RidivisioneDelPiano::class)->lettura($pianoRate),
             // Le quote non assegnate che si possono addebitare a una persona (quelle di un'unità), con quanto è già addebitato e quanto resta.
             'addebiti_delle_quote' => $pianoRate->eDegliAddebiti() ? [] : array_map(fn (array $v) => [
                 'chiave' => (string) ($v['chiave'] ?? ''), 'immobile_id' => $v['immobile_id'] ?? null, 'immobile_nome' => $v['immobile_nome'] ?? null,
@@ -1576,7 +1578,7 @@ class PianoRateController extends Controller
                         . 'resta lì, si incassa e si emette, ma non si cambia.'
                     : 'Il piano ha rate emesse, incassi o il conguaglio di un passaggio: non cambia esercizio, si rifà. Annulla prima gli incassi e le emissioni, '
                         . 'poi eliminalo e crealo di nuovo dalla pagina dell\'esercizio giusto.',
-            default => null,
+            default => $pianoRate->fraseDelConguaglioPortato(),
         };
         $scelte = $pianoRate->gestione === null ? collect() : $pianoRate->gestione->esercizi()->where('esercizi.condominio_id', $pianoRate->condominio_id)
             // Riga P04 (decisione 1117): il piano si sposta solo verso l'esercizio in corso; dal terminato all'in corso sì, verso il terminato no.
@@ -1764,8 +1766,9 @@ class PianoRateController extends Controller
         if (($rifiuto = $pianoRate->rifiutoDegliAddebiti()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
-        // Decisione 1117: il piano di un anno terminato, approvato o bloccato non si elimina (anche in bozza, 1124).
-        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+        // Decisione 1117: il piano di un anno terminato, approvato o bloccato non si elimina (anche in bozza, 1124); né quello che il conguaglio di un'opera già
+        // portato nel nuovo esercizio ha contato (Coda 1038).
+        if (($rifiuto = $pianoRate->fraseDelleQuoteFerme()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
 
@@ -1774,6 +1777,13 @@ class PianoRateController extends Controller
         // A. Controllo Incassi (Pagamenti registrati)
         // `importo_pagato ≠ 0`: un credito compensato o rimborsato è un movimento come un incasso (B2, S6).
         $hasPagamenti = $pianoRate->haIncassiRegistrati();
+
+        // 1.13.0-beta.3: il blocco è lo stesso, ma una quota portata nel nuovo esercizio dalla chiusura non è un incasso: la frase lo dice.
+        if ($hasPagamenti && in_array('riporto', $pianoRate->ragioniDelFermo(), true)) {
+            return back()->with($this->flashError(
+                'Impossibile eliminare il piano rate: ' . $pianoRate->fraseDelRiporto() . '. Annulla prima l\'approvazione dell\'esercizio.'
+            ));
+        }
 
         if ($hasPagamenti) {
             return back()->with($this->flashError(
@@ -1814,6 +1824,8 @@ class PianoRateController extends Controller
 
             // Il registro delle modifiche: l'eliminazione è un gesto solo, con le rate e le quote lette prima.
             RegistroModifiche::durante(GestiDelRegistro::pianoEliminato($pianoRate), function () use ($pianoRate) {
+            // 1.13.0-beta.3: i conguagli di un esercizio chiuso passati a una sua rata rimasta in bozza tornano alla chiusura.
+            \App\Services\Gestionale\Esercizi\ScrittureDiChiusura::togliDalPiano($pianoRate);
             $gestione = $pianoRate->gestione;
 
             if ($gestione) {
@@ -1833,6 +1845,8 @@ class PianoRateController extends Controller
                         // Mai toccare un lucchetto che ha già un titolare: quello
                         // appartiene a un altro piano, che continua ad addebitarlo.
                         ->whereNull('piano_rate_id')
+                        // 1.13.0-beta.3: la riga del riporto di una chiusura non si libera da qui, e non nasce con il lucchetto senza un piano.
+                        ->whereNull('chiusura_id')
                         ->update(['is_applicato' => false, 'piano_rate_id' => null]);
 
                     $this->saldoService->allineaFlagGestione($gestione);
@@ -1943,7 +1957,7 @@ class PianoRateController extends Controller
             return back()->with($this->flashError($rifiuto));
         }
         // Decisione 1117: i capitoli del piano di un anno terminato, approvato o bloccato non cambiano.
-        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+        if (($rifiuto = $pianoRate->fraseDelleQuoteFerme()) !== null) {
             return back()->with($this->flashError($rifiuto));
         }
         // Nel piano straordinario le voci sono le fatture: l'id che arriva è quello di una fattura, non di un conto del piano.

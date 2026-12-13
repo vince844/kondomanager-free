@@ -15,6 +15,7 @@ use App\Models\Gestionale\Subentro;
 use App\Models\Gestione;
 use App\Models\Immobile;
 use App\Models\Saldo;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
 use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use App\Services\Gestionale\SaldoEsercizioService;
 use App\Services\Subentro\FermataDopoScrivi;
@@ -60,7 +61,7 @@ class SaldoInizialeController extends Controller
                     $q->where('esercizio_id', $esercizioAttivo->id)
                       // pianoRate serve alla UI per dire QUALE piano tiene il lucchetto,
                       // invece di limitarsi a mostrare un'icona muta.
-                      ->with(['gestione:id,nome,tipo', 'anagrafica:id,nome', 'pianoRate:id,nome', 'subentro:id,decorrenza,tipo_passaggio']);
+                      ->with(['gestione:id,nome,tipo', 'anagrafica:id,nome', 'pianoRate:id,nome', 'subentro:id,decorrenza,tipo_passaggio', 'esercizioOrigine:id,nome,data_inizio,data_fine']);
                 },
                 'palazzina',
                 'scala',
@@ -69,6 +70,7 @@ class SaldoInizialeController extends Controller
 
         $this->esponiLucchettoCalcolato($immobili);
         $this->esponiILegami($immobili, $condominio);
+        $this->esponiGliAcconti($immobili, $condominio);
 
         $gestioni = Gestione::where('condominio_id', $condominio->id)
             // Nel terminato anche le gestioni dei suoi saldi, se nel frattempo non sono più attive: il saldo si legge e si corregge lo stesso.
@@ -92,6 +94,8 @@ class SaldoInizialeController extends Controller
             // «Rendi incassabili questi saldi»: per gestione, i saldi non a zero che nessun piano tiene. Un saldo si incassa solo dentro una rata.
             // Nel terminato no: lì un piano nuovo non si crea, e i suoi saldi liberi li prende il piano dell'in corso se li spunta (1106).
             'saldi_incassabili' => $terminato ? [] : self::saldiIncassabili($condominio, $esercizioAttivo),
+            // Coda 1045: per gestione, i saldi liberi divisi in debiti e crediti, perché la frase non dica «da incassare» una somma che li mescola.
+            'saldi_incassabili_per_segno' => $terminato ? [] : self::saldiIncassabiliPerSegno($condominio, $esercizioAttivo),
             // I saldi col lucchetto che nessun piano rate tiene: nessuna rata li chiede, e la pagina li nomina con le unità da cui riaprirli.
             'saldi_col_lucchetto_senza_piano' => self::saldiColLucchettoSenzaPiano($condominio, $esercizioAttivo),
             // La scelta dell'esercizio, solo se c'è un terminato: l'in corso e i terminati, dal più recente.
@@ -150,6 +154,28 @@ class SaldoInizialeController extends Controller
     }
 
     /**
+     * Gli stessi saldi di {@see saldiIncassabili()}, divisi per segno (Coda 1045): per gestione, quanti sono a debito e quanto fanno (da incassare), quanti a credito
+     * e quanto fanno, in valore positivo (nessuna rata li chiede: la prima li scala). Un saldo a credito non è «da incassare», e una somma dei due non dice né l'uno né l'altro.
+     *
+     * @return list<array{gestione_id: int, numero_debiti: int, totale_debiti: int, numero_crediti: int, totale_crediti: int}>
+     */
+    public static function saldiIncassabiliPerSegno(Condominio $condominio, \App\Models\Esercizio $esercizio): array
+    {
+        return Saldo::query()
+            ->where('saldi.condominio_id', $condominio->id)
+            ->where(fn ($q) => $q->where('saldi.esercizio_id', $esercizio->id)
+                ->orWhereIn('saldi.gestione_id', fn ($s) => $s->select('gestione_id')->from('esercizio_gestione')->where('esercizio_id', $esercizio->id)))
+            ->whereNull('saldi.piano_rate_id')->whereNull('saldi.fornitore_id')->where('saldi.is_applicato', false)->where('saldi.saldo_iniziale', '!=', 0)
+            ->groupBy('saldi.gestione_id')->orderBy('saldi.gestione_id')
+            ->selectRaw('saldi.gestione_id, SUM(CASE WHEN saldi.saldo_iniziale > 0 THEN 1 ELSE 0 END) as numero_debiti, SUM(CASE WHEN saldi.saldo_iniziale > 0 THEN saldi.saldo_iniziale ELSE 0 END) as totale_debiti, '
+                . 'SUM(CASE WHEN saldi.saldo_iniziale < 0 THEN 1 ELSE 0 END) as numero_crediti, SUM(CASE WHEN saldi.saldo_iniziale < 0 THEN -saldi.saldo_iniziale ELSE 0 END) as totale_crediti')
+            ->toBase()->get()
+            ->map(fn ($r) => ['gestione_id' => (int) $r->gestione_id, 'numero_debiti' => (int) $r->numero_debiti, 'totale_debiti' => (int) $r->totale_debiti,
+                'numero_crediti' => (int) $r->numero_crediti, 'totale_crediti' => (int) $r->totale_crediti])
+            ->values()->all();
+    }
+
+    /**
      * Per gestione, i saldi dei condòmini dell'esercizio con il lucchetto che nessun piano rate tiene: nessuna generazione li prende, e si riaprono
      * dall'unità (`sblocca`). Restano fuori i debiti verso fornitori e le righe di un passaggio, che `sblocca` rifiuta.
      *
@@ -159,7 +185,7 @@ class SaldoInizialeController extends Controller
     {
         return Saldo::query()
             ->where('condominio_id', $condominio->id)->where('esercizio_id', $esercizio->id)
-            ->where('is_applicato', true)->whereNull('piano_rate_id')->whereNull('fornitore_id')->whereNull('subentro_id')->where('saldo_iniziale', '!=', 0)
+            ->where('is_applicato', true)->whereNull('piano_rate_id')->whereNull('fornitore_id')->whereNull('subentro_id')->whereNull('chiusura_id')->where('saldo_iniziale', '!=', 0)
             ->with(['gestione:id,nome', 'immobile:id,nome'])
             ->orderBy('gestione_id')->orderBy('immobile_id')->get()
             ->groupBy('gestione_id')
@@ -172,6 +198,38 @@ class SaldoInizialeController extends Controller
                     ->map(fn (Saldo $s) => ['immobile_id' => (int) $s->immobile_id, 'nome' => (string) $s->immobile?->nome])->values()->all(),
             ])
             ->values()->all();
+    }
+
+    /**
+     * Decisione 1311 (Coda 1042): accanto al debito di una persona, l'acconto che ha versato prima che la gestione avesse una rata («acconto di € 200,00 versato il
+     * 20/04/2027»). Una volta per persona e gestione, sul saldo a debito più alto: chi ha due unità non legge l'acconto due volte.
+     */
+    private function esponiGliAcconti(Collection $immobili, Condominio $condominio): void
+    {
+        $servizio = app(\App\Services\Gestionale\AccontiDellePersone::class);
+        $acconti = $servizio->saldi((int) $condominio->id);
+        if ($acconti === []) {
+            return;
+        }
+        $nonLeggiDue = [];
+        $saldi = $immobili->pluck('saldi')->flatten()->filter(fn (Saldo $s) => $s->anagrafica_id !== null && (int) $s->saldo_iniziale > 0 && $s->fornitore_id === null)
+            ->sortByDesc('saldo_iniziale');
+        foreach ($saldi as $saldo) {
+            $a = $acconti[(int) $saldo->anagrafica_id][(int) $saldo->gestione_id] ?? null;
+            // La parte versata «per l'esercizio dopo» non è un acconto di questo debito.
+            if ($a !== null) {
+                $a['saldo'] -= (int) ($a['anno_dopo'] ?? 0);
+                $a = $a['saldo'] > 0 ? $a : null;
+            }
+            $chiave = $saldo->anagrafica_id . '-' . $saldo->gestione_id;
+            if ($a === null || isset($nonLeggiDue[$chiave])) {
+                continue;
+            }
+            $nonLeggiDue[$chiave] = true;
+            $saldo->acconto_cents = $a['saldo'];
+            $saldo->frase_acconto = 'acconto di ' . \App\Helpers\MoneyHelper::format($a['saldo'])
+                . ($a['data'] === null ? '' : ($a['quanti'] > 1 ? ' versato dal ' : ' versato il ') . \Carbon\CarbonImmutable::parse($a['data'])->format('d/m/Y'));
+        }
     }
 
     /**
@@ -225,6 +283,10 @@ class SaldoInizialeController extends Controller
             // `e_bloccato`: non è un lucchetto da riaprire né un piano da annullare, e resta vero anche
             // dopo che un piano l'ha assorbita (verifica S5, R4).
             $saldo->e_conguaglio = $saldo->subentro_id !== null;
+            // 1.13.0-beta.3: la riga scritta dalla chiusura dell'esercizio (il conguaglio portato nel nuovo). Stato a parte: niente Modifica, Sblocca, Elimina.
+            $saldo->e_riporto = $saldo->chiusura_id !== null;
+            $saldo->riporto_anno = $saldo->chiusura_id !== null && $saldo->esercizioOrigine !== null ? AggancioDellaGestione::anni($saldo->esercizioOrigine) : null;
+            $saldo->frase_del_riporto = $saldo->fraseDelRiporto();
             // 1.11.0-beta.44: fra le righe di un passaggio, quelle dell'arretrato di una successione, che si tolgono solo con il passaggio.
             $saldo->e_arretrato = $dellArretrato->has((int) $saldo->id);
             $saldo->e_conguaglio_con_arretrato = ! $saldo->e_arretrato && $saldo->subentro_id !== null && $conArretrato->has((int) $saldo->subentro_id);
@@ -411,6 +473,10 @@ class SaldoInizialeController extends Controller
     public function sblocca(Condominio $condominio, Saldo $saldo)
     {
         abort_unless($saldo->condominio_id === $condominio->id, 403);
+        // 1.13.0-beta.3: la riga scritta dalla chiusura si toglie solo annullando l'approvazione.
+        if (($frase = $saldo->fraseDelRiporto()) !== null) {
+            throw ValidationException::withMessages(['saldo' => $frase]);
+        }
         // Decisione 1105: un saldo di un esercizio approvato o bloccato non cambia più, nemmeno il lucchetto.
         if (($frase = $saldo->fraseDellEsercizio('sblocca')) !== null) {
             throw ValidationException::withMessages(['saldo' => $frase]);
@@ -457,6 +523,10 @@ class SaldoInizialeController extends Controller
     public function destroy(Condominio $condominio, Saldo $saldo)
     {
         abort_unless($saldo->condominio_id === $condominio->id, 403);
+        // 1.13.0-beta.3: la riga scritta dalla chiusura si toglie solo annullando l'approvazione.
+        if (($frase = $saldo->fraseDelRiporto()) !== null) {
+            throw ValidationException::withMessages(['saldo' => $frase]);
+        }
         // Decisione 1105: l'esercizio del saldo prima delle altre regole (approvato o bloccato non cambia; nel terminato, preso da un piano, dal piano).
         if (($frase = $saldo->fraseDellEsercizio('elimina')) !== null) {
             throw ValidationException::withMessages(['saldo' => $frase]);

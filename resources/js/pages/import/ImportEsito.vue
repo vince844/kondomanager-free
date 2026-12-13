@@ -43,7 +43,7 @@ interface RigaRapporto {
   per_scelta?: boolean;
   prerequisiti_mancanti: { codice: string; cosa_manca: string; rimedio: string }[];
   rilievi: { messaggio: string; rimedio: string | null; riga: number | null }[];
-  avvisi: { messaggio: string; rimedio: string | null; riga: number | null }[];
+  avvisi: { codice?: string; messaggio: string; rimedio: string | null; riga: number | null }[];
 }
 
 const props = defineProps<{
@@ -137,6 +137,11 @@ const nonEntrati = computed(() => livelli.value.filter((l) => l.saltato && l.pre
 const senzaDati = computed(() => livelli.value.filter(
   (l) => l.riuscito && l.gia_a_posto && !l.creati && !l.uniti && !l.saltati,
 ));
+
+// Saldi che non sono entrati perché la posizione aveva già una cifra diversa (Coda 1040): il livello è passato, ma «era già a posto» o «completo»
+// direbbero che è tutto dentro. L'avviso sotto porta le due cifre.
+const CIFRE_DIVERSE = ['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso'];
+const conCifreDiverse = (l: RigaRapporto) => (l.avvisi ?? []).some((a) => CIFRE_DIVERSE.includes(a.codice ?? ''));
 
 const capitoliNonImportati = computed(() => senzaDati.value.some((l) => l.livello === 'capitoli'));
 
@@ -353,6 +358,7 @@ const conteggi = computed(() => livelli.value.reduce(
                   <BadgeStato v-if="l.per_scelta" stato="warn">non importati, per tua scelta</BadgeStato>
                   <BadgeStato v-else-if="l.saltato" stato="neutro">non fornito</BadgeStato>
                   <Badge v-else-if="!l.riuscito" variant="destructive">fermato</Badge>
+                  <BadgeStato v-else-if="conCifreDiverse(l)" stato="warn">cifre diverse, da controllare</BadgeStato>
                   <BadgeStato v-else-if="l.gia_a_posto && !l.creati && !l.uniti && !l.saltati" stato="neutro">
                     non nei tuoi file
                   </BadgeStato>

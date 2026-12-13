@@ -7,6 +7,7 @@ namespace App\Services\Gestionale;
 
 use App\Models\Condominio;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\ScrittureDiChiusura;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,8 +62,11 @@ class StatoPatrimonialeService
      * @param  bool  $apertureSempre  con `$allaData`: le scritture di apertura (tipo `apertura`) entrano anche con una data dopo il giorno. Una cassa creata con
      *                                un saldo registra l'apertura alla data d'inizio del primo esercizio, anche nel futuro: per la tesoreria quel denaro c'è
      *                                già oggi. La pagina dello Stato patrimoniale non lo passa.
+     * @param  int|null  $senzaLaChiusuraDi  l'esercizio di cui si tolgono le scritture di chiusura (tappa 4b): il rendiconto si legge com'era quando l'assemblea l'ha
+     *                                       votato. Le chiusure degli altri esercizi restano.
      */
-    public function calcola(Condominio $condominio, ?Esercizio $esercizio = null, ?string $allaData = null, bool $escludiAperture = false, bool $apertureSempre = false): array
+    public function calcola(Condominio $condominio, ?Esercizio $esercizio = null, ?string $allaData = null, bool $escludiAperture = false, bool $apertureSempre = false,
+        ?int $senzaLaChiusuraDi = null): array
     {
         if ($esercizio !== null && $allaData !== null) {
             throw new \InvalidArgumentException(
@@ -70,7 +74,7 @@ class StatoPatrimonialeService
             );
         }
 
-        $saldi = $this->saldiPerConto($condominio, $esercizio, $allaData, $escludiAperture, $apertureSempre);
+        $saldi = $this->saldiPerConto($condominio, $esercizio, $allaData, $escludiAperture, $apertureSempre, $senzaLaChiusuraDi);
 
         $attivo  = $saldi->where('tipo', 'attivo');
         $passivo = $saldi->where('tipo', 'passivo');
@@ -127,15 +131,17 @@ class StatoPatrimonialeService
      * - **la rettifica di esercizi precedenti** ({@see rettificaDiEserciziPrecedenti()}), fuori dalle quote emesse, per la gestione della scrittura.
      * Una scrittura senza gestione sta sotto la chiave 0. La liquidità e i fondi non si dividono: sono del condominio.
      *
+     * Costi e quote sono sempre senza la chiusura di questo esercizio, come il risultato; i crediti la comprendono con `$conLaChiusura`, come la fotografia.
+     *
      * @return array{costi: array<int,int>, quote_emesse: array<int,int>, crediti: array<int,int>, rettifica_esercizi_precedenti: array<int,int>}
      */
-    public function perGestione(Condominio $condominio, Esercizio $esercizio, string $allaData): array
+    public function perGestione(Condominio $condominio, Esercizio $esercizio, string $allaData, bool $conLaChiusura = false): array
     {
         $base = fn () => DB::table('righe_scritture as rs')
             ->join('scritture_contabili as sc', fn ($j) => $j->on('sc.id', '=', 'rs.scrittura_id')->whereNull('sc.deleted_at'))
             ->join('conti_contabili as cc', fn ($j) => $j->on('cc.id', '=', 'rs.conto_contabile_id')->whereNull('cc.deleted_at'))
             ->where('cc.condominio_id', $condominio->id);
-        $dellEsercizio = fn ($q) => $q->where('sc.esercizio_id', $esercizio->id)->where('sc.tipo_movimento', '<>', 'apertura');
+        $dellEsercizio = fn ($q) => ScrittureDiChiusura::senzaQuelleDi($q->where('sc.esercizio_id', $esercizio->id)->where('sc.tipo_movimento', '<>', 'apertura'), (int) $esercizio->id);
         // La chiave 0 raccoglie la riga senza gestione (una riga di costo senza voce, una scrittura senza gestione).
         $somma = fn ($q) => $q->get()->groupBy(fn ($r) => (int) $r->gestione_id)->map(fn ($g) => (int) $g->sum('saldo'))->filter(fn ($v) => $v !== 0)->all();
 
@@ -144,10 +150,11 @@ class StatoPatrimonialeService
             ->leftJoin('piani_conti as pc', 'pc.id', '=', 'v.piano_conto_id')
             ->groupBy('pc.gestione_id')->select('pc.gestione_id')
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as saldo");
-        $quote = $dellEsercizio($base())->where('cc.ruolo', 'gestione_rate')
+        // Anche senza la chiusura di un altro esercizio riportata tardi in questo: non è una quota di quest'anno, e non ne muove il risultato.
+        $quote = $dellEsercizio($base())->where('cc.ruolo', 'gestione_rate')->whereNull('sc.chiusura_id')
             ->groupBy('sc.gestione_id')->select('sc.gestione_id')
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'avere' THEN rs.importo ELSE -rs.importo END) as saldo");
-        $crediti = $base()->where('cc.ruolo', 'crediti_condomini')
+        $crediti = ScrittureDiChiusura::senzaQuelleDi($base()->where('cc.ruolo', 'crediti_condomini'), $conLaChiusura ? null : (int) $esercizio->id)
             ->where('sc.data_competenza', '<', \Carbon\Carbon::parse($allaData)->addDay()->format('Y-m-d'))
             ->leftJoin('rate as r', 'r.id', '=', 'rs.rata_id')
             ->leftJoin('piani_rate as pr', 'pr.id', '=', 'r.piano_rate_id')
@@ -191,6 +198,18 @@ class StatoPatrimonialeService
             ->get()->groupBy(fn ($r) => (int) $r->gestione_id)->map(fn ($g) => (int) $g->sum('saldo'))->filter(fn ($v) => $v !== 0)->all();
     }
 
+    /**
+     * Quanto la chiusura di un altro esercizio ha scritto fra le quote di questo (avere − dare su «Gestione rate»): il conguaglio riportato quando l'anno dopo il
+     * suo era già chiuso. È un riporto da un esercizio precedente, non una quota né un risultato di questo.
+     */
+    public function quoteDiAltreChiusure(Condominio $condominio, Esercizio $esercizio): int
+    {
+        return (int) DB::table('righe_scritture as rs')->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')
+            ->join('chiusure_degli_esercizi as ch', 'ch.id', '=', 'sc.chiusura_id')->whereNull('sc.deleted_at')->whereNull('cc.deleted_at')->where('cc.condominio_id', $condominio->id)->where('cc.ruolo', 'gestione_rate')
+            ->where('sc.esercizio_id', $esercizio->id)->where('ch.esercizio_id', '<>', $esercizio->id)
+            ->sum(DB::raw("CASE WHEN rs.tipo_riga = 'avere' THEN rs.importo ELSE -rs.importo END"));
+    }
+
     /** Lo Stato Patrimoniale chiude? Scorciatoia per test e controlli di integrità. */
     public function quadra(Condominio $condominio, ?Esercizio $esercizio = null): bool
     {
@@ -206,13 +225,15 @@ class StatoPatrimonialeService
      *                                 non movimento — è il perimetro del riepilogo finanziario e del
      *                                 risultato di gestione (D19). Irrilevante con `$allaData`.
      */
-    private function saldiPerConto(Condominio $condominio, ?Esercizio $esercizio, ?string $allaData = null, bool $escludiAperture = false, bool $apertureSempre = false)
+    private function saldiPerConto(Condominio $condominio, ?Esercizio $esercizio, ?string $allaData = null, bool $escludiAperture = false, bool $apertureSempre = false,
+        ?int $senzaLaChiusuraDi = null)
     {
         $query = DB::table('conti_contabili as cc')
             ->leftJoin('righe_scritture as rs', 'rs.conto_contabile_id', '=', 'cc.id')
-            ->leftJoin('scritture_contabili as sc', function ($join) use ($esercizio, $allaData, $escludiAperture, $apertureSempre) {
+            ->leftJoin('scritture_contabili as sc', function ($join) use ($esercizio, $allaData, $escludiAperture, $apertureSempre, $senzaLaChiusuraDi) {
                 $join->on('rs.scrittura_id', '=', 'sc.id')
                      ->whereNull('sc.deleted_at');
+                ScrittureDiChiusura::senzaQuelleDi($join, $senzaLaChiusuraDi);
 
                 if ($esercizio) {
                     $join->where('sc.esercizio_id', '=', $esercizio->id);

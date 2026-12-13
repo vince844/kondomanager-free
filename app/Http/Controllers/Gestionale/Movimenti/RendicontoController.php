@@ -13,6 +13,7 @@ use App\Services\Gestionale\AnnoACavallo;
 use App\Services\Gestionale\ConfrontoDelRendiconto;
 use App\Services\Gestionale\ConguaglioDelRendiconto;
 use App\Services\Gestionale\ControlliDelRendiconto;
+use App\Services\Gestionale\Esercizi\ProspettoChiusuraApertura;
 use App\Services\Gestionale\FascicoloDelRendiconto;
 use App\Services\Gestionale\NotaSinteticaDelRendiconto;
 use App\Services\Gestionale\PisteDellaBanca;
@@ -112,11 +113,40 @@ class RendicontoController extends Controller
         $c['controlli'] = array_map(fn (array $x) => $x['id'] !== 'BC' ? $x : $x + ['banche' => array_map(fn (array $b) => $b + ['piste' => $perCassa[$b['cassa_id']] ?? []],
             $c['banche'])], $c['controlli']);
 
+        // Il prospetto «chiusura e apertura» (decisione 1304): finché l'esercizio è terminato o approvato e il nuovo c'è. Differito: legge il giornale due volte.
+        $giornoDopo = $esercizio->data_fine->copy()->addDay()->format('Y-m-d');
+        $conIlProspetto = in_array($esercizio->stato, [Esercizio::TERMINATO, Esercizio::APPROVATO], true)
+            && Esercizio::where('condominio_id', $condominio->id)->where('data_inizio', '>=', $giornoDopo)->exists();
+
         return Inertia::render('gestionale/movimenti/rendiconto/Controlli', $this->comuni($condominio, $esercizio) + [
             'controlli' => $c['controlli'],
             'esito' => $c['esito'],
             'anno_a_cavallo' => $c['anno_a_cavallo'],
+            'con_il_prospetto' => $conIlProspetto,
+            'prospetto' => $conIlProspetto ? Inertia::defer(fn () => ProspettoChiusuraApertura::per($esercizio)) : null,
         ]);
+    }
+
+    /**
+     * Il prospetto «chiusura e apertura» stampato da solo, con le cifre di questo momento (il confronto si rifà finché il vecchio esercizio riceve
+     * registrazioni). 404 senza un esercizio dopo; senza una versione approvata la tabella dei condòmini non c'è, e il foglio lo dice.
+     */
+    public function prospettoStampa(Condominio $condominio, Esercizio $esercizio, \App\Services\PDF\PdfService $pdf)
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
+        $prospetto = ProspettoChiusuraApertura::per($esercizio);
+        abort_if($prospetto === null, 404);
+        $adesso = \App\Helpers\DateHelper::adessoUtente();
+        $mpdf = $pdf->generate('pdf.gestionale.prospetto_chiusura_apertura', [
+            'condominio' => $condominio, 'esercizio' => $esercizio, 'titoloStampa' => 'Prospetto chiusura e apertura', 'alla' => $adesso->format('Y-m-d'),
+            'data_emissione_stampe' => $adesso, 'stampato' => $adesso, 'prospetto' => $prospetto, 'senza_firma' => true,
+            'gruppo_carta' => \App\Services\PDF\GruppoCarta::RENDICONTO_E_ASSEMBLEA,
+        ], StatoPatrimonialeController::OPZIONI_STAMPA);
+        $nome = \App\Services\PDF\PdfService::nomeFile('prospetto-chiusura-apertura', (string) $condominio->nome, $esercizio->data_inizio->format('Y'));
+
+        return response($mpdf->Output($nome, \Mpdf\Output\Destination::STRING_RETURN))
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'inline; filename="' . $nome . '"');
     }
 
     /**

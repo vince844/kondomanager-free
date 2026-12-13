@@ -75,13 +75,28 @@ class StornoIncassoRateAction
     /**
      * @throws \InvalidArgumentException se si storna un incasso senza dire la natura: è l'unica porta, e il programma non sceglie per chi storna
      */
+    /**
+     * Gli scali di acconto tolti dall'ultimo storno (decisione 1311, scettico della tappa 5): dove l'acconto stornato era già stato scalato da una rata.
+     *
+     * @var list<array{persona_id:int, rata_id:int, numero_rata:int, data:string, importo:int}>
+     */
+    public array $scaliTolti = [];
+
     public function execute(ScritturaContabile $scrittura, Condominio $condominio, ?NaturaStorno $natura = null): void
     {
+        $this->scaliTolti = [];
         // 1. GUARD CLAUSE: Preveniamo lo "Storno dello Storno" (Inception contabile)
         // tipo_movimento è castato all'enum: il confronto con la stringa era sempre
         // falso, quindi questa protezione non scattava mai.
         if ($scrittura->tipo_movimento === TipoMovimentoContabile::RETTIFICA) {
             throw new \RuntimeException('Non è possibile stornare una scrittura di rettifica.');
+        }
+
+        // Lo spostamento di un acconto (Coda 1078) si storna solo se ciò che ha fatto si può disfare: le rate non portate nel nuovo da una chiusura, l'acconto
+        // arrivato nella destinazione non ancora scalato né rimborsato.
+        if ($scrittura->tipo_movimento === TipoMovimentoContabile::SPOSTAMENTO_ACCONTO && ! self::giaStornata((int) $scrittura->id)
+            && ($rifiuto = self::rifiutoDelloSpostamento($scrittura)) !== null) {
+            throw new \DomainException($rifiuto);
         }
 
         // La natura vale solo per un incasso; un rimborso resta com'era (decisione 218, punto 5).
@@ -101,6 +116,18 @@ class StornoIncassoRateAction
             ScritturaContabile::whereKey($scrittura->id)->lockForUpdate()->first();
             if (self::giaStornata((int) $scrittura->id)) {
                 return;
+            }
+            // Coda 1078 (scettico, 2): chi ha un acconto in questa famiglia si blocca come lo bloccano «Sposta» e «Rimborsa», e la guardia dello spostamento
+            // si rilegge qui dentro. Uno storno e un rimborso partiti insieme non lasciano il conto degli anticipi sotto zero: il secondo aspetta il primo e
+            // rilegge il saldo (lo scalo tolto più sotto, e il suo rifiuto, leggono già dopo il blocco).
+            $personeDegliAnticipi = DB::table('righe_scritture')->whereIn('scrittura_id', $this->famiglia($scrittura)->pluck('id'))
+                ->whereIn('conto_contabile_id', \App\Services\Gestionale\AccontiDellePersone::contiDegliAnticipi((int) $condominio->id) ?: [0])
+                ->whereNotNull('anagrafica_id')->distinct()->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->sort()->values();
+            if ($personeDegliAnticipi->isNotEmpty()) {
+                \App\Models\Anagrafica::whereIn('id', $personeDegliAnticipi)->orderBy('id')->lockForUpdate()->get(['id']);
+            }
+            if ($scrittura->tipo_movimento === TipoMovimentoContabile::SPOSTAMENTO_ACCONTO && ($rifiuto = self::rifiutoDelloSpostamento($scrittura->fresh())) !== null) {
+                throw new \DomainException($rifiuto);
             }
 
             $stornate = collect();
@@ -227,6 +254,21 @@ class StornoIncassoRateAction
                 : max((string) $emissione, $oggi);
             $this->riportaFraICrediti($stornate, $condominio, $dataFiglia);
 
+            // Decisione 1311: l'acconto già scalato da una rata non può sparire con il denaro. Se dopo lo storno il conto degli anticipi della persona, in
+            // quella gestione, va sotto zero, lo scalo si toglie qui, nella stessa transazione: la rata torna da pagare per quella cifra. Non c'è un gesto
+            // dell'amministratore che tolga solo lo scalo: l'annullamento dell'emissione della rata toglie tutta la rata, e non si fa con incassi sopra.
+            $acconti = app(\App\Services\Gestionale\AccontiDellePersone::class);
+            $conti = \App\Services\Gestionale\AccontiDellePersone::contiDegliAnticipi((int) $condominio->id);
+            foreach ($stornate as $x) {
+                foreach ($x->righe->filter(fn ($r) => $r->tipo_riga === 'avere' && $r->anagrafica_id !== null && in_array((int) $r->conto_contabile_id, $conti, true))->pluck('anagrafica_id')->unique() as $personaId) {
+                    $netto = $acconti->nettoDi((int) $condominio->id, (int) $personaId, (int) $x->gestione_id);
+                    if ($netto < 0) {
+                        array_push($this->scaliTolti, ...app(\App\Services\Gestionale\ScaloDegliAcconti::class)
+                            ->toglieDellaPersona((int) $condominio->id, (int) $personaId, (int) $x->gestione_id, -$netto));
+                    }
+                }
+            }
+
             // Decisione 529: il versamento di un erede sul debito ereditato aveva portato una coppia nel Wallet (l'erede − y, il defunto + y). Senza il denaro
             // la coppia non vale più: si toglie se nessun piano l'ha presa, altrimenti si scrive quella rovescia, che il piano dopo compensa. Le letture del
             // giornale non contano più il versamento da sé: l'incasso è annullato, e la sua rettifica non porta il legame all'erede.
@@ -234,6 +276,48 @@ class StornoIncassoRateAction
                 app(\App\Services\Gestionale\Accessori\VersamentoDegliEredi::class)->storna($scrittura, $oggi);
             }
         });
+    }
+
+    /**
+     * Perché lo storno di uno spostamento di acconto si rifiuta, o null se si può fare (Coda 1078). Per le rate (2a) il pagamento delle quote si toglie e
+     * la rata torna da pagare, salvo una quota che una chiusura dell'esercizio ha portato nel nuovo. Per «resta acconto» (2b) l'acconto arrivato nella
+     * destinazione dev'esserci ancora per intero: se una rata l'ha scalato o è stato rimborsato o spostato più avanti, prima si annulla quel movimento.
+     */
+    public static function rifiutoDelloSpostamento(ScritturaContabile $spostamento): ?string
+    {
+        $spostamento->loadMissing(['quotePagate', 'figlie.righe', 'righe']);
+        foreach ($spostamento->quotePagate as $quota) {
+            if ($quota->chiusura_id !== null) {
+                return 'La chiusura dell\'esercizio ha portato nel nuovo la rata ' . (int) $quota->rata?->numero_rata . ' pagata con questo spostamento: per annullarlo si annulla prima l\'approvazione dell\'esercizio.';
+            }
+        }
+        $acconti = app(\App\Services\Gestionale\AccontiDellePersone::class);
+        $conti = \App\Services\Gestionale\AccontiDellePersone::contiDegliAnticipi((int) $spostamento->condominio_id);
+        foreach ($spostamento->figlie->filter(fn (ScritturaContabile $f) => $f->stato !== 'annullata' && ! self::giaStornata((int) $f->id)) as $dentro) {
+            foreach ($dentro->righe->filter(fn ($r) => $r->tipo_riga === 'avere' && $r->anagrafica_id !== null && in_array((int) $r->conto_contabile_id, $conti, true)) as $r) {
+                if ($acconti->nettoDi((int) $dentro->condominio_id, (int) $r->anagrafica_id, (int) $dentro->gestione_id) < (int) $r->importo) {
+                    $gestione = (string) DB::table('gestioni')->where('id', $dentro->gestione_id)->value('nome');
+                    $nome = (string) \App\Models\Anagrafica::whereKey($r->anagrafica_id)->value('nome');
+
+                    return "L'acconto di {$nome} spostato nella " . \App\Services\Subentro\FrasiObbligati::gestione($gestione) . " non c'è più per intero: è stato scalato da una rata, rimborsato o spostato di nuovo. Annulla prima quel movimento, poi lo spostamento.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Che cosa fa lo storno di uno spostamento, in una frase per la conferma: dove torna l'acconto e, se ci sono, quali rate tornano da pagare. */
+    public static function fraseDelloSpostamento(ScritturaContabile $spostamento): string
+    {
+        $spostamento->loadMissing(['quotePagate.rata', 'righe']);
+        $gestione = (string) DB::table('gestioni')->where('id', $spostamento->gestione_id)->value('nome');
+        $rate = $spostamento->quotePagate->map(fn ($q) => (int) $q->rata?->numero_rata)->unique()->sort()->values();
+        if ($rate->isEmpty()) {
+            return "Con lo storno l'acconto torna nella " . \App\Services\Subentro\FrasiObbligati::gestione($gestione) . ", dov'era prima dello spostamento.";
+        }
+
+        return "Con lo storno l'acconto torna nella " . \App\Services\Subentro\FrasiObbligati::gestione($gestione) . ' e ' . ($rate->count() > 1 ? 'le rate ' : 'la rata ') . $rate->implode(', ') . ($rate->count() > 1 ? ' tornano da pagare.' : ' torna da pagare.');
     }
 
     /** L'inizio della causale della rettifica di uno storno: la distingue dalle rettifiche dei riallineamenti, che hanno il loro marcatore. */

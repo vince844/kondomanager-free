@@ -241,15 +241,48 @@ $anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
             ));
         }
 
-        $gestione = app(CondominioService::class)->createDefaultGestione(
-            $condominio,
-            $ospite,
-            'straordinaria',
-            // Le date sono quelle **dello straordinario**, non dell'esercizio che lo ospita: è
-            // la ragione per cui `gestioni` ha date proprie.
-            $dati->dataInizio->toDateString(),
-            $dati->dataFine->toDateString(),
-        );
+        // Una gestione per ogni straordinario, riconosciuta dal periodo (Coda 1040, decisione 1324). Prima si prendeva la prima straordinaria del
+        // condominio (`gestioneDaAgganciare`): il secondo straordinario finiva nella gestione del primo, con il nome e le date del primo, e i suoi saldi
+        // trovavano ogni posto già occupato.
+        $nome = $this->nomeDelloStraordinario($dati);
+        $gestione = $this->gestioneDelloStraordinario($condominio, $dati, $nome);
+        $nuova = $gestione === null;
+
+        if ($nuova) {
+            // Il nome è quello scritto nel file, e `gestioni` ha un indice unico su (condominio, nome): una gestione con quel nome e un periodo
+            // diverso è un conflitto, come per gli esercizi (`esercizi.nome_gia_usato`). Usarla vorrebbe dire mettere i saldi in un periodo che
+            // non è quello del file; inventare un altro nome, scegliere al posto di chi conosce le delibere.
+            $omonima = $condominio->gestioni()->where('nome', $nome)->first();
+            if ($omonima !== null) {
+                return EsitoCommit::bloccato(Rilievo::errore(
+                    'esercizi.gestione_nome_gia_usato',
+                    sprintf(
+                        'Esiste già una gestione «%s» su questo condominio, ma copre un periodo diverso: %s, mentre il file dice dal %s al %s.',
+                        $omonima->nome,
+                        $this->periodoDellaGestione($omonima),
+                        $dati->dataInizio->format('d/m/Y'),
+                        $dati->dataFine->format('d/m/Y'),
+                    ),
+                    'Due gestioni dello stesso condominio non possono avere lo stesso nome. Se è lo stesso straordinario, correggi le date della '
+                    .'gestione già in archivio e ricarica il file; se sono due straordinari diversi, cambia il nome di quella in archivio.',
+                ));
+            }
+
+            // Le date sono quelle **dello straordinario**, non dell'esercizio che lo ospita: è la ragione per cui `gestioni` ha date proprie. Nasce
+            // come dalla pagina «Nuova gestione»: attiva, agganciata all'ospite con il suo periodo dentro l'esercizio, con la riga nel registro.
+            $gestione = CreazioneDellaGestione::crea($condominio, $ospite, [
+                'nome' => $nome,
+                'descrizione' => 'Esercizio straordinario importato',
+                'tipo' => 'straordinaria',
+                'data_inizio' => $dati->dataInizio->toDateString(),
+                'data_fine' => $dati->dataFine->toDateString(),
+            ]);
+        } elseif (! $gestione->esercizi()->whereKey($ospite->id)->exists()) {
+            $periodo = ['attiva' => true] + CreazioneDellaGestione::periodoNellEsercizio($gestione, $ospite);
+            RegistroModifiche::legame($gestione, 'esercizi', 'Esercizi', function () use ($gestione, $ospite, $periodo) {
+                $gestione->esercizi()->syncWithoutDetaching([$ospite->id => $periodo]);
+            });
+        }
 
         $ctx->risolvi(self::CHIAVE, $ospite);
         $ctx->risolvi(self::GESTIONE, $gestione);
@@ -267,18 +300,72 @@ $anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
             $ctx->risolvi(self::GESTIONE_SALDI, $gestione);
         }
 
+        $rimedio = 'Da noi ordinario e straordinario sono due gestioni dentro lo stesso esercizio, mentre '
+            .'nel tuo gestionale sono due esercizi distinti. Controlla che le spese siano finite '
+            .'nella gestione giusta: la separazione è quella che il rendiconto deve mostrare.';
+
+        // Riconosciuta dal periodo con un nome diverso da quello del file: lo stesso straordinario ricaricato (rinominato da una parte o dall'altra),
+        // o un secondo straordinario con le stesse date. Si dice con i due nomi, e con la strada per il secondo caso.
+        $altroNome = ! $nuova && $gestione->nome !== $nome;
+        if ($altroNome) {
+            $rimedio = sprintf('Se «%s» è un altro straordinario con le stesse date, crea una gestione straordinaria «%s» dal %s al %s e ricarica '
+                .'il file: con due gestioni dello stesso periodo uso quella che ha il nome del file.', $nome, $nome,
+                $dati->dataInizio->format('d/m/Y'), $dati->dataFine->format('d/m/Y'));
+        }
+
         return new EsitoCommit(saltati: 1, avvisi: [Rilievo::avviso(
             'esercizio.straordinario_in_gestione_dedicata',
-            sprintf(
-                'Il file è di un esercizio straordinario: l\'ho messo nella gestione straordinaria '
-                .'di «%s», dentro l\'esercizio %s.',
-                $condominio->nome,
-                $ospite->nome,
-            ),
-            'Da noi ordinario e straordinario sono due gestioni dentro lo stesso esercizio, mentre '
-            .'nel tuo gestionale sono due esercizi distinti. Controlla che le spese siano finite '
-            .'nella gestione giusta: la separazione è quella che il rendiconto deve mostrare.',
+            match (true) {
+                $nuova => sprintf('Il file è dell\'esercizio straordinario «%s»: l\'ho messo in una gestione straordinaria nuova con lo stesso nome, '
+                    .'dal %s al %s, dentro l\'esercizio %s.', $nome, $dati->dataInizio->format('d/m/Y'), $dati->dataFine->format('d/m/Y'), $ospite->nome),
+                $altroNome => sprintf('Il file è dell\'esercizio straordinario «%s», dal %s al %s: in archivio c\'è già la gestione straordinaria «%s» '
+                    .'con le stesse date, e l\'ho messo lì, dentro l\'esercizio %s.', $nome, $dati->dataInizio->format('d/m/Y'),
+                    $dati->dataFine->format('d/m/Y'), $gestione->nome, $ospite->nome),
+                default => sprintf('Il file è dell\'esercizio straordinario «%s»: la sua gestione, con le stesse date, era già in archivio, e l\'ho '
+                    .'messo lì, dentro l\'esercizio %s.', $nome, $ospite->nome),
+            },
+            $rimedio,
         )]);
+    }
+
+    /**
+     * La gestione straordinaria dello stesso periodo del file (Coda 1040, decisione 1324): stesse date vuol dire lo stesso straordinario, cioè lo
+     * stesso file ricaricato. Con più d'una sullo stesso periodo vince quella con il nome del file, poi l'attiva, poi la più vecchia. Null se non
+     * c'è: lo straordinario è nuovo, e ha una gestione sua.
+     */
+    private function gestioneDelloStraordinario(Condominio $condominio, CanonicalEsercizio $dati, string $nome): ?\App\Models\Gestione
+    {
+        return $condominio->gestioni()
+            ->where('tipo', 'straordinaria')
+            ->whereDate('data_inizio', $dati->dataInizio->toDateString())
+            ->whereDate('data_fine', $dati->dataFine->toDateString())
+            ->orderByRaw('CASE WHEN nome = ? THEN 0 ELSE 1 END', [$nome])
+            ->orderByDesc('attiva')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Il nome della gestione: quello scritto nel file («Esercizio straordinario "TETTO 2026"»). Una testata con le virgolette vuote non ne ha uno, e
+     * allora lo dicono le date, come l'etichetta di un esercizio senza nome (`BannerParser`).
+     */
+    private function nomeDelloStraordinario(CanonicalEsercizio $dati): string
+    {
+        $scritto = trim($dati->etichetta);
+
+        return $scritto !== '' ? $scritto : sprintf('Straordinario dal %s al %s', $dati->dataInizio->format('d/m/Y'), $dati->dataFine->format('d/m/Y'));
+    }
+
+    /** Il periodo di una gestione in parole, per il conflitto del nome: una data che manca è un confine aperto. */
+    private function periodoDellaGestione(\App\Models\Gestione $gestione): string
+    {
+        return match (true) {
+            $gestione->data_inizio !== null && $gestione->data_fine !== null => sprintf('dal %s al %s', $gestione->data_inizio->format('d/m/Y'),
+                $gestione->data_fine->format('d/m/Y')),
+            $gestione->data_inizio !== null => sprintf('dal %s, senza una data di fine', $gestione->data_inizio->format('d/m/Y')),
+            $gestione->data_fine !== null => sprintf('fino al %s, senza una data di inizio', $gestione->data_fine->format('d/m/Y')),
+            default => 'senza date',
+        };
     }
 
     private function risolviDuplicato(ImportContext $ctx, CanonicalEsercizio $dati, Esercizio $esistente): EsitoCommit

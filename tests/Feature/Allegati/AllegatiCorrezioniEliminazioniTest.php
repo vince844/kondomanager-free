@@ -11,9 +11,9 @@
  * model di segnalazioni e comunicazioni non parte. La regola resta quella del progetto: **una riga di allegato
  * non sopravvive al suo elemento, e un file non sopravvive alla sua riga**. Quindi:
  *
- * - si elimina un utente: spariscono, righe e file, gli allegati delle segnalazioni e delle comunicazioni che
- *   aveva scritto (anche quelli caricati da altri), e i file degli allegati che aveva caricato altrove (la riga
- *   la porta via la cascata su `documenti.created_by`); gli allegati degli altri sugli elementi degli altri restano;
+ * - si elimina un utente: **dalla 1.13.0-beta.3 (Coda 1005, decisione 1264 (3)) gli allegati restano tutti**, righe e
+ *   file, come le sue segnalazioni e comunicazioni: quelli dei suoi elementi, anche caricati dallo studio, e quelli che
+ *   aveva caricato sugli elementi degli altri, con autore vuoto («utente eliminato»). Prima sparivano, senza un avviso;
  * - si elimina un condominio: spariscono, righe e file, gli allegati delle sue segnalazioni; una comunicazione
  *   che vale anche per un altro palazzo resta, con i suoi allegati;
  * - si elimina una segnalazione con file in attesa: la sua voce «allegato» dell'Inbox non resta aperta.
@@ -43,7 +43,7 @@ function algcPercorsi(array $ids): array
     return DB::table('documenti')->whereIn('id', $ids)->pluck('path', 'id')->all();
 }
 
-test('eliminare un utente porta via righe e file degli allegati dei suoi elementi, e i file che aveva caricato altrove', function () {
+test('eliminare un utente lascia righe e file degli allegati dei suoi elementi e di quelli che aveva caricato altrove, con autore vuoto (Coda 1005)', function () {
     $diMario = algSegnalazione($this->aurora, $this->mario);
     $diCarla = algSegnalazione($this->aurora, $this->carla, ['subject' => 'Perdita in garage']);
     $comunicazioneDiMario = algComunicazione([$this->aurora], $this->mario, ['subject' => 'Assemblea del cortile']);
@@ -54,18 +54,23 @@ test('eliminare un utente porta via righe e file degli allegati dei suoi element
     $nellaComunicazione = algAllegatoSalvato($comunicazioneDiMario, $this->admin, 'convocazione.pdf');
     $diCarlaResta = algAllegatoSalvato($diCarla, $this->carla, 'garage.jpg');
 
-    $spariscono = [$suaFoto, $preventivoDelloStudio, $sullaSegnalazioneDiCarla, $nellaComunicazione];
-    $percorsi = algcPercorsi([...$spariscono, $diCarlaResta]);
+    $restano = [$suaFoto, $preventivoDelloStudio, $sullaSegnalazioneDiCarla, $nellaComunicazione, $diCarlaResta];
+    $percorsi = algcPercorsi($restano);
 
     $this->actingAs($this->admin)->delete(route('utenti.destroy', $this->mario));
     expect(User::find($this->mario->id))->toBeNull('L\'utente non è stato eliminato: lo scenario non prova niente');
 
-    expect(DB::table('documenti')->whereIn('id', $spariscono)->count())->toBe(0, 'Sono rimaste righe di allegati senza il loro elemento');
-    foreach ($spariscono as $id) {
-        expect($this->disco->exists($percorsi[$id]))->toBeFalse("Il file dell'allegato {$id} è rimasto sul disco senza la sua riga");
+    expect(DB::table('documenti')->whereIn('id', $restano)->count())->toBe(5, 'Un allegato è sparito con l\'utente');
+    foreach ($restano as $id) {
+        expect($this->disco->exists($percorsi[$id]))->toBeTrue("Il file dell'allegato {$id} è sparito dal disco");
     }
-    expect(DB::table('documenti')->where('id', $diCarlaResta)->exists())->toBeTrue()
-        ->and($this->disco->exists($percorsi[$diCarlaResta]))->toBeTrue();
+    // Ciò che aveva caricato Mario resta senza autore; ciò che avevano caricato lo studio e Carla tiene il suo.
+    expect(DB::table('documenti')->whereIn('id', [$suaFoto, $sullaSegnalazioneDiCarla])->whereNotNull('created_by')->count())->toBe(0)
+        ->and(DB::table('documenti')->where('id', $preventivoDelloStudio)->value('created_by'))->toBe($this->admin->id)
+        ->and(DB::table('documenti')->where('id', $diCarlaResta)->value('created_by'))->toBe($this->carla->id);
+    // Gli elementi restano, e gli allegati sono ancora loro.
+    expect(DB::table('documenti')->where('id', $suaFoto)->value('documentable_id'))->toBe($diMario->id)
+        ->and(DB::table('segnalazioni')->where('id', $diMario->id)->value('created_by'))->toBeNull();
 });
 
 test('eliminare un condominio porta via righe e file degli allegati delle sue segnalazioni; una comunicazione di due palazzi resta', function () {

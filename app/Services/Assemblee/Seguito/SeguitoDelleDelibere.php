@@ -288,6 +288,9 @@ final class SeguitoDelleDelibere
                 // Il memo delle varie (o della comunicazione) già salvato: la riga dice «Nella memoria del condominio» invece di «Portalo alla prossima assemblea».
                 'memo_salvato' => collect($indice[(int) $d->id]['righe'] ?? [])->contains(fn ($r) => $r['tipo'] === 'memo' && ($r['applicata'] ?? false)),
                 'segni' => SegniDellaDelibera::frasi($d),
+                // Il punto del rendiconto approvato porta «Approva il 2026 ›» (1.13.0-beta.3, tappa 5): la delibera del rendiconto, non quella del riparto.
+                'approva_esercizio' => $d->punto?->materia === \App\Enums\Assemblee\MateriaPunto::RENDICONTO && self::oggettoDi($d) === 'rendiconto' && $d->esito === \App\Enums\Assemblee\EsitoDelibera::APPROVATA
+                    ? \App\Services\Gestionale\Esercizi\ApprovazioneDellEsercizio::delVerbale($d->punto->esercizio_id === null ? null : \App\Models\Esercizio::find($d->punto->esercizio_id)) : null,
                 'fondo_speciale' => SuiLavori::fondoSpeciale($d),
                 'trenta_giorni' => ($t['senza_termine'] ?? false) ? self::senzaTermine($d)
                     : self::fraseDeiTrentaGiorni($t['per_tutti'] ?? null, $t === null || $t['per_tutti'] === null, (bool) ($t['nessuno'] ?? false)),

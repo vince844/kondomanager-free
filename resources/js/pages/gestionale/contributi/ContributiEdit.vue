@@ -15,7 +15,7 @@ import GiaVersatoGuide from '@/components/guides/GiaVersatoGuide.vue';
 import MoneyInput from '@/components/MoneyInput.vue';
 import CampoGiorno from '@/components/CampoGiorno.vue';
 import BarraDelleScelte from '@/components/gestionale/addebiti/BarraDelleScelte.vue';
-import { oggiLocale, giornoItaliano } from '@/lib/giorno';
+import { oggiDiRoma, giornoItaliano } from '@/lib/giorno';
 import ModalLiquiditaGiaVersato from '@/components/gestionale/contributi/ModalLiquiditaGiaVersato.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
@@ -145,7 +145,7 @@ const versato = ref<Record<string, string>>(
 );
 const titolariDi = (immobileId: number): Titolare[] => props.titolari?.[immobileId] ?? [];
 // Il giorno del versamento, per riga; mai dopo oggi.
-const oggi = oggiLocale();
+const oggi = oggiDiRoma();
 const giorni = ref<Record<string, string | null>>(Object.fromEntries(props.righe.map(r => [r.chiave, r.data_versamento ?? null])));
 /**
  * La frase sotto la riga senza persona con il giorno: a chi va il versamento, o che quel giorno l'unità non aveva un titolare (ambra). Nulla senza

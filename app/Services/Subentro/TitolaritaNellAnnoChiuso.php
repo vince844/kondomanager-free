@@ -35,7 +35,17 @@ final class TitolaritaNellAnnoChiuso
     }
 
     /**
-     * La frase dell'anteprima e del registro quando l'atto è in un esercizio che non cambia più: «L'atto è del 15/06/2026, nell'esercizio «Esercizio
+     * L'esercizio nelle frasi della titolarità, con lo stato (Coda 965): «nell'«Esercizio 2026», bloccato». Il nome passa da `AperturaDellEsercizio::nominato`,
+     * che con un nome già cominciato da «Esercizio» non ripete la parola («nell'esercizio «Esercizio 2026»» era la frase vecchia); un altro nome la dice,
+     * «nell'esercizio «2024/2025», bloccato».
+     */
+    private static function nel(Esercizio $e): string
+    {
+        return AperturaDellEsercizio::nominato((string) $e->nome, 'nel') . ', ' . Esercizio::statoInParole($e->stato);
+    }
+
+    /**
+     * La frase dell'anteprima e del registro quando l'atto è in un esercizio che non cambia più: «L'atto è del 15/06/2026, nell'«Esercizio
      * 2026», bloccato: nei conti il passaggio vale dal 01/01/2027.» Null quando la data dell'atto è la decorrenza. Per la successione (decisione 1143)
      * la frase è quella del decesso, con gli eredi (`SuccessioneTardiva::fraseDelDecesso`).
      */
@@ -50,7 +60,7 @@ final class TitolaritaNellAnnoChiuso
             return SuccessioneTardiva::fraseDelDecesso($chiuso, $atto, $decorrenza, $eredi);
         }
 
-        return 'L\'atto è del ' . $atto->format('d/m/Y') . ($chiuso !== null ? ', nell\'esercizio ' . $chiuso->nomeEStato() : '')
+        return 'L\'atto è del ' . $atto->format('d/m/Y') . ($chiuso !== null ? ', ' . self::nel($chiuso) : '')
             . ': nei conti il passaggio vale dal ' . $decorrenza->format('d/m/Y') . '.';
     }
 
@@ -75,12 +85,12 @@ final class TitolaritaNellAnnoChiuso
     }
 
     /**
-     * La frase: «Il 15/06/2026 è nell'esercizio «Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il
+     * La frase: «Il 15/06/2026 è nell'«Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il
      * passaggio.» Il giorno da cui può cambiare è il primo dell'esercizio in corso, o senza in corso il giorno dopo la fine dell'esercizio chiuso.
      *
      * Con `$cosa` («quota» o «tipologia», decisione 1137) la correzione cambia solo la quota o la tipologia di una riga che vale anche nell'anno chiuso, e
      * la frase lo dice con le due strade (1.13.0-beta.2: «Per un atto di quella data usa il passaggio» lì si leggeva male): «Questa riga vale
-     * anche nell'esercizio «Esercizio 2026», bloccato, e lì la quota non cambia più. Per una quota diversa dal 01/01/2027 registra il passaggio, o chiudi
+     * anche nell'«Esercizio 2026», bloccato, e lì la quota non cambia più. Per una quota diversa dal 01/01/2027 registra il passaggio, o chiudi
      * questa riga al 31/12/2026 e registra da «Associa soggetto» la quota nuova dal 01/01/2027.»
      *
      * Con `decorrenza` il rifiuto viene dal passaggio stesso (`RegistraSubentroAction::applicaRighe`), e «usa il passaggio» lì non dice niente: senza
@@ -96,8 +106,8 @@ final class TitolaritaNellAnnoChiuso
             $la = $cosa === 'quota' ? 'la quota' : 'la tipologia';
 
             // La 1231 (2): anche il rimedio per l'anno chiuso, che la guida dell'unità spiega con le cifre.
-            return sprintf('Questa riga vale anche nell\'esercizio %s, e lì %s non cambia più. Per una %s diversa dal %s registra il passaggio, o chiudi questa riga al %s e registra da «Associa soggetto» %s nuova dal %s. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».',
-                $chiuso->nomeEStato(), $la, $cosa, $dal->format('d/m/Y'), $dal->copy()->subDay()->format('d/m/Y'), $la, $dal->format('d/m/Y'));
+            return sprintf('Questa riga vale anche %s, e lì %s non cambia più. Per una %s diversa dal %s registra il passaggio, o chiudi questa riga al %s e registra da «Associa soggetto» %s nuova dal %s. Se nell\'anno chiuso era sbagliata, i conti si pareggiano con due saldi nell\'anno in corso: la guida dei saldi lo spiega in «Un errore in un anno chiuso».',
+                self::nel($chiuso), $la, $cosa, $dal->format('d/m/Y'), $dal->copy()->subDay()->format('d/m/Y'), $la, $dal->format('d/m/Y'));
         }
 
         if ($cosa === 'decorrenza') {
@@ -109,7 +119,7 @@ final class TitolaritaNellAnnoChiuso
                 : $nel . ', e non c\'è un esercizio in corso da cui il passaggio possa valere nei conti. Apri il nuovo esercizio, poi registra il passaggio: varrà dal suo primo giorno, e la data dell\'atto resterà scritta.';
         }
 
-        return 'Il ' . CarbonImmutable::parse($giorno)->format('d/m/Y') . ' è nell\'esercizio ' . $chiuso->nomeEStato() . ': la titolarità può cambiare dal '
+        return 'Il ' . CarbonImmutable::parse($giorno)->format('d/m/Y') . ' è ' . self::nel($chiuso) . ': la titolarità può cambiare dal '
             . $dal->format('d/m/Y') . '. Per un atto di quella data usa il passaggio.';
     }
 

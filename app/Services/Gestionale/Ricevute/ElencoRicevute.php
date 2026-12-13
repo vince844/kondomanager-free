@@ -10,6 +10,7 @@ use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Gestionale\RegistroInvio;
 use App\Models\Gestionale\ScritturaContabile;
+use App\Services\Gestionale\GestioniDellaScrittura;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -72,12 +73,11 @@ class ElencoRicevute
     public function righe(Condominio $condominio, array $filtri = [], ?array $ids = null): Collection
     {
         $filtri = $this->filtriNormalizzati($filtri);
-        $righe = $this->tutte($condominio, $ids, $filtri['data_da'], $filtri['data_a']);
+        $righe = $this->tutte($condominio, $ids, $filtri['data_da'], $filtri['data_a'], $filtri['gestione_id']);
 
         return $righe->filter(function (array $r) use ($filtri) {
             if ($filtri['data_da'] && $r['data'] < $filtri['data_da']) return false;
             if ($filtri['data_a'] && $r['data'] > $filtri['data_a']) return false;
-            if ($filtri['gestione_id'] && $r['gestione_id'] !== $filtri['gestione_id']) return false;
             if ($filtri['cassa_id'] && $r['cassa_id'] !== $filtri['cassa_id']) return false;
             if ($filtri['persone'] !== [] && ! in_array($r['posizione']['id'] ?? null, $filtri['persone'], true)
                 && ! in_array($r['versato_da']['id'] ?? null, $filtri['persone'], true)) return false;
@@ -204,7 +204,7 @@ class ElencoRicevute
      * @param array<int, int>|null $ids
      * @return Collection<int, array<string, mixed>>
      */
-    private function tutte(Condominio $condominio, ?array $ids = null, ?string $dal = null, ?string $al = null): Collection
+    private function tutte(Condominio $condominio, ?array $ids = null, ?string $dal = null, ?string $al = null, ?int $gestione = null): Collection
     {
         $incassi = ScritturaContabile::query()
             ->where('condominio_id', $condominio->id)
@@ -213,6 +213,8 @@ class ElencoRicevute
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids === [] ? [0] : $ids))
             ->when($dal !== null, fn ($q) => $q->whereDate('data_competenza', '>=', $dal))
             ->when($al !== null, fn ($q) => $q->whereDate('data_competenza', '<=', $al))
+            // Il filtro «Gestione»: le gestioni delle rate pagate, poi l'intestazione per le righe senza rata (`GestioniDellaScrittura`), in SQL.
+            ->when($gestione !== null, fn ($q) => GestioniDellaScrittura::filtraPerGestione($q, $gestione))
             ->orderByDesc('data_competenza')
             ->orderByDesc('numero_protocollo')
             ->orderByDesc('id')

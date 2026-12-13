@@ -267,7 +267,19 @@ final class DatiDelleAzioni
             ->where('p.condominio_id', $condominioId)
             ->where('p.stato', StatoPianoRate::APPROVATO->value)
             ->where(fn ($q) => $q->whereNull('p.natura')->orWhere('p.natura', '!=', PianoRate::NATURA_ADDEBITI))
-            ->whereNotExists(Rata::aGiornale('r.id'));
+            ->whereNotExists(Rata::aGiornale('r.id'))
+            ->where(fn ($q) => self::senzaLeSoleQuoteRiportate($q, 'r.id'));
+    }
+
+    /**
+     * Toglie le rate fatte solo di quote riportate dalla chiusura dell'esercizio (1.13.0-beta.3): ogni loro quota è già nel conguaglio o nel saldo del
+     * nuovo esercizio, e la rata non è da emettere. Una rata senza quote, o con almeno una quota non riportata, resta.
+     */
+    public static function senzaLeSoleQuoteRiportate(\Illuminate\Database\Query\Builder $q, string $colonnaDellaRata): \Illuminate\Database\Query\Builder
+    {
+        return $q
+            ->whereNotExists(fn ($s) => $s->from('rate_quote as qr')->whereColumn('qr.rata_id', $colonnaDellaRata)->whereNotNull('qr.chiusura_id')->select(DB::raw(1)))
+            ->orWhereExists(fn ($s) => $s->from('rate_quote as qn')->whereColumn('qn.rata_id', $colonnaDellaRata)->whereNull('qn.chiusura_id')->select(DB::raw(1)));
     }
 
     /**
@@ -282,8 +294,10 @@ final class DatiDelleAzioni
         if ($rataIds === []) {
             return [];
         }
+        // Le quote riportate dalla chiusura (1.13.0-beta.3) non si emettono, nemmeno per la parte che uno storno ha riaperto: restano fuori dalla cifra.
         $perPersona = DB::table('rate_quote')
             ->whereIn('rata_id', $rataIds)
+            ->whereNull('chiusura_id')
             ->groupBy('rata_id', 'anagrafica_id')
             ->selectRaw('rata_id, anagrafica_id, SUM(importo - COALESCE(importo_pagato, 0)) as dovuto');
 

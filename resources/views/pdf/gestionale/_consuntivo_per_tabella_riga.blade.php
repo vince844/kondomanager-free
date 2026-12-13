@@ -10,8 +10,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     <td>{{ $r['nome'] }}@if(($giorniDellaRiga = \App\Services\Gestionale\ParoleDelConguaglio::giorni($r['giorni'], $r['giorni_per_ruolo'] ?? [])) !== null) <span class="d">({{ $giorniDellaRiga }})</span>@endif</td>
     <td style="text-align: center;">{{ $r['ruolo'] }}</td>
     @foreach($tabelleBlocco as $tid => $t)
+        {{-- La stagione finita su più anni: una riga per anno, con i millesimi di quell'anno e la sua parte. --}}
+        @if(! empty($r['tabelle'][$tid]['anni']))
+            <td class="n ml mill">@foreach($r['tabelle'][$tid]['anni'] as $anno){{ $anno['nome'] }} {{ $mill($anno['quota'] ?? null) }}@if(! $loop->last)<br>@endif @endforeach</td>
+            <td class="n">@foreach($r['tabelle'][$tid]['anni'] as $anno){{ $cella($anno['importo']) }}@if(! $loop->last)<br>@endif @endforeach</td>
+        @else
         <td class="n ml mill">{{ $mill($r['tabelle'][$tid]['quota'] ?? null) }}</td>
         <td class="n">{{ $cella($r['tabelle'][$tid]['importo'] ?? 0) }}</td>
+        @endif
     @endforeach
     @if($ultimoBlocco)
         @if($conVersato)<td class="n ml">{{ $cella($r['gia_versato']) }}</td>@endif

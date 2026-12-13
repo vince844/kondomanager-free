@@ -43,7 +43,7 @@ describe('il nuovo piano dalla delibera e con l\'urgenza', () => {
         // Coda 743: lo Scudo Legale anche con il solo debito ereditato da ripianare nel piano.
         expect(pagina).toContain('<div v-if="(fattureStraordinarie.length > 0 || ripianamentoSiVede) && !gestioneStraordinaria"');
         expect(pagina).toContain('<Card v-else-if="mostraDataDelibera"');
-        expect(pagina).toContain('giorno_dei_lavori: oggiLocale() as string | null,');
+        expect(pagina).toContain('giorno_dei_lavori: oggiDiRoma() as string | null,');
         const datiInviati = pagina.match(/form\.transform\(\(dati\) => \(\{ (.*?) \}\)\)\.post\(/)?.[1];
         expect(datiInviati).toContain('...dati,');
         expect(datiInviati).toContain('...campiDellUrgenza(form.tipo_autorizzazione, schedaDelPiano.value, form.giorno_dei_lavori ?? \'\')');

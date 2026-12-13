@@ -67,3 +67,23 @@ describe('la riga del criterio dell\'imputazione', () => {
         expect(riga()).toBeNull();
     });
 });
+
+describe('la frase dell\'acconto (decisione 1311)', () => {
+    const acconto = () => document.body.querySelector('[data-testid="acconto-del-versamento"]')?.textContent?.trim() ?? null;
+
+    test('c\'è com\'è, sotto «A che cosa va il versamento», quando l\'incasso è un acconto', async () => {
+        await apri({ ...opzioni(null), quote: [], acconto: { importo: 20000, gestione: 'Gestione ordinaria', frase: 'Acconto, da scalare dalle rate della Gestione ordinaria: € 200,00' } });
+
+        expect(acconto()).toBe('Acconto, da scalare dalle rate della Gestione ordinaria: € 200,00');
+    });
+
+    test('non c\'è per un incasso che paga rate, né per la copia di un originale emesso prima', async () => {
+        await apri({ ...opzioni(null), acconto: null });
+        expect(acconto()).toBeNull();
+        finestra?.unmount();
+        document.body.innerHTML = '';
+
+        await apri(opzioni(null));
+        expect(acconto()).toBeNull();
+    });
+});

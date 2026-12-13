@@ -136,3 +136,18 @@ it('la chiave si legge con un ripiego: senza config/kondomanager.php in cache va
 
     expect(Condominio::count())->toBe(3);
 });
+
+it('gli anni e i piani fuori misura si rifiutano con una frase, in «Nuovo condominio» e in «Modifica» (Coda 919)', function () {
+    $sbagliati = ['anno_costruzione' => 85, 'anno_acquisizione' => 999, 'numero_piani' => 0];
+    $frasi = [
+        'anno_costruzione'  => "L'anno di costruzione va scritto con quattro cifre, per esempio 1985.",
+        'anno_acquisizione' => "L'anno di acquisizione va scritto con quattro cifre, per esempio 1985.",
+        'numero_piani'      => 'I piani devono essere almeno 1.',
+    ];
+
+    $this->post(route('condomini.store'), datiCondominio(1) + $sbagliati)->assertSessionHasErrors($frasi);
+
+    $c = app(CondominioService::class)->createCondominioWithEsercizio(datiCondominio(2));
+    $condominio = $c instanceof Condominio ? $c : Condominio::query()->latest('id')->firstOrFail();
+    $this->put(route('condomini.update', $condominio), datiCondominio(2) + $sbagliati)->assertSessionHasErrors($frasi);
+});

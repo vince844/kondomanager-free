@@ -80,7 +80,10 @@ describe('l\'elenco degli esercizi: le frasi', () => {
         const scheda = (apertura: unknown) => (monta(apertura).findComponent({ name: 'PageHeaderGuide' }).props('guides') as Array<{ title: string; description: string }>)
             .find((g) => g.title === 'Fine anno')!.description;
         expect(scheda({ etichetta: '2026/2027', si_apre_dal: '2026-11-01', attiva: true, href: '/x' }))
-            .toBe('Finito l\'anno, «Apri il 2026/2027» apre il nuovo in cinque passi. Il vecchio resta terminato fino alla chiusura dell\'esercizio.');
+            .toBe('Finito l\'anno, «Apri il 2026/2027» apre il nuovo in cinque passi. Il vecchio resta terminato finché l\'assemblea non approva il rendiconto: poi «Approva il 2025/2026».');
+        w?.unmount();
+        expect(scheda({ etichetta: '2027', si_apre_dal: '2027-01-01', attiva: true, href: '/x' }))
+            .toBe('Finito l\'anno, «Apri il 2027» apre il nuovo in cinque passi. Il vecchio resta terminato finché l\'assemblea non approva il rendiconto: poi «Approva il 2026».');
         w?.unmount();
         // Senza un esercizio in corso il pulsante non c'è, e la frase non dice un anno.
         const senza = scheda(null);
@@ -176,6 +179,27 @@ describe('l\'elenco degli esercizi: subito dopo il clic (decisioni 1154, 1170, 1
         const wizard = readFileSync(resolve(process.cwd(), 'resources/js/pages/gestionale/esercizi/AperturaEsercizio.vue'), 'utf8');
         expect(wizard).toContain('Il piano rate del');
         expect(wizard).toContain('lo crei dopo, dal preventivo');
+    });
+});
+
+describe('l\'elenco degli esercizi: dopo «Approva il …»', () => {
+    const approvato = { esercizio_id: 5, nome: 'Esercizio 2025', anno: '2025', frase: 'Il 2025 è approvato e il conguaglio è nel nuovo esercizio.', rinviato: false };
+    const conRiga = (flash: string) => {
+        pagina.props.flash = { message: { message: flash, type: 'success' } };
+        return (w = mount(Pagina, {
+            props: { condominio: { id: 12, nome: 'Via Roma 12' }, condomini: [], esercizi: [], meta: { current_page: 1, last_page: 1, per_page: 10, total: 0 }, apertura: null, esercizio_approvato: approvato } as never,
+            global: { stubs: { GestionaleLayout: { template: '<div><slot /></div>' }, DataTable: true, Alert: { name: 'Alert', props: ['message', 'type'], template: '<p data-testid="fascia">{{ message }}</p>' }, PageHeaderGuide: true, EserciziGuide: true } },
+        }));
+    };
+
+    test('la frase si legge una volta sola: la riga verde resta, la fascia con la stessa frase non c\'è', () => {
+        const p = conRiga(approvato.frase);
+        expect(p.get('[data-testid="riga-esercizio-approvato"]').text()).toBe(approvato.frase);
+        expect(p.find('[data-testid="fascia"]').exists()).toBe(false);
+    });
+
+    test('un altro messaggio nella stessa visita si legge nella fascia', () => {
+        expect(conRiga('Altro').get('[data-testid="fascia"]').text()).toBe('Altro');
     });
 });
 

@@ -292,6 +292,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                                     'credito_puro'       => 'background:#ebf8ff;color:#2b6cb0;border:0.3px solid #90cdf4;',
                                     'stornata'           => 'background:#f7fafc;color:#718096;border:0.3px solid #cbd5e0;',
                                     'stornato'           => 'background:#f7fafc;color:#718096;border:0.3px solid #cbd5e0;',
+                                    'riportata'          => 'background:#f7fafc;color:#718096;border:0.3px solid #cbd5e0;',
+                                    'acconto'            => 'background:#fffaf0;color:#7b341e;border:0.3px solid #fbd38d;',
                                 ];
                                 $statoLabels = [
                                     'pagata'             => 'PAGATA',
@@ -303,6 +305,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                                     'credito_puro'       => 'CREDITO',
                                     'stornata'           => 'STORNATA',
                                     'stornato'           => 'STORNATA',
+                                    'riportata'          => 'RIPORTATA',
+                                    'acconto'            => 'ACCONTO',
                                 ];
                                 $stile = $statoStyles[$det['status']] ?? '';
                                 $label = $statoLabels[$det['status']] ?? strtoupper($det['status']);

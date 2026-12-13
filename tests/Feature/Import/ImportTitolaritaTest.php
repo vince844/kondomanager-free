@@ -279,6 +279,19 @@ it('avvisa quando restano unità senza nessun titolare', function () {
     expect($esito->avvisi[0]->rimedio)->toContain('non riceve rate');
 });
 
+it('un\'unità senza titolare scritta in due file si conta una volta (Coda 1033)', function () {
+    $ctx = bundleDanea();
+    (new ImportRunner)->esegui($ctx, [], LIVELLI_FINO_ALLE_TABELLE);
+
+    $orfana = Immobile::create([
+        'condominio_id' => Condominio::first()->id, 'nome' => 'Orfana', 'descrizione' => 'Unità senza titolari, per il test', 'interno' => '999', 'attivo' => true,
+    ]);
+    $ctx->risolviMolti(LivelloUnita::CHIAVE, ['1-0-999' => $orfana, '1-A-999' => $orfana])
+        ->conCanonico(LivelloTitolarita::CHIAVE, []);
+
+    expect((new LivelloTitolarita)->commit($ctx)->avvisi[0]->messaggio)->toBe('1 unità è rimasta senza un titolare di diritto reale.');
+});
+
 it('non duplica le titolarità quando lo stesso file viene caricato due volte', function () {
     (new ImportRunner)->esegui(bundleDanea(), [], LIVELLI_FINO_ALLE_TABELLE);
     $primo = DB::table('anagrafica_immobile')->count();

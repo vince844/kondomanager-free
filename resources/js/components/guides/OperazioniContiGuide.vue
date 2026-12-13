@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
-import { Settings2, BookOpen, ChevronRight, FolderTree, Calculator, Printer, Layers, Receipt, ArrowUpDown, AlertTriangle, Wallet, Gauge } from 'lucide-vue-next';
+import { Settings2, BookOpen, ChevronRight, FolderTree, Calculator, Printer, Layers, Receipt, ArrowUpDown, AlertTriangle, Wallet, Gauge, TrendingUp } from 'lucide-vue-next';
 
 defineProps<{
     open: boolean;
@@ -109,19 +109,29 @@ defineEmits(['update:open']);
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Preventivo — «quanto avevo previsto»</h4>
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">L'importo deliberato per quella voce, <strong>IVA inclusa</strong>: il consuntivo con cui viene confrontato somma il lordo delle fatture, quindi un preventivo scritto al netto risulterebbe sforato appena registrata la prima spesa.</p>
                 <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Il budget inserito nei sottoconti risale e si somma sul capitolo padre. Si modifica selezionando la voce e usando "Modifica" nel pannello di destra.</p>
-                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400">L'importo, il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:</p>
+                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400">Il capitolo padre, il tipo, la tabella e le percentuali non si cambiano finché il piano non torna in bozza dalla sua pagina, in questi casi:</p>
                 <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
                   <li>la voce, o un capitolo sopra di lei, è in un piano rate approvato;</li>
                   <li>un piano straordinario approvato finanzia una spesa fuori preventivo registrata sulla voce o su un capitolo sopra di lei;</li>
                   <li>un piano straordinario approvato finanzia la copertura di una spesa pregressa sulla voce.</li>
                 </ul>
                 <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400">Lo stesso vale per un capitolo che un piano approvato tiene: non torna voce, e sotto di lui non si aggiungono né si spostano voci. La scheda lo dice.</p>
+                <p class="mt-2 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-importo-sale"><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue «data-testid="importo-sale"» -->L'importo, invece, <strong>può salire</strong> se il piano tiene la voce con la sua cifra (vedi «La voce sale»). Se la tiene attraverso un capitolo, o è un piano straordinario, l'importo resta fermo come il resto.</p>
+
+                <!-- «Da quando valgono?» (Coda 956): a schema, ogni riga con il codice che la prova. -->
+                <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-da-quando">Se la voce ha già spese in un esercizio fatto:</p>
+                <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                  <li><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:825 «Da quando vale la nuova divisione di» -->Se cambi le tabelle o le percentuali di una voce e un esercizio già fatto ha spese su quella voce, la finestra chiede da quando vale la nuova divisione: «Dal 2027» o «Anche per il 2026».</li>
+                  <li><!-- prova: app/Http/Controllers/Gestionale/PianiConti/Conti/ContoController.php:204 «MillesimiConIlTerminato::apri» -->Vale per le quattro strade: aggiungere, cambiare e togliere una tabella dalla voce, e la scheda «Modifica».</li>
+                  <li><!-- prova: app/Services/Subentro/AnteprimaPassaggio.php:2892 «Gli anni già fatti non cambiano» -->Lo spostamento di una voce sull'usufruttuario vale per i piani che verranno: gli anni già fatti si dividono come prima.</li>
+                  <li><!-- prova: resources/js/pages/gestionale/pianiDeiConti/conti/ContiNew.vue:762 «conti.usa-anche» -->Sopra la scheda della voce una frase dice la divisione di prima e quella di adesso, e «Usa questi anche per il 2026» la estende all'anno fatto.</li>
+                </ul>
                 <!-- Decisioni 1138 e 1140 (1.13.0-beta.2). -->
                 <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-importo-fermo">Nella pagina di un esercizio terminato il preventivo è fermato all'apertura dell'esercizio dopo:</p>
                 <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
-                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue:614 «data-testid="importo-fermo"» -->in «Modifica» l'importo è spento, con la ragione sotto; per esempio Pulizie a € 1.200,00 nel 2026 terminato non passa a € 1.300,00 da lì: si cambia dalla pagina dell'esercizio in corso;</li>
+                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue:625 «data-testid="importo-fermo"» -->in «Modifica» l'importo è spento, con la ragione sotto; per esempio Pulizie a € 1.200,00 nel 2026 terminato non passa a € 1.300,00 da lì: si cambia dalla pagina dell'esercizio in corso;</li>
                   <li>una voce non diventa capitolo, perché porterebbe a € 0,00 il preventivo dell'esercizio in corso; un capitolo può tornare voce;</li>
-                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalNuovoConto.vue:326 «La voce nasce a € 0,00.» -->una voce nuova nasce a € 0,00.</li>
+                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalNuovoConto.vue:347 «La voce nasce a € 0,00.» -->una voce nuova nasce a € 0,00.</li>
                 </ul>
               </div>
 
@@ -190,6 +200,38 @@ defineEmits(['update:open']);
             </div>
           </section>
 
+          <!-- Coda 962 (decisioni 1351 e 1352): la voce sale, e il preventivo del nuovo anno si riprende dalle spese. -->
+          <section data-testid="guida-la-voce-sale">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+              <TrendingUp class="w-5 h-5 text-emerald-500" /> La voce sale
+            </h3>
+            <p class="mb-3 text-[13px] leading-relaxed">
+              L'assemblea alza un preventivo quando le rate sono già state emesse. Il programma non ti chiede di disfare il piano: la voce sale e il piano resta com'è.
+            </p>
+            <ul class="list-disc list-inside space-y-1.5 text-[13px] text-slate-600 dark:text-slate-400 pl-2">
+              <li><!-- prova: tests/Feature/Gestionale/Beta3_113LaVoceSaleEDifferenzaTest.php «La voce sale»: dalla scheda -->Pulizie da € 1.230,00 a € 1.336,20: l'importo si scrive anche con le rate emesse, e nessuna rata cambia.</li>
+              <li>Non scende sotto quanto chiedono le rate: Luce resta a € 1.200,00 anche se le spese dell'anno prima sono state € 1.150,00.</li>
+              <li>I € 106,20 in più si chiedono dopo, con «Prepara il piano della differenza» (qui sotto).</li>
+              <li>Una voce che il piano tiene attraverso un capitolo, o in un piano straordinario, non sale: resta ferma come prima.</li>
+            </ul>
+          </section>
+
+          <section data-testid="guida-riprendi-dalle-spese">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+              <TrendingUp class="w-5 h-5 text-indigo-500" /> Riprendi dalle spese e piano della differenza
+            </h3>
+            <p class="mb-3 text-[13px] leading-relaxed">
+              Nell'esercizio in corso, se quello prima ha delle spese, sopra l'elenco compare «Riprendi dalle spese del 2025»: il preventivo parte da ciò che si è speso.
+            </p>
+            <ul class="list-disc list-inside space-y-1.5 text-[13px] text-slate-600 dark:text-slate-400 pl-2">
+              <li><!-- prova: resources/js/lib/gestionale/esercizi/riprendiDalleSpese.test.ts «+2 %» -->Scrivi un aumento per tutte le voci, per esempio 2 %: una voce con € 1.310,00 di spese passa a € 1.336,20. Ogni cifra si può cambiare a mano.</li>
+              <li>Una voce senza spese resta com'è. Le voci tecniche, le entrate e le straordinarie non ci sono.</li>
+              <li>Le voci con le rate già emesse hanno un lucchetto: salgono, non scendono sotto quanto chiedono le rate.</li>
+              <li>Salvi una volta sola: nel registro delle modifiche c'è un gesto, con il prima e il dopo di ogni voce e la nota che scrivi.</li>
+              <li><!-- prova: tests/Feature/Gestionale/Beta3_113LaVoceSaleEDifferenzaTest.php «il piano della differenza: € 215,60» -->Se il preventivo sale su voci con le rate emesse, sopra l'elenco compare «Prepara il piano della differenza»: crea un piano sulle rate non ancora emesse, alle stesse scadenze, per esempio € 215,60 in 9 rate. Nasce da approvare, come gli altri.</li>
+            </ul>
+          </section>
+
           <!-- ORDINAMENTO -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
@@ -227,6 +269,18 @@ defineEmits(['update:open']);
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">
                   Una spesa non deve essere coperta da una sola tabella: puoi associare "Manutenzione" alla Tabella Scala A al 50% e alla Scala B al restante 50%. Il sistema mostra sempre il residuo disponibile.
                 </p>
+              </div>
+
+              <!-- Coda 1016 (decisioni 1275 e 1276). -->
+              <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm" data-testid="guida-tabella-con-alcune-unita">
+                <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Una spesa che serve solo ad alcune unità</h4>
+                <ul class="list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
+                  <li>Nel menu «Tabella millesimale» della voce, ultima riga: «Una tabella con alcune unità».</li>
+                  <li>Scegli le unità (con le scorciatoie «Tutte», «Palazzina …», «Scala …»), poi i loro millesimi o «In parti uguali».</li>
+                  <li>Vedi subito quanto paga ognuno; «Riporta a 1000» fa tornare il totale a 1000.</li>
+                  <li>«Crea e usa»: la tabella nasce e la voce la usa, senza perdere ciò che avevi scritto.</li>
+                  <li>Se esiste già una tabella uguale, ti propone di usare quella.</li>
+                </ul>
               </div>
 
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
@@ -287,7 +341,7 @@ defineEmits(['update:open']);
               <li><strong>Coperto da fondo</strong> — l'eccedenza attinge al fondo di riserva.</li>
               <li><strong>A consuntivo</strong> — la differenza entra nel conguaglio per persona, calcolato nel rendiconto come proposta per l'assemblea.</li>
               <li><strong>Da coprire con rata integrativa</strong> — serve una nuova emissione. Solo in questo caso compare il collegamento <em>"Crea il piano rate"</em>, che apre la creazione con gestione e tipo già impostati: negli altri due una rata non sarebbe la risposta.</li>
-              <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue:575 «sforo-piano-spento» --><strong>Nella pagina di un esercizio terminato, approvato o bloccato</strong> il collegamento non c'è: i piani rate si creano nell'anno in corso, e la riga lo dice.</li>
+              <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue:592 «sforo-piano-spento» --><strong>Nella pagina di un esercizio terminato, approvato o bloccato</strong> il collegamento non c'è: i piani rate si creano nell'anno in corso, e la riga lo dice.</li>
             </ul>
           </section>
 

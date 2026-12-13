@@ -26,7 +26,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * scelta «Scrivi il conguaglio» / «Non scriverlo», senza nessuna voce già scelta.
  */
 import { computed, ref } from 'vue';
-import { AlertTriangle, CalendarClock, Info, LoaderCircle, Receipt, Scale, ShieldCheck, Users, ArrowLeftRight } from 'lucide-vue-next';
+import { AlertTriangle, CalendarClock, CalendarDays, Info, LoaderCircle, Receipt, Scale, ShieldCheck, Users, ArrowLeftRight } from 'lucide-vue-next';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import FraseConImporti from './FraseConImporti.vue';
@@ -446,11 +446,19 @@ const dataBreve = (iso: string) => iso.split('-').reverse().join('/');
         </div>
       </section>
 
+      <!-- 3. I giorni dell'anno chiuso (Coda 1008): la vendita con l'atto in un esercizio già approvato; la sezione dice che cosa si scrive con la scelta. -->
+      <section v-if="!soloRate && dati.rate.giorni_dell_anno_chiuso" class="p-5 space-y-2" data-testid="pannello-giorni-dell-anno-chiuso">
+        <h4 class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+          <CalendarDays class="w-3.5 h-3.5" /> 3. {{ dati.rate.giorni_dell_anno_chiuso.titolo_pannello }}
+        </h4>
+        <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed"><FraseConImporti :testo="dati.rate.giorni_dell_anno_chiuso.frase_cosa_cambia" /></p>
+      </section>
+
       <!-- 3. Chi resta obbligato -->
       <section v-if="!soloRate" class="p-5">
         <div class="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800/50 dark:bg-amber-900/10 p-4 space-y-2">
           <h4 class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-amber-800 dark:text-amber-300">
-            <ShieldCheck class="w-3.5 h-3.5" /> 3. Chi resta obbligato
+            <ShieldCheck class="w-3.5 h-3.5" /> {{ dati.rate.giorni_dell_anno_chiuso ? 4 : 3 }}. Chi resta obbligato
           </h4>
           <p v-for="(f, i) in dati.obbligati.frasi" :key="i" class="text-sm text-amber-900 dark:text-amber-200 leading-relaxed"><FraseConImporti :testo="f" /></p>
         </div>
@@ -459,7 +467,7 @@ const dataBreve = (iso: string) => iso.split('-').reverse().join('/');
       <!-- 4. Cosa non cambia -->
       <section v-if="!soloRate" class="p-5 space-y-2">
         <h4 class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
-          <Info class="w-3.5 h-3.5" /> 4. Cosa non cambia
+          <Info class="w-3.5 h-3.5" /> {{ dati.rate.giorni_dell_anno_chiuso ? 5 : 4 }}. Cosa non cambia
         </h4>
         <ul class="space-y-1">
           <li v-for="(f, i) in dati.invarianti.frasi" :key="i" class="text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">

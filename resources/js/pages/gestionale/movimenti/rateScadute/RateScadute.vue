@@ -635,7 +635,8 @@ const perValore = (o: { valore: string }) => o.valore;
                     </div>
 
                     <!-- La tabella -->
-                    <div class="overflow-x-auto rounded-xl border bg-white dark:bg-slate-900">
+                    <!-- `relative`: senza, il testo nascosto «Azioni» della testata esce dallo scorrimento e sul telefono allarga tutta la pagina. -->
+                    <div class="relative overflow-x-auto rounded-xl border bg-white dark:bg-slate-900">
                         <table class="w-full text-xs">
                             <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400">
                                 <tr>

@@ -1,0 +1,498 @@
+{
+    "valori": [
+        {
+            "che_cosa": "Box A e C con i loro millesimi (il tetto di Via Roma 12)",
+            "decimali": 2,
+            "modo": "millesimi",
+            "riporta": false,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                13
+            ],
+            "valori": {
+                "11": "12.50",
+                "13": "17.50"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 30000,
+            "euro": [
+                12500,
+                17500
+            ]
+        },
+        {
+            "che_cosa": "Box A e C con i loro millesimi su 100,00 euro: il centesimo va al resto più grande",
+            "decimali": 2,
+            "modo": "millesimi",
+            "riporta": false,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                13
+            ],
+            "valori": {
+                "11": "12.50",
+                "13": "17.50"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 10000,
+            "euro": [
+                4167,
+                5833
+            ]
+        },
+        {
+            "che_cosa": "Box A e C in parti uguali",
+            "decimali": 2,
+            "modo": "uguali",
+            "riporta": false,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                13
+            ],
+            "valori": {
+                "11": "1.00",
+                "13": "1.00"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 30000,
+            "euro": [
+                15000,
+                15000
+            ]
+        },
+        {
+            "che_cosa": "Tre unità in parti uguali su 100,00 euro: 33,34 e due da 33,33",
+            "decimali": 2,
+            "modo": "uguali",
+            "riporta": false,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "valori": {
+                "11": "1.00",
+                "12": "1.00",
+                "13": "1.00"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 10000,
+            "euro": [
+                3334,
+                3333,
+                3333
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, due unità: 416.67 e 583.33",
+            "decimali": 2,
+            "modo": "millesimi",
+            "riporta": true,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                13
+            ],
+            "valori": {
+                "11": "416.67",
+                "13": "583.33"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 30000,
+            "euro": [
+                12500,
+                17500
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, tre parti uguali: 333.34, 333.33, 333.33",
+            "decimali": 2,
+            "modo": "uguali",
+            "riporta": true,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "valori": {
+                "11": "333.34",
+                "12": "333.33",
+                "13": "333.33"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 10000,
+            "euro": [
+                3334,
+                3333,
+                3333
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, due parti uguali: 500.00 e 500.00",
+            "decimali": 2,
+            "modo": "uguali",
+            "riporta": true,
+            "partenza": {
+                "11": "12.50",
+                "12": "10.00",
+                "13": "17.50"
+            },
+            "unita": [
+                11,
+                13
+            ],
+            "valori": {
+                "11": "500.00",
+                "13": "500.00"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 30000,
+            "euro": [
+                15000,
+                15000
+            ]
+        },
+        {
+            "che_cosa": "Un'unità a zero e una assente nella tabella di partenza: senza millesimi",
+            "decimali": 2,
+            "modo": "millesimi",
+            "riporta": false,
+            "partenza": {
+                "11": "12.50",
+                "12": "0.00"
+            },
+            "unita": [
+                11,
+                12,
+                14
+            ],
+            "valori": {
+                "11": "12.50",
+                "12": "0.00",
+                "14": "0.00"
+            },
+            "senza_valore": [
+                12,
+                14
+            ],
+            "importo_centesimi": 30000,
+            "euro": [
+                30000,
+                0,
+                0
+            ]
+        },
+        {
+            "che_cosa": "Tabella a tre decimali già a 1000: resta com'è",
+            "decimali": 3,
+            "modo": "millesimi",
+            "riporta": true,
+            "partenza": {
+                "11": "100.000",
+                "12": "200.000",
+                "13": "700.000"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "valori": {
+                "11": "100.000",
+                "12": "200.000",
+                "13": "700.000"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 100000,
+            "euro": [
+                10000,
+                20000,
+                70000
+            ]
+        },
+        {
+            "che_cosa": "Tabella senza decimali, riporta a 1000: la tabella nuova ha due decimali, 333.33 e 666.67",
+            "decimali": 0,
+            "modo": "millesimi",
+            "riporta": true,
+            "partenza": {
+                "11": "1",
+                "12": "2"
+            },
+            "unita": [
+                11,
+                12
+            ],
+            "valori": {
+                "11": "333.33",
+                "12": "666.67"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 30000,
+            "euro": [
+                10000,
+                20000
+            ]
+        },
+        {
+            "che_cosa": "Valori con più decimali della tabella: si conservano",
+            "decimali": 2,
+            "modo": "millesimi",
+            "riporta": false,
+            "partenza": {
+                "11": "228.5002",
+                "12": "771.4998"
+            },
+            "unita": [
+                11,
+                12
+            ],
+            "valori": {
+                "11": "228.5002",
+                "12": "771.4998"
+            },
+            "senza_valore": [],
+            "importo_centesimi": 100000,
+            "euro": [
+                22850,
+                77150
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, tabella senza decimali: 12 e 17 su 3.000,00 euro, due decimali e non 414 e 586",
+            "decimali": 0,
+            "modo": "millesimi",
+            "riporta": true,
+            "senza_valore": [],
+            "partenza": {
+                "11": "12",
+                "12": "17"
+            },
+            "unita": [
+                11,
+                12
+            ],
+            "valori": {
+                "11": "413.79",
+                "12": "586.21"
+            },
+            "importo_centesimi": 300000,
+            "euro": [
+                124137,
+                175863
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, tre parti uguali su 30.000,00 euro: 333.34, 333.33, 333.33 anche con una tabella senza decimali",
+            "decimali": 0,
+            "modo": "uguali",
+            "riporta": true,
+            "senza_valore": [],
+            "partenza": {
+                "11": "1",
+                "12": "1",
+                "13": "1"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "valori": {
+                "11": "333.34",
+                "12": "333.33",
+                "13": "333.33"
+            },
+            "importo_centesimi": 3000000,
+            "euro": [
+                1000020,
+                999990,
+                999990
+            ]
+        },
+        {
+            "che_cosa": "Riporta a 1000, 5997, 4000 e 3 su 10.000,00 euro: la cantina da 3 resta 0.30",
+            "decimali": 0,
+            "modo": "millesimi",
+            "riporta": true,
+            "senza_valore": [],
+            "partenza": {
+                "11": "5997",
+                "12": "4000",
+                "13": "3"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "valori": {
+                "11": "599.70",
+                "12": "400.00",
+                "13": "0.30"
+            },
+            "importo_centesimi": 1000000,
+            "euro": [
+                599700,
+                400000,
+                300
+            ]
+        }
+    ],
+    "riporta": [
+        {
+            "che_cosa": "due valori",
+            "decimali": 2,
+            "valori": [
+                "12.50",
+                "17.50"
+            ],
+            "atteso": [
+                "416.67",
+                "583.33"
+            ],
+            "puo": true
+        },
+        {
+            "che_cosa": "un terzo ciascuno",
+            "decimali": 2,
+            "valori": [
+                "1",
+                "1",
+                "1"
+            ],
+            "atteso": [
+                "333.34",
+                "333.33",
+                "333.33"
+            ],
+            "puo": true
+        },
+        {
+            "che_cosa": "le caselle vuote e a zero restano com'erano",
+            "decimali": 2,
+            "valori": [
+                "",
+                "0.00",
+                "10"
+            ],
+            "atteso": [
+                "",
+                "0.00",
+                "1000.00"
+            ],
+            "puo": true
+        },
+        {
+            "che_cosa": "totale zero: niente da riportare",
+            "decimali": 2,
+            "valori": [
+                "0",
+                "0"
+            ],
+            "atteso": [
+                "0",
+                "0"
+            ],
+            "puo": false
+        },
+        {
+            "che_cosa": "totale già 1000",
+            "decimali": 2,
+            "valori": [
+                "500.00",
+                "500.00"
+            ],
+            "atteso": [
+                "500.00",
+                "500.00"
+            ],
+            "puo": false
+        }
+    ],
+    "riporta_a_zero": [
+        {
+            "che_cosa": "un valore di un millesimo su mille e uno che a due decimali va a zero",
+            "decimali": 2,
+            "partenza": {
+                "11": "1000.00",
+                "12": "0.001"
+            },
+            "unita": [
+                11,
+                12
+            ],
+            "azzerate": [
+                12
+            ]
+        },
+        {
+            "che_cosa": "5997, 4000 e 3 senza decimali: a due decimali nessuno va a zero",
+            "decimali": 0,
+            "partenza": {
+                "11": "5997",
+                "12": "4000",
+                "13": "3"
+            },
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "azzerate": []
+        }
+    ],
+    "due_titolari": [
+        {
+            "che_cosa": "Tre unità alla pari su 100,00 euro, la seconda con due titolari al 50 per cento: l'anteprima dà il centesimo alla prima, il motore alla seconda",
+            "unita": [
+                11,
+                12,
+                13
+            ],
+            "titolari": {
+                "12": 2
+            },
+            "importo_centesimi": 10000,
+            "anteprima": [
+                3334,
+                3333,
+                3333
+            ],
+            "motore_per_unita": [
+                3333,
+                3334,
+                3333
+            ]
+        }
+    ]
+}

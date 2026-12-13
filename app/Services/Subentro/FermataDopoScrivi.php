@@ -3542,6 +3542,8 @@ final class FermataDopoScrivi
     public static function conUnSaldo(array $persone, int $gestioneId, int $immobileId, ?int $esercizioId): array
     {
         return Saldo::whereIn('anagrafica_id', $persone ?: [0])->where('gestione_id', $gestioneId)->where('immobile_id', $immobileId)->whereNull('subentro_id')->whereNull('passaggio_id')
+            // 1.13.0-beta.3: il riporto di una chiusura non è il saldo «non legato» che può già comprendere la parte del passaggio.
+            ->whereNull('chiusura_id')
             ->when($esercizioId !== null, fn ($q) => $q->where('esercizio_id', $esercizioId))->distinct()->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->values()->all();
     }
 

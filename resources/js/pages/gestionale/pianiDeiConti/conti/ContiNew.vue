@@ -9,6 +9,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue'
 import { usePermission } from '@/composables/permissions'
+import { Permission } from '@/enums/Permission'
 import { Button } from '@/components/ui/button'
 import { Plus, AlertTriangle, Wallet, Receipt, FolderTree, Settings2, Calculator, Lock, Printer, ChevronDown, TrendingUp } from 'lucide-vue-next'
 import Alert from "@/components/Alert.vue";
@@ -23,6 +24,14 @@ import AlberoDeiConti from '@/components/gestionale/pianiDeiConti/conti/AlberoDe
 import MovimentiVoceDialog from '@/components/gestionale/pianiDeiConti/conti/MovimentiVoceDialog.vue'
 import DettaglioConto from '@/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import axios from 'axios'
+import DaQuandoValgonoDialog from '@/components/gestionale/DaQuandoValgonoDialog.vue'
+import DaQuandoRiga from '@/components/gestionale/DaQuandoRiga.vue'
+import { useDaQuando } from '@/composables/useDaQuando'
+import type { RigaDaQuando, ValoreDellaScelta } from '@/lib/gestionale/daQuando/daQuando'
+import FinestraRiprendiDalleSpese, { type FinestraRiprendi } from '@/components/gestionale/pianiDeiConti/nuovoAnno/FinestraRiprendiDalleSpese.vue'
+import FinestraPianoDellaDifferenza, { type FinestraDifferenza } from '@/components/gestionale/pianiDeiConti/nuovoAnno/FinestraPianoDellaDifferenza.vue'
+import { euro as euroDelPiano } from '@/lib/gestionale/fatture/fatturaRettificata'
 import ModalAssociaTabella from '@/components/gestionale/pianiDeiConti/conti/ModalAssociaTabella.vue'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
 import { trans } from 'laravel-vue-i18n';
@@ -73,9 +82,15 @@ const props = defineProps<{
   codiciRipetuti?: Array<{ codice: string, voci: Array<{ id: number, nome: string }> }>
   /** Decisioni 1138 e 1140: la pagina di un esercizio terminato, dove l'importo delle voci è fermo; la frase va ai due modali. Null nell'in corso. */
   importoFermo?: string | null
+  /** Coda 962 (decisione 1352): l'anno prima, se «Riprendi dalle spese» si applica (il pulsante della card); le cifre arrivano all'apertura (`riprendiFinestra`). */
+  riprendi?: { anno_prima: string } | null
+  riprendiFinestra?: FinestraRiprendi | null
+  /** Coda 962: il riquadro sopra la griglia, se il preventivo è salito su voci con le rate già emesse; la finestra con le cifre per persona arriva all'apertura. */
+  differenza?: { anno: string; totale: number; voci: number; piano: { id: number; nome: string }; chiede_ancora: number; rate_non_emesse: number } | null
+  differenzaFinestra?: FinestraDifferenza | null
 }>()
 
-const { generatePath } = usePermission()
+const { generatePath, hasPermission } = usePermission()
 const showModalNew              = ref(false)
 const showModalEdit             = ref(false)
 const showModalDelete           = ref(false)
@@ -83,6 +98,16 @@ const contoSelezionato          = ref<Conto | null>(null)
 const contoDaEliminare          = ref<Conto | null>(null)
 const showModalMovimenti        = ref(false)
 const contoMovimenti            = ref<Conto | null>(null)
+
+// Coda 962: le due finestre del nuovo anno leggono le loro cifre all'apertura, con una lettura parziale della pagina.
+const showRiprendi = ref(false)
+const showDifferenza = ref(false)
+const caricaFinestra = (prop: 'riprendiFinestra' | 'differenzaFinestra', apri: () => void) => {
+  router.reload({ only: [prop], preserveScroll: true, onSuccess: apri })
+}
+const apriRiprendi = () => caricaFinestra('riprendiFinestra', () => { showRiprendi.value = true })
+const apriDifferenza = () => caricaFinestra('differenzaFinestra', () => { showDifferenza.value = true })
+const hrefDifferenza = computed(() => route('admin.gestionale.esercizi.piani-conti.piano-della-differenza', { condominio: props.condominio.id, esercizio: props.esercizio.id, pianoConto: props.pianoConti.id }))
 
 const apriMovimenti = (conto: Conto) => {
   contoMovimenti.value = conto
@@ -413,27 +438,36 @@ const annullaEliminazione     = () => { contoDaEliminare.value = null; showModal
 const annullaRimozioneTabella = () => { tabellaDaRimuovere.value = null; showModalRimuoviTabella.value = false }
 const onModificaSuccess       = () => { showModalEdit.value = false }
 
-// Decisione 1116: con un esercizio terminato, se il cambio delle tabelle della voce cambia il suo conguaglio, il server non salva e lo dice con le
-// cifre; la pagina lo mostra e, con «Salva lo stesso», rifà la stessa richiesta con la conferma.
-const fraseDelTerminato = ref<string | null>(null)
-let rifaiConLaConferma: (() => void) | null = null
-const chiediIlTerminato = (rifai: () => void) => (errori: Record<string, string>) => {
-  if (errori.conferma_terminato) {
-    fraseDelTerminato.value = errori.conferma_terminato
-    rifaiConLaConferma = rifai
+// Coda 956: con un esercizio non in corso il cambio delle tabelle della voce, se cambia il suo conguaglio, non si salva e la risposta è la finestra «Da quando
+// valgono?»; la pagina la mostra e rifà la stessa richiesta con la scelta (`dal`). Annulla lascia la scheda com'era.
+const daQuando = useDaQuando()
+
+// «Il 2026 ha la sua divisione»: la riga della voce scelta, letta alla scelta (una voce alla volta) e dopo ogni cambio.
+const rigaDaQuando = ref<RigaDaQuando | null>(null)
+const leggiLaRiga = async () => {
+  const conto = contoSelezionato.value
+  rigaDaQuando.value = null
+  if (!conto) return
+  try {
+    const { data } = await axios.get(route('admin.gestionale.esercizi.piani-conti.conti.da-quando', {
+      condominio: props.condominio.id, esercizio: props.esercizio.id, pianoConto: props.pianoConti.id, conto: conto.id,
+    }))
+    if (contoSelezionato.value?.id === conto.id) rigaDaQuando.value = data.riga ?? null
+  } catch {
+    rigaDaQuando.value = null
   }
 }
-const salvaLoStesso = () => {
-  fraseDelTerminato.value = null
-  const rifai = rifaiConLaConferma
-  rifaiConLaConferma = null
-  rifai?.()
-}
+watch(() => contoSelezionato.value?.id, leggiLaRiga, { immediate: true })
 
-const gestisciTabella = (dati: any, conferma = false) => {
+const gestisciTabella = (dati: any, dal?: ValoreDellaScelta) => {
   if (!contoSelezionato.value) return
-  const conLaConferma = conferma ? { conferma_terminato: true } : {}
-  const rifai = () => gestisciTabella(dati, true)
+  const conLaScelta = dal ? { dal } : {}
+  const rifai = (scelta: ValoreDellaScelta) => gestisciTabella(dati, scelta)
+  const alFinire = (chiudi: () => void) => (page: any) => {
+    if (daQuando.apri(page, rifai)) return
+    chiudi()
+    leggiLaRiga()
+  }
 
   if (dati._isEdit && dati._tabellaId) {
     router.put(
@@ -449,12 +483,11 @@ const gestisciTabella = (dati: any, conferma = false) => {
         percentuale_proprietario:  dati.percentuale_proprietario,
         percentuale_inquilino:     dati.percentuale_inquilino,
         percentuale_usufruttuario: dati.percentuale_usufruttuario,
-        ...conLaConferma,
+        ...conLaScelta,
       },
       {
         preserveScroll: true,
-        onSuccess: () => { showModalAssociaTabella.value = false; tabellaDaModificare.value = null },
-        onError: chiediIlTerminato(rifai),
+        onSuccess: alFinire(() => { showModalAssociaTabella.value = false; tabellaDaModificare.value = null }),
       }
     )
   } else {
@@ -471,18 +504,17 @@ const gestisciTabella = (dati: any, conferma = false) => {
         percentuale_proprietario:  dati.percentuale_proprietario,
         percentuale_inquilino:     dati.percentuale_inquilino,
         percentuale_usufruttuario: dati.percentuale_usufruttuario,
-        ...conLaConferma,
+        ...conLaScelta,
       },
       {
         preserveScroll: true,
-        onSuccess: () => { showModalAssociaTabella.value = false },
-        onError: chiediIlTerminato(rifai),
+        onSuccess: alFinire(() => { showModalAssociaTabella.value = false }),
       }
     )
   }
 }
 
-const rimuoviTabella = (conferma = false) => {
+const rimuoviTabella = (dal?: ValoreDellaScelta) => {
   if (!contoSelezionato.value || !tabellaDaRimuovere.value) return
   router.delete(route('admin.gestionale.esercizi.piani-conti.conti.dissocia-tabella', {
     condominio: props.condominio.id,
@@ -492,9 +524,13 @@ const rimuoviTabella = (conferma = false) => {
     tabella:    tabellaDaRimuovere.value
   }), {
     preserveScroll: true,
-    data: conferma ? { conferma_terminato: true } : {},
-    onSuccess: () => { showModalRimuoviTabella.value = false; tabellaDaRimuovere.value = null },
-    onError: chiediIlTerminato(() => rimuoviTabella(true)),
+    data: dal ? { dal } : {},
+    onSuccess: (page: any) => {
+      if (daQuando.apri(page, (scelta: ValoreDellaScelta) => rimuoviTabella(scelta))) return
+      showModalRimuoviTabella.value = false
+      tabellaDaRimuovere.value = null
+      leggiLaRiga()
+    },
   })
 }
 const printDistinta = () => {
@@ -626,6 +662,15 @@ const printRiparto = () => {
             </div>
           </div>
 
+          <!-- Coda 962 (bozza 3): il preventivo è salito su voci con le rate già emesse; il piano della differenza chiede il resto sulle rate che mancano. -->
+          <div v-if="props.differenza" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200" data-testid="riquadro-differenza">
+            <p class="min-w-[220px] flex-1">
+              <span class="block text-sm font-semibold">Il preventivo è salito su {{ props.differenza.voci }} {{ props.differenza.voci === 1 ? 'voce' : 'voci' }} con le rate già emesse</span>
+              <span class="mt-1 block">Le rate emesse restano com'erano. Mancano {{ euroDelPiano(props.differenza.totale) }}: si chiedono con un piano sulle {{ props.differenza.rate_non_emesse }} {{ props.differenza.rate_non_emesse === 1 ? 'rata' : 'rate' }} di «{{ props.differenza.piano.nome }}» che non sono ancora emesse.</span>
+            </p>
+            <button type="button" class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800" data-azione="prepara-piano-differenza" @click="apriDifferenza">Prepara il piano della differenza</button>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
 
             <!-- ELENCO CONTI -->
@@ -633,7 +678,10 @@ const printRiparto = () => {
               <!-- Titolo e totali su righe separate: affiancati, con tre badge, il
                    titolo andava a capo e i numeri si accalcavano nel pannello stretto. -->
               <div class="p-4 border-b border-gray-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Elenco conti e sottoconti</h3>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Elenco conti e sottoconti</h3>
+                  <button v-if="props.riprendi" type="button" class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted" data-azione="riprendi-dalle-spese" @click="apriRiprendi">Riprendi dalle spese del {{ props.riprendi.anno_prima }}</button>
+                </div>
                 <div class="flex flex-wrap items-center gap-2 mt-3">
                   <span v-if="contiTecnici.length > 0"
                         class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow-sm">
@@ -739,6 +787,13 @@ const printRiparto = () => {
                 <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Dettagli voce selezionata</h3>
               </div>
               <div class="p-2">
+                <div v-if="contoSelezionato && rigaDaQuando" class="mb-3">
+                  <DaQuandoRiga
+                    :riga="rigaDaQuando"
+                    :url="route('admin.gestionale.esercizi.piani-conti.conti.usa-anche', { condominio: props.condominio.id, esercizio: props.esercizio.id, pianoConto: props.pianoConti.id, conto: contoSelezionato.id })"
+                    @fatto="leggiLaRiga"
+                  />
+                </div>
                 <DettaglioConto
                   :conto="contoSelezionato"
                   :condominio-id="props.condominio.id"
@@ -765,8 +820,12 @@ const printRiparto = () => {
       :piano-conto-id="props.pianoConti.id"
       :fornitori="props.fornitori"
       :importo-fermo="props.importoFermo ?? null"
+      :puo-creare-tabelle="hasPermission([Permission.EDIT_CONDOMINI])"
       @update:show="showModalNew = $event"
     />
+
+    <FinestraRiprendiDalleSpese v-model:open="showRiprendi" :dati="props.riprendiFinestra ?? null" />
+    <FinestraPianoDellaDifferenza v-model:open="showDifferenza" :dati="props.differenzaFinestra ?? null" :href="hrefDifferenza" />
 
     <ModalAssociaTabella
       :show="showModalAssociaTabella"
@@ -803,15 +862,7 @@ const printRiparto = () => {
       @cancel="annullaRimozioneTabella"
     />
 
-    <ConfirmDialog
-      :model-value="fraseDelTerminato !== null"
-      title="Cambia anche il conguaglio dell'esercizio terminato"
-      :description="fraseDelTerminato ?? ''"
-      confirm-text="Salva lo stesso"
-      variant="warning"
-      @update:model-value="(aperta: boolean) => { if (!aperta) fraseDelTerminato = null }"
-      @confirm="salvaLoStesso"
-    />
+    <DaQuandoValgonoDialog :finestra="daQuando.finestra.value" @scelta="daQuando.scegli" @annulla="daQuando.annulla" />
 
     <ConfirmDialog
       v-model:modelValue="showModalDelete"

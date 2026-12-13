@@ -54,6 +54,12 @@ class UpdateSaldoRequest extends FormRequest
                     return;
                 }
 
+                // 1.13.0-beta.3: la riga scritta dalla chiusura si toglie solo annullando l'approvazione.
+                if (($frase = $saldo->fraseDelRiporto()) !== null) {
+                    $validator->errors()->add('saldo', $frase);
+                    return;
+                }
+
                 // Decisione 1105: l'esercizio del saldo prima di tutto (approvato o bloccato non cambia; nel terminato, preso da un piano, dal piano).
                 if (($frase = $saldo->fraseDellEsercizio('modifica')) !== null) {
                     $validator->errors()->add('saldo', $frase);

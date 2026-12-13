@@ -19,6 +19,7 @@ use App\Models\Esercizio;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\ContoContabile;
 use App\Services\Gestionale\NotaSinteticaDelRendiconto;
+use App\Services\Gestionale\PerSapereDelConguaglio;
 use App\Services\Gestionale\SaldiDelleBanche;
 use App\Services\Gestionale\StatoPatrimonialePaginaService;
 use Illuminate\Support\Facades\DB;
@@ -138,7 +139,8 @@ function bocSiSommano(array $r): void
 /**
  * Le quattro viste dicono la stessa cifra, quella fatta a mano; le righe e le colonne si sommano; i quindici controlli tornano, salvo quelli detti. Per un
  * esercizio finito il controllo dei vincoli dei fondi (R8) è da leggere per costruzione: i vincoli dichiarati non hanno una data. Senza casse fondo e senza
- * vincoli dichiarati non c'è niente da confrontare, e torna (Coda 556).
+ * vincoli dichiarati non c'è niente da confrontare, e torna (Coda 556). Le righe «per sapere» ({@see PerSapereDelConguaglio}: i lavori in corso, le
+ * stagioni) non sono controlli: ci sono secondo il caso, e non tornano né non tornano. Si leggono a parte, in `per_sapere`.
  */
 function bocUnaCifra($test, array $s, Esercizio $e, Cassa $cassa, int $atteso, array $daLeggere = []): array
 {
@@ -149,11 +151,12 @@ function bocUnaCifra($test, array $s, Esercizio $e, Cassa $cassa, int $atteso, a
         ->toBe(['scheda' => $atteso, 'registro' => $atteso, 'situazione' => $atteso, 'controllo' => $cassa->tipo === 'banca' ? $atteso : null]);
     bocSiSommano($v['riepilogo']);
     bocComposta($v);
-    expect($v['controlli'])->toHaveCount(15);
-    $esiti = collect($v['controlli'])->reject(fn ($c) => $c['id'] === 'BC')->mapWithKeys(fn ($c) => [$c['id'] => $c['esito']])->all();
+    [$perSapere, $controlli] = collect($v['controlli'])->partition(fn ($c) => $c['esito'] === PerSapereDelConguaglio::ESITO);
+    expect($controlli)->toHaveCount(15);
+    $esiti = $controlli->reject(fn ($c) => $c['id'] === 'BC')->mapWithKeys(fn ($c) => [$c['id'] => $c['esito']])->all();
     expect(array_filter($esiti, fn ($x, $id) => $x !== ($daLeggere[$id] ?? 'quadra'), ARRAY_FILTER_USE_BOTH))->toBe([]);
 
-    return $v;
+    return $v + ['per_sapere' => $perSapere->pluck('id')->values()->all()];
 }
 
 /** «Come è composta», nel registro filtrato: i movimenti della cassa e le parti dei fondi si sommano al saldo, che è la cifra del registro. */
@@ -569,7 +572,9 @@ it('più gestioni sullo stesso conto: una spesa della gestione straordinaria esc
     bocDopo($this, $s['e']);
     // 5.219 − 150 = € 5.069,00.
     $v = bocUnaCifra($this, $s, $s['e'], $s['cassa'], 506900);
-    expect($v['conto']['uscite'])->toBe(372100 + 15000);
+    expect($v['conto']['uscite'])->toBe(372100 + 15000)
+        // La facciata non ha la fine e il rendiconto non è approvato: i controlli dicono «Lavori in corso» (Coda 1037), per sapere.
+        ->and($v['per_sapere'])->toBe(['PL-' . $straordinaria->id]);
     // La banca dice € 150,00 in più: l'acconto del 20/12 non ancora uscito. Le spese della banca no: c'è una spesa registrata subito nell'ultimo mese.
     bocTreVolte($this, $s, $s['e'], $s['cassa'], 506900, '2026-06-30', 719900, 15000, 'transito');
 });

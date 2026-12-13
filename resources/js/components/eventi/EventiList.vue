@@ -54,7 +54,8 @@ const getCondominioName = (evento: Evento) => {
 // Helper per intercettare le rate già pagate dal condòmino. Un credito puro già saldato (importo originale negativo) non ha un
 // pagamento registrato: la sua riga mostra la descrizione.
 const isRataPagata = (evento: Evento) => {
-    return evento.meta?.type === 'scadenza_rata_condomino' && evento.meta?.status === 'paid' && Number(evento.meta?.importo_originale ?? 0) >= 0;
+    return evento.meta?.type === 'scadenza_rata_condomino' && evento.meta?.status === 'paid' && Number(evento.meta?.importo_originale ?? 0) >= 0
+        && !evento.meta?.importo_riportato; // riportata nel nuovo esercizio: non è un pagamento, e lo dice la descrizione
 };
 
 const isRataRifiutata = (evento: Evento) => {

@@ -225,13 +225,94 @@ class FatturaPassivaService
             // pagina mandava € 0,00 (la parte comune delle righe «Fuori preventivo», che la pregressa non ha) e la fattura restava da ratificare per niente
             // (prova G6). Una pregressa tutta coperta dai saldi iniziali non ha niente da ratificare: la giustificazione rimasta nel modulo non si scrive.
             $overrideBudget = $data['dati_extra']['override_budget'] ?? null;
+            if (isset($overrideBudget['importo_sforo'])) {
+                $overrideBudget['importo_sforo'] = (int) $overrideBudget['importo_sforo']; // dal modulo arriva come testo
+            }
             if ($isPregresso && ! $isNotaCredito && ! empty($overrideBudget)) {
                 $eccedenzaDaRatificare = self::eccedenzaPregressaCents($data);
                 $overrideBudget = $eccedenzaDaRatificare > 0 ? array_merge($overrideBudget, ['importo_sforo' => $eccedenzaDaRatificare]) : null;
             }
 
+            // La parte comune della spesa urgente fuori preventivo (le righe «Fuori preventivo» senza unità): la cifra che l'assemblea ratifica quando la
+            // fattura è mista. L'imprevisto è urgente se la finestra dice «gestione corrente» (art. 1135 c.c.); con la delibera non c'è niente da ratificare.
+            $imprevistoUrgenteCents = 0;
+            if (! $isPregresso && ! $isNotaCredito && ($logLegale['origine_decisionale'] ?? null) === 'gestione_corrente') {
+                foreach ($righeProcessate as $rigaDellImprevisto) {
+                    if ($rigaDellImprevisto['is_sopravvenienza'] && empty($rigaDellImprevisto['immobile_id'])) {
+                        $imprevistoUrgenteCents += abs((int) $rigaDellImprevisto['importo_imponibile'] + (int) $rigaDellImprevisto['importo_iva']);
+                    }
+                }
+            }
+
+            // Coda 1014 (decisione 1264 (2)): lo sforo di una spesa ordinaria («si approva con il rendiconto») non chiede la ratifica dell'assemblea: la
+            // fattura resta `approvata` (si paga come ogni spesa ordinaria), non nascono i compiti della convocazione e della ratifica, la copertura è l'attesa
+            // del conguaglio e la motivazione è una nota facoltativa. La Request lo accetta solo su una fattura corrente.
+            $sforoOrdinario = ! empty($overrideBudget) && ($overrideBudget['strada'] ?? null) === FatturaPassiva::STRADA_RENDICONTO
+                && ! $isPregresso && ! $isNotaCredito;
+
+            // Decisione 1274 (1), rilievi M1 e B5 dello scettico: la fattura mista (la spesa urgente fuori preventivo più una parte oltre il preventivo di
+            // una voce ordinaria) la decide l'amministratore nella finestra dello sforo. Il server non si fida della pagina:
+            // - «solo rendiconto» (`strada = rendiconto` sull'intero sforo) con un imprevisto urgente nella fattura si RIFIUTA, invece di farlo diventare
+            //   urgente: la richiesta costruita a mano non dice quale parte sia urgente, e una motivazione dell'urgenza inventata qui sarebbe una
+            //   dichiarazione dell'amministratore che non ha fatto. La forma accettata è quella con la parte a parte;
+            // - la parte a parte (`parte_con_il_rendiconto`) vuole l'imprevisto urgente nella fattura: senza, la richiesta si rifiuta.
+            $parteConIlRendiconto = $overrideBudget['parte_con_il_rendiconto'] ?? null;
+            if ($sforoOrdinario && $imprevistoUrgenteCents > 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'dati_extra.override_budget.strada' => 'In questa fattura c\'è una spesa urgente fuori preventivo: la parte oltre il preventivo che si approva con il rendiconto si indica a parte, e la spesa urgente va comunque ratificata.',
+                ]);
+            }
+            if ($parteConIlRendiconto !== null && ($imprevistoUrgenteCents <= 0 || $sforoOrdinario || (int) ($parteConIlRendiconto['importo'] ?? 0) <= 0)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'dati_extra.override_budget.parte_con_il_rendiconto' => 'La parte che si approva con il rendiconto accompagna una spesa urgente fuori preventivo della stessa fattura: qui non c\'è, oppure la cifra è vuota.',
+                ]);
+            }
+
+            if ($parteConIlRendiconto !== null) {
+                // La fattura mista resta `sforo_motivato`: la cifra da ratificare è la sola spesa urgente (`importo_sforo`, che il server riscrive dalle righe,
+                // qualunque cifra mandi la pagina), con la sua motivazione e la sua strategia. La parte con il rendiconto ha la sua chiave.
+                // Rilievo M1 dello scettico delle correzioni: anche la cifra della parte con il rendiconto la calcola il server, dalle righe. Per ogni voce
+                // ordinaria della fattura conta la parte oltre il preventivo dell'esercizio, al massimo le righe della fattura sulla voce: una voce già
+                // oltre di € 50,00 per una bolletta di prima porta € 220,00 in questa fattura, non € 270,00. Con zero la richiesta si rifiuta.
+                $importoDellaParte = self::parteOltreIlPreventivoDelleVoci($righeProcessate, (int) $data['esercizio_id']);
+                if ($importoDellaParte <= 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'dati_extra.override_budget.parte_con_il_rendiconto' => 'Nessuna voce del preventivo di questa fattura va oltre il preventivo: non c\'è una parte da approvare con il rendiconto.',
+                    ]);
+                }
+                unset($overrideBudget['strada']);
+                // Rilievo M3 dello scettico delle correzioni: strategia, fondo e motivazione sono quelli della finestra «Fuori preventivo» (i dati che il
+                // server legge già per la copertura dal fondo), non quelli che manda la pagina nell'override: una richiesta a mano non li porta in due
+                // posti diversi.
+                if (! empty($logLegale['strategia_rientro'])) {
+                    $overrideBudget['strategia_rientro'] = $logLegale['strategia_rientro'];
+                    $overrideBudget['fondo_patrimoniale_id'] = $logLegale['strategia_rientro'] === 'fondo_riserva' ? ($logLegale['fondo_patrimoniale_id'] ?? null) : null;
+                }
+                $motivazioneDellaFinestra = trim((string) ($logLegale['motivazione_sforo'] ?? $logLegale['motivazione_urgenza'] ?? ''));
+                if ($motivazioneDellaFinestra !== '') {
+                    $overrideBudget['motivazione'] = $motivazioneDellaFinestra;
+                }
+                $overrideBudget['importo_sforo'] = $imprevistoUrgenteCents;
+                $overrideBudget['parte_con_il_rendiconto'] = [
+                    'importo' => $importoDellaParte,
+                    'nota' => trim((string) ($parteConIlRendiconto['nota'] ?? '')),
+                    'budget_residuo_al_momento' => (int) ($parteConIlRendiconto['budget_residuo_al_momento'] ?? -$importoDellaParte),
+                ];
+            } elseif ($sforoOrdinario) {
+                $overrideBudget = array_merge($overrideBudget, [
+                    'strada' => FatturaPassiva::STRADA_RENDICONTO,
+                    'strategia_rientro' => 'conguaglio_fine_anno',
+                    'fondo_patrimoniale_id' => null,
+                    'motivazione' => trim((string) ($overrideBudget['motivazione'] ?? '')),
+                ]);
+            } elseif (! empty($overrideBudget)) {
+                // La strada dei lavori urgenti (art. 1135 c.c.) è l'unica che chiede la ratifica; la chiave `strada` non si scrive su una fattura che non
+                // è ordinaria.
+                unset($overrideBudget['strada']);
+            }
+
             $statoApprovazione = $data['stato_approvazione'] ?? 'approvata';
-            if (! empty($overrideBudget)) {
+            if (! empty($overrideBudget) && ! $sforoOrdinario) {
                 $statoApprovazione = 'sforo_motivato';
             }
 
@@ -439,7 +520,9 @@ class FatturaPassivaService
                     'fondo_id' => $overrideData['fondo_patrimoniale_id'],
                     'nota_amministratore' => 'Copertura sforo budget (Art. 1135 c.c.): '.($overrideData['motivazione'] ?? ''),
                 ]);
-            } elseif ($overrideData && ($overrideData['strategia_rientro'] ?? '') === 'rata_integrativa') {
+            } elseif ($overrideData && empty($overrideData['parte_con_il_rendiconto']) && ($overrideData['strategia_rientro'] ?? '') === 'rata_integrativa') {
+                // (Con la parte con il rendiconto la strategia dello sforo è quella della spesa urgente, che ha la sua copertura: alzare qui le voci
+                // ordinarie con il già versato sarebbe una scelta che l'amministratore non ha fatto, decisione 1274 (1).)
                 // Per ogni voce coinvolta in questa fattura (non pregressa) che ha
                 // già-versato registrato, portiamo `conto->importo` al costo reale
                 // adesso — lo stesso passo che CalcoloQuoteService::
@@ -1225,6 +1308,11 @@ class FatturaPassivaService
 
         if ($fattura->stato_approvazione === 'sforo_motivato') {
             return $viaStorno('La fattura ha uno sforo in attesa di ratifica assembleare');
+        }
+
+        // Coda 1014: lo sforo ordinario si approva con il rendiconto, ma i suoi importi sono fotografati come quelli dell'urgente: stessa strada.
+        if ($fattura->eSforoOrdinario()) {
+            return $viaStorno('La fattura è registrata oltre il preventivo, da approvare con il rendiconto', 'usa lo storno e registrala di nuovo.');
         }
 
         // Le strategie conguaglio/rata integrativa non creano coperture, quindi il
@@ -2078,6 +2166,38 @@ class FatturaPassivaService
         }
 
         return $nuovoConto->id;
+    }
+
+    /**
+     * Rilievo M1 dello scettico delle correzioni (1.13.0-beta.3): la parte della fattura mista che si approva con il rendiconto, calcolata dalle righe.
+     * Per ogni voce ordinaria (una riga di spesa comune, non «Fuori preventivo», non su un'unità) vale min(le righe della fattura sulla voce; quanto lo
+     * speso dell'esercizio con questa fattura supera il preventivo della voce nell'esercizio, mai meno di zero). Le righe sono quelle lorde.
+     *
+     * @param  array<int, array<string, mixed>>  $righeProcessate  le righe come le scrive la registrazione (centesimi)
+     */
+    public static function parteOltreIlPreventivoDelleVoci(array $righeProcessate, int $esercizioId): int
+    {
+        $righePerVoce = [];
+        foreach ($righeProcessate as $riga) {
+            if (empty($riga['is_sopravvenienza']) && empty($riga['immobile_id']) && ! empty($riga['conto_id'])) {
+                $righePerVoce[(int) $riga['conto_id']] = ($righePerVoce[(int) $riga['conto_id']] ?? 0) + (int) $riga['importo_imponibile'] + (int) $riga['importo_iva'];
+            }
+        }
+        $esercizio = $righePerVoce === [] ? null : \App\Models\Esercizio::find($esercizioId);
+        if ($esercizio === null) {
+            return 0;
+        }
+        $vociIds = array_keys($righePerVoce);
+        $speso = app(SpesaPerVoceService::class)->perEsercizio($esercizio, $vociIds);
+        $importi = ImportoDellaVoce::delleVoci(Conto::whereIn('id', $vociIds)->get(['id', 'importo']), $esercizio);
+
+        $parte = 0;
+        foreach ($righePerVoce as $voceId => $righe) {
+            $oltre = (int) ($speso[$voceId] ?? 0) + $righe - (int) ($importi[$voceId] ?? 0);
+            $parte += min(max(0, $righe), max(0, $oltre));
+        }
+
+        return $parte;
     }
 
     /**

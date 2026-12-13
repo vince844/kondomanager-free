@@ -31,9 +31,10 @@ class RendicontoVersione extends Model
      * La forma delle cifre. Sale quando cambia l'elenco delle chiavi: le cifre di una versione si leggono con le chiavi della sua forma. L'elenco
      * è scritto in `tests/Feature/Gestionale/RendicontoVersioniTest.php`. La forma 3 aggiunge alla 1 l'impronta del giornale (`giornale`: il contenuto
      * di ogni registrazione senza gli id, e i saldi prima dell'esercizio), con cui il confronto dopo l'approvazione dice se una registrazione è cambiata.
-     * Una versione di una forma prima si confronta con le cifre che ha ({@see \App\Services\Gestionale\VersioniDelRendiconto::differenze()}).
+     * La forma 4 aggiunge a ogni gestione del conguaglio `stagione` e `anni` (la stagione nel rendiconto) e scrive l'elenco delle chiavi di `in_corso` e di
+     * `opera_finita`. Una versione di una forma prima si confronta con le cifre che ha ({@see \App\Services\Gestionale\VersioniDelRendiconto::differenze()}).
      */
-    public const FORMA = 3;
+    public const FORMA = 4;
 
     public const PRESENTATA = 'presentata';
 
@@ -41,13 +42,18 @@ class RendicontoVersione extends Model
 
     public const SOSTITUITA = 'sostituita';
 
+    /** «Annulla l'approvazione» dell'esercizio (decisione 1265): la versione resta con il suo PDF e la sua delibera, e non conta più come approvata. */
+    public const ANNULLATA = 'annullata';
+
     /** Le colonne che una lista legge: tutte tranne le cifre e la nota. */
     public const COLONNE_DELLA_LISTA = ['id', 'condominio_id', 'esercizio_id', 'numero', 'stato', 'forma', 'calcolato_il', 'data_delibera', 'numero_verbale',
-        'riparto_approvato', 'nota_approvazione', 'pdf', 'verbale_documento_id', 'creata_da', 'approvata_da', 'approvata_il', 'created_at', 'updated_at'];
+        'riparto_approvato', 'data_delibera_riparto', 'numero_verbale_riparto', 'nota_approvazione', 'pdf', 'verbale_documento_id', 'creata_da', 'approvata_da', 'approvata_il',
+        'annullata_da', 'annullata_il', 'motivo_annullamento', 'nota_annullamento', 'created_at', 'updated_at'];
 
     protected $fillable = [
         'condominio_id', 'esercizio_id', 'numero', 'stato', 'forma', 'cifre', 'nota', 'calcolato_il', 'data_delibera', 'numero_verbale', 'riparto_approvato',
-        'nota_approvazione', 'pdf', 'verbale_documento_id', 'creata_da', 'approvata_da', 'approvata_il',
+        'data_delibera_riparto', 'numero_verbale_riparto', 'nota_approvazione', 'pdf', 'verbale_documento_id', 'creata_da', 'approvata_da', 'approvata_il',
+        'annullata_da', 'annullata_il', 'motivo_annullamento', 'nota_annullamento',
     ];
 
     protected $casts = [
@@ -59,6 +65,8 @@ class RendicontoVersione extends Model
         'calcolato_il' => 'datetime',
         'data_delibera' => 'date',
         'approvata_il' => 'datetime',
+        'annullata_il' => 'datetime',
+        'data_delibera_riparto' => 'date',
         'riparto_approvato' => 'boolean',
     ];
 

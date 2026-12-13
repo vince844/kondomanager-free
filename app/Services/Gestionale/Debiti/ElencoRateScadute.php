@@ -11,6 +11,7 @@ use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\Immobile;
 use App\Services\Gestionale\Accessori\DebitoEreditato;
+use App\Services\Gestionale\AccontiDellePersone;
 use App\Services\Gestionale\Lettere\RegistroLettere;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -414,7 +415,21 @@ final class ElencoRateScadute
             ->selectRaw('SUM(s.saldo_iniziale) as netto')->get();
         // Decisione 493 (12): la parte dei saldi degli eredi che l'elenco mostra già come «ereditato», sullo scaduto: contata una volta sola, nel suo gruppo.
         $mostrati = $this->debitoEreditato()->perLaLettura((int) $condominio->id, $alla, $gestioneId)['saldi_mostrati_per'] ?? [];
-        $saldi = (int) $perChi->sum(fn ($r) => max(0, (int) $r->netto - (int) ($mostrati[(int) $r->anagrafica_id . '|' . (int) $r->gestione_id . '|' . (int) $r->immobile_id] ?? 0)));
+        // Decisione 1311 (Coda 1042): l'acconto che la persona ha già versato in quella gestione si scala dal suo debito nei saldi: il sollecito non chiede due volte
+        // ciò che ha pagato. Non oltre il debito, e una volta per persona e gestione (con due unità, dal debito complessivo).
+        $acconti = app(AccontiDellePersone::class)->saldi((int) $condominio->id, $perChi->pluck('anagrafica_id')->filter()->unique()->values()->all() ?: [0], $gestioneId);
+        $perCoppia = [];
+        foreach ($perChi as $r) {
+            $coppia = (int) $r->anagrafica_id . '|' . (int) $r->gestione_id;
+            $perCoppia[$coppia] = ($perCoppia[$coppia] ?? 0) + max(0, (int) $r->netto - (int) ($mostrati[(int) $r->anagrafica_id . '|' . (int) $r->gestione_id . '|' . (int) $r->immobile_id] ?? 0));
+        }
+        $saldi = 0;
+        foreach ($perCoppia as $coppia => $debito) {
+            [$persona, $gestione] = array_map('intval', explode('|', $coppia));
+            // Non conta la parte versata «per l'esercizio dopo» (1352 (2)): è dell'anno dopo e non salda il debito di questo.
+            $coperto = max(0, (int) ($acconti[$persona][$gestione]['saldo'] ?? 0) - (int) ($acconti[$persona][$gestione]['anno_dopo'] ?? 0));
+            $saldi += max(0, $debito - $coperto);
+        }
 
         return [
             'persone' => $quote->pluck('anagrafica_id')->unique()->count(),

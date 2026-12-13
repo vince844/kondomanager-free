@@ -283,7 +283,6 @@ return [
     // Stringhe comuni a tutte le notifiche
     'common' => [
         'regards'             => 'Cumprimentos',
-        'copyright'           => 'Todos os direitos reservados.',
         'trouble_with_button' => 'Se tiver problemas ao clicar no botão ":actionText", copie e cole o URL seguinte no seu navegador:',
         'no_reply'            => 'Por favor, não responda a este email.',
         'auto_generated'      => 'Este é um email gerado automaticamente.',

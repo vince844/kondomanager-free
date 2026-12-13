@@ -42,7 +42,8 @@ final class ConfrontoDelRendiconto
      * cassa, la voce, il verso, l'importo, l'unità, la persona, la rata, in un ordine che non dipende dagli id); `prima`, i saldi per conto delle
      * registrazioni con la data prima dell'esercizio e i saldi di apertura delle casse non ancora a giornale; `impronta`, tutto insieme. `per_scrittura` è un
      * elenco di «id:impronta:protocollo» (il protocollo in breve), per dire quali registrazioni sono nuove, cambiate o tolte: un elenco, e non una mappa
-     * per id, così le chiavi della forma delle cifre non dipendono dai dati ({@see mappa()} lo rilegge). Le registrazioni eliminate non ci sono.
+     * per id, così le chiavi della forma delle cifre non dipendono dai dati ({@see mappa()} lo rilegge). Le registrazioni eliminate non ci sono, e nemmeno le
+     * scritture della chiusura di questo esercizio: le scrive «Approva», dopo il voto, e il rendiconto votato non è cambiato.
      *
      * @return array{scritture:int, impronta:string, prima:string, per_scrittura:list<string>}
      */
@@ -54,6 +55,7 @@ final class ConfrontoDelRendiconto
             ->where('sc.condominio_id', $esercizio->condominio_id)->whereNull('sc.deleted_at')
             // `< giorno dopo`: su MySQL `data_competenza` è DATE, su SQLite può avere l'ora.
             ->where(fn ($q) => $q->where('sc.esercizio_id', $esercizio->id)->orWhere(fn ($q) => $q->where('sc.data_competenza', '>=', $dal)->where('sc.data_competenza', '<', $dopo)))
+            ->tap(fn ($q) => Esercizi\ScrittureDiChiusura::senzaQuelleDi($q, (int) $esercizio->id))
             ->orderBy('sc.id')->orderBy('rs.id')
             ->select(['sc.id as s', 'sc.esercizio_id as e', 'sc.data_competenza as d', 'sc.stato as st', 'sc.tipo_movimento as t', 'sc.numero_protocollo as p',
                 'rs.conto_contabile_id as c', 'rs.cassa_id as ca', 'rs.voce_spesa_id as v', 'rs.tipo_riga as tr', 'rs.importo as i', 'rs.immobile_id as im',
@@ -215,20 +217,25 @@ final class ConfrontoDelRendiconto
     {
         $oggi ??= $this->cifreDiOggi($condominio, $esercizio, $letto);
         $prima = (array) $versione->cifre;
-        $frasi = VersioniDelRendiconto::differenze($prima, $oggi);
+        ['frasi' => $frasi, 'voci' => $voci] = VersioniDelRendiconto::differenzeConVoci($prima, $oggi);
         $approvata = $versione->stato !== RendicontoVersione::PRESENTATA && $versione->data_delibera !== null;
         $giorno = $approvata ? $versione->data_delibera->format('d/m/Y') : VersioniDelRendiconto::emessaIl($versione)->format('d/m/Y');
         $persone = self::personeCambiate($prima, $oggi);
+        $cosa = self::cosaDelGiornale($prima, $oggi);
 
         return [
             'versione_id' => (int) $versione->id, 'numero' => (int) $versione->numero, 'stato' => $versione->stato, 'giorno' => $giorno, 'cambiato' => $frasi !== [],
-            'frasi' => $frasi,
+            'frasi' => $frasi, 'voci' => $voci,
             'frase' => $frasi === [] ? null : ($approvata
                 ? 'Dopo l\'approvazione del '.$giorno.' sono cambiati i conti dell\'esercizio: '.implode('; ', $frasi).'. Il rendiconto approvato resta quello del PDF.'
                 : 'Dal '.$giorno.', il giorno della versione '.$versione->numero.', sono cambiati i conti dell\'esercizio: '.implode('; ', $frasi).'.'),
-            'scritture' => self::scrittureCambiate($prima, $oggi),
+            'scritture' => self::scrittureCambiate($prima, $oggi, $cosa),
+            'scritture_quante' => array_merge(['nuova' => 0, 'cambiata' => 0, 'tolta' => 0], array_count_values($cosa)),
             'persone' => array_slice($persone, 0, self::RIGHE_ELENCO),
             'persone_cambiate' => count($persone),
+            // Le persone, non le righe: una persona con due unità, o su due gestioni, ha due righe e conta una volta. «È cambiato per 3 persone su 3.»
+            'persone_diverse' => count(array_unique(array_column($persone, 'anagrafica_id'))),
+            'persone_su' => collect([...($prima['conguaglio']['righe'] ?? []), ...($oggi['conguaglio']['righe'] ?? [])])->pluck('anagrafica_id')->filter()->unique()->count(),
         ];
     }
 
@@ -305,7 +312,7 @@ final class ConfrontoDelRendiconto
                 continue;
             }
             $r = $o ?? $p;
-            $elenco[] = ['nome' => (string) ($r['nome'] ?? ''), 'unita' => $r['unita'] ?? null, 'gestione' => (string) ($gestioni[$r['gestione_id']] ?? ''),
+            $elenco[] = ['anagrafica_id' => (int) ($r['anagrafica_id'] ?? 0), 'nome' => (string) ($r['nome'] ?? ''), 'unita' => $r['unita'] ?? null, 'gestione' => (string) ($gestioni[$r['gestione_id']] ?? ''),
                 'prima' => $p === null ? null : $p['conguaglio'], 'oggi' => $o === null ? null : $o['conguaglio'],
                 'saldo_prima' => isset($p['saldo']) ? (int) $p['saldo'] : null, 'saldo_oggi' => isset($o['saldo']) ? (int) $o['saldo'] : null];
         }
@@ -315,23 +322,54 @@ final class ConfrontoDelRendiconto
     }
 
     /**
-     * Le registrazioni nuove, cambiate o tolte dal giorno della versione, dalle impronte del giornale ({@see differenzeDelGiornale()}); le prime
-     * {@see RIGHE_ELENCO}, con la data, il protocollo, la causale e che cosa è successo. Vuoto se la versione non ha l'impronta del giornale di oggi.
+     * Che cosa è successo a ogni registrazione dal giorno della versione, dalle impronte del giornale ({@see differenzeDelGiornale()}): tutte, non solo le prime.
+     * Vuoto se la versione non ha l'impronta del giornale di oggi.
      *
-     * @return list<array{scrittura_id:int, cosa:string, data:?string, protocollo:?string, causale:?string}>
+     * @return array<int,string> registrazione => «nuova», «cambiata», «tolta»
      */
-    public static function scrittureCambiate(array $prima, array $oggi): array
+    public static function cosaDelGiornale(array $prima, array $oggi): array
     {
         if ((int) ($prima['forma'] ?? 1) < 3 || ! isset($prima['giornale']['per_scrittura'], $oggi['giornale']['per_scrittura'])) {
             return [];
         }
-        $cosa = array_slice(self::differenzeDelGiornale(self::mappa((array) $prima['giornale']['per_scrittura']), self::mappa((array) $oggi['giornale']['per_scrittura'])),
-            0, self::RIGHE_ELENCO, true);
+
+        return self::differenzeDelGiornale(self::mappa((array) $prima['giornale']['per_scrittura']), self::mappa((array) $oggi['giornale']['per_scrittura']));
+    }
+
+    /**
+     * Le registrazioni nuove, cambiate o tolte dal giorno della versione ({@see cosaDelGiornale()}); le prime {@see RIGHE_ELENCO}, con la data, il protocollo,
+     * la causale, l'importo, che cosa è successo e il giorno in cui è successo (`quando`, dall'ora della registrazione: creata, cambiata o tolta). Il cassetto è
+     * `dopo:{cosa}:{id}`, quello che apre il documento da cui la registrazione nasce; una registrazione cancellata del tutto non ce l'ha.
+     *
+     * @param  array<int,string>|null  $cosa  {@see cosaDelGiornale()}, se già letto
+     * @return list<array{scrittura_id:int, cosa:string, data:?string, protocollo:?string, causale:?string, importo:?int, quando:?string, cancellata:bool, cassetto:?string}>
+     */
+    public static function scrittureCambiate(array $prima, array $oggi, ?array $cosa = null): array
+    {
+        $cosa = array_slice($cosa ?? self::cosaDelGiornale($prima, $oggi), 0, self::RIGHE_ELENCO, true);
+        if ($cosa === []) {
+            return [];
+        }
         // Una registrazione tolta può essere cancellata del tutto (la modifica di una fattura la riscrive): si legge anche fra le eliminate, se c'è.
-        $dati = DB::table('scritture_contabili')->whereIn('id', array_keys($cosa))->get(['id', 'data_competenza', 'numero_protocollo', 'causale'])->keyBy('id');
+        $dati = DB::table('scritture_contabili')->whereIn('id', array_keys($cosa))
+            ->get(['id', 'data_competenza', 'numero_protocollo', 'causale', 'created_at', 'updated_at', 'deleted_at'])->keyBy('id');
+        // Il giorno del cambiamento, nel fuso dell'utente: la nuova da quando è nata, la cambiata dall'ultima modifica, la tolta da quando è stata tolta.
+        $quando = function (int $id, string $c) use ($dati): ?string {
+            $s = $dati[$id] ?? null;
+            $ora = $s === null ? null : match ($c) { 'nuova' => $s->created_at, 'tolta' => $s->deleted_at ?? $s->updated_at, default => $s->updated_at };
+
+            return $ora === null ? null : DateHelper::istanteUtente(\Carbon\CarbonImmutable::parse((string) $ora, 'UTC'), 'Y-m-d');
+        };
+
+        // L'importo di una registrazione è la somma delle sue righe in dare (quella in avere è uguale); senza righe, `null`.
+        $importi = DB::table('righe_scritture')->whereIn('scrittura_id', array_keys($cosa))->where('tipo_riga', 'dare')->groupBy('scrittura_id')
+            ->selectRaw('scrittura_id, SUM(importo) as importo')->pluck('importo', 'scrittura_id');
 
         return array_values(array_map(fn (int $id, string $c) => ['scrittura_id' => $id, 'cosa' => $c,
             'data' => isset($dati[$id]) ? substr((string) $dati[$id]->data_competenza, 0, 10) : null,
-            'protocollo' => $dati[$id]->numero_protocollo ?? null, 'causale' => $dati[$id]->causale ?? null], array_keys($cosa), $cosa));
+            'protocollo' => $dati[$id]->numero_protocollo ?? null, 'causale' => $dati[$id]->causale ?? null,
+            'importo' => isset($importi[$id]) ? (int) $importi[$id] : null, 'quando' => $quando($id, $c),
+            // Cancellata del tutto (eliminare una fattura, un'emissione o un addebito la toglie per sempre): non resta che cosa era, e non si apre.
+            'cancellata' => ! isset($dati[$id]), 'cassetto' => isset($dati[$id]) ? 'dopo:'.$c.':'.$id : null], array_keys($cosa), $cosa));
     }
 }

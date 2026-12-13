@@ -241,6 +241,10 @@ class GestioneController extends Controller
             'condominio' => $condominio,
             'esercizio'  => $esercizio,
             'gestione'   => new GestioneResource($gestione),
+            // Coda 1038: la fine di un'opera che un rendiconto approvato ha già conguagliato, o detto in corso.
+            'fine_dell_opera' => \App\Services\Riparto\DateDellOpera::perLaPagina($gestione),
+            // Coda 1037 (decisione 1348 (2)): la fine di una straordinaria non è un campo, ma lo stato dei lavori con «Chiudi i lavori» o «Riapri i lavori».
+            'lavori' => \App\Services\Riparto\LavoriDellOpera::stato($gestione),
         ]);
     }
 
@@ -257,6 +261,17 @@ class GestioneController extends Controller
             DB::beginTransaction();
             
             $data = $request->validated();
+            // Coda 1037: la fine di una straordinaria che resta tale non arriva dal modulo (`UpdateGestioneRequest`): vale quella che c'è.
+            $fine = array_key_exists('data_fine', $data) ? $data['data_fine'] : $gestione->data_fine?->toDateString();
+
+            // Coda 984 (A7): le date di una stagione con spese o rate emesse non si spostano lasciandole fuori; si crea la gestione della nuova stagione.
+            // Coda 1038: la fine di un'opera non cambia ciò che un rendiconto approvato ne ha detto, e il tipo della gestione nemmeno.
+            if ($rifiuto = \App\Services\Riparto\DateDellOpera::rifiuto($gestione, $fine, $data['tipo'] ?? null)
+                ?? \App\Services\Riparto\DateDellaStagione::rifiuto($gestione, $data['data_inizio'] ?? null, $fine)) {
+                DB::rollBack();
+
+                return back()->with($this->flashError($rifiuto));
+            }
 
             // ⚠️ **L'esercizio è quello della pagina** (1.12.0-beta.14). Qui si cercava «l'esercizio aperto» per conto proprio, il primo che il
             // database restituisce: con due esercizi aperti (decisione 707 (4)) la gestione modificata dalla pagina del 2026 finiva legata anche
@@ -266,7 +281,13 @@ class GestioneController extends Controller
             // un'ordinaria ripartivano da zero (1148 con la 1161). Le rotte cercano la gestione dentro l'esercizio della pagina, quindi qui
             // un aggancio nuovo non arriva più: lo fa `aggancio()`.
 
+            // Una gestione che diventa una stagione quando il suo primo anno è già approvato resta conguagliata anno per anno: quell'anno il conguaglio l'ha fatto.
+            $restaPerAnno = \App\Services\Riparto\DateDellaStagione::restaPerAnno($gestione, $data['data_inizio'] ?? null, $fine);
+            $millesimiPrima = \App\Services\Gestionale\DeliberaDellOpera::millesimi($gestione);
             $gestione->update($data);
+            if ($restaPerAnno) {
+                $gestione->forceFill(['stagione_per_anno' => true])->save();
+            }
 
             // Associa/aggiorna la gestione all’esercizio, con il periodo della gestione dentro l'esercizio
             RegistroModifiche::legame($gestione, 'esercizi', 'Esercizi', fn () => $esercizio->gestioni()->syncWithoutDetaching([
@@ -276,6 +297,8 @@ class GestioneController extends Controller
             // 1.13.0-beta.2 (decisione 1161): la gestione agganciata all'in corso dopo il clic dell'apertura ferma le sue voci nella fotografia
             // dell'anno prima, adesso, prima che un importo dell'in corso possa cambiare; dentro la stessa transazione dell'aggancio.
             FotografiaDellAggancio::dopoLAggancio($gestione);
+            // Coda 1039: la fine decide anche l'anno dei millesimi di un'opera ratificata dopo, e chi sposta la data lo deve sapere.
+            $millesimiCambiati = \App\Services\Gestionale\DeliberaDellOpera::fraseDelCambio($gestione->fresh(), $millesimiPrima);
 
             DB::commit();
 
@@ -299,7 +322,9 @@ class GestioneController extends Controller
         return to_route('admin.gestionale.esercizi.gestioni.index', [
             'condominio'  => $condominio->id,
             'esercizio'   => $esercizio->id,
-        ])->with($this->flashSuccess(__('gestionale.success_update_gestione')));
+        ])->with($this->flashSuccess(__('gestionale.success_update_gestione') . ($restaPerAnno
+            ? ' Il primo anno è già approvato con il suo conguaglio: questa gestione resta conguagliata anno per anno.' : '')
+            . ($millesimiCambiati === null ? '' : ' ' . $millesimiCambiati)));
 
     }
 
@@ -434,7 +459,7 @@ class GestioneController extends Controller
     public function aggancio(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
     {
         // Le rotte annidate cercano già il figlio dentro il padre; la guardia nel controller resta, come chiede `RotteAnnidateSenzaGuardiaTest`.
-        abort_unless($esercizio->condominio_id === $condominio->id && $gestione->condominio_id === $condominio->id, 404);
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $gestione->condominio_id === (int) $condominio->id, 404);
 
         $qui = to_route('admin.gestionale.esercizi.gestioni.index', ['condominio' => $condominio->id, 'esercizio' => $esercizio->id]);
         $inCorso = $this->inCorsoDopo($condominio, $esercizio);
@@ -464,6 +489,77 @@ class GestioneController extends Controller
                 . ($senzaPeriodo ? '. Il' : ': il') . ' suo piano rate del ' . self::anni($inCorso) . ' si crea da «Piani rate».'
                 . ($fermate > 0 ? ' Nel ' . self::anni($esercizio) . ' le sue voci restano con gli importi di oggi.' : '')
                 . AggancioDellaGestione::fraseDelleTecniche($tecniche, $inCorso)));
+    }
+
+    /**
+     * Le finestre «Chiudi i lavori» e «Riapri i lavori» (Coda 1037, decisioni 1298 e 1348): che cosa dicono prima del clic. Per chiudere, con il giorno
+     * scritto (`?giorno=aaaa-mm-gg`): il rifiuto, o il rendiconto in cui va il conguaglio, le sue cifre e gli avvisi che non fermano. Per riaprire
+     * (`?riapri=1`): il rifiuto, o il conguaglio che non si propone più.
+     */
+    public function lavori(\Illuminate\Http\Request $request, Condominio $condominio, Esercizio $esercizio, Gestione $gestione): \Illuminate\Http\JsonResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $gestione->condominio_id === (int) $condominio->id, 404);
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return response()->json(['rifiuto' => $rifiuto . '.']);
+        }
+
+        return response()->json($request->boolean('riapri') ? \App\Services\Riparto\LavoriDellOpera::anteprimaDellaRiapertura($gestione)
+            : \App\Services\Riparto\LavoriDellOpera::anteprimaDellaChiusura($gestione, $request->string('giorno')->toString() ?: null));
+    }
+
+    /** «Chiudi i lavori»: il giorno in cui sono finiti diventa la fine della gestione, e il conguaglio si propone nel rendiconto dell'anno che lo contiene. */
+    public function chiudiILavori(\Illuminate\Http\Request $request, Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $gestione->condominio_id === (int) $condominio->id, 404);
+        $giorno = (string) $request->validate(['data_fine' => ['required', 'date_format:Y-m-d']], ['data_fine.required' => 'Scrivi il giorno in cui sono finiti i lavori.'])['data_fine'];
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto . '.'));
+        }
+        if ($rifiuto = \App\Services\Riparto\LavoriDellOpera::rifiutoDellaChiusura($gestione, $giorno)) {
+            return back()->with($this->flashError($rifiuto));
+        }
+        $rendiconto = \App\Services\Riparto\LavoriDellOpera::anteprimaDellaChiusura($gestione, $giorno)['rendiconto'] ?? null;
+        // Coda 1039: la fine decide anche l'anno dei millesimi di un'opera ratificata dopo, e chi la scrive lo deve sapere.
+        $millesimiPrima = \App\Services\Gestionale\DeliberaDellOpera::millesimi($gestione);
+        try {
+            RegistroModifiche::durante(Gesto::sulModello($gestione)->azione('modificata')->riepilogo('Lavori di «' . $gestione->nome . '» chiusi, finiti il '
+                . implode('/', array_reverse(explode('-', $giorno)))), fn () => \App\Services\Riparto\LavoriDellOpera::chiudi($gestione, $giorno));
+        } catch (\Throwable $e) {
+            Log::error('Error closing the works of a gestione', ['condominio_id' => $condominio->id, 'gestione_id' => $gestione->id, 'exception' => $e]);
+
+            return back()->with($this->flashError(__('gestionale.error_update_gestione')));
+        }
+
+        $cambio = \App\Services\Gestionale\DeliberaDellOpera::fraseDelCambio($gestione->fresh(), $millesimiPrima);
+
+        return back()->with($this->flashSuccess('I lavori di «' . $gestione->nome . '» sono chiusi, finiti il ' . $gestione->fresh()->data_fine->format('d/m/Y')
+            . ($rendiconto === null ? '.' : ': il conguaglio si propone nel rendiconto ' . $rendiconto . '.') . ($cambio === null ? '' : ' ' . $cambio)));
+    }
+
+    /** «Riapri i lavori»: la fine si toglie, e il conguaglio non si propone più finché non si chiudono di nuovo. */
+    public function riapriILavori(Condominio $condominio, Esercizio $esercizio, Gestione $gestione): RedirectResponse
+    {
+        abort_unless((int) $esercizio->condominio_id === (int) $condominio->id && (int) $gestione->condominio_id === (int) $condominio->id, 404);
+        if ($rifiuto = self::esercizioFermo($esercizio)) {
+            return back()->with($this->flashError($rifiuto . '.'));
+        }
+        if ($rifiuto = \App\Services\Riparto\LavoriDellOpera::rifiutoDellaRiapertura($gestione)) {
+            return back()->with($this->flashError($rifiuto));
+        }
+        $millesimiPrima = \App\Services\Gestionale\DeliberaDellOpera::millesimi($gestione);
+        try {
+            RegistroModifiche::durante(Gesto::sulModello($gestione)->azione('modificata')->riepilogo('Lavori di «' . $gestione->nome . '» riaperti'),
+                fn () => \App\Services\Riparto\LavoriDellOpera::riapri($gestione));
+        } catch (\Throwable $e) {
+            Log::error('Error reopening the works of a gestione', ['condominio_id' => $condominio->id, 'gestione_id' => $gestione->id, 'exception' => $e]);
+
+            return back()->with($this->flashError(__('gestionale.error_update_gestione')));
+        }
+
+        $cambio = \App\Services\Gestionale\DeliberaDellOpera::fraseDelCambio($gestione->fresh(), $millesimiPrima);
+
+        return back()->with($this->flashSuccess('I lavori di «' . $gestione->nome . '» sono di nuovo in corso: il conguaglio si propone quando li chiudi.'
+            . ($cambio === null ? '' : ' ' . $cambio)));
     }
 
     /**

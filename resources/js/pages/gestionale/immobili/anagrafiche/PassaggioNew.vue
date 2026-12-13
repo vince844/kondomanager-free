@@ -48,6 +48,7 @@ import SpeseAssegnatePassaggio from '@/components/gestionale/immobili/SpeseAsseg
 import AccessoriSegnalatiDelDefunto from '@/components/gestionale/immobili/AccessoriSegnalatiDelDefunto.vue';
 import AccordoDelDefunto from '@/components/gestionale/immobili/AccordoDelDefunto.vue';
 import InteressiDelDefunto from '@/components/gestionale/immobili/InteressiDelDefunto.vue';
+import GiorniDellAnnoChiuso from '@/components/gestionale/immobili/GiorniDellAnnoChiuso.vue';
 import SpeseDopoIlDecesso from '@/components/gestionale/immobili/SpeseDopoIlDecesso.vue';
 import InteressiDegliEredi from '@/components/gestionale/immobili/InteressiDegliEredi.vue';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
@@ -73,7 +74,7 @@ import type { BreadcrumbItem } from '@/types';
 import type { Building } from '@/types/buildings';
 import type { Immobile } from '@/types/gestionale/immobili';
 import { eAnteprimaGruppo, erroreRuoliDiversi, sommaQuoteCentesimi, sommaQuoteComeStringa } from '@/types/gestionale/passaggi';
-import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaInteressiDelDefunto, SceltaSpesaDelModulo, SceltaSpeseDopoIlDecesso, SpesaAssegnata, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
+import type { AnteprimaGruppoDati, AnteprimaPassaggioDati, AnteprimaRisposta, PersonaDelCondominio, PertinenzaCollegata, SceltaAccordoDelDefunto, SceltaGiorniDellAnnoChiuso, SceltaInteressiDelDefunto, SceltaSpesaDelModulo, SceltaSpeseDopoIlDecesso, SpesaAssegnata, TipoPassaggio, TitolareAttuale } from '@/types/gestionale/passaggi';
 import { interessiCheValgono } from '@/lib/gestionale/passaggi/interessiDelDefunto';
 import { cambiaSpunta, dividiVoci, voceSpuntata } from '@/lib/gestionale/passaggi/vociDaSpostare';
 import { nudiInteriPossibili as nudiInteriPossibiliPer } from '@/lib/gestionale/passaggi/nudiInteri';
@@ -199,6 +200,12 @@ const form = useForm({
   interessi_del_defunto: null as SceltaInteressiDelDefunto | null,
   // Decisione 1146: con il decesso in un esercizio che non cambia più, le spese di quell'anno dopo il decesso; di serie la proposta, «restano».
   spese_dopo_il_decesso: 'restano' as SceltaSpeseDopoIlDecesso,
+  // Coda 1008: nella vendita con l'atto in un esercizio che non cambia più, i giorni di quell'anno dopo l'atto; di serie la proposta, «restano». La nota («Perché»,
+  // facoltativa) viaggia solo con la registrazione: non cambia le frasi dell'anteprima.
+  giorni_dell_anno_chiuso: 'restano' as SceltaGiorniDellAnnoChiuso,
+  giorni_dell_anno_chiuso_nota: '',
+  // Le spese dell'anno chiuso messe «alla data» (id delle righe di scrittura); entrano nell'anteprima, che rifà le cifre.
+  giorni_alla_data: [] as number[],
   // Decisione 494 (2): le otto scelte sugli interessi degli eredi cambiate per questa successione; null: le regole del condominio.
   interessi_eredi: null as Record<string, boolean> | null,
   // Chi vende e si toglie dalle persone del condominio con la registrazione: di serie chi non ha altro qui (lo dice il pannello).
@@ -246,6 +253,7 @@ const ETICHETTE_ERRORI: Record<string, string> = {
   allegato_titolo: "l'allegato", promemoria_giorni: "l'anticipo del promemoria", copia_autentica_il: 'la data della copia autentica', nudi_che_tornano: 'chi torna proprietario pieno', nudi_per_quota: 'chi torna proprietario pieno', estinzione: 'chi torna proprietario pieno',
   eredi: 'gli eredi', arretrato: "l'arretrato del defunto", erede_di_riferimento: "l'erede di riferimento", accrescimento: "l'accrescimento", rinuncia_conguaglio: 'la rinuncia al conguaglio',
   interessi_del_defunto: 'gli interessi del defunto dopo il decesso',
+  giorni_dell_anno_chiuso: 'i giorni dell\'anno chiuso', giorni_dell_anno_chiuso_nota: 'il perché dei giorni dell\'anno chiuso', giorni_alla_data: 'le spese alla data',
   interessi_eredi: 'gli interessi degli eredi',
 };
 // `ordinaria_impronta` ha il suo riquadro nella scheda dell'ordinaria, che sopravvive al ricalcolo del pannello.
@@ -612,6 +620,12 @@ function speseDaMandare() {
     }));
 }
 
+/** Le spese «alla data» che il riquadro di adesso conosce: se la data dell'atto cambia anno, quelle di prima non partono. */
+function giorniAllaDataValidi(): number[] {
+  const note = new Set((anteprima.value?.rate.giorni_dell_anno_chiuso?.righe_spese ?? []).map(r => r.id));
+  return form.giorni_alla_data.filter(id => note.has(id));
+}
+
 function corpoAnteprima() {
   return {
     tipo: form.tipo,
@@ -638,6 +652,8 @@ function corpoAnteprima() {
     nudi_che_tornano: estinzione.value && !form.accrescimento ? form.nudi_che_tornano : [],
     nudi_per_quota: estinzione.value && !form.accrescimento ? form.nudi_per_quota : false,
     accrescimento: estinzione.value ? form.accrescimento : false,
+    // Coda 1008: il server la legge solo nella vendita con l'atto in un esercizio che non cambia più; altrimenti non c'è il riquadro.
+    ...(eVendita.value ? { giorni_dell_anno_chiuso: form.giorni_dell_anno_chiuso, giorni_alla_data: giorniAllaDataValidi() } : {}),
     // Decisione 77 (1.11.0-beta.50): la scelta sul conguaglio, dove si chiede, entra anche nell'anteprima: nella successione la fermata
     // dopo «Scrivi» di una fine locazione di prima vale solo se il conguaglio si scrive, e finché la scelta manca il server la dice
     // «se scrivi il conguaglio». Dove la scelta non si chiede non parte: il server la rifiuterebbe.
@@ -806,6 +822,8 @@ function corpoRegistrazione() {
     conguaglio: sceltaRichiesta.value ? form.conguaglio : null,
     // Rilievo S1: l'elenco delle voci che il pannello ha mostrato; se sul server è cambiato, la registrazione si ferma.
     ordinaria_impronta: ordinaria.value?.impronta ?? null,
+    // Coda 1008: il perché, solo con «Pareggia i giorni» e il riquadro che c'è.
+    ...(eVendita.value ? { giorni_dell_anno_chiuso_nota: form.giorni_dell_anno_chiuso === 'pareggia' && anteprima.value?.rate.giorni_dell_anno_chiuso && form.giorni_dell_anno_chiuso_nota.trim() !== '' ? form.giorni_dell_anno_chiuso_nota.trim() : null } : {}),
     togli_dal_condominio: qualcunoEsce.value ? form.togli_dal_condominio : [],
     ...(insieme.value ? { impronta_del_gruppo: gruppo.value?.impronta ?? null } : {}),
   };
@@ -1180,6 +1198,11 @@ function urlTipo(t: TipoPassaggio) {
                 <p v-else-if="form.decorrenza && !completo" class="text-[12px] text-slate-500 dark:text-slate-400 italic">
                   Appena il modulo è completo, qui compare chi risulterà titolare fino a quando e chi da quando.
                 </p>
+                <!-- Coda 1008: la vendita con l'atto in un anno già approvato: i giorni dopo l'atto restano a chi vende, o si pareggiano nell'in corso. -->
+                <template v-if="eVendita && anteprima?.rate.giorni_dell_anno_chiuso">
+                  <GiorniDellAnnoChiuso :riquadro="anteprima.rate.giorni_dell_anno_chiuso" v-model="form.giorni_dell_anno_chiuso" v-model:nota="form.giorni_dell_anno_chiuso_nota" v-model:alla-data="form.giorni_alla_data" />
+                  <InputError :message="(form.errors as Record<string, string>).giorni_dell_anno_chiuso || (form.errors as Record<string, string>).giorni_dell_anno_chiuso_nota" />
+                </template>
               </CardContent>
             </Card>
 

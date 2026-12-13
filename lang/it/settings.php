@@ -113,7 +113,7 @@ return [
         'warning_description' => 'Procedi con cautela, questa operazione è irreversibile.',
         'button' => 'Elimina account',
         'confirm_title' => 'Sei sicuro di voler eliminare il tuo account?',
-        'confirm_description' => 'Le tue segnalazioni e comunicazioni restano, con autore «utente eliminato». Inserisci la password per confermare.',
+        'confirm_description' => 'Le tue segnalazioni e comunicazioni restano, con i loro allegati e con autore «utente eliminato». Inserisci la password per confermare.',
         'password' => 'Password',
         'password_placeholder' => 'Password',
         'cancel' => 'Annulla',

@@ -31,6 +31,8 @@ export interface Tabella {
   scala: Scala;
   immobili_count?: number;
   conti_count?: number;
+  /** Il nome che «Duplica» propone per la copia (Coda 1015). */
+  nome_copia?: string;
 }
 
 export interface StatusType {

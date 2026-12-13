@@ -22,6 +22,9 @@ import SuggerimentoEntrataUsufrutto from './SuggerimentoEntrataUsufrutto.vue'
 import { CircleAlert, Info, Lock, TriangleAlert } from 'lucide-vue-next'
 import { trans } from 'laravel-vue-i18n'
 import type { Conto } from '@/types/gestionale/conti'
+import DaQuandoValgonoDialog from '@/components/gestionale/DaQuandoValgonoDialog.vue'
+import { useDaQuando } from '@/composables/useDaQuando'
+import type { ValoreDellaScelta } from '@/lib/gestionale/daQuando/daQuando'
 import type { TabellaDropdown } from '@/types/gestionale/tabelle'
 
 interface Emits {
@@ -39,7 +42,7 @@ interface Props {
   fornitori?: Array<{ id: number; ragione_sociale: string }>
   /**
    * Decisioni 1138 e 1140 (1.13.0-beta.2): dalla pagina di un esercizio terminato l'importo della voce è fermo, e una voce non diventa
-   * capitolo (porterebbe a € 0,00 il preventivo dell'esercizio dopo). La frase del server (`ImportoDellaVoce::fraseDelTerminato`); null nell'in corso.
+   * capitolo (porterebbe a € 0,00 il preventivo dell'esercizio dopo). La frase del server (`ImportoDellaVoce::fraseDelFermo`, anche per l'approvato e il bloccato); null nell'in corso.
    */
   importoFermo?: string | null
 }
@@ -122,7 +125,9 @@ watch(
 const blocco = computed(() => props.conto?.blocco ?? null)
 const isBloccata = computed(() => blocco.value !== null)
 // Decisione 1122: se i piani che tengono la voce sono tutti di esercizi fotografati, l'importo (il preventivo dell'esercizio in corso) si scrive.
-const isImportoLocked = computed(() => isBloccata.value && !props.conto?.importo_fuori_dal_blocco)
+// Coda 962 (decisione 1351, «La voce sale»): se ogni piano che la tiene la tiene con la sua cifra, l'importo si scrive, non sotto quanto chiedono le rate.
+const importoSaleDa = computed<number | null>(() => blocco.value?.importo_sale_da ?? null)
+const isImportoLocked = computed(() => isBloccata.value && !props.conto?.importo_fuori_dal_blocco && importoSaleDa.value === null)
 // Il terminato (1138, 1140): l'importo non si scrive, e una voce che non è già capitolo non lo diventa. Il capitolo che torna voce resta possibile.
 const importoFermo = computed(() => props.importoFermo ?? null)
 const capitoloFermo = computed(() => importoFermo.value !== null && !props.conto?.is_capitolo)
@@ -294,7 +299,11 @@ const onDropdownCapitoliOpen = () => {
   }
 }
 
-const submit = () => {
+// Coda 956: se la scheda cambia la tabella o le percentuali di una voce con un esercizio non in corso, la risposta è la finestra «Da quando valgono?»;
+// la scheda resta aperta, com'è, e con la scelta rimanda la stessa richiesta (`dal`).
+const daQuando = useDaQuando()
+
+const submit = (dal?: ValoreDellaScelta) => {
   if (!props.conto) return
 
   const routeParams = {
@@ -314,10 +323,12 @@ const submit = () => {
       percentuale_inquilino: isCapitolo.value ? null : data.percentuale_inquilino,
       percentuale_usufruttuario: isCapitolo.value ? null : data.percentuale_usufruttuario,
       confermaConversioneCapitolo: confermaConversioneCapitolo.value,
+      ...(typeof dal === 'string' ? { dal } : {}),
     }))
     .put(route('admin.gestionale.esercizi.piani-conti.conti.update', routeParams), {
       preserveScroll: true,
-      onSuccess: () => {
+      onSuccess: (page: any) => {
+        if (daQuando.apri(page, (scelta: ValoreDellaScelta) => submit(scelta))) return
         resetForm()
         resetCapitoli()
         emit('success')
@@ -338,7 +349,7 @@ const submit = () => {
       </DialogHeader>
 
       <div class="grid gap-4 py-4 overflow-y-auto px-6 max-h-[70vh]">
-        <form v-if="props.conto" class="space-y-4 mt-4" @submit.prevent="submit">
+        <form v-if="props.conto" class="space-y-4 mt-4" @submit.prevent="submit()">
           <input v-model="form.isCapitolo" type="hidden" />
           <input v-model="form.isSottoConto" type="hidden" />
           <input v-model="form.richiedeGiaVersato" type="hidden" />
@@ -612,6 +623,9 @@ const submit = () => {
               @focus="form.clearErrors('importo')"
             />
             <p v-if="importoFermo" class="mt-1 text-xs text-slate-600 dark:text-slate-400" data-testid="importo-fermo">{{ importoFermo }}</p>
+            <p v-else-if="importoSaleDa !== null" class="mt-1 text-xs text-slate-600 dark:text-slate-400" data-testid="importo-sale">
+              Il preventivo può salire: il piano resta com'è e le sue rate non cambiano. Sotto {{ euro(importoSaleDa) }}, quanto chiedono le rate, non scende.
+            </p>
             <InputError v-if="form.errors.importo !== importoFermo" :message="form.errors.importo" />
           </div>
 
@@ -634,6 +648,8 @@ const submit = () => {
       </div>
     </DialogContent>
   </Dialog>
+
+  <DaQuandoValgonoDialog :finestra="daQuando.finestra.value" @scelta="daQuando.scegli" @annulla="daQuando.annulla" />
 </template>
 
 <style src="vue-select/dist/vue-select.css"></style>

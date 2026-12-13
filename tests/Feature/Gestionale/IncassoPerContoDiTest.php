@@ -1075,7 +1075,8 @@ test('il modulo riceve le rate emesse di chi ha versato, per scegliere dove va l
         // Beta.54: il server manda anche la gestione come la scrive una frase (`FrasiObbligati::gestione`), e la chiave entra nell'elenco che questo
         // test fissava; il caso del nome che comincia già per «Gestione» è nel test dopo.
         ->and($rate[1]['gestione_frase'])->toBe('gestione Ordinaria')
-        ->and(array_keys($rate[1]))->toEqualCanonicalizing(['id', 'numero_rata', 'gestione_id', 'gestione', 'gestione_frase', 'scadenza', 'residuo', 'pagata']);
+        // 1.13.0-beta.3: l'elenco porta anche `riportata` (null se la quota non è stata portata nel nuovo esercizio dalla chiusura).
+        ->and(array_keys($rate[1]))->toEqualCanonicalizing(['id', 'numero_rata', 'gestione_id', 'gestione', 'gestione_frase', 'scadenza', 'residuo', 'pagata', 'riportata']);
 });
 
 test('registro e mastrino danno anche chi ha versato e il debitore separati, per la cella a due righe (R9)', function () {
@@ -1373,7 +1374,7 @@ test('anche senza «Versato da» il credito di una gestione non copre lo scopert
         ->and($credito->refresh()->credito_disponibile)->toBe(0);
 });
 
-test('un incasso su rate di due gestioni senza la gestione scelta si ferma; scelta, è quella (30.12)', function () {
+test('un incasso su rate di due gestioni senza il filtro si registra: lo intesta il programma, a parità l\'ordinaria; con il filtro, quella (30.12 cambiata)', function () {
     $s = scenarioPerContoDi();
     $t = gestioneTetto($s);
     $dati = [
@@ -1384,10 +1385,20 @@ test('un incasso su rate di due gestioni senza la gestione scelta si ferma; scel
         ],
     ];
 
-    expect(fn () => incassaPerConto($s, $dati))->toThrow(\App\Exceptions\Gestionale\GestioneIncassoDaScegliereException::class, 'Tetto');
-    expect(ScritturaContabile::count())->toBe(0);
+    incassaPerConto($s, $dati);
+    expect(ScritturaContabile::where('tipo_movimento', 'incasso_rata')->sole()->gestione_id)->toBe($s->gestione->id)
+        ->and($s->debitoVenditore->refresh()->importo_pagato)->toBe(30000)
+        ->and($t->quota->refresh()->importo_pagato)->toBe(30000);
+});
 
-    incassaPerConto($s, ['gestione_id' => $t->tetto->id] + $dati);
+test('con il filtro sul tetto l\'incasso su due gestioni è intestato al tetto (30.12)', function () {
+    $s = scenarioPerContoDi();
+    $t = gestioneTetto($s);
+
+    incassaPerConto($s, ['gestione_id' => $t->tetto->id, 'importo_totale' => 600.00, 'dettaglio_pagamenti' => [
+        ['rata_id' => $s->debitoVenditore->id, 'importo' => 300.00],
+        ['rata_id' => $t->quota->id, 'importo' => 300.00],
+    ]]);
     expect(ScritturaContabile::where('tipo_movimento', 'incasso_rata')->sole()->gestione_id)->toBe($t->tetto->id);
 });
 
@@ -1421,9 +1432,9 @@ function creditoNelTetto(object $s, object $t, int $cents): RataQuote
     ]);
 }
 
-test('le rate coperte dal credito contano per la gestione dell\'incasso: denaro sull\'ordinaria e credito sul tetto chiedono la scelta (30.12, T4)', function () {
+test('le rate coperte dal credito contano per la gestione dell\'incasso: denaro sull\'ordinaria e credito sul tetto: senza filtro non si chiede niente, e l\'incasso è di chi riceve di più (30.12, T4)', function () {
     // Ugo deve € 300 all'ordinaria e € 100 al tetto, dove ha anche € 100 di credito; versa € 300, senza filtro. Il
-    // denaro paga solo l'ordinaria, ma la gestione dell'incasso intesta anche la compensazione del tetto: si chiede.
+    // denaro paga solo l'ordinaria, e la gestione dell'incasso intesta anche la compensazione del tetto: senza filtro non si chiede niente, la sceglie il programma.
     $s = scenarioPerContoDi();
     $t = gestioneTetto($s, 10000);
     $credito = creditoNelTetto($s, $t, 10000);
@@ -1436,8 +1447,25 @@ test('le rate coperte dal credito contano per la gestione dell\'incasso: denaro 
         ],
     ];
 
-    expect(fn () => incassaPerConto($s, $dati))->toThrow(\App\Exceptions\Gestionale\GestioneIncassoDaScegliereException::class, 'Tetto');
-    expect(ScritturaContabile::count())->toBe(0);
+    // Senza filtro: l'ordinaria riceve € 300,00 e il tetto € 100,00 (coperti dal credito), quindi l'incasso e la compensazione sono dell'ordinaria.
+    incassaPerConto($s, $dati);
+    expect(ScritturaContabile::where('tipo_movimento', 'incasso_rata')->sole()->gestione_id)->toBe($s->gestione->id)
+        ->and(ScritturaContabile::where('tipo_movimento', 'storno_credito')->sole()->gestione_id)->toBe($s->gestione->id)
+        ->and($t->quota->refresh()->importo_pagato)->toBe(10000);
+});
+
+test('le rate coperte dal credito contano per la gestione dell\'incasso: con il filtro sul tetto sono del tetto (30.12, T4)', function () {
+    $s = scenarioPerContoDi();
+    $t = gestioneTetto($s, 10000);
+    $credito = creditoNelTetto($s, $t, 10000);
+    $dati = [
+        'importo_totale' => 300.00, 'eccedenza' => 0, 'gestione_id' => null,
+        'dettaglio_pagamenti' => [
+            ['rata_id' => $credito->id, 'importo' => -100.00],
+            ['rata_id' => $s->debitoVenditore->id, 'importo' => 300.00],
+            ['rata_id' => $t->quota->id, 'importo' => 100.00],
+        ],
+    ];
 
     incassaPerConto($s, ['gestione_id' => $t->tetto->id] + $dati);
     expect(ScritturaContabile::where('tipo_movimento', 'incasso_rata')->sole()->gestione_id)->toBe($t->tetto->id)

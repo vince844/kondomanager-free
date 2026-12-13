@@ -51,7 +51,10 @@ export const createColumns = (condominio: Building, esercizio: Esercizio, agganc
   {
     accessorKey: 'data_fine',
     header: ({ column }) => h(DataTableColumnHeader, { column, title: 'Fine' }),
-    cell: ({ row }) => dataDelPeriodo(row.original as Gestione, esercizio, 'data_fine'),
+    // Una straordinaria senza la fine ha i lavori in corso (Coda 1037): «In corso», non il 31/12 dell'esercizio.
+    cell: ({ row }) => (row.original as Gestione).lavori?.in_corso
+      ? h('span', { class: 'rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200', 'data-test': 'lavori-in-corso' }, 'In corso')
+      : dataDelPeriodo(row.original as Gestione, esercizio, 'data_fine'),
 
   },
   {

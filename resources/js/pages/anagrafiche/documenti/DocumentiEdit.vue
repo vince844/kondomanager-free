@@ -85,7 +85,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 const pageGuides = computed(() => [
   {
     title: 'Sostituire il file',
-    description: `Lascia l'area vuota per tenere il file attuale. Se ne carichi uno nuovo — PDF, fino a ${props.limiteFile} — sostituisce il vecchio, che viene cancellato dal disco.`,
+    description: `Lascia l'area vuota per tenere il file attuale. Se ne carichi uno nuovo — PDF, fino a ${props.limiteFile} — prende il posto di quello attuale; quello di prima resta in «Versioni di prima», da dove si può scaricare.`,
     icon: FileUp,
     colorVariant: 'blue' as const,
   },

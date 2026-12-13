@@ -32,10 +32,13 @@ class DissociaTabellaController extends Controller
             return redirect()->back()->with('message', ['message' => $rifiuto, 'type' => 'error']);
         }
 
+        // Coda 956: con un esercizio non in corso il cambio delle tabelle della voce chiede da quando vale (`MillesimiConIlTerminato`). Fuori dal `try`: senza
+        // il permesso di cambiare un anno fatto la risposta è un 403, non un messaggio generico.
+        $terminato = MillesimiConIlTerminato::apri((int) $condominio->id, request()->input(MillesimiConIlTerminato::CAMPO), voce: $conto);
+
         try {
-            // Decisione 1116: con un esercizio terminato il cambio delle tabelle della voce, se cambia il suo conguaglio, chiede la conferma con le cifre.
-            $terminato = request()->boolean(MillesimiConIlTerminato::CAMPO) ? null : MillesimiConIlTerminato::prima((int) $condominio->id);
             DB::beginTransaction();
+            $terminato->primaDelCambio();
             // Gesto 7 del registro delle modifiche, voci e tabelle: le tabelle della voce prima, per il campo «Tabelle millesimali».
             $tabelleDellaVocePrima = GestiDelRegistro::tabelleDellaVoce((int) $conto->id);
 
@@ -57,11 +60,11 @@ class DissociaTabellaController extends Controller
                     ->delete();
             }
 
-            GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima);
-            if ($terminato !== null && ($frase = $terminato->frase()) !== null) {
+            GestiDelRegistro::scriviTabelleDellaVoce($conto, $tabelleDellaVocePrima, $terminato->perIlRegistro());
+            if (($finestra = $terminato->dopoIlCambio()) !== null) {
                 DB::rollBack();
 
-                return redirect()->back()->withErrors([MillesimiConIlTerminato::CAMPO => $frase]);
+                return MillesimiConIlTerminato::finestraPerLaPagina($finestra);
             }
             DB::commit();
 

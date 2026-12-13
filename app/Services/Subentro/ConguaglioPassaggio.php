@@ -1995,7 +1995,7 @@ final class ConguaglioPassaggio
             $nelTratto = $tratti->isEmpty() || $tratti->contains(fn ($r) => ($r->titolarita_dal === null || substr((string) $r->titolarita_dal, 0, 10) <= $giorno)
                 && ($r->titolarita_al === null || substr((string) $r->titolarita_al, 0, 10) >= $giorno));
             if ($nelTratto) {
-                $totale += (int) (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $cv->importo_cents, null, $giorno, $immobileId, $contoId, $cv->a_chi)[$anagraficaId] ?? 0);
+                $totale += (int) (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $cv->importo_cents, null, $giorno, $immobileId, $contoId, $cv->a_chi, $esercizioId === null ? null : (int) $esercizioId)[$anagraficaId] ?? 0);
             }
         }
 

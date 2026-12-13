@@ -113,6 +113,17 @@ export function useEventStyling() {
             };
         }
         
+        // La rata che la chiusura dell'esercizio ha portato nel nuovo (1.13.0-beta.3) non è «Pagato»: nessuno ha versato quella parte.
+        if (status === 'paid' && type === 'scadenza_rata_condomino' && Number(meta.importo_riportato || 0) !== 0) {
+            return {
+                color: 'text-blue-600 dark:text-blue-400',
+                bgColor: 'bg-blue-50 dark:bg-blue-900/20',
+                borderColor: 'border-blue-200 dark:border-blue-800',
+                icon: CheckCircle2,
+                label: meta.riportata_nel ? `Riportata nel ${meta.riportata_nel}` : 'Riportata'
+            };
+        }
+
         // Un credito puro già saldato, con il credito ancora a favore della persona, non è «Pagato»: non c'è un pagamento. Passa a «A credito» più sotto.
         if (status === 'paid' && !(type === 'scadenza_rata_condomino' && isCreditSource)) {
             return { 

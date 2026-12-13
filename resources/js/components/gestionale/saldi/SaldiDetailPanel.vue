@@ -238,17 +238,17 @@ const modalForm = ref({
 });
 
 // Chi ha già un saldo sulla gestione. Il server (`CreateSaldoRequest`) non conta né le righe che un passaggio ha scritto
-// (`subentro_id`) né quelle legate a un passaggio (`passaggio_id`): chi ha solo righe così può avere accanto il suo saldo manuale.
+// (`subentro_id`) né quelle legate a un passaggio (`passaggio_id`) né il riporto di una chiusura (`chiusura_id`): chi ha solo righe così può avere accanto il suo saldo manuale.
 function idConUnSaldo(gestioneId: number | null): number[] {
   return props.immobile.saldi
-    .filter((s: any) => s.gestione_id == gestioneId && s.anagrafica_id != null && s.subentro_id == null && s.passaggio_id == null)
+    .filter((s: any) => s.gestione_id == gestioneId && s.anagrafica_id != null && s.subentro_id == null && s.passaggio_id == null && !s.chiusura_id)
     .map((s: any) => s.anagrafica_id);
 }
 
 // Un saldo per l'intero immobile (senza persona) sulla gestione: il server (`CreateSaldoRequest`) ne ammette uno solo, e non conta né le
 // righe che un passaggio ha scritto né quelle legate a un passaggio.
 function haUnSaldoSolidale(gestioneId: number | null): boolean {
-  return props.immobile.saldi.some((s: any) => s.gestione_id == gestioneId && s.anagrafica_id == null && s.subentro_id == null && s.passaggio_id == null);
+  return props.immobile.saldi.some((s: any) => s.gestione_id == gestioneId && s.anagrafica_id == null && s.subentro_id == null && s.passaggio_id == null && !s.chiusura_id);
 }
 
 /** I passaggi a cui legare una riga di questa unità, come li manda il server (dal più recente registrato). */
@@ -456,7 +456,7 @@ function submitAddModal() {
               <span class="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded shrink-0" :class="group.gestione.tipo === 'straordinaria' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'">
                 {{ group.gestione.tipo }}
               </span>
-              <span class="text-[11px] text-slate-400 shrink-0 hidden sm:inline">{{ group.crediti.length + group.debiti.length }} voci</span>
+              <span class="text-[11px] text-slate-400 shrink-0 hidden sm:inline">{{ group.crediti.length + group.debiti.length }} {{ group.crediti.length + group.debiti.length === 1 ? 'voce' : 'voci' }}</span>
             </div>
             <span class="text-sm font-semibold shrink-0 ml-3"
               :class="{
@@ -478,20 +478,22 @@ function submitAddModal() {
             </div>
 
           <Transition enter-active-class="transition-all duration-200 ease-out" enter-from-class="opacity-0 -translate-y-1" enter-to-class="opacity-100 translate-y-0" leave-active-class="transition-all duration-150 ease-in" leave-from-class="opacity-100 translate-y-0" leave-to-class="opacity-0 -translate-y-1">
-            <div v-show="openGestioni.has(group.gestione.id)" class="grid grid-cols-2">
+            <div v-show="openGestioni.has(group.gestione.id)" data-testid="crediti-e-debiti" class="grid grid-cols-1 sm:grid-cols-2">
 
-              <div class="p-4 border-r border-slate-200 dark:border-slate-700">
+              <div class="p-4 border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-slate-700">
                 <p class="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 mb-3 flex items-center gap-1.5">
                   <TrendingUp class="w-3 h-3" /> Crediti
                 </p>
 
                 <div class="space-y-1.5">
-                  <div v-for="item in group.crediti" :key="item.saldo.id" class="flex items-center gap-2 px-2.5 py-2 rounded-md border transition-colors" :class="item.saldo.e_bloccato ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 hover:border-slate-300'">
+                  <div v-for="item in group.crediti" :key="item.saldo.id" class="flex items-center gap-2 px-2.5 py-2 rounded-md border transition-colors" :class="[item.saldo.e_riporto && 'flex-wrap', item.saldo.e_bloccato ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 hover:border-slate-300']">
                     
                     <span class="flex-1 text-xs text-slate-600 dark:text-slate-400 truncate flex items-center gap-1.5">
                       <Building2 v-if="item.isSolidale" class="w-3 h-3 text-indigo-500 shrink-0" />
                       {{ item.anagrafica.nome }} {{ item.anagrafica.cognome }}
                       <span v-if="item.isSolidale" class="text-[9px] bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 px-1 rounded uppercase tracking-widest font-bold ml-1">Art. 63</span>
+                      <span v-if="item.saldo.e_riporto" data-testid="badge-riporto" class="text-[11px] bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 px-1 rounded-md uppercase tracking-widest font-bold ml-1"
+                            :title="item.saldo.frase_del_riporto">dal {{ item.saldo.riporto_anno }}</span>
                       <span v-if="item.saldo.e_legata" class="text-[9px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 px-1 rounded uppercase tracking-widest font-bold ml-1"
                             :title="`Legato al passaggio: ${item.saldo.passaggio_in_parole}. Si toglie se annulli il passaggio; se un piano lo ha già assorbito, il passaggio non si annulla finché quel piano non è eliminato (il lucchetto si riapre).`">Passaggio</span>
                     </span>
@@ -524,8 +526,14 @@ function submitAddModal() {
                       <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                         {{ euro(Math.abs(item.saldo.saldo_iniziale)) }}
                       </span>
-                      <span v-if="item.saldo.origine === 'manuale' && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 truncate text-xs text-slate-500" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
-                      <button v-if="item.saldo.e_conguaglio"
+                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
+                      <!-- 1.13.0-beta.3: il conguaglio riportato da una chiusura si toglie solo annullando l'approvazione: niente Modifica, Sblocca, Elimina. -->
+                      <span v-if="item.saldo.e_riporto"
+                            class="text-slate-400 shrink-0" data-testid="lucchetto-riporto"
+                            :title="item.saldo.frase_del_riporto" :aria-label="item.saldo.frase_del_riporto">
+                        <Lock class="w-3 h-3" />
+                      </span>
+                      <button v-else-if="item.saldo.e_conguaglio"
                               @click.prevent="apriModaleLucchetto(item.saldo)"
                               class="text-indigo-400 hover:text-indigo-600 transition-colors shrink-0"
                               :title="item.saldo.e_arretrato ? `Arretrato della successione del ${dataPassaggio(item.saldo.subentro?.decorrenza)}: si toglie annullando il passaggio` : `Conguaglio del passaggio del ${dataPassaggio(item.saldo.subentro?.decorrenza)}: le sue righe si tolgono insieme`">
@@ -574,12 +582,14 @@ function submitAddModal() {
                 </p>
 
                 <div class="space-y-1.5">
-                  <div v-for="item in group.debiti" :key="item.saldo.id" class="flex items-center gap-2 px-2.5 py-2 rounded-md border transition-colors" :class="item.saldo.e_bloccato ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 hover:border-slate-300'">
+                  <div v-for="item in group.debiti" :key="item.saldo.id" class="flex items-center gap-2 px-2.5 py-2 rounded-md border transition-colors" :class="[item.saldo.e_riporto && 'flex-wrap', item.saldo.e_bloccato ? 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 hover:border-slate-300']">
                     
                     <span class="flex-1 text-xs text-slate-600 dark:text-slate-400 truncate flex items-center gap-1.5">
                       <Building2 v-if="item.isSolidale" class="w-3 h-3 text-indigo-500 shrink-0" />
                       {{ item.anagrafica.nome }} {{ item.anagrafica.cognome }}
                       <span v-if="item.isSolidale" class="text-[9px] bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 px-1 rounded uppercase tracking-widest font-bold ml-1">Art. 63</span>
+                      <span v-if="item.saldo.e_riporto" data-testid="badge-riporto" class="text-[11px] bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 px-1 rounded-md uppercase tracking-widest font-bold ml-1"
+                            :title="item.saldo.frase_del_riporto">dal {{ item.saldo.riporto_anno }}</span>
                       <span v-if="item.saldo.e_legata" class="text-[9px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 px-1 rounded uppercase tracking-widest font-bold ml-1"
                             :title="`Legato al passaggio: ${item.saldo.passaggio_in_parole}. Si toglie se annulli il passaggio; se un piano lo ha già assorbito, il passaggio non si annulla finché quel piano non è eliminato (il lucchetto si riapre).`">Passaggio</span>
                     </span>
@@ -612,13 +622,21 @@ function submitAddModal() {
                       <span class="text-xs font-semibold text-red-600 dark:text-red-400 shrink-0">
                         {{ euro(item.saldo.saldo_iniziale) }}
                       </span>
-                      <span v-if="item.saldo.origine === 'manuale' && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 truncate text-xs text-slate-500" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
+                      <!-- Decisione 1311: l'acconto versato prima che la gestione avesse una rata, accanto al debito. -->
+                      <span v-if="item.saldo.frase_acconto" data-testid="acconto-del-saldo" class="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">{{ item.saldo.frase_acconto }}</span>
+                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
                       <!-- L'origine del pregresso: si dichiara anche su un saldo fermo, perché non tocca l'importo. -->
-                      <button type="button" data-testid="dichiara-origine" @click="emit('dichiara-origine', item.saldo.id)"
+                      <button v-if="!item.saldo.e_riporto" type="button" data-testid="dichiara-origine" @click="emit('dichiara-origine', item.saldo.id)"
                               class="text-[10px] text-slate-400 hover:text-indigo-600 underline decoration-dotted shrink-0">
                         {{ etichettaOrigine(item.saldo, esercizi ?? []) }}
                       </button>
-                      <button v-if="item.saldo.e_conguaglio"
+                      <!-- 1.13.0-beta.3: il conguaglio riportato da una chiusura si toglie solo annullando l'approvazione: niente Modifica, Sblocca, Elimina. -->
+                      <span v-if="item.saldo.e_riporto"
+                            class="text-slate-400 shrink-0" data-testid="lucchetto-riporto"
+                            :title="item.saldo.frase_del_riporto" :aria-label="item.saldo.frase_del_riporto">
+                        <Lock class="w-3 h-3" />
+                      </span>
+                      <button v-else-if="item.saldo.e_conguaglio"
                               @click.prevent="apriModaleLucchetto(item.saldo)"
                               class="text-indigo-400 hover:text-indigo-600 transition-colors shrink-0"
                               :title="item.saldo.e_arretrato ? `Arretrato della successione del ${dataPassaggio(item.saldo.subentro?.decorrenza)}: si toglie annullando il passaggio` : `Conguaglio del passaggio del ${dataPassaggio(item.saldo.subentro?.decorrenza)}: le sue righe si tolgono insieme`">

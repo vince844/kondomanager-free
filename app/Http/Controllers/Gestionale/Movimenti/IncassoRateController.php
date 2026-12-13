@@ -104,8 +104,10 @@ class IncassoRateController extends Controller
         // 1.13.0-beta.2: stornato con il predicato dello storno, anche quando l'originale resta «registrata» in un anno approvato o bloccato
         // (decisione 1081). La riga lo dice e non offre «Storna».
         $stornati = \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornateFra($pagina->getCollection()->pluck('id')->all());
-        $movimenti = $pagina->through(function ($mov) use ($letture, $stornati) {
-            $formattato = $this->incassoService->formatMovimentoForFrontend($mov);
+        // Coda 1078: il saldo dell'acconto ancora in piedi e «senza quote», letti una volta per pagina.
+        $accontiDellaPagina = $this->incassoService->accontiDellaPagina((int) $condominio->id, $pagina->getCollection());
+        $movimenti = $pagina->through(function ($mov) use ($letture, $stornati, $accontiDellaPagina) {
+            $formattato = $this->incassoService->formatMovimentoForFrontend($mov, $accontiDellaPagina);
             $lettura = $letture[(int) $mov->id] ?? null;
 
             return $formattato + ['stornato' => isset($stornati[(int) $mov->id]), 'ha_pagato' => $lettura === null ? null : IncassoRateService::haPagato($mov, $formattato, $lettura)
@@ -288,6 +290,21 @@ class IncassoRateController extends Controller
             'persone'    => $persone,
             'immobili'   => $immobili,
             'gestioni'   => $gestioni,
+            // Decisione 1311: dove la persona ha già rate (l'acconto nasce solo senza) e il debito dei saldi che nessun piano chiede ancora.
+            'per_acconto' => [
+                'gestioni_con_rate' => (object) app(\App\Services\Gestionale\AccontiDellePersone::class)->gestioniConRate((int) $condominio->id),
+                // Coda 1078: dove la persona ha quote (persona → gestioni), per la frase «non ha quote nella gestione …» e il titolo del riquadro dell'acconto.
+                'gestioni_con_quote' => (object) app(\App\Services\Gestionale\AccontiDellePersone::class)->gestioniConQuote((int) $condominio->id),
+                'debiti_nei_saldi'  => (object) app(\App\Services\Gestionale\AccontiDellePersone::class)->debitiNeiSaldi((int) $condominio->id),
+            ],
+            // Tappa 7, decisione 1352 (2): l'interruttore «In anticipo, per le rate dell'anno dopo» e le rate dell'esercizio in corso ancora da pagare.
+            'anticipo' => (function () use ($condominio, $esercizio) {
+                $l = app(\App\Services\Gestionale\Incassi\AccontoPerLAnnoDopo::class)->perLaPagina($condominio, $esercizio);
+                $l['rate_da_pagare'] = (object) $l['rate_da_pagare'];
+                $l['per_esercizio'] = array_map(fn (array $e) => ['rate_da_pagare' => (object) $e['rate_da_pagare']] + $e, $l['per_esercizio']);
+
+                return $l;
+            })(),
         ] + $this->debitoEreditato($condominio));
     }
 
@@ -354,6 +371,11 @@ class IncassoRateController extends Controller
     {
         // L'esercizio lo dice la data del versamento, dentro l'azione (1.13.0-beta.2). Senza un esercizio in corso, o con la data oltre la sua fine, il
         // rifiuto del servizio torna al modulo compilato con la frase e il suo codice (1125), non una pagina 500.
+        // Decisione 1311: il versamento di chi non ha nessuna rata nella gestione è un acconto, e non passa dalle quote.
+        if ($request->boolean('acconto')) {
+            return $this->registraUnAcconto($request, $condominio);
+        }
+
         try {
             $scrittura = $action->execute($request->validated(), $condominio);
         } catch (IncassoNonRegistrabileException $e) {
@@ -440,6 +462,31 @@ class IncassoRateController extends Controller
     }
 
     /**
+     * Il versamento di chi non ha ancora una rata nella gestione, registrato come acconto della persona (decisione 1311, Coda 1042). Il rifiuto dell'azione
+     * (la persona ha una rata) torna al modulo con la sua frase, come ogni guardia dell'incasso.
+     */
+    private function registraUnAcconto(StoreIncassoRateRequest $request, Condominio $condominio): \Illuminate\Http\RedirectResponse
+    {
+        try {
+            $scrittura = app(\App\Actions\Gestionale\Movimenti\RegistraAccontoAction::class)->execute($request->validated(), $condominio);
+        } catch (IncassoNonRegistrabileException $e) {
+            return back()->withInput()->withErrors([$e->campo() => $e->getMessage()]);
+        }
+        InboxService::clearAdminCache();
+
+        $nome = (string) Anagrafica::whereKey((int) $request->validated('pagante_id'))->value('nome');
+        $spostamento = \App\Services\Gestionale\Esercizi\EsercizioDellaData::per((int) $condominio->id, (string) $request->validated('data_pagamento'))
+            ->fraseDelloSpostamento('l\'acconto è andato');
+        $importo = \App\Helpers\MoneyHelper::format((int) $scrittura->righe()->where('tipo_riga', 'dare')->sum('importo'));
+        // «In anticipo» (1352 (2)): sta da parte per le rate dell'esercizio dopo, e lo scalo lo propone da lì.
+        $seguito = $scrittura->acconto_anno_dopo
+            ? "Acconto di {$importo} di {$nome} registrato per le rate dell'esercizio dopo. Lo scali dalla prima rata di quell'esercizio, quando la emetti."
+            : "Acconto di {$importo} di {$nome} registrato. Lo scali dalla prima rata, quando la emetti.";
+
+        return to_route('admin.gestionale.movimenti-rate.index', $condominio)->with($this->flashSuccess($seguito . ($spostamento ? ' ' . $spostamento : '')));
+    }
+
+    /**
      * Mostra il dettaglio di un singolo incasso.
      * Recupera le informazioni estese della scrittura contabile, il pagante,
      * il conto di accredito e la scomposizione delle rate pagate con questo versamento.
@@ -473,8 +520,9 @@ class IncassoRateController extends Controller
             'righe.cassa',
             'righe.riferimento',
             'quotePagate.rata.pianoRate.gestione',
+            ...\App\Services\Gestionale\GestioniDellaScrittura::RELAZIONI,
             'quotePagate.immobile',
-            'figlie.quotePagate.rata',
+            'figlie.quotePagate.rata.pianoRate.gestione',
             'figlie.quotePagate.immobile',
             'figlie.righe.anagrafica',
         ]);
@@ -513,6 +561,8 @@ class IncassoRateController extends Controller
             // A5 (1.13.0-beta.2, K85): stornato anche quando l'originale resta «registrata» in un anno approvato o bloccato (decisione 1081).
             'stornato'         => $stornato,
             'incassoFormatted' => $formattato,
+            // Quanto del versamento va a ogni gestione, quando non è tutto dell'intestazione (`GestioniDellaScrittura`); altrimenti null, e vale il nome.
+            'gestioni'         => \App\Services\Gestionale\GestioniDellaScrittura::di($scrittura),
             // Decisione 538: «Ha pagato» è chi ha pagato davvero, e il totale si divide fra il debito ereditato e le sue rate quando c'è una parte ereditata.
             'ha_pagato'        => $haPagato,
             'spaccato'         => $spaccato,

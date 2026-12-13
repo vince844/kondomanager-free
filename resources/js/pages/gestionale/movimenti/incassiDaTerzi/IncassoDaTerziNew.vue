@@ -25,7 +25,7 @@ import IncassoDaTerziGuide from '@/components/guides/IncassoDaTerziGuide.vue';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 
 /**
  * L'incasso da terzi: l'affitto dell'antenna, gli interessi del conto, un rimborso. DARE la cassa reale, AVERE la voce di entrata, con chi ha
@@ -68,7 +68,7 @@ const pageGuides = [
     { title: 'Il registro', description: 'L\'incasso compare nel registro di contabilità come entrata, con chi ha versato come controparte.', icon: ArrowDownLeft, colorVariant: 'amber' as const },
 ];
 
-const oggi = oggiLocale();
+const oggi = oggiDiRoma();
 
 // La guida della pagina, nel cassetto di lato: la apre «Guida completa» dell'intestazione, come nella pagina dell'incasso delle rate.
 const mostraGuida = ref(false);
@@ -141,16 +141,16 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
             </div>
 
             <div v-if="erroreDiDominio" data-testo="non-ammesso"
-                 class="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+                 class="flex items-start gap-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-rose-900 dark:text-rose-300">
                 <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0" />
                 <p class="text-sm">{{ erroreDiDominio }}</p>
             </div>
 
-            <div v-if="!props.esercizio" data-testo="senza-esercizio" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <div v-if="!props.esercizio" data-testo="senza-esercizio" class="rounded-xl border border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-900 dark:text-amber-300">
                 Il condominio non ha un esercizio aperto: l'incasso da terzi si registra nell'esercizio aperto.
             </div>
 
-            <div v-else-if="props.voci.length === 0" data-testo="senza-voci" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 space-y-1">
+            <div v-else-if="props.voci.length === 0" data-testo="senza-voci" class="rounded-xl border border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-900 dark:text-amber-300 space-y-1">
                 <p>Il piano dei conti non ha una voce di entrata: l'incasso va su una voce di entrata.</p>
                 <p>
                     Crea la voce di entrata con preventivo zero (per esempio «Affitto antenna» o «Interessi attivi»), poi torna qui.
@@ -164,12 +164,12 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
                         <div class="grid gap-4 sm:grid-cols-2">
                             <div class="space-y-1.5">
                                 <Label for="protocollo_previsto">Protocollo previsto</Label>
-                                <div id="protocollo_previsto" class="flex h-9 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600"
+                                <div id="protocollo_previsto" class="flex h-9 items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 px-3 text-sm text-slate-600 dark:text-slate-300"
                                      title="Numero previsto: diventa definitivo al salvataggio">{{ props.prossimo_protocollo }}</div>
                             </div>
                             <div class="space-y-1.5">
                                 <Label>Esercizio</Label>
-                                <div class="flex h-9 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">{{ props.esercizio?.nome ?? '—' }}</div>
+                                <div class="flex h-9 items-center rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 px-3 text-sm text-slate-600 dark:text-slate-300">{{ props.esercizio?.nome ?? '—' }}</div>
                                 <InputError :message="form.errors.esercizio_id" />
                             </div>
                         </div>
@@ -193,7 +193,7 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
                             <Label for="voce">Voce di entrata *</Label>
                             <v-select id="voce" v-model="form.conto_id" :options="props.voci" :reduce="(v: Voce) => v.id" label="label"
                                       placeholder="Su quale voce di entrata va l'incasso?" />
-                            <p v-if="voceScelta" class="text-xs text-slate-500">
+                            <p v-if="voceScelta" class="text-xs text-slate-500 dark:text-slate-400">
                                 Preventivo della voce: {{ euro(voceScelta.preventivo / 100) }}. L'incasso riduce i costi dell'esercizio, come il piano riduce già le quote.
                             </p>
                             <InputError :message="form.errors.conto_id" />
@@ -203,15 +203,15 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
                             <Label for="cassa">Banca o cassa *</Label>
                             <v-select id="cassa" v-model="form.cassa_id" :options="props.casse" :reduce="(c: Cassa) => c.id" label="nome"
                                       placeholder="Dove è entrato il denaro?" />
-                            <p class="text-xs text-slate-500">Un fondo non si offre: per accantonare, registra l'incasso sulla banca e poi fai un giroconto.</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Un fondo non si offre: per accantonare, registra l'incasso sulla banca e poi fai un giroconto.</p>
                             <InputError :message="form.errors.cassa_id" />
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="anagrafica">Chi ha versato <span class="font-normal text-slate-500">(facoltativo)</span></Label>
+                            <Label for="anagrafica">Chi ha versato <span class="font-normal text-slate-500 dark:text-slate-400">(facoltativo)</span></Label>
                             <v-select id="anagrafica" v-model="form.anagrafica_id" :options="props.anagrafiche" :reduce="(a: Anagrafica) => a.id" label="nome"
                                       placeholder="Una persona o una società della rubrica" />
-                            <p class="text-xs text-slate-500">Il registro di contabilità lo mostra come controparte. Se non lo sai, lascia vuoto.</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Il registro di contabilità lo mostra come controparte. Se non lo sai, lascia vuoto.</p>
                             <InputError :message="form.errors.anagrafica_id" />
                         </div>
 

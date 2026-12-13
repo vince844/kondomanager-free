@@ -12,6 +12,7 @@ use App\Models\Gestionale\RendicontoVersione;
 use App\Models\Immobile;
 use App\Settings\PrintSettings;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Le cifre di un rendiconto fermato per l'assemblea, nella forma {@see RendicontoVersione::FORMA}: ciò che un programma deve poter rileggere della
@@ -22,7 +23,7 @@ use Carbon\CarbonInterface;
  * dalla lettura del conguaglio ({@see ConguaglioDelRendiconto::leggi()}) e i giorni dalle righe del conguaglio, il registro di contabilità
  * ({@see RegistroContabilitaService}). Qui non si calcola niente: si sceglie e si copia.
  *
- * LA FORMA 3 (la 1 senza `giornale`):
+ * LA FORMA 4 (la 3 più `stagione` e `anni` per gestione; la 1 senza `giornale`):
  * - `intestazione`: il condominio, l'esercizio e lo studio di quel giorno; `alla` (il giorno della lettura), `finito`, `calcolato_il` (giorno e ora);
  * - `prospetto`: le cifre del prospetto della gestione della Sintesi; `esito`: quanti controlli tornano, non tornano, sono da leggere o non calcolati;
  * - `riepilogo`: per gestione le voci con il preventivo e il deliberato di quel giorno, il consuntivo, l'incassato, l'anno prima e lo scostamento;
@@ -35,6 +36,10 @@ use Carbon\CarbonInterface;
  *   non usato e quello da decidere, i giorni (`giorni` con un ruolo solo, `giorni_per_ruolo` con più ruoli); le righe da altre gestioni; la riga del
  *   condominio;
  * - `registro`: le scritture del registro di contabilità nell'ordine dei numeri di quel giorno, con un'impronta breve per riga;
+ * - dalla forma 4, per ogni gestione del `conguaglio`, l'elenco scritto delle chiavi: `in_corso` ({@see self::CHIAVI_IN_CORSO}: spesi, chiesti,
+ *   speso_esercizio, data_fine, legata_alla_fine), `opera_finita` ({@see self::CHIAVI_OPERA_FINITA}: data_fine, spese_esercizi_prima, esercizi_prima),
+ *   `stagione` ({@see self::CHIAVI_STAGIONE}: stato, dal, al, esercizi, esercizio_della_fine; null se la gestione non è una stagione) e `anni` (una voce
+ *   per esercizio della stagione finita: esercizio_id, nome, uscite, righe {anagrafica_id, immobile_id, a}). La cifra «a oggi» non c'è mai;
  * - `giornale` (dalla forma 3): l'impronta del giornale che le schede leggono, in tutto, per registrazione e prima dell'esercizio
  *   ({@see ConfrontoDelRendiconto::giornale()}).
  *
@@ -82,12 +87,30 @@ final class CifreDelRendiconto
             'esito' => array_intersect_key($s['esito'], array_flip(['tornano', 'non_tornano', 'da_leggere', 'non_calcolati'])),
             'riepilogo' => self::riepilogo($r),
             'situazione' => self::situazione($p),
+            // Le righe «per sapere» non sono controlli che tornano: non si fermano (Coda 984).
             'controlli' => array_map(fn (array $x) => ['id' => $x['id'], 'nome' => $x['nome'], 'esito' => $x['esito'], 'sinistra' => $x['sinistra'] ?? null,
-                'destra' => $x['destra'] ?? null], $c['controlli']),
-            'conguaglio' => $this->conguaglio($esercizio, $letto),
+                'destra' => $x['destra'] ?? null], array_values(array_filter($c['controlli'], fn (array $x) => $x['esito'] !== PerSapereDelConguaglio::ESITO))),
+            'conguaglio' => $this->delConguaglio($esercizio, $letto),
+            // I piani che il conguaglio ha contato, per gestione: un'opera approvata non ne conta altri ({@see PianiDellOpera}, Coda 1038). Non si confrontano.
+            'piani' => collect(self::pianiContati($letto))->map(fn (array $piani, int $g) => ['gestione_id' => $g, 'piani' => $piani])->values()->all(),
             'registro' => $this->registro($esercizio),
             'giornale' => ConfrontoDelRendiconto::giornale($esercizio),
         ];
+    }
+
+    /**
+     * I piani con delle rate che la lettura ha contato nelle quote di ogni gestione. Un piano ancora senza rate non ha chiesto niente: la versione non ha
+     * niente di suo, e quando avrà le rate conterà come uno nuovo.
+     *
+     * @return array<int, list<int>>
+     */
+    public static function pianiContati(array $letto): array
+    {
+        $piani = array_map(fn (array $g) => array_map('intval', $g['piani'] ?? []), $letto['gestioni'] ?? []);
+        $tutti = array_merge(...array_values($piani ?: [[]]));
+        $conLeRate = $tutti === [] ? [] : DB::table('rate')->whereIn('piano_rate_id', $tutti)->distinct()->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->all();
+
+        return array_map(fn (array $ids) => array_values(array_intersect($ids, $conLeRate)), $piani);
     }
 
     /** Il riepilogo per voce: le voci dei capitoli in fila, ognuna con il suo capitolo. */
@@ -143,7 +166,7 @@ final class CifreDelRendiconto
      * Il conguaglio per persona, unità e gestione: le cifre dal consuntivo per persona, i giorni dalle righe del conguaglio. Il nome della persona e
      * quello dell'unità di quel giorno, per chi confronta la versione con oggi.
      */
-    private function conguaglio(Esercizio $esercizio, array $letto): array
+    public function delConguaglio(Esercizio $esercizio, array $letto): array
     {
         $aids = [];
         $iids = [];
@@ -194,6 +217,9 @@ final class CifreDelRendiconto
                         'gestione_id' => (int) $gid, 'anagrafica_id' => (int) $aid, 'nome' => (string) ($nomi[$aid] ?? ''), 'immobile_id' => (int) $iid,
                         'unita' => $unita[$iid] ?? null,
                         'a' => (int) $x['a'], 'personali' => (int) $x['personali']['non_chieste'],
+                        // Le spese personali riga di fattura per riga di fattura, non chieste e chieste (tappa 4a, 3.8): il riporto della chiusura le legge dalla
+                        // versione approvata, mai dalla lettura di oggi. Le versioni di prima non le hanno, e il confronto non le guarda.
+                        'personali_righe' => self::vociPersonali($x['personali']['righe'] ?? []), 'personali_chieste' => self::vociPersonali($x['personali']['chieste'] ?? []),
                         'b' => ['quote' => (int) ($b['quote'] ?? 0), 'di_cui_non_emesse' => (int) ($b['di_cui_non_emesse'] ?? 0), 'coppie' => (int) ($b['coppie'] ?? 0),
                             'regolato' => (int) ($b['regolato'] ?? 0), 'gia_versato_persona' => (int) ($b['gia_versato_persona'] ?? 0), 'totale' => $b['totale'] ?? null],
                         'conguaglio' => $x['conguaglio'], 'posizione' => (int) $x['posizione'], 'fuori_dalle_rate' => (int) $x['fuori_dalle_rate'], 'saldo' => $x['saldo'],
@@ -218,12 +244,18 @@ final class CifreDelRendiconto
             }
             $gestioni[] = [
                 'gestione_id' => (int) $gid, 'nome' => (string) $g['nome'], 'tipo' => (string) $g['tipo'], 'non_calcolabile' => $g['non_calcolabile'] ?? null,
-                'in_corso' => $g['in_corso'] ?? null, 'opera_finita' => $g['opera_finita'] ?? null,
+                // Le chiavi si scrivono una per una (forma 4): un campo che la lettura aggiunge domani non entra da solo nelle cifre fermate, e non fa
+                // «cambiare» tutte le versioni di prima. In particolare la frase e la cifra «a oggi» della stagione non ci sono mai.
+                'in_corso' => self::scegli($g['in_corso'] ?? null, self::CHIAVI_IN_CORSO), 'opera_finita' => self::scegli($g['opera_finita'] ?? null, self::CHIAVI_OPERA_FINITA),
+                'stagione' => self::scegli($g['stagione'] ?? null, self::CHIAVI_STAGIONE), 'anni' => self::anni($g['anni'] ?? []),
                 'uscite' => self::perId($g['uscite'] ?? []), 'voci_ferme' => self::perId($g['voci_ferme'] ?? []),
                 'non_attribuite' => self::perId($g['non_attribuite'] ?? []), 'periodi_diversi' => self::perId($g['periodi_diversi'] ?? [], 'piani'),
                 'periodi_diversi_perche' => self::perId($g['periodi_diversi_perche'] ?? [], 'perche'),
                 'gia_versato_da_decidere' => self::perId($g['gia_versato_da_decidere'] ?? []),
                 'gia_versato_unita' => $giaVersatoUnita,
+                // L'inquilino senza rate, com'era diviso (tappa 4a, 3.6): chi ha le sue voci, i pesi di chi ha le rate, la scelta e le parti. Il riporto della
+                // chiusura toglie le parti come le aveva la versione e le rimette come le vuole la scelta di oggi.
+                'conduttori_senza_rate' => self::conduttoriSenzaRate($g['conduttori_senza_rate'] ?? []),
                 'per_voce' => $perVoce,
                 'invariante' => self::invariante($perVoce, $giaVersatoUnita),
                 'totali' => array_map('intval', array_intersect_key($g['totali'] ?? [], array_flip(['a', 'personali', 'b', 'conguaglio', 'posizione', 'fuori_dalle_rate',
@@ -235,12 +267,45 @@ final class CifreDelRendiconto
         foreach ($letto['da_altre_gestioni']['persone'] ?? [] as $aid => $perUnita) {
             foreach ($perUnita as $iid => $x) {
                 $altre[] = ['anagrafica_id' => (int) $aid, 'nome' => (string) ($nomi[$aid] ?? ''), 'immobile_id' => (int) $iid, 'unita' => $unita[$iid] ?? null,
-                    'posizione' => (int) $x['posizione'], 'personali' => (int) $x['personali']['non_chieste'], 'conguaglio' => (int) $x['conguaglio'], 'saldo' => (int) $x['saldo']];
+                    'posizione' => (int) $x['posizione'], 'personali' => (int) $x['personali']['non_chieste'], 'conguaglio' => (int) $x['conguaglio'], 'saldo' => (int) $x['saldo'],
+                    // Di quale gestione è ogni spesa personale: la scelta «gestione per gestione» del riporto (decisione 1301) lo chiede.
+                    'personali_righe' => self::vociPersonali($x['personali']['righe'] ?? []), 'personali_chieste' => self::vociPersonali($x['personali']['chieste'] ?? [])];
             }
         }
 
         return ['gestioni' => $gestioni, 'righe' => $righe, 'da_altre_gestioni' => $altre,
             'condominio' => array_map('intval', ConguaglioDelRendiconto::totaliDelCondominio($letto))];
+    }
+
+    /**
+     * Le spese personali di una riga nella forma delle cifre: la riga di fattura, la gestione della scrittura e l'importo, niente altro.
+     *
+     * @param  list<array<string,mixed>>  $voci
+     * @return list<array{riga_fattura_id:int, gestione_id:int, importo:int}>
+     */
+    private static function vociPersonali(array $voci): array
+    {
+        return array_values(array_map(fn (array $v) => ['riga_fattura_id' => (int) $v['riga_fattura_id'], 'gestione_id' => (int) ($v['gestione_id'] ?? 0), 'importo' => (int) $v['importo']], $voci));
+    }
+
+    /**
+     * L'inquilino senza rate di una gestione, in elenco: unità, persona, le sue voci, i pesi di chi ha le rate, la scelta, quanto resta a lui e a chi va il resto.
+     *
+     * @param  array<int, array<int, array<string,mixed>>>  $senza  `conduttori_senza_rate[immobile][anagrafica]` della lettura
+     * @return list<array<string,mixed>>
+     */
+    private static function conduttoriSenzaRate(array $senza): array
+    {
+        $elenco = [];
+        foreach ($senza as $iid => $perPersona) {
+            foreach ($perPersona as $aid => $c) {
+                $elenco[] = ['immobile_id' => (int) $iid, 'anagrafica_id' => (int) $aid, 'voci' => array_map('intval', (array) ($c['voci'] ?? [])),
+                    'pesi' => array_map('floatval', (array) ($c['pesi'] ?? [])), 'scelta' => (string) $c['scelta'], 'importo_inquilino' => (int) $c['importo_inquilino'],
+                    'a_chi' => array_map('intval', (array) ($c['a_chi'] ?? []))];
+            }
+        }
+
+        return $elenco;
     }
 
     /**
@@ -263,6 +328,41 @@ final class CifreDelRendiconto
     }
 
     /** Una mappa id => valore (una voce, un'unità) come elenco, così le chiavi della forma non sono gli id. */
+    /** Le chiavi di `in_corso`, di `opera_finita` e di `stagione` di una gestione nelle cifre (forma 4). */
+    public const CHIAVI_IN_CORSO = ['spesi', 'chiesti', 'speso_esercizio', 'data_fine', 'legata_alla_fine'];
+
+    public const CHIAVI_OPERA_FINITA = ['data_fine', 'spese_esercizi_prima', 'esercizi_prima'];
+
+    public const CHIAVI_STAGIONE = ['stato', 'dal', 'al', 'esercizi', 'esercizio_della_fine'];
+
+    /** @return array<string,mixed>|null */
+    private static function scegli(?array $x, array $chiavi): ?array
+    {
+        return $x === null ? null : array_intersect_key($x, array_flip($chiavi));
+    }
+
+    /**
+     * Gli anni di una stagione finita (forma 4): per esercizio le uscite e per persona e unità la cifra dell'anno, perché la somma degli anni è la cifra
+     * della riga e il confronto trova l'anno che è cambiato.
+     *
+     * @return list<array{esercizio_id:int, nome:string, uscite:list<array<string,int>>, righe:list<array{anagrafica_id:int, immobile_id:int, a:int}>}>
+     */
+    private static function anni(array $anni): array
+    {
+        $elenco = [];
+        foreach ($anni as $eid => $anno) {
+            $righe = [];
+            foreach ($anno['persone'] ?? [] as $aid => $perUnita) {
+                foreach ($perUnita as $iid => $voci) {
+                    $righe[] = ['anagrafica_id' => (int) $aid, 'immobile_id' => (int) $iid, 'a' => (int) array_sum($voci)];
+                }
+            }
+            $elenco[] = ['esercizio_id' => (int) $eid, 'nome' => (string) $anno['nome'], 'uscite' => self::perId($anno['uscite'] ?? []), 'righe' => $righe];
+        }
+
+        return $elenco;
+    }
+
     private static function perId(array $mappa, string $chiave = 'importo'): array
     {
         $elenco = [];

@@ -298,9 +298,9 @@ const headerBreadcrumbs = computed(() => [
     { title: 'Movimenti' }, { title: 'Rendiconto' }, { title: 'Nota sintetica' },
 ]);
 const pageGuides = [
-    { title: 'La nota è tua', description: 'Il programma propone fatti presi dai conti, con la cifra e la scheda da cui vengono: nessuno si stampa finché non lo tieni, salvo il saldo della banca e la spiegazione di un controllo che scrivi tu. Puoi toglierlo, o riscriverlo con le tue parole. Il tuo testo, in ogni parte, si stampa com\'è.', icon: FileText, colorVariant: 'blue' as const },
-    { title: 'Che cosa chiede la legge', description: 'La nota sintetica esplicativa è una delle tre parti del rendiconto, con il registro di contabilità e il riepilogo finanziario: dice la gestione, i rapporti in corso e le questioni pendenti. Il programma non dice che la nota è completa: lo sai tu. Quando la nota manca, il frontespizio del fascicolo lo dice ai condòmini.', icon: ListChecks, colorVariant: 'amber' as const },
-    { title: 'Dall\'anno prima', description: '«Copia dall\'anno prima» e «Copia da un altro condominio» portano i testi, gli elenchi e la dichiarazione: mai i fatti, che sono dei conti di quest\'anno. Prima di copiare vedi che cosa arriva. La dichiarazione e i dipendenti copiati non si stampano finché non li confermi. «Genera la nota» tiene i fatti proposti e copia dall\'anno prima quello che manca, in un clic.', icon: Copy, colorVariant: 'emerald' as const },
+    { title: 'La nota è tua', description: 'Il programma propone i fatti presi dai conti. Si stampano quelli che tieni e il tuo testo, com\'è.', icon: FileText, colorVariant: 'blue' as const },
+    { title: 'Che cosa chiede la legge', description: 'È una delle tre parti del rendiconto: la gestione, i rapporti in corso, le questioni pendenti.', icon: ListChecks, colorVariant: 'amber' as const },
+    { title: 'Dall\'anno prima', description: '«Copia dall\'anno prima» porta i testi e gli elenchi, mai i fatti: quelli sono dei conti di quest\'anno.', icon: Copy, colorVariant: 'emerald' as const },
 ];
 </script>
 
@@ -315,6 +315,9 @@ const pageGuides = [
                 page-title="Nota sintetica esplicativa"
                 :page-subtitle="`${props.esercizio.nome}: i fatti che il programma propone e il tuo testo, in cinque parti. Si stampa nel fascicolo subito dopo il frontespizio.`"
                 :guides="pageGuides"
+                riquadri-brevi
+                una-fila
+                una-fila-col-percorso
                 :breadcrumbs="(headerBreadcrumbs as any)"
                 :condominio="(props.condominio as any)"
                 :condomini="(props.condomini as any)"
@@ -578,3 +581,5 @@ const pageGuides = [
         <RendicontoNotaGuide v-model:open="mostraGuida" />
     </GestionaleLayout>
 </template>
+
+<style src="vue-select/dist/vue-select.css"></style>

@@ -54,3 +54,17 @@ describe('«Inizio» e «Fine» dell\'elenco delle gestioni', () => {
         expect(cella('data_inizio', g).find('[data-testid="suggerimento"]').exists()).toBe(false);
     });
 });
+
+describe('«In corso» nella colonna «Fine» (Coda 1037)', () => {
+    test('una straordinaria con i lavori in corso dice «In corso», non il 31/12 dell\'esercizio; finiti, dice il giorno', () => {
+        const facciata = { id: 4, nome: 'Facciata 2026', tipo: 'straordinaria', data_inizio: '2026-03-01', data_fine: null,
+            periodo: { data_inizio: '2026-11-01', data_fine: '2027-10-31', della_gestione: false }, lavori: { in_corso: true, fine: null, si_riapre: false } };
+        const fine = cella('data_fine', facciata);
+        expect(fine.get('[data-test="lavori-in-corso"]').text()).toBe('In corso');
+        expect(fine.get('[data-test="lavori-in-corso"]').classes()).toContain('rounded-md');
+        expect(fine.text()).not.toContain('31/10/2027');
+        const finiti = { ...facciata, data_fine: '2027-02-15', periodo: { data_inizio: '2026-11-01', data_fine: '2027-02-15', della_gestione: false },
+            lavori: { in_corso: false, fine: '2027-02-15', si_riapre: true } };
+        expect(cella('data_fine', finiti).text()).toBe('15/02/2027');
+    });
+});

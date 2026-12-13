@@ -46,16 +46,18 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
         $pianoRate->loadMissing('gestione');
         $nomeGestione = $pianoRate->gestione->nome ?? 'Gestione';
 
-        DB::transaction(function () use ($pianoRate, $condominio, $esercizio, $user, $nomeGestione) {
+        $idRate = $pianoRate->rate()->pluck('rate.id')->all();
+
+        DB::transaction(function () use ($pianoRate, $condominio, $esercizio, $user, $nomeGestione, $idRate) {
+            // Le quote si bloccano come prima istruzione, come fa l'emissione (Coda 873): se la rata si emette mentre questa coda passa, il secondo aspetta
+            // il primo e legge ciò che ha scritto. Senza, la coda creava compiti e promemoria per una rata già emessa.
+            DB::table('rate_quote')->whereIn('rata_id', $idRate)->lockForUpdate()->pluck('id');
 
             $catAdmin = CategoriaEvento::firstOrCreate(
                 ['name' => CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE->value],
                 ['description' => 'Auto']
             );
-            $catPublic = CategoriaEvento::firstOrCreate(
-                ['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value],
-                ['description' => 'Auto']
-            );
+            $eventiRata = app(EventiRataCondomino::class);
 
             $rate = $pianoRate->rate()
                 ->with(['rateQuote.anagrafica', 'rateQuote.immobile']) 
@@ -63,8 +65,9 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
                 ->sortBy('data_scadenza');
 
             foreach ($rate as $rata) {
+                $aGiornale = $rata->rateQuote->contains(fn ($q) => $q->scrittura_contabile_id !== null);
 
-                // --- 1. EVENTO ADMIN ---
+                // --- 1. EVENTO ADMIN --- (non per una rata già emessa: non c'è più niente da emettere, e il compito resterebbe scaduto)
                 $dataPromemoria = $rata->data_scadenza->copy()->subDays(7)->setTime(9, 0);
                 $urlEmissione = route('admin.gestionale.esercizi.piani-rate.show', [
                     'condominio' => $condominio->id,
@@ -77,7 +80,7 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
                     ->whereJsonContains('meta->context->rata_id', $rata->id)
                     ->exists();
 
-                if (!$esisteAdmin) {
+                if (! $esisteAdmin && ! $aGiornale) {
                     InboxService::createTask(
                         tipo: EventoTipo::EMISSIONE_RATA,
                         title: "Emettere rata {$rata->numero_rata} - {$condominio->nome}",
@@ -99,60 +102,9 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
 
                 // La «Verifica incassi» non nasce qui: nasce quando la rata è emessa (`VerificaDegliIncassi`, chiamata dall'emissione; sotto, le rate già emesse).
 
-                // --- 2. EVENTI CONDÒMINI (CALCOLO BLINDATO V1.9) ---
-                $quotePerAnagrafica = $rata->rateQuote->groupBy('anagrafica_id');
-
-                // PRE-CALCOLO: Cerchiamo eventuali crediti puri sulla Rata 0 per queste anagrafiche.
-                // Questa query viene eseguita solo se NON stiamo processando la rata 0 stessa 
-                // E SOLO SE il piano rate è configurato esplicitamente per usare la rata zero.
-                $creditiRataZero = [];
-                if ($rata->numero_rata > 0 && $pianoRate->metodo_distribuzione === 'rata_zero') {
-                    
-                    $rateZero = $pianoRate->rate()->where('numero_rata', 0)->first();
-                    
-                    if ($rateZero) {
-                        $quoteRataZero = $rateZero->rateQuote()->whereIn('anagrafica_id', $quotePerAnagrafica->keys())->get();
-                        foreach ($quoteRataZero->groupBy('anagrafica_id') as $anagId => $quote0) {
-                            // Stessa formula che il portale usa quando serve l'evento, presa
-                            // dallo stesso posto: due copie divergono alla prima modifica.
-                            // Questo resta comunque uno **snapshot** — il valore che il condòmino
-                            // legge lo ricalcola `EventoResource` al momento, perché qui non si
-                            // torna mai a riscrivere un evento già creato.
-                            $creditoResiduo = \App\Services\Gestionale\CreditoService::nettoSpendibile($quote0);
-
-                            if ($creditoResiduo > 0) {
-                                $creditiRataZero[$anagId] = $creditoResiduo;
-                            }
-                        }
-                    }
-                }
-
-                foreach ($quotePerAnagrafica as $anagraficaId => $quote) {
-                    $anagrafica = $quote->first()->anagrafica;
-                    if (!$anagrafica) continue;
-
-                    // L'evento si riconosce dalla RATA e dalla PERSONA, non dalla data.
-                    //
-                    // Qui c'era anche un filtro su `start_time`: finché le scadenze non si
-                    // spostano è indifferente, perché la data dell'evento coincide sempre con
-                    // quella della rata. Dal momento in cui una scadenza si può cambiare —
-                    // ed è ciò che questa versione introduce — quel filtro rende invisibile
-                    // l'evento che già esiste, e il listener ne crea un secondo per la stessa
-                    // rata e la stessa persona. Il `rata_id` la identifica già da solo.
-                    $esiste = Evento::whereJsonContains('meta->context->rata_id', $rata->id)
-                        ->whereHas('anagrafiche', fn($q) => $q->where('anagrafica_id', $anagraficaId))
-                        ->exists();
-
-                    if ($esiste) continue;
-
-                    // La costruzione del promemoria vive in `EventiRataCondomino` (B3a, 1.11.0-beta.34): la usa anche
-                    // il passaggio che fa passare le bozze a chi entra, e due copie divergerebbero alla prima modifica.
-                    app(EventiRataCondomino::class)->crea(
-                        $pianoRate, $rata, $anagrafica, $quote, $condominio, $user->id, $nomeGestione, $catPublic->id,
-                        // ESTIAMO IL CREDITO SE ESISTE (In centesimi, come il resto degli importi)
-                        $creditiRataZero[$anagraficaId] ?? 0,
-                    );
-                }
+                // --- 2. EVENTI CONDÒMINI ---
+                // Quelli che ci sono restano: di una rata emessa prima che la coda passasse li ha già creati l'emissione, con la scelta di renderli visibili.
+                $eventiRata->creaQuelliCheMancano($pianoRate, $rata, $condominio, (int) $user->id);
             }
 
             // Le rate già a giornale senza la loro «Verifica incassi» la riavono (il piano messo in bozza da una versione di prima l'ha tolta, e l'emissione
@@ -171,13 +123,14 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
     {
         Log::info("Cancellazione eventi...");
         // Restano le «Verifica incassi» delle rate già a giornale: la rata è emessa lo stesso, e chi ci ha scritto («Non serve», una nota) la ritrova
-        // com'era, non un compito rifatto da capo alla nuova approvazione.
+        // com'era, non un compito rifatto da capo alla nuova approvazione. Restano per la stessa ragione i promemoria dei condòmini di quelle rate (Coda 873):
+        // la rata è chiesta anche con il piano in bozza, e con loro si perderebbero la segnalazione «Ho pagato» e la scelta di non renderla visibile.
         $aGiornale = $pianoRate->rate()->whereExists(Rata::aGiornale())->pluck('rate.id')->map(fn ($id) => (int) $id)->all();
         // Resta anche il compito dell'eccedenza del già versato: è denaro dei condòmini da restituire, e rinasce solo con un ricalcolo (che lo
         // aggiorna o lo chiude). La prima condizione per il campo che manca: su MySQL il confronto con un nullo non dà né vero né falso, e senza di lei
         // un evento senza tipo resterebbe.
         Evento::whereJsonContains('meta->context->piano_rate_id', $pianoRate->id)
-            ->whereNotIn('id', VerificaDegliIncassi::delleRate($aGiornale)->pluck('id')->all())
+            ->whereNotIn('id', VerificaDegliIncassi::delleRate($aGiornale)->pluck('id')->merge(EventiRataCondomino::delleRate($aGiornale)->pluck('id'))->all())
             ->where(fn ($q) => $q->whereNull('meta->type')->orWhere('meta->type', '!=', EventoTipo::ECCEDENZA_GIA_VERSATO_RILEVATA->value))
             ->delete();
         InboxService::clearAdminCache();

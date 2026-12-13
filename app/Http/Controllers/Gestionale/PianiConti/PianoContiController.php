@@ -23,6 +23,8 @@ use App\Models\Gestione;
 use App\Services\Gestionale\BloccoDellaVoce;
 use App\Services\Gestionale\BudgetCoverageService;
 use App\Services\Gestionale\ImportoDellaVoce;
+use App\Services\Gestionale\Esercizi\RiprendiDalleSpese;
+use App\Services\Gestionale\PianoDellaDifferenza;
 use App\Services\Gestionale\CodiceDellaVoce;
 use App\Services\Gestionale\SpesaPerVoceService;
 use App\Traits\HandleFlashMessages;
@@ -288,20 +290,29 @@ class PianoContiController extends Controller
         $fattureSforo = DB::table('righe_fattura')
             ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
             ->where('fatture_passive.esercizio_id', $esercizio->id)
-            ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
-            ->select('righe_fattura.conto_id', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')
+            ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
+            ->select('righe_fattura.conto_id', 'righe_fattura.is_sopravvenienza', 'fatture_passive.id as fattura_id', 'fatture_passive.numero_documento',
+                'fatture_passive.data_documento', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')
+            ->orderBy('fatture_passive.id')->orderBy('righe_fattura.id')
             ->get();
 
         $coperturaVirtualeMap = [];
         $strategieSforoMap = [];
+        // Rilievo M4 dello scettico della tappa 2: lo sforo è della voce, non della riga. Prima ogni riga di ogni fattura aggiungeva una scheda con il delta
+        // intero della voce (due fatture oltre il preventivo, € 420,00 di sforo: due schede da € 420,00, cioè € 840,00 a colpo d'occhio). Adesso una scheda
+        // per voce, con il delta una volta e l'elenco delle fatture che lo hanno portato.
+        $schedeDellaVoce = [];
 
         foreach ($fattureSforo as $row) {
             $datiExtra = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-            $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno'; 
-            
+            // Decisione 1274 (1): la parte con il rendiconto della fattura mista è l'attesa del conguaglio; la riga della spesa urgente ha la sua strategia.
+            $strat = \App\Models\Gestionale\FatturaPassiva::strategiaDellaRigaInSforo($datiExtra, (bool) $row->is_sopravvenienza);
+            $importoRiga = abs((int) $row->importo_imponibile + (int) $row->importo_iva);
+            $contoDellaRiga = (int) $row->conto_id;
+
             // Logica intatta per il service
             if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {
-                $coperturaVirtualeMap[(int)$row->conto_id] = ($coperturaVirtualeMap[(int)$row->conto_id] ?? 0) + abs((int)$row->importo_imponibile + (int)$row->importo_iva);
+                $coperturaVirtualeMap[$contoDellaRiga] = ($coperturaVirtualeMap[$contoDellaRiga] ?? 0) + $importoRiga;
             }
 
             // Calcolo DELTA per il widget (es. 1952 - 1545 = 407€)
@@ -310,12 +321,49 @@ class PianoContiController extends Controller
             $delta = max(0, $spesoTotale - $budgetIniziale);
 
             if ($delta > 0) {
-                $strategieSforoMap[(int)$row->conto_id][] = [
-                    'strategia'   => $strat,
-                    'importo'     => $delta,
-                    'motivazione' => $datiExtra['override_budget']['motivazione'] ?? 'Nessuna nota specificata'
-                ];
+                $override = (array) ($datiExtra['override_budget'] ?? []);
+                // La strada della riga: la parte con il rendiconto (la spesa ordinaria, o la parte della fattura mista) o i lavori urgenti.
+                $conIlRendiconto = ($override['strada'] ?? null) === \App\Models\Gestionale\FatturaPassiva::STRADA_RENDICONTO
+                    || (! $row->is_sopravvenienza && is_array($override['parte_con_il_rendiconto'] ?? null));
+                $nota = trim((string) (($override['strada'] ?? null) === \App\Models\Gestionale\FatturaPassiva::STRADA_RENDICONTO || ! $conIlRendiconto
+                    ? ($override['motivazione'] ?? '')
+                    : ($override['parte_con_il_rendiconto']['nota'] ?? '')));
+
+                $scheda = &$schedeDellaVoce[$contoDellaRiga];
+                $scheda['importo'] = $delta;
+                $scheda['strategie'][$strat] = true;
+                $fatturaId = (int) $row->fattura_id;
+                if (! isset($scheda['fatture'][$fatturaId])) {
+                    $scheda['fatture'][$fatturaId] = [
+                        'numero' => $row->numero_documento,
+                        'data' => $row->data_documento ? \Illuminate\Support\Carbon::parse($row->data_documento)->format('d/m/Y') : null,
+                        'importo' => 0,
+                        'strada' => $conIlRendiconto ? \App\Models\Gestionale\FatturaPassiva::STRADA_RENDICONTO : 'urgente',
+                        'strategia' => $strat,
+                        'nota' => $nota !== '' ? $nota : null,
+                    ];
+                }
+                $scheda['fatture'][$fatturaId]['importo'] += $importoRiga;
+                unset($scheda);
             }
+        }
+
+        foreach ($schedeDellaVoce as $contoDellaScheda => $scheda) {
+            // Una strategia sola per la voce: la rata integrativa è ciò che resta da fare, poi l'attesa del conguaglio, poi il fondo (già coperto). Ogni
+            // fattura dice la sua strategia nell'elenco.
+            $strategie = array_keys($scheda['strategie']);
+            $strat = in_array('rata_integrativa', $strategie, true) ? 'rata_integrativa'
+                : (in_array('conguaglio_fine_anno', $strategie, true) ? 'conguaglio_fine_anno' : ($strategie[0] ?? 'conguaglio_fine_anno'));
+            $fatture = array_values($scheda['fatture']);
+            // La nota della scheda: quella dell'unica fattura, o la prima scritta; B4 dello scettico: `?:`, perché la nota vuota della strada ordinaria
+            // è `''` e `??` non scattava, lasciando un paragrafo vuoto.
+            $nota = collect($fatture)->pluck('nota')->filter()->first();
+            $strategieSforoMap[$contoDellaScheda][] = [
+                'strategia' => $strat,
+                'importo' => $scheda['importo'],
+                'motivazione' => $nota ?: 'Nessuna nota',
+                'fatture' => $fatture,
+            ];
         }
 
         // TUA LOGICA ORIGINALE INTATTA PER L'ALBERO VERDE
@@ -338,7 +386,13 @@ class PianoContiController extends Controller
 
         if ($gestione) {
             $service = new BudgetCoverageService();
-            $report  = $service->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, null, (int) $esercizio->id);
+            // Coda 962 (decisione 1352): l'ordinaria si riaggancia al nuovo esercizio (1.13.0-beta.2), quindi i piani di tutti gli esercizi sommati
+            // facevano «€ 2.460,00 su € 1.230,00» (Pulizie del piano 2025 più quello del 2026): qui contano i soli piani dell'esercizio guardato.
+            // Restano su tutta la gestione la straordinaria, che dura più esercizi (i lavori del 2025 finanziano ancora il 2026: il suo piano è
+            // dell'esercizio in cui è nato), e la stagione di un'ordinaria a cavallo, il cui piano è dell'esercizio in cui comincia (Coda 987).
+            $soloQuestoEsercizio = $gestione->tipo === 'ordinaria'
+                && \App\Services\Riparto\StagioneDelPiano::dellaGestione($gestione, $esercizio) === null;
+            $report  = $service->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, $soloQuestoEsercizio ? (int) $esercizio->id : null, (int) $esercizio->id);
 
             foreach ($report['items'] ?? [] as $item) {
                 $coverageMap[(int) $item['id']] = (int) ($item['pianificato'] ?? 0);
@@ -585,9 +639,16 @@ class PianoContiController extends Controller
             'vociDiEntrataNeiCosti' => app(\App\Services\Gestionale\VociDiEntrataNelMastro::class)->perCondominio((int) $condominio->id, (int) $pianoConto->id),
             // I codici che nel piano stanno su più voci, scritti prima che il codice fosse unico: la pagina li nomina e apre la voce da cambiare.
             'codiciRipetuti'        => CodiceDellaVoce::ripetuti((int) $pianoConto->id),
-            // Decisioni 1138 e 1140 (1.13.0-beta.2): dalla pagina del terminato l'importo delle voci è fermo; i modali spengono il campo
-            // con questa frase, la stessa del rifiuto al salvataggio. Null nell'in corso.
-            'importoFermo'          => $esercizio->terminato() ? ImportoDellaVoce::fraseDelTerminato($esercizio) : null,
+            // Decisioni 1138 e 1140 (1.13.0-beta.2), Coda 964 (1.13.0-beta.3): dalla pagina del terminato, dell'approvato e del bloccato l'importo
+            // delle voci è fermo; i modali spengono il campo con questa frase, la stessa del rifiuto al salvataggio. Null nell'in corso.
+            'importoFermo'          => ImportoDellaVoce::fraseDelFermo($esercizio),
+            // Coda 962 (decisione 1352 (1)): «Riprendi dalle spese del 2025» (il pulsante dice l'anno; la finestra con le cifre per voce si legge quando si apre),
+            // e il riquadro «Il preventivo è salito su N voci con le rate già emesse» con la finestra del piano della differenza (anche questa all'apertura:
+            // le cifre per persona le dà il motore).
+            'riprendi'              => ($annoPrima = RiprendiDalleSpese::anno($esercizio, $pianoConto)) === null ? null : ['anno_prima' => $annoPrima],
+            'riprendiFinestra'      => Inertia::optional(fn () => RiprendiDalleSpese::pagina($condominio, $esercizio, $pianoConto)),
+            'differenza'            => PianoDellaDifferenza::riquadro($esercizio, $pianoConto),
+            'differenzaFinestra'    => Inertia::optional(fn () => PianoDellaDifferenza::anteprima($condominio, $esercizio, $pianoConto)),
         ]);
     }
 

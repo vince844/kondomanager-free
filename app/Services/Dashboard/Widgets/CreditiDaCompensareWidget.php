@@ -6,6 +6,7 @@
 namespace App\Services\Dashboard\Widgets;
 
 use App\Contracts\DashboardWidget;
+use App\Services\Gestionale\AccontiDellePersone;
 use App\Services\Gestionale\CreditoService;
 use Illuminate\Support\Collection;
 
@@ -13,8 +14,11 @@ class CreditiDaCompensareWidget implements DashboardWidget
 {
     private ?Collection $cache = null;
 
+    private ?array $accontiCache = null;
+
     public function __construct(
-        private readonly CreditoService $creditoService
+        private readonly CreditoService $creditoService,
+        private readonly AccontiDellePersone $acconti,
     ) {}
 
     public function key(): string
@@ -26,10 +30,75 @@ class CreditiDaCompensareWidget implements DashboardWidget
     {
         // Nascosto se non c'è nessun credito da segnalare, come suggerito
         // dal contratto (stesso principio del Radar Salute Contabile).
-        return $this->crediti($condominioId)->isNotEmpty();
+        return $this->crediti($condominioId)->isNotEmpty() || $this->accontiDa($condominioId) !== [];
     }
 
     public function payload(int $condominioId): array
+    {
+        return [...$this->creditiInPayload($condominioId), ...$this->accontiInPayload($condominioId)];
+    }
+
+    /**
+     * Gli acconti ancora da scalare (decisione 1311, Coda 1042), una riga per persona e gestione, dopo i crediti: chi ha versato senza avere ancora una
+     * rata. Non c'è niente da compensare adesso (lo scalo lo propone l'emissione della prima rata): la riga porta all'estratto conto. Per l'acconto
+     * dove la persona non ha quote (`senza_quote`, decisioni 1354 e 1358) la riga ha «Sposta…» e «Rimborsa…»: la pagina apre le due finestre con la
+     * gestione e legge il resto dal server; `saldo` e `utile` (la parte che si può spostare) sono in centesimi.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function accontiInPayload(int $condominioId): array
+    {
+        $righe = $this->accontiDa($condominioId);
+        if ($righe === []) {
+            return [];
+        }
+        $nomi = \Illuminate\Support\Facades\DB::table('anagrafiche')->whereIn('id', array_unique(array_column($righe, 'anagrafica_id')))->pluck('nome', 'id');
+        $unita = \Illuminate\Support\Facades\DB::table('immobili')->whereIn('id', array_filter(array_column($righe, 'immobile_id')))->pluck('nome', 'id');
+
+        return array_map(fn (array $a) => [
+            'chiave'                 => "acconto-{$a['anagrafica_id']}-{$a['gestione_id']}",
+            'acconto'                => true,
+            'anagrafica_id'          => $a['anagrafica_id'],
+            'gestione_id'            => $a['gestione_id'],
+            'gestione'               => $a['gestione'],
+            'saldo'                  => $a['saldo'],
+            'utile'                  => (int) ($a['utile'] ?? $a['saldo'] - ($a['anno_dopo'] ?? 0)),
+            'senza_quote'            => (bool) ($a['senza_quote'] ?? false),
+            'azionabile'             => false,
+            'nome'                   => (string) ($nomi[$a['anagrafica_id']] ?? ''),
+            'unita'                  => $a['immobile_id'] === null ? null : ($unita[$a['immobile_id']] ?? null),
+            'totale_formatted'       => $a['saldo_formattato'],
+            'compensabile_cents'     => 0,
+            'compensabile_formatted' => \App\Helpers\MoneyHelper::format(0),
+            'copre'                  => $a['frase'],
+            'rata_bersaglio_id'      => null,
+            'url'                    => route('admin.gestionale.movimenti-rate.create', ['condominio' => $condominioId, 'prefill_anagrafica_id' => $a['anagrafica_id']]),
+            'url_estratto_conto'     => route('admin.gestionale.anagrafiche.estratto-conto', ['condominio' => $condominioId, 'anagrafica' => $a['anagrafica_id']]),
+        ], $righe);
+    }
+
+    /**
+     * Gli acconti del condominio con le parole, una lettura per richiesta.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function accontiDa(int $condominioId): array
+    {
+        if ($this->accontiCache === null) {
+            $this->accontiCache = [];
+            foreach ($this->acconti->saldi($condominioId) as $anagraficaId => $perGestione) {
+                foreach ($this->acconti->conLeParole($condominioId, $perGestione) as $riga) {
+                    $this->accontiCache[] = ['anagrafica_id' => (int) $anagraficaId, 'immobile_id' => $perGestione[$riga['gestione_id']]['immobile_id'] ?? null] + $riga;
+                }
+            }
+            usort($this->accontiCache, fn ($a, $b) => [$a['data'] ?? '9999', $a['anagrafica_id']] <=> [$b['data'] ?? '9999', $b['anagrafica_id']]);
+        }
+
+        return $this->accontiCache;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function creditiInPayload(int $condominioId): array
     {
         return $this->crediti($condominioId)
             ->map(function ($c) use ($condominioId) {

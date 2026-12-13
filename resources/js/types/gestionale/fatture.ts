@@ -63,6 +63,11 @@ export interface FatturaPassiva {
             importo_sforo: number;
             budget_residuo_al_momento: number;
             timestamp: string;
+            // Coda 1014: `rendiconto` = spesa ordinaria oltre il preventivo, che si approva con il rendiconto; assente = lavori urgenti.
+            strada?: 'urgente' | 'rendiconto';
+            // Decisione 1274 (1): la fattura mista. La spesa urgente fuori preventivo è in `importo_sforo` (la sola cifra da ratificare); questa è la parte
+            // oltre il preventivo di una voce ordinaria, che si approva con il rendiconto (centesimi).
+            parte_con_il_rendiconto?: { importo: number; nota: string; budget_residuo_al_momento: number };
         };
         // FIX: Aggiunti i campi per la logica dello Storno Contabile
         is_stornata?: boolean;

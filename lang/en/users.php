@@ -169,7 +169,7 @@ return [
     'dialogs' => [
         'no_users_created'         => 'No users created yet',
         'delete_user_title'        => 'Are you sure you want to delete this user?',
-        'delete_user_description'  => 'This action is irreversible. Their reports and notices stay, with the author «deleted user».',
+        'delete_user_description'  => 'This action is irreversible. Their reports and notices stay, with their attachments and the author «deleted user».',
         'invite_user_title'        => 'Are you sure you want to reinvite this user?',
         'invite_user_description'  => 'The user will receive an email with a new link to create a new password.',
     ],

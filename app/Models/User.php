@@ -58,17 +58,6 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
-    protected static function booted(): void
-    {
-        static::deleting(function (self $user) {
-            app(\App\Services\Allegati\AllegatoService::class)->preparaPuliziaPerUtente($user);
-        });
-
-        static::deleted(function (self $user) {
-            app(\App\Services\Allegati\AllegatoService::class)->completaPuliziaPerUtente($user);
-        });
-    }
-
     /**
      * L'assegnazione dei ruoli del pacchetto, e in più la preferenza «Nuovo utente registrato» accesa a chi diventa amministratore (decisione 884 (1)).
      *

@@ -75,6 +75,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // che `public/index.php` legge prima di avviare l'applicazione (1.11.0-beta.46, Coda 224).
         $middleware->preventRequestsDuringMaintenance(except: ['up']);
 
+        // Il testo scritto con l'editor (il verbale, la discussione di un punto, i modelli del verbale) arriva a pezzi, uno per formato: «Prova » e poi
+        // «in grassetto». Laravel toglie gli spazi in testa e in coda a ogni stringa della richiesta, anche a questi pezzi: le parole accanto a un
+        // grassetto si attaccavano, e un pezzo di solo spazio diventava vuoto, così il server rifiutava tutto il testo (Coda 1026, dalla 1.12.0-beta.13).
+        // Gli altri campi della richiesta si puliscono come prima.
+        $middleware->trimStrings(except: ['*.content.*.text']);
+
         // Le intestazioni di sicurezza (Coda 264), in testa alla pila globale: le riceve ogni risposta,
         // anche `/up` (fuori dal gruppo `web`), la 503 del ripristino, la manutenzione e le pagine
         // d'errore, che passano tutte da qui all'uscita.

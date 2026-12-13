@@ -35,6 +35,8 @@ export interface ScritturaRow {
   tipo_movimento_label: string
   stato: string
   gestione: { id: number; nome: string } | null
+  /** Quanto è andato a ogni gestione (centesimi, dalla più pagata) quando le righe di un incasso non sono tutte della gestione dell'intestazione; altrimenti null e vale `gestione`. */
+  gestioni?: Array<{ id: number; nome: string; importo: number }> | null
   /** Importo in CENTESIMI (totale dare della scrittura). */
   importo: number
   is_quadrata: boolean
@@ -130,8 +132,18 @@ export const createColumns = (): ColumnDef<ScritturaRow>[] => {
     {
       id: 'gestione',
       header: ({ column }) => h(DataTableColumnHeader, { column: column as any, title: 'Gestione' }),
-      size: 130,
+      size: 160,
       cell: ({ row }) => {
+        // Un incasso su più gestioni dice quanto è andato a ognuna, e non l'intestazione sola; con una gestione sola diversa dall'intestazione, quella delle
+        // righe. Si accorcia il nome, mai la cifra.
+        const gestioni = row.original.gestioni;
+        if (gestioni && gestioni.length > 0) {
+          return h('div', { class: 'flex flex-col gap-0.5', 'data-testid': 'gestioni-della-scrittura' },
+            gestioni.map(g => h('span', { key: g.id, class: 'flex min-w-0 items-baseline gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300', title: g.nome }, [
+              h('span', { class: 'min-w-0 truncate' }, g.nome),
+              h('span', { class: 'shrink-0 tabular-nums' }, euro(g.importo)),
+            ])));
+        }
         const gestione = row.original.gestione;
         if (!gestione) return h('span', { class: 'text-xs text-slate-400 dark:text-slate-400' }, '—');
         return h('span', { class: 'text-xs font-semibold text-slate-600 dark:text-slate-300 truncate block' }, gestione.nome);

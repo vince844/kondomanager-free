@@ -37,5 +37,10 @@ return [
     'saldi.immobile_id' => ['immobili', 'CASCADE', '`ImmobileController::destroy`: l\'unità con passaggi registrati, e `RigheNegliAnniChiusi` per le righe e i saldi dell\'unità in un esercizio approvato o bloccato (decisione 1139)'],
     'fotografie_del_preventivo.esercizio_id' => ['esercizi', 'CASCADE', '`EsercizioController::destroy`: la fotografia trattiene l\'esercizio, «il preventivo fermato all\'apertura dell\'esercizio successivo» (`datiCheTrattengonoLEsercizio`)'],
     'fotografie_del_preventivo.conto_id' => ['conti', 'CASCADE', '`ContoController::destroy`: `ImportoDellaVoce::rifiutoDellEliminazione` per un importo diverso da € 0,00 nel preventivo fermato di un esercizio approvato o bloccato (scettico della tappa 2, B2); nel terminato la voce si elimina come prima'],
+    'fotografie_dei_millesimi.esercizio_id' => ['esercizi', 'CASCADE', 'non serve: la fotografia dei millesimi non trattiene l\'esercizio, se ne va con lui (Coda 956, `EsercizioController::destroy`)'],
+    'fotografie_dei_valori.fotografia_id' => ['fotografie_dei_millesimi', 'CASCADE', 'non serve: i valori della tabella sono parte della testata, e se ne vanno con lei (`MillesimiDellEsercizio::togli`)'],
+    'fotografie_dei_valori.immobile_id' => ['immobili', 'CASCADE', '`ImmobileController::destroy`: `MillesimiDellEsercizio::rifiutoDellEliminazioneDellUnita` per l\'unità con un millesimo nella fotografia di un esercizio non in corso (decisioni 1139 e 1281)'],
+    'fotografie_delle_divisioni.fotografia_id' => ['fotografie_dei_millesimi', 'CASCADE', 'non serve: la divisione di una voce è parte della sua testata, e se ne va con lei'],
+    'fotografie_delle_divisioni.tabella_id' => ['tabelle', 'CASCADE', '`TabellaController::destroy`: `MillesimiDellEsercizio::rifiutoDellEliminazioneDellaTabella` per la tabella che una voce ha nella fotografia di un esercizio non in corso'],
     'saldi.esercizio_origine_id' => ['esercizi', 'SET NULL', '`EsercizioController::destroy`: il muro contabile e i dati che lo trattengono, fra cui l\'origine dichiarata dei saldi di un altro esercizio (`datiCheTrattengonoLEsercizio`, decisione 1139)'],
 ];

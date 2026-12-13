@@ -62,6 +62,8 @@ final class RigeneraRateTenendoILegami
         $righe = DB::table('righe_scritture')->whereIn('rata_id', $numeroDi->keys())->get(['id', 'rata_id']);
         $coperte = DB::table('accordo_rientro_rate')->whereIn('rata_id', $numeroDi->keys())->orderBy('id')->get();
 
+        // 1.13.0-beta.3: i conguagli di un esercizio chiuso passati a una rata rimasta in bozza tornano alla chiusura, prima che la rata sparisca.
+        \App\Services\Gestionale\Esercizi\ScrittureDiChiusura::togliDalPiano($piano);
         $piano->rate()->delete();
         $esito = $genera();
 

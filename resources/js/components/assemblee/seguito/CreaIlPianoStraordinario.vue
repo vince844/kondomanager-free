@@ -80,7 +80,10 @@ async function leggi() {
 }
 watch(() => [props.open, props.cosaId], ([aperta]) => { if (aperta) leggi(); }, { immediate: true });
 
-/** L'esercizio scelto cambia il periodo e l'anno nel nome della gestione (se il nome lo porta ancora). */
+/**
+ * L'esercizio scelto cambia l'inizio e l'anno nel nome della gestione (se il nome lo porta ancora). La fine no (Coda 1037): resta quella scritta, o vuota con i
+ * lavori in corso, che si chiudono con «Chiudi i lavori».
+ */
 function scegliEsercizio(id: number) {
     const prima = proposta.value?.esercizi.find((e) => e.id === esercizioId.value);
     const dopo = proposta.value?.esercizi.find((e) => e.id === id);
@@ -88,7 +91,6 @@ function scegliEsercizio(id: number) {
     if (!dopo) return;
     gestioneNome.value = nomeConLAnno(gestioneNome.value, prima?.data_fine?.slice(0, 4) ?? null, dopo.data_fine?.slice(0, 4) ?? null);
     dataInizio.value = dopo.data_inizio ?? dataInizio.value;
-    dataFine.value = dopo.data_fine ?? dataFine.value;
 }
 
 const esistente = computed(() => proposta.value?.gestione_esistente ?? null);
@@ -180,11 +182,12 @@ const erroreSotto = 'mt-1 block text-xs text-rose-700 dark:text-rose-400';
                         </div>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <label class="block"><span :class="etichetta">Dal</span><CampoGiorno v-model="dataInizio" class="h-9 text-sm" data-testid="dal" /></label>
-                            <label class="block"><span :class="etichetta">Al</span><CampoGiorno v-model="dataFine" :min="dataInizio || undefined" class="h-9 text-sm" data-testid="al" />
+                            <label class="block"><span :class="etichetta">Al <span class="font-normal">(facoltativo)</span></span><CampoGiorno v-model="dataFine" :min="dataInizio || undefined" svuotabile class="h-9 text-sm" data-testid="al" />
                                 <span v-if="errori.data_fine" :class="erroreSotto">{{ errori.data_fine }}</span>
                             </label>
                         </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Nasce come una gestione nuova di oggi, con il suo piano dei conti, legata a questa delibera.</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Nasce come una gestione nuova di oggi, con il suo piano dei conti, legata a questa delibera.
+                            Lascia vuoto «Al» se non sai quando finiscono i lavori: restano in corso finché non premi «Chiudi i lavori», e il conguaglio si fa allora.</p>
                     </section>
 
                     <section :class="gruppo">

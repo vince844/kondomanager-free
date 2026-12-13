@@ -44,7 +44,7 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { descrizioneMotivo, righeProspetto, testoScadenza, totaleDebito } from '@/lib/gestionale/f24/prospetto';
 import type { Building } from '@/types/buildings';
 import type { Flash } from '@/types/flash';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import { ARANCIO } from '@/components/assemblee/verbale/finestra';
 import type { EsercizioDellaFinestra } from '@/lib/gestionale/f24/versataFuori';
 
@@ -254,14 +254,14 @@ const mostraVersamento = ref(false);
 const mostraStorno = ref(false);
 
 const formVersamento = useForm({
-    data_versamento: oggiLocale(),
+    data_versamento: oggiDiRoma(),
     conto_corrente_id: props.banche[0]?.id ?? null,
     cassa_id: props.banche[0]?.cassa_id ?? null,
     note: '',
 });
 
 // Oggi nel calendario di chi usa la pagina, non il giorno di Greenwich (1.12.0-beta.3): alle 00:30 del 01/01 era ancora il 31/12.
-const formStorno = useForm({ motivo: '', data_storno: oggiLocale() });
+const formStorno = useForm({ motivo: '', data_storno: oggiDiRoma() });
 
 const scegliBanca = (id: number) => {
     formVersamento.conto_corrente_id = id;
@@ -361,7 +361,7 @@ const storna = () => {
                 </p>
                 <p class="mt-0.5 text-xs text-slate-500">
                     Scadenza {{ dataIt(props.delega.data_scadenza) }} · totale {{ euro(totaleRighe) }}
-                    · stampato il {{ dataIt(oggiLocale()) }}
+                    · stampato il {{ dataIt(oggiDiRoma()) }}
                 </p>
             </div>
 

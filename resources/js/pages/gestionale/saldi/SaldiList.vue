@@ -15,9 +15,10 @@ import SaldiGuide from '@/components/guides/SaldiGuide.vue';
 import SaldiDetailPanel from '@/components/gestionale/saldi/SaldiDetailPanel.vue';
 import DichiaraOrigineDialog, { type SaldoDaDichiarare } from '@/components/gestionale/saldi/DichiaraOrigineDialog.vue';
 import { saldiDellaPersonaSenzaData } from '@/lib/gestionale/saldi/origineDaDichiarare';
-import { Coins, Lock, Search, Building2, Users, ChevronLeft } from 'lucide-vue-next';
+import { Coins, Lock, Search, Building2, Users, ChevronLeft, FileSearch } from 'lucide-vue-next';
 import type { Building } from '@/types/buildings';
 import type { ImmobileConSaldi } from '@/types/gestionale/saldi';
+import { fraseDeiSaldiLiberi } from '@/lib/gestionale/saldi/saldiLiberi';
 
 const props = defineProps<{
   condominio: Building;
@@ -33,6 +34,8 @@ const props = defineProps<{
     gestione_id: number; gestione: string; numero: number; totale: number;
     altri_esercizi?: Array<{ esercizio: string; numero: number; totale: number }>;
   }>;
+  // Coda 1045: gli stessi saldi liberi divisi in debiti (da incassare) e crediti (li scala la prima rata), in centesimi.
+  saldi_incassabili_per_segno?: Array<{ gestione_id: number; numero_debiti: number; totale_debiti: number; numero_crediti: number; totale_crediti: number }>;
   // Per gestione, i saldi col lucchetto che nessun piano rate tiene (`SaldoInizialeController::saldiColLucchettoSenzaPiano`), con le unità.
   saldi_col_lucchetto_senza_piano?: Array<{
     gestione_id: number; gestione: string; numero: number; totale: number; unita: Array<{ immobile_id: number; nome: string }>;
@@ -49,13 +52,16 @@ const versoLEsercizio = (e: { id: number; stato: string }) => route(generateRout
 });
 
 // «Rendi incassabili questi saldi»: un saldo si incassa solo dentro una rata. Il pulsante apre la creazione del piano già compilata.
-const euro = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fraseDeiSaldiLiberi = (numero: number, totale: number) => numero === 1
-  ? `1 saldo non è ancora in un piano rate: ${euro(totale)} da incassare.`
-  : `${numero} saldi non sono ancora in un piano rate: ${euro(totale)} da incassare.`;
+const euro = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)}`;
+// Coda 1045: i debiti e i crediti separati. Senza la divisione dal server (una pagina di prima) il totale conta come debito, com'era.
+const segnoDelLibero = (libero: { gestione_id: number; numero: number; totale: number }) => props.saldi_incassabili_per_segno?.find((x) => x.gestione_id === libero.gestione_id)
+  ?? { gestione_id: libero.gestione_id, numero_debiti: libero.numero, totale_debiti: libero.totale, numero_crediti: 0, totale_crediti: 0 };
+const fraseDelLibero = (libero: { gestione_id: number; numero: number; totale: number }) => fraseDeiSaldiLiberi(segnoDelLibero(libero), euro);
 const versoIlPiano = (gestioneId: number) => route(generateRoute('gestionale.esercizi.piani-rate.create'), {
   condominio: props.condominio.id, esercizio: props.esercizio?.id, origine: 'saldi', gestione_id: gestioneId,
 });
+// Un totale a credito si scrive «€ 12,00 a credito», senza il meno (Coda 1045).
+const euroConSegno = (cents: number) => (cents < 0 ? `${euro(-cents)} a credito` : euro(cents));
 // «Esercizio 2027» si legge «2027»: «dell'esercizio 2027», non «dell'esercizio Esercizio 2027».
 const nomeEsercizio = (nome: string) => nome.replace(/^esercizio\s+/i, '');
 // Un credito si scrive «a credito», senza il meno: nessuna rata lo chiede, lo scala.
@@ -72,7 +78,7 @@ const lucchetto = (s: { numero: number; totale: number; unita: unknown[] }) => {
 const origineAperta = ref(false);
 const originePartenza = ref<number[]>([]);
 const saldiDaDichiarare = computed<SaldoDaDichiarare[]>(() => props.immobili.flatMap((i) => (i.saldi ?? [])
-  .filter((s: any) => (s.saldo_iniziale ?? 0) > 0 && !s.fornitore_id)
+  .filter((s: any) => (s.saldo_iniziale ?? 0) > 0 && !s.fornitore_id && !s.chiusura_id)
   .map((s: any) => ({
     id: s.id,
     etichetta: [i.nome, s.anagrafica?.nome ?? 'intera unità', s.gestione?.nome].filter(Boolean).join(' · '),
@@ -176,7 +182,16 @@ const pageGuides = [
         has-text-guide
         text-guide-title="Guida"
         @open-text-guide="showGuide = true"
-      />
+      >
+        <!-- Fra i pulsanti della testata, come «Storia»: da solo su una riga, sopra le voci della struttura, restava staccato da tutto. «In blocco» lo dice la finestra. -->
+        <template #actions>
+          <button type="button" data-testid="origine-in-blocco" aria-label="Dichiara l'origine del pregresso, in blocco" @click="apriOrigine()"
+                  class="inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+            <FileSearch class="h-3.5 w-3.5" />
+            Dichiara l'origine
+          </button>
+        </template>
+      </PageHeaderGuide>
 
       <div v-if="(esercizi_della_pagina ?? []).length" class="flex flex-wrap items-center gap-2" data-testid="esercizi-della-pagina">
         <Link v-for="e in esercizi_della_pagina" :key="e.id" :href="versoLEsercizio(e)" :data-testid="`esercizio-dei-saldi-${e.id}`"
@@ -194,25 +209,18 @@ const pageGuides = [
         {{ frase_del_terminato }}
       </p>
 
-      <div class="flex justify-end">
-        <button type="button" data-testid="origine-in-blocco" @click="apriOrigine()"
-                class="text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-md px-3 py-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
-          Dichiara l'origine del pregresso, in blocco
-        </button>
-      </div>
-
       <div v-for="libero in saldi_incassabili ?? []" :key="libero.gestione_id" data-testid="saldi-incassabili"
            class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/60 dark:bg-amber-950/30">
         <div class="space-y-1 text-sm text-amber-900 dark:text-amber-200">
           <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Saldi iniziali · {{ libero.gestione }}</p>
-          <p><strong>{{ fraseDeiSaldiLiberi(libero.numero, libero.totale) }}</strong> Un saldo si incassa solo dentro una rata.</p>
+          <p data-testid="frase-saldi-liberi"><strong>{{ fraseDelLibero(libero).principale }}</strong> {{ [fraseDelLibero(libero).crediti, fraseDelLibero(libero).rimando].filter(Boolean).join(' ') }}</p>
           <p v-for="(altro, i) in libero.altri_esercizi ?? []" :key="i" data-testid="saldi-di-altri-esercizi"
              class="text-xs text-amber-800 dark:text-amber-300">
-            di cui {{ altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi` }}, <strong>{{ euro(altro.totale) }}</strong>, dell'esercizio
+            di cui {{ altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi` }}, <strong>{{ euroConSegno(altro.totale) }}</strong>, dell'esercizio
             {{ nomeEsercizio(altro.esercizio) }}: nella creazione del piano {{ altro.numero === 1 ? 'è a parte, e il piano lo prende se resta spuntato' : 'sono a parte, e il piano li prende se restano spuntati' }}.
           </p>
         </div>
-        <Link :href="versoIlPiano(libero.gestione_id)"
+        <Link v-if="fraseDelLibero(libero).conPulsante" :href="versoIlPiano(libero.gestione_id)"
               class="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-center text-xs font-semibold text-white hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600">
           Rendi incassabili questi saldi
         </Link>

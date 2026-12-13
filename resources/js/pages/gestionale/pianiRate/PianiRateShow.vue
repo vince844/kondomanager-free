@@ -6,6 +6,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 
 import { ref, reactive, computed, watch } from "vue";
+import AccontiDaScalare from '@/components/gestionale/pianiRate/AccontiDaScalare.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import { usePermission } from "@/composables/permissions";
@@ -28,6 +29,8 @@ import { MoreVertical, Mail, ReceiptText, BellRing, Layers, CheckCircle2, AlertC
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import Alert from "@/components/Alert.vue";
+import RiquadroRidivisione from '@/components/gestionale/pianiRate/RiquadroRidivisione.vue';
+import type { Ridivisione } from '@/lib/gestionale/pianiRate/ridivisione';
 import ScopertoWarning, { type ScopertoCents } from '@/components/gestionale/pianiRate/ScopertoWarning.vue';
 import DestinatariWarning, { type DestinatarioCambiato } from '@/components/gestionale/pianiRate/DestinatariWarning.vue';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -42,9 +45,9 @@ import type { BreadcrumbItem } from '@/types';
 import type { Building } from "@/types/buildings";
 import type { Esercizio } from "@/types/gestionale/esercizi";
 import type { Flash } from '@/types/flash';
-import { creditoDisponibileCents, haCreditoDisponibile, versatoRataCents } from '@/lib/gestionale/pianiRate/credito';
+import { creditoDisponibileCents, denaroDellaRataCents, haCreditoDisponibile, pagatoPerIlSaldoCents, riportatoRataCents, versatoRataCents } from '@/lib/gestionale/pianiRate/credito';
 import { rataScaduta, scadutoDaIncassare } from '@/lib/gestionale/pianiRate/scaduto';
-import { oggiLocale } from '@/lib/giorno';
+import { oggiDiRoma } from '@/lib/giorno';
 import vSelect from 'vue-select';
 import { saldoNettoMovimenti } from '@/lib/gestionale/pianiRate/budgetMovements';
 import TestaDelPianoStraordinario from '@/components/gestionale/pianiRate/TestaDelPianoStraordinario.vue';
@@ -115,6 +118,8 @@ const props = defineProps<{
    * La riga «Esercizio: 2026 · Cambia»: l'esercizio del piano, gli esercizi aperti della sua gestione fra cui spostarlo e, se non si sposta (rate emesse,
    * incassi, conguaglio, esercizio chiuso), la frase con la strada (`PianoRateController::cambioDellEsercizio`).
    */
+  /** Coda 1009: il piano rimasto nell'anno vecchio con le rate nel nuovo, che con il preventivo del nuovo si dividerebbe in altro modo (`RidivisioneDelPiano::lettura`). */
+  ridivisione?: Ridivisione | null;
   cambio_esercizio?: { attuale: { id: number; nome: string } | null; scelte: Array<{ id: number; nome: string; perche?: string | null }>; fermo: string | null };
   copertura: {
       scoperto_count: number;
@@ -394,7 +399,7 @@ const rigaParziale = (capitolo: { id: number; importo: number; importo_originale
 const rigaNonAssegnati = (capitolo: VoceConQuote) => rigaDellaVoce(quoteNonAssegnate.value, capitolo, euro);
 
 const confirmDetachItem = (capitolo: any) => {
-    if (aggregates.value.totaleVersato > 0) {
+    if (aggregates.value.totaleVersatoLordo > 0) {
         showFeedback('Azione bloccata', 'Non puoi rimuovere voci se ci sono incassi registrati.', true);
         return;
     }
@@ -608,10 +613,13 @@ const toggleSelection = (id: number, checked: boolean) => {
 const formEmissione = useForm({
     rate_ids: [] as number[],
     // Il giorno di chi emette, non quello di Greenwich: la data di emissione fa nascere il dovuto della rata.
-    data_emissione: oggiLocale(),
+    data_emissione: oggiDiRoma(),
     descrizione_personalizzata: '',
     invia_notifiche: true,
+    // Decisione 1311: le persone di cui si scala l'acconto dalle rate emesse (le caselle del riquadro nella finestra).
+    acconti_da_scalare: [] as number[],
 });
+const indirizzoAcconti = computed(() => route('admin.gestionale.piani-rate.acconti-da-scalare', { condominio: props.condominio.id, pianoRate: props.pianoRate.id }));
 
 const openEmissionModal = () => {
     if (selectedRateIds.value.length === 0) return;
@@ -854,6 +862,8 @@ const getRataStyle = (rata: any) => {
   if (rata.stato === 'annullata') return { container: 'bg-gray-50 border-gray-200 text-gray-400 opacity-60 dark:bg-neutral-900 dark:border-neutral-800', text: 'line-through decoration-gray-400', icon: Ban, label: 'Annullata' };
   // Coda 69: anche una rata 'pagata' in eccedenza porta credito, non solo il saldo negativo.
   if (rata.stato === 'credito' || haCreditoDisponibile(rata)) return { container: 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300', text: 'font-bold', icon: Coins, label: 'Credito' };
+  // 1.13.0-beta.3: la rata che la chiusura dell'esercizio ha portato nel nuovo non è «saldata»: è stata riportata, e il server dice dove.
+  if (rata.stato === 'riportata') return { container: 'bg-sky-50 border-sky-200 text-sky-700 dark:bg-sky-950/40 dark:border-sky-800 dark:text-sky-300', text: 'font-bold', icon: ArrowRightLeft, label: 'Riportata' };
   if (rata.stato === 'pagata') return { container: 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300', text: 'font-bold', icon: CheckCircle2, label: 'Saldata' };
   if (rata.stato === 'parzialmente_pagata') return { container: 'bg-amber-50 border-amber-300 text-amber-800 ring-1 ring-amber-100/50 dark:ring-amber-900/40 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300', text: 'font-bold', icon: PieChart, label: 'Parziale' };
   if (scaduta) return { container: 'bg-white border-red-300 text-red-700 shadow-sm dark:bg-card dark:border-red-800 dark:text-red-300', text: 'font-bold', icon: AlertCircle, label: 'Scaduta' };
@@ -861,11 +871,14 @@ const getRataStyle = (rata: any) => {
 };
 
 const getResiduoTooltip = (rata: any) => {
+    // La frase la scrive il server: «riportata nel 2027», o «€ 100,00 pagati, € 200,00 riportati nel 2027».
+    if(rata.stato === 'riportata' && rata.riportata) return rata.riportata.charAt(0).toUpperCase() + rata.riportata.slice(1);
     if(rata.stato === 'pagata') return `Pagato il ${rata.data_pagamento ? toItalian(rata.data_pagamento) : '-'}`;
     if(rata.stato === 'parzialmente_pagata') {
         const pagato = rata.importo_pagato ?? 0; 
-        const residuo = (rata.importo ?? 0) - pagato;
-        return `Versati: ${euro(pagato)} | Restano: ${euro(residuo)}`;
+        const riportato = riportatoRataCents(rata);
+        const residuo = (rata.importo ?? 0) - pagato - riportato;
+        return `Versati: ${euro(pagato)} |${riportato !== 0 ? ` Riportati: ${euro(riportato)} |` : ''} Restano: ${euro(residuo)}`;
     }
     return null;
 }
@@ -911,29 +924,34 @@ const dataWithMap = computed(() => {
     const rate = item.rate || [];
     const rateMap = Object.fromEntries(rate.map((r: any) => [r.numero, r]));
     let versato = 0;
+    let denaro = 0;
     rate.forEach((r: any) => {
       // Coda 69: importo_pagato, non l'importo teorico — una rata strapagata risulta 'pagata'
       // ma ha versato più del dovuto, e la differenza va contata.
-      versato += versatoRataCents(r);
+      // Coda 1044: il saldo conta tutto il pagato, anche il credito usato con il suo segno; «Versato» (versatoRiga) dice solo il denaro.
+      versato += pagatoPerIlSaldoCents(r);
+      denaro += denaroDellaRataCents(r);
     });
     // Lo scaduto: le rate emesse che il server dice scadute, al netto di quanto versato; non le bozze, non il giorno stesso.
     const scadute = scadutoDaIncassare(rate);
     // Coda 69: il credito ha due forme (RataQuote::credito_disponibile) — il saldo iniziale
     // negativo e lo strapagamento — non solo la prima.
-    const creditiRiga = rate.reduce((sum: number, r: any) => sum + creditoDisponibileCents(r.importo ?? 0, r.importo_pagato ?? 0), 0);
+    const creditiRiga = rate.reduce((sum: number, r: any) => sum + creditoDisponibileCents(r.importo ?? 0, (r.importo_pagato ?? 0) + riportatoRataCents(r)), 0);
     const totaleRate = rate.reduce((sum: number, r: any) => sum + (r.importo ?? 0), 0);
-    const saldoNetto = totaleRate - versato; 
-    return { ...item, rateMap, scaduteRiga: scadute, versatoRiga: versato, creditiRiga, totaleRate, totale: saldoNetto };
+    // 1.13.0-beta.3: ciò che la chiusura ha portato nel nuovo esercizio qui non si deve più. Contarlo lo chiederebbe due volte: qui e nel saldo di là.
+    const riportato = rate.reduce((sum: number, r: any) => sum + riportatoRataCents(r), 0);
+    const saldoNetto = totaleRate - versato - riportato;
+    return { ...item, rateMap, scaduteRiga: scadute, versatoRiga: denaro, creditiRiga, totaleRate, totale: saldoNetto, riportatoRiga: riportato };
   });
 });
 
 const currentData = computed(() => dataWithMap.value);
 
 const aggregates = computed(() => {
-  if (!isReady.value) return { totaleGenerale: 0, totaliPerRata: {}, totaleRateScadute: 0, totaleVersato: 0, creditiTotali: 0, totaleTeorico: 0, daIncassareTotale: 0 };
+  if (!isReady.value) return { totaleGenerale: 0, totaliPerRata: {}, totaleRateScadute: 0, totaleVersato: 0, totaleVersatoLordo: 0, creditiTotali: 0, totaleTeorico: 0, daIncassareTotale: 0, totaleRiportato: 0 };
   const src = tab.value === "anagrafica" ? props.quotePerAnagrafica : props.quotePerImmobile;
   const perRata: Record<number, number> = {};
-  let scadute = 0; let versato = 0; let crediti = 0; let totaleTeorico = 0;
+  let scadute = 0; let versato = 0; let denaro = 0; let versatoLordo = 0; let crediti = 0; let totaleTeorico = 0; let riportato = 0;
   // Lo scaduto si legge sempre per persona, in tutte e due le schede: il credito è netto per la persona (anche su un'altra sua unità), e la scheda per
   // unità non lo può nettare fra le unità della stessa persona. La card dice la stessa cifra qualunque scheda sia aperta.
   (props.quotePerAnagrafica || []).forEach((item: any) => {
@@ -945,19 +963,23 @@ const aggregates = computed(() => {
       perRata[r.numero] = (perRata[r.numero] || 0) + importo;
       totaleTeorico += importo;
       // Coda 69: stessa correzione di dataWithMap — importo_pagato, non l'importo teorico.
-      versato += versatoRataCents(r);
-      crediti += creditoDisponibileCents(importo, r.importo_pagato ?? 0);
+      // Coda 1044: il saldo conta tutto il pagato; «Incassato» è il solo denaro, e la somma della colonna «Versato».
+      versato += pagatoPerIlSaldoCents(r);
+      denaro += denaroDellaRataCents(r);
+      versatoLordo += versatoRataCents(r);
+      riportato += riportatoRataCents(r);
+      crediti += creditoDisponibileCents(importo, (r.importo_pagato ?? 0) + riportatoRataCents(r));
     });
   });
-  const daIncassareTotale = totaleTeorico - versato;
-  return { totaleGenerale: daIncassareTotale, totaliPerRata: perRata, totaleRateScadute: scadute, totaleVersato: versato, creditiTotali: crediti, totaleTeorico, daIncassareTotale };
+  const daIncassareTotale = totaleTeorico - versato - riportato;
+  return { totaleGenerale: daIncassareTotale, totaliPerRata: perRata, totaleRateScadute: scadute, totaleVersato: denaro, totaleVersatoLordo: versatoLordo, creditiTotali: crediti, totaleTeorico, daIncassareTotale, totaleRiportato: riportato };
 });
 
 // Nel piano straordinario le voci sono le fatture: «Sposta spesa» e il cestino della voce lavorano sulle righe dei capitoli e lì non si offrono (il server li rifiuta).
 const pianoStraordinario = computed(() => props.pianoRate.tipo === 'straordinario');
 
 const isRecalculateBlocked = computed(() => {
-    const haIncassi = aggregates.value.totaleVersato > 0;
+    const haIncassi = aggregates.value.totaleVersatoLordo > 0;
     const haEmissioni = props.ratePure?.some(r => r.is_emessa);
     return haIncassi || haEmissioni || !!props.fermo_del_piano;
 });
@@ -965,7 +987,7 @@ const isRecalculateBlocked = computed(() => {
 // Verifica a video della .42 (punto 8): la ragione vera e il rimedio arrivano dal server e l'avviso li mette in elenco
 // (`fermo_del_piano`); questa frase resta per i due casi di prima, che la pagina vede da sola.
 const recalculateBlockReason = computed(() => {
-    if (aggregates.value.totaleVersato > 0) return "Disabilitato: annulla prima gli incassi registrati.";
+    if (aggregates.value.totaleVersatoLordo > 0) return "Disabilitato: annulla prima gli incassi registrati.";
     if (props.ratePure?.some(r => r.is_emessa)) return "Disabilitato: annulla prima le emissioni in contabilità.";
     return "";
 });
@@ -989,7 +1011,8 @@ const schedaDegliIncassi = {
     // La voce del menu dei movimenti dove si registrano gli incassi delle rate (Coda 464): il registro di contabilità ha solo l'elenco e la stampa.
     link: { label: 'Vai agli incassi rate', href: generatePath('gestionale/:condominio/movimenti-rate', { condominio: props.condominio.id }) }
 };
-const pageGuides = props.piano_dell_anno_fermo ? [
+// Calcolate a ogni pagina: dopo «Ridividi e porta nel …» o «Cambia» la pagina resta la stessa e l'anno del piano cambia.
+const pageGuides = computed(() => props.piano_dell_anno_fermo ? [
   { title: 'Il suo anno', description: props.piano_dell_anno_fermo, icon: Lock, colorVariant: 'slate' as const },
   {
     title: 'Che cosa resta',
@@ -1014,7 +1037,7 @@ const pageGuides = props.piano_dell_anno_fermo ? [
     colorVariant: 'emerald' as const
   },
   schedaDegliIncassi,
-];
+]);
 
 const showGuideDettaglio = ref(false);
 const textGuidesList = [
@@ -1163,6 +1186,10 @@ const printRipartoCapitoli = () => {
                   </ul>
               </div>
           </div>
+
+          <!-- «Ridividi con il preventivo del nuovo anno» (Coda 1009): il riquadro compare solo se il piano ha qualcosa da ridividere; il gesto cambia l'esercizio e ricalcola. -->
+          <RiquadroRidivisione v-if="ridivisione" :ridivisione="ridivisione" :euro="euro"
+              :ridividi-href="route(generateRoute('gestionale.esercizi.piani-rate.ridividi'), { condominio: condominio.id, esercizio: esercizio.id, pianoRate: pianoRate.id })" />
 
           <!-- Il piano degli addebiti a singole persone: una rata per addebito, registrato e annullato dall'estratto conto della persona. -->
           <div v-if="degli_addebiti" data-riquadro="piano-degli-addebiti"
@@ -1912,7 +1939,7 @@ const printRipartoCapitoli = () => {
                 <Card class="bg-red-50/40 shadow-sm border-red-100 relative group dark:bg-red-950/30 dark:border-red-900/60"><CardHeader class="p-4 pb-2 flex flex-row items-center justify-between space-y-0"><CardTitle class="text-xs uppercase text-red-400 tracking-wider">Scaduto da incassare</CardTitle><TooltipProvider><Tooltip><TooltipTrigger><Info class="w-3 h-3 text-red-300 hover:text-red-500 transition-colors cursor-help" /></TooltipTrigger><TooltipContent><p class="text-xs">Le rate emesse con la scadenza passata, meno quanto già versato: anche il <strong>pregresso</strong> della rata 0, se è emessa.</p><p class="text-xs text-muted-foreground">Una rata è scaduta dal giorno dopo la sua scadenza. Le rate non ancora emesse restano fuori. Non sottrae i crediti di altre rate; dentro una rata, il credito di una persona toglie solo dal suo debito, anche su un'altra sua unità, mai da quello di un'altra persona.</p></TooltipContent></Tooltip></TooltipProvider></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-red-600 dark:text-red-400">{{ euro(aggregates.totaleRateScadute) }}</CardContent></Card>
                 <Card class="bg-emerald-50/40 shadow-sm border-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/60"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-emerald-400 tracking-wider">Incassato</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-emerald-600 dark:text-emerald-400">{{ euro(aggregates.totaleVersato) }}</CardContent></Card>
                 <Card class="bg-blue-50/40 shadow-sm border-blue-100 dark:bg-blue-950/30 dark:border-blue-900/60"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-blue-400 tracking-wider">Crediti (Anticipi)</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-blue-600 dark:text-blue-400">{{ aggregates.creditiTotali > 0 ? euro(aggregates.creditiTotali) : "—" }}</CardContent></Card>
-                <Card class="bg-gray-50 shadow-sm border dark:bg-neutral-900"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-gray-500 tracking-wider">Saldo Netto</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold" :class="aggregates.totaleGenerale > 0.01 ? 'text-red-600 dark:text-red-400' : (aggregates.totaleGenerale < -0.01 ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400')">{{ euro(aggregates.totaleGenerale) }}</CardContent></Card>
+                <Card class="bg-gray-50 shadow-sm border dark:bg-neutral-900"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-gray-500 tracking-wider">Saldo Netto</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold" :class="aggregates.totaleGenerale > 0.01 ? 'text-red-600 dark:text-red-400' : (aggregates.totaleGenerale < -0.01 ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400')">{{ euro(aggregates.totaleGenerale) }}<p v-if="aggregates.totaleRiportato !== 0" data-testid="riportato-nel-nuovo" class="mt-0.5 text-[11px] font-normal text-sky-700 dark:text-sky-300">{{ euro(aggregates.totaleRiportato) }} portati nel nuovo esercizio</p></CardContent></Card>
             </div>
 
             <div v-if="isReady && !degli_addebiti" class="mt-6 border rounded-lg bg-white shadow-sm transition-all duration-200 dark:bg-card">
@@ -2237,7 +2264,7 @@ const printRipartoCapitoli = () => {
                                   <span class="font-bold">{{ euro(Math.abs(item.totale)) }}</span>
                                   <span v-if="item.totale > 0.01" class="text-[9px] uppercase font-bold opacity-70">Deve</span>
                                   <span v-else-if="item.totale < -0.01" class="text-[9px] uppercase font-bold opacity-70">Credito</span>
-                                  <span v-else class="text-[9px] uppercase font-bold opacity-70">Ok</span>
+                                  <span v-else class="text-[9px] uppercase font-bold opacity-70">{{ item.riportatoRiga !== 0 ? 'Riportato' : 'Ok' }}</span>
                                 </div>
 
                                 <DropdownMenu v-if="tab === 'anagrafica'">
@@ -2320,7 +2347,7 @@ const printRipartoCapitoli = () => {
     <Teleport to="body">
         <div v-if="showApprovazioneModal" 
              class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200 dark:border-slate-800">
                 <div class="bg-emerald-50 p-6 border-b border-emerald-100 flex items-start gap-4 dark:bg-emerald-950/40 dark:border-emerald-900/60">
                     <div class="bg-emerald-100 p-2.5 rounded-xl shrink-0 dark:bg-emerald-900/40">
                         <Gavel class="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
@@ -2330,7 +2357,7 @@ const printRipartoCapitoli = () => {
                         <p class="text-xs text-emerald-700/70 mt-1 dark:text-emerald-300/70">
                             <template v-if="isUrgenza && props.urgenza_del_piano?.giorno">Intervento d'urgenza (art. 1135 co. 2 c.c.): verbale e note sono facoltativi, la competenza è il giorno dei lavori del piano, il {{ props.urgenza_del_piano.giorno }}; la fattura con il suo periodo tiene il suo.</template>
                             <template v-else-if="isUrgenza">Intervento d'urgenza (art. 1135 co. 2 c.c.): verbale e note sono facoltativi, la competenza è dichiarata sulle fatture.</template>
-                            <template v-else>Registra i dati della delibera assembleare prima di rendere esecutivo il piano (art. 1135 c.c.).</template>
+                            <template v-else>Registra i dati della delibera assembleare prima di rendere esecutivo il piano (art.&nbsp;1135&nbsp;c.c.).</template>
                         </p>
                     </div>
                 </div>
@@ -2359,7 +2386,7 @@ const printRipartoCapitoli = () => {
                             <span class="block text-xs font-medium text-slate-600 dark:text-slate-400">Deliberata il</span>
                             <p class="text-sm text-slate-900 dark:text-slate-100">
                                 <template v-if="deliberaApprovazione"><strong class="tabular-nums">{{ giornoItaliano(deliberaApprovazione.deliberata_il) }}</strong> <span class="text-slate-500 dark:text-slate-400">dalla delibera</span></template>
-                                <span v-else class="text-slate-500 dark:text-slate-400">dalla delibera</span>
+                                <span v-else class="text-slate-500 dark:text-slate-400">arriva dalla delibera che scegli</span>
                             </p>
                             <p v-if="deliberaApprovazione && props.pianoRate.data_delibera_assemblea && String(props.pianoRate.data_delibera_assemblea).slice(0, 10) !== deliberaApprovazione.deliberata_il"
                                 class="text-xs text-amber-800 dark:text-amber-300" data-testid="approvazione-data-diversa">
@@ -2411,6 +2438,7 @@ const printRipartoCapitoli = () => {
             <DialogDescription>
                 Stai per emettere <strong>{{ selectedRateIds.length }} {{ selectedRateIds.length === 1 ? 'rata' : 'rate' }}</strong>.
             </DialogDescription>
+            <AccontiDaScalare v-model="formEmissione.acconti_da_scalare" :indirizzo="isEmissionModalOpen ? indirizzoAcconti : null" :rate-ids="selectedRateIds" />
             <div class="grid gap-2 mb-2">
                 <Label>Data registrazione</Label>
                 <Input type="date" v-model="formEmissione.data_emissione" />

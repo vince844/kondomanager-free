@@ -22,10 +22,25 @@ export interface AddebitoPersonale {
   importo: number; // in centesimi
 }
 
+/** Una fattura che ha portato la voce oltre il preventivo (rilievo M4 della tappa 2 della 1.13.0-beta.3). */
+export interface FatturaDelloSforo {
+  numero: string;
+  /** `gg/mm/aaaa`. */
+  data: string | null;
+  /** La parte della fattura sulla voce, in centesimi. */
+  importo: number;
+  /** `rendiconto` = spesa ordinaria oltre il preventivo, si approva con il rendiconto; `urgente` = lavori urgenti, con la ratifica. */
+  strada: 'rendiconto' | 'urgente';
+  strategia: string;
+  nota: string | null;
+}
+
 export interface StrategiaSforo {
-  strategia: 'fondo_riserva' | 'conguaglio_fine_anno' | 'nuovo_piano_rate';
+  strategia: 'fondo_riserva' | 'conguaglio_fine_anno' | 'nuovo_piano_rate' | 'rata_integrativa';
   motivazione: string;
-  importo: number; // in centesimi
+  importo: number; // in centesimi; lo sforo della voce, una volta sola
+  /** Le fatture che lo hanno portato; assente nei dati di prima. */
+  fatture?: FatturaDelloSforo[];
 }
 
 export interface Conto {
@@ -71,9 +86,10 @@ export interface Conto {
   /**
    * Il blocco dei piani approvati, con la regola del salvataggio (`Conto::pianiCheBloccanoLaVoce`): i piani che tengono la voce, o un capitolo sopra di
    * lei, o che finanziano una spesa fuori preventivo registrata sulla voce, e la frase con la strada della bozza. Nullo se nessun piano approvato la tiene: allora
-   * l'importo, il padre, il tipo, la tabella e le percentuali si cambiano.
+   * l'importo, il padre, il tipo, la tabella e le percentuali si cambiano. `importo_sale_da` (Coda 962, «La voce sale»): se non è nullo la voce può salire, in
+   * centesimi, e non scende sotto quella cifra, quanto chiedono le rate; il resto resta fermo.
    */
-  blocco?: { piani: Array<{ id: number, nome: string }>, frase: string } | null
+  blocco?: { piani: Array<{ id: number, nome: string }>, frase: string, importo_sale_da?: number | null } | null
   /** Decisione 1122: i piani del blocco sono tutti di esercizi fotografati, e l'importo si scrive. */
   importo_fuori_dal_blocco?: boolean
 

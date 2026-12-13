@@ -54,14 +54,20 @@ function cppPdf($test, int $persone): string
     return $pdf;
 }
 
-/** Le fini destre (mm) dei pezzi che dicono un numero col segno, raggruppate in colonne: un gruppo per ogni colonna. */
+/** Le fini destre (mm) delle cifre scritte dopo «da versare» o «a credito», raggruppate in colonne: un gruppo per ogni colonna. */
 function cppColonneDelleCifre(string $pdf): array
 {
     $fini = [];
+    $prima = '';
     foreach (cdsRighe($pdf, 1) as $riga) {
-        if (preg_match('/^€ [+-]\d[\d.]*,\d\d$/u', trim($riga[0])) && $riga[2] !== null) {
+        $testo = trim($riga[0]);
+        if ($testo === '') {
+            continue;
+        }
+        if (in_array($prima, ['da versare', 'a credito'], true) && preg_match('/^€ \d[\d.]*,\d\d$/u', $testo) && $riga[2] !== null) {
             $fini[] = $riga[2];
         }
+        $prima = $testo;
     }
     sort($fini);
     $gruppi = [];

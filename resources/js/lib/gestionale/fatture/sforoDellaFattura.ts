@@ -25,7 +25,15 @@ export interface ImprevistoUrgente {
     fondoId: number | null;
 }
 
+/**
+ * Coda 1014 (decisione 1264 (2)): le due strade dello sforo delle voci. `urgente` (lavori urgenti, art. 1135 c.c.): motivazione obbligatoria, la
+ * fattura aspetta la ratifica. `rendiconto` (spesa ordinaria oltre il preventivo): nota facoltativa, la fattura si approva con il rendiconto.
+ */
+export type StradaDelloSforo = 'urgente' | 'rendiconto';
+
 export interface SforoDelleVoci {
+    /** Assente = lavori urgenti, come prima della Coda 1014. */
+    strada?: StradaDelloSforo;
     motivazione: string;
     importoCents: number;
     strategia: StrategiaDelloSforo;
@@ -47,9 +55,40 @@ export const imprevistoUrgente = (finestra: Record<string, any> | null | undefin
 
 /** La giustificazione da mandare, o `null` se non c'è niente da giustificare. */
 export const giustificazioneDelloSforo = (voci: SforoDelleVoci | null, imprevisto: ImprevistoUrgente | null): Record<string, unknown> | null => {
-    if (voci) {
+    // Coda 1014: la spesa ordinaria oltre il preventivo, da sola.
+    if (voci && voci.strada === 'rendiconto' && !imprevisto) {
         return {
-            motivazione: imprevisto ? `${imprevisto.motivazione} — ${voci.motivazione}` : voci.motivazione,
+            strada: 'rendiconto',
+            motivazione: voci.motivazione,
+            importo_sforo: voci.importoCents,
+            budget_residuo_al_momento: -voci.importoCents,
+            timestamp: voci.timestamp,
+            strategia_rientro: 'conguaglio_fine_anno',
+            fondo_patrimoniale_id: null,
+        };
+    }
+    // Decisione 1274 (1): con un imprevisto urgente nella stessa fattura e la scelta «Spesa ordinaria oltre il preventivo», la spesa urgente si ratifica
+    // comunque (art. 1135 c.c.): lo sforo da ratificare è il solo imprevisto, con la sua motivazione, la sua strategia e il suo fondo, e la parte oltre il
+    // preventivo ha la sua chiave (`parte_con_il_rendiconto`), che si approva con il rendiconto. Niente `strada` sull'intero sforo: il server la rifiuterebbe.
+    if (voci && voci.strada === 'rendiconto' && imprevisto) {
+        return {
+            motivazione: imprevisto.motivazione,
+            importo_sforo: imprevisto.importoCents,
+            timestamp: voci.timestamp,
+            strategia_rientro: imprevisto.strategia,
+            fondo_patrimoniale_id: imprevisto.fondoId,
+            parte_con_il_rendiconto: {
+                importo: voci.importoCents,
+                nota: voci.motivazione.trim(),
+                budget_residuo_al_momento: -voci.importoCents,
+            },
+        };
+    }
+    if (voci) {
+        const nota = voci.motivazione.trim();
+        const motivazione = imprevisto ? (nota === '' ? imprevisto.motivazione : `${imprevisto.motivazione} — ${nota}`) : voci.motivazione;
+        return {
+            motivazione,
             importo_sforo: (imprevisto?.importoCents ?? 0) + voci.importoCents,
             budget_residuo_al_momento: -voci.importoCents,
             timestamp: voci.timestamp,

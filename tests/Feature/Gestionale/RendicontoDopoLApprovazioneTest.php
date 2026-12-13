@@ -526,5 +526,5 @@ it('i testi: «già rendicontato» non c\'è più; le tre frasi del conguaglio n
         }
     }
     expect($trovate)->toBe([])
-        ->and(ConguaglioDelRendiconto::FRASE_PROPOSTA)->toBe('Proposta di conguaglio, da approvare dall\'assemblea: il programma la calcola e la stampa, non la registra.');
+        ->and(ConguaglioDelRendiconto::FRASE_PROPOSTA)->toBe('Proposta di conguaglio, da approvare dall\'assemblea: si registra quando il rendiconto è approvato.');
 });

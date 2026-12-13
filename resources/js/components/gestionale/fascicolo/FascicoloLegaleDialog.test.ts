@@ -136,6 +136,23 @@ describe('la finestra del fascicolo per il legale', () => {
         expect(testo()).not.toContain('04 Rendiconto 2025 approvato.pdf');
     });
 
+    test('l\'avviso del riparto che il verbale non dice compare con le rate che lo portano, e sparisce se si tolgono tutte', async () => {
+        const avviso = { frase: 'Il conguaglio si può riportare. Se una persona non paga, senza il riparto approvato dall\'assemblea il decreto ingiuntivo può non essere subito esecutivo (art. 63 disp. att. c.c.): metti il riparto all\'ordine del giorno della prossima assemblea.', parte: null, rate: ['13|3'] };
+        await monta({ ...anteprima(), avvisi: [avviso] });
+        expect(document.body.querySelector('[data-testid="avvisi"]')?.textContent).toContain('art. 63 disp. att. c.c.');
+
+        (document.body.querySelector('[data-testid="apri-esercizio-26"]') as HTMLElement).click();
+        await flushPromises();
+        spunta('rata-13|3').click();
+        await flushPromises();
+        expect(document.body.querySelector('[data-testid="avvisi"]')).toBeNull();
+    });
+
+    test('senza avvisi la finestra non ha la sezione', async () => {
+        await monta();
+        expect(document.body.querySelector('[data-testid="avvisi"]')).toBeNull();
+    });
+
     test('togliere una parte toglie i suoi pezzi, i suoi fatti e le sue mancanze', async () => {
         await monta();
         spunta('parte-lettere').click();

@@ -37,8 +37,8 @@ final class GestioneNelRegistro extends SchedaNelRegistro
     /** Il condominio dall'indirizzo; «attiva» la forza il programma (nessuna pagina la scrive). */
     public const ESCLUSI = ['condominio_id'];
 
-    /** Il lucchetto dei saldi e la sua nota. */
-    public const DEL_PROGRAMMA = ['attiva', 'saldo_applicato', 'nota_saldo'];
+    /** Il lucchetto dei saldi e la sua nota; `stagione_per_anno` (Coda 956) lo mette il programma, mai l'amministratore da una scheda. */
+    public const DEL_PROGRAMMA = ['attiva', 'saldo_applicato', 'nota_saldo', 'stagione_per_anno'];
 
     public function nome(Model $modello): string
     {

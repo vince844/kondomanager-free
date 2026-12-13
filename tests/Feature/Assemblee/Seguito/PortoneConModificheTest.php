@@ -110,8 +110,9 @@ it('il portone approvato senza modifiche resta com\'era: la cifra deliberata nel
 it('l\'esercizio proposto è quello aperto che contiene il giorno «entro il» della cosa: «Portone 2027» nel 2027', function () {
     $x = pcmPortone($this);
 
+    // Coda 1037: la fine non si propone più; i lavori restano in corso finché non si chiudono.
     expect(pcmProposta($this, $x)['gestione'])->toMatchArray(['nome' => 'Portone 2027', 'esercizio_id' => $x['e27']->id, 'data_inizio' => '2027-01-01',
-        'data_fine' => '2027-12-31']);
+        'data_fine' => null]);
 });
 
 it('senza il giorno «entro il» l\'esercizio proposto resta quello di oggi, se è aperto', function () {

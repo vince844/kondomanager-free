@@ -91,6 +91,10 @@ class UpdateCondominioRequest extends FormRequest
             'codice_fiscale.unique'   => trans('validation.custom.building.codice_fiscale.unique'),
             'codice_fiscale.required' => trans('validation.custom.building.codice_fiscale.required'),
             'provincia.size'          => 'La provincia deve essere composta da esattamente 2 caratteri.',
+            'anno_costruzione.min'    => 'L\'anno di costruzione va scritto con quattro cifre, per esempio 1985.',
+            'anno_acquisizione.min'   => 'L\'anno di acquisizione va scritto con quattro cifre, per esempio 1985.',
+            'numero_piani.min'        => 'I piani devono essere almeno 1.',
+            'numero_piani.max'        => 'I piani possono essere al massimo 255.',
             'anno_costruzione.max'    => 'L\'anno di costruzione non può essere nel futuro.',
             'anno_acquisizione.max'   => 'L\'anno di acquisizione non può essere nel futuro.',
         ];

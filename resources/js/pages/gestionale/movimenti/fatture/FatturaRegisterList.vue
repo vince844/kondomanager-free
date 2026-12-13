@@ -77,7 +77,7 @@ const showGuide = ref(false);
 
 const pageGuides = [
     { title: 'Ciclo Passivo', description: 'Registra le fatture con controllo automatico del budget.', icon: FileText, colorVariant: 'blue' as const },
-    { title: 'Sfori Motivati', description: 'Le fatture che superano il preventivo richiedono ratifica.', icon: AlertTriangle, colorVariant: 'amber' as const },
+    { title: 'Oltre il preventivo', description: 'I lavori urgenti si portano in assemblea per la ratifica; una spesa ordinaria si approva con il rendiconto e il badge diventa «Approvata con il rendiconto».', icon: AlertTriangle, colorVariant: 'amber' as const },
     { title: 'Scadenzario', description: 'Ogni fattura genera scadenze di pagamento.', icon: Clock, colorVariant: 'emerald' as const },
 ];
 

@@ -17,11 +17,14 @@ use App\Models\Gestionale\Subentro;
 use App\Models\Gestione;
 use App\Services\CalcoloQuoteService;
 use App\Services\Gestionale\Debiti\LetturaDebiti;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
 use App\Services\Riparto\CompetenzaDelPiano;
 use App\Services\Riparto\RisolutoreTitolari;
 use App\Services\Riparto\RuoloDellaVoce;
+use App\Services\Riparto\StagioneDelPiano;
 use App\Support\PeriodoCompetenza;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -122,6 +125,8 @@ class ConsuntivoPerPersona
         $eserciziPer = [];
         $inCorso = [];
         $dopoLaFine = [];
+        $pianiDopo = [];
+        $stagioni = [];
         $gestioni = Gestione::join('esercizio_gestione as eg', 'eg.gestione_id', '=', 'gestioni.id')
             ->where('eg.esercizio_id', $esercizio->id)
             ->orderBy('gestioni.id')
@@ -129,7 +134,8 @@ class ConsuntivoPerPersona
         $speso = $this->spese->perEsercizio($esercizio);
         $competenza = app(CompetenzaDelPiano::class);
 
-        $risultato = ['persone' => [], 'gestioni' => []];
+        // L'esercizio della lettura: lo leggono i controlli che dividono la spesa sulle tabelle (CU), con i millesimi di quell'anno (Coda 956).
+        $risultato = ['persone' => [], 'gestioni' => [], 'esercizio_id' => (int) $esercizio->id];
         $dedotti = [];
         foreach ($gestioni as $gestione) {
             $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
@@ -140,11 +146,17 @@ class ConsuntivoPerPersona
             // e si chiederebbe due volte.
             $piani = PianoRate::where('gestione_id', $gestione->id)->delRiparto()->orderBy('id')->get();
             // L'opera di una straordinaria: in corso, o finita in questo esercizio con i suoi esercizi; null, l'esercizio da solo.
-            $opera = $straordinaria ? $this->opera($gestione, $esercizio) : null;
+            // Una stagione (Coda 984, decisioni 1282 e 1283) si comporta allo stesso modo: in corso non propone, finita si conguaglia una volta sola sui suoi
+            // esercizi, finita prima conguaglia da sole le spese scritte dopo. Cambia come si divide, non come si legge.
+            $stagione = $straordinaria ? null : StagioneDelPiano::stato($gestione, $esercizio);
+            $opera = $straordinaria ? $this->opera($gestione, $esercizio) : ($stagione === null ? null : $this->comeUnaOpera($stagione));
             $suoiEsercizi = $opera['esercizi'] ?? [$esercizio];
             $suoiIds = array_map(fn (Esercizio $e) => (int) $e->id, $suoiEsercizi);
-            // Le quote di un'opera finita sono quelle di tutti i suoi piani, anche di un esercizio dopo (la rata a saldo): l'opera si conguaglia una volta.
-            $pianiDellEsercizio = ($opera['stato'] ?? null) === 'finita' ? $piani->values()
+            // Le quote di un'opera finita sono quelle di tutti i suoi piani, anche di un esercizio dopo (la rata a saldo): l'opera si conguaglia una volta. Con
+            // il rendiconto approvato un piano nato dopo conta nel suo esercizio (Coda 1038, {@see PianiDellOpera}).
+            // Quelle di una stagione solo i piani dei suoi esercizi: una gestione riusata porta anche gli anni già conguagliati (scettico B3).
+            $pianiDellOpera = $straordinaria ? new PianiDellOpera($competenza, (int) $gestione->id) : null;
+            $pianiDellEsercizio = ($opera['stato'] ?? null) === 'finita' && $stagione === null ? $pianiDellOpera->delRendiconto($piani, $esercizio, $esercizio)
                 : $piani->filter(fn (PianoRate $p) => in_array($competenza->esercizioDelPiano($p)?->id, $suoiIds, true))->values();
             $idsDeiPiani = $pianiDellEsercizio->pluck('id')->map(fn ($id) => (int) $id)->all();
             // I piani dell'esercizio senza l'esercizio scritto: il programma lo deduce, e la scheda lo dice.
@@ -157,28 +169,45 @@ class ConsuntivoPerPersona
             if (($opera['stato'] ?? null) === 'finita_prima') {
                 // L'opera finita in un esercizio prima: il suo conguaglio, con tutte le quote, è nel rendiconto di quell'esercizio. Le spese scritte qui,
                 // dopo la fine (la fattura finale che arriva l'anno dopo), si conguagliano qui, da sole: divise alla delibera del primo piano dell'opera,
-                // quella che l'ha approvata (non a quella del piano a saldo), senza quote e senza coppie, che sono nel conguaglio dell'opera.
+                // quella che l'ha approvata (non a quella del piano a saldo), senza quote e senza coppie, che sono nel conguaglio dell'opera. Un piano di questo
+                // esercizio che quel conguaglio non ha (Coda 1038: il rendiconto era già approvato) conta qui, con le coppie dei passaggi di quest'anno.
                 $suoiEsercizi = [$esercizio];
-                $pianiDellEsercizio = $piani->values();
-                $idsDeiPiani = [];
-                $dopoLaFine[$gestione->id] = true;
+                // Per una stagione i piani sono quelli dei suoi esercizi (i capitoli e i tratti di competenza); per un'opera tutti.
+                $pianiDellEsercizio = $stagione === null ? $piani->values()
+                    : $piani->filter(fn (PianoRate $p) => in_array((int) ($competenza->esercizioDelPiano($p)?->id ?? 0), array_map(fn (Esercizio $e) => (int) $e->id, $stagione['tutti']), true))->values();
+                $idsDeiPiani = $pianiDellOpera === null ? [] : $pianiDellOpera->delRendiconto($piani, $opera['della_fine'], $esercizio)
+                    ->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $dopoLaFine[$gestione->id] = $idsDeiPiani === [];
+                if ($stagione === null && $idsDeiPiani !== []) {
+                    $pianiDopo[$gestione->id] = $piani->whereIn('id', $idsDeiPiani)->values()->all();
+                }
             }
             if (($opera['stato'] ?? null) === 'in_corso') {
                 // L'opera in corso: lo speso e il chiesto, senza proporre; il conguaglio si propone quando l'opera è finita.
                 $inCorso[$gestione->id] = true;
-                $chiesti = 0;
-                foreach (app(LetturaDebiti::class)->quoteDeiPianiPerUnita((int) $esercizio->condominio_id, $idsDeiPiani, $alla) as $perGestione) {
-                    foreach ($perGestione[$gestione->id] ?? [] as $q) {
-                        $chiesti += $q['spesa'] - $q['personale'];
-                    }
-                }
+                $chiesti = $this->chiestiDaiPiani($esercizio, (int) $gestione->id, $idsDeiPiani, $alla);
                 $spesoQui = (int) array_sum(array_column($this->spese->perEsercizioEFattura($esercizio, $voci), 'importo'));
+                // Lo speso fino a questo esercizio: per un'opera il cumulato della gestione; per una stagione i soli esercizi della stagione (una gestione
+                // riusata ha anche gli anni di prima, che non sono suoi).
+                $spesiFin = $stagione === null ? (int) $this->spese->cumulatoDellaGestione((int) $gestione->id, substr((string) $esercizio->data_inizio, 0, 10))['consuntivo']
+                    : $this->speseDellaStagione($suoiEsercizi, $voci);
                 $risultato['gestioni'][$gestione->id] = ['nome' => (string) $gestione->nome, 'tipo' => (string) $gestione->tipo, 'uscite' => [], 'voci_ferme' => [], 'periodi_diversi_perche' => [], 'diviso_su' => [],
                     'non_attribuite' => [], 'motivi' => [], 'non_calcolabile' => null, 'speso' => $spesoQui, 'competenze_scritte' => [], 'divisioni' => [],
-                    'in_corso' => ['spesi' => (int) $this->spese->cumulatoDellaGestione((int) $gestione->id, substr((string) $esercizio->data_inizio, 0, 10))['consuntivo'],
+                    // I piani che l'opera o la stagione in corso legge per «chiesti» (tappa 4a, 3.2).
+                    'piani' => $idsDeiPiani,
+                    'in_corso' => ['spesi' => $spesiFin,
                         'chiesti' => $chiesti, 'speso_esercizio' => $spesoQui, 'data_fine' => $opera['data_fine'],
                         // Con la data di fine dopo l'esercizio: la gestione è legata all'esercizio in cui finisce? Se no, lì il conguaglio non si proporrebbe.
                         'legata_alla_fine' => $opera['data_fine'] === null ? null : $opera['legata_alla_fine']]];
+                if (($opera['da_agganciare'] ?? null) !== null) {
+                    // L'esercizio in cui finisce c'è già e non ha la gestione: la scheda dice come portarcela. Se non c'è ancora, quando nasce la propone l'apertura.
+                    $risultato['gestioni'][$gestione->id]['in_corso']['da_agganciare'] = ['nome' => (string) $opera['da_agganciare']->nome,
+                        'anni' => AggancioDellaGestione::anni($opera['da_agganciare']), 'in_corso' => $opera['da_agganciare']->stato === Esercizio::IN_CORSO];
+                }
+                if ($stagione !== null) {
+                    $risultato['gestioni'][$gestione->id]['stagione'] = $this->datiDellaStagione($stagione);
+                    $stagioni[$gestione->id] = $this->perLeStagioni($stagione, $suoiEsercizi);
+                }
                 if ($perTabella) {
                     $risultato['per_tabella'][$gestione->id] = ['righe' => [], 'tabelle' => [], 'millesimi' => [], 'ruoli' => []];
                 }
@@ -196,24 +225,56 @@ class ConsuntivoPerPersona
                 // di chi era titolare quando l'assemblea l'ha deliberata; un piano dell'anno dopo la finanzia, non la delibera di nuovo, e le spese degli altri
                 // esercizi dell'opera vanno a quella. Nell'esercizio del primo piano contano le delibere dei suoi piani attivi: con date diverse il programma
                 // non sceglie (un piano dell'anno dopo, o spento, non lo ferma).
-                [$delibereDi, $primaDelibera, $esercizioDelPrimo] = $this->delibereDellOpera($pianiDellEsercizio, $competenza);
                 // Un'opera finita in questo esercizio: le spese di tutti i suoi esercizi.
-                $cifre = [];
-                foreach ($suoiEsercizi as $e) {
-                    $sue = $this->spese->perEsercizioEFattura($e, $voci);
-                    if ((int) $e->id !== (int) $esercizio->id) {
-                        $spesoPrima += (int) array_sum(array_column($sue, 'importo'));
-                    }
-                    $sueDelibere = (int) $e->id === $esercizioDelPrimo ? ($delibereDi[(int) $e->id] ?? []) : [];
-                    foreach ($sue as $riga) {
-                        $cifre[] = $riga + ['delibera' => count($sueDelibere) === 1 ? $sueDelibere[0] : ($sueDelibere === [] ? $primaDelibera : null),
-                            'delibere_diverse' => count($sueDelibere) > 1];
-                    }
-                }
-                $opzioni['delibere'] = array_values(array_unique(array_merge(...array_values($delibereDi ?: [[]]))));
+                $dellOpera = $this->cifreDellOpera($suoiEsercizi, $voci, $pianiDellEsercizio, $competenza);
+                $cifre = $dellOpera['cifre'];
+                $spesoPrima = (int) array_sum(array_diff_key($dellOpera['speso'], [(int) $esercizio->id => 0]));
+                $primaDelibera = $dellOpera['prima'];
+                $opzioni['delibere'] = $dellOpera['delibere'];
                 // Coda 688 (decisione 623 (4)): quando il giorno dell'opera è quello dei lavori urgenti, il conguaglio lo scrive.
                 $giornoDellUrgenza = (new DeliberaDellOpera($competenza))->fraseDellUrgenza($pianiDellEsercizio, $primaDelibera);
                 $spesoQui = (int) array_sum(array_column($cifre, 'importo')) - $spesoPrima;
+            } elseif ($stagione !== null) {
+                // La stagione finita (o le spese scritte dopo la sua fine): ogni esercizio divide le sue spese con i suoi millesimi, sul periodo della stagione
+                // intera; si sommano voce per voce. Dopo la fine vale l'esercizio in cui la stagione è finita, per i millesimi e per le letture.
+                $dellaFine = $stagione['esercizio_della_fine'];
+                $finestraS = $this->perLeStagioni($stagione, $suoiEsercizi)['finestra'];
+                $stagioneOpz = ['dal' => $stagione['periodo']->dal->toDateString(), 'al' => $stagione['periodo']->al->toDateString(),
+                    'tagli' => array_values(array_map(fn (Esercizio $e) => substr((string) $e->data_fine, 0, 10), array_filter($stagione['tutti'], fn (Esercizio $e) => substr((string) $e->data_fine, 0, 10) < $stagione['periodo']->al->toDateString())))];
+                $opzioni['stagione'] = $stagioneOpz;
+                $opzioni['letture_di'] = (int) ($stagione['stato'] === 'finita' ? $esercizio->id : ($dellaFine?->id ?? $esercizio->id));
+                if ($stagione['stato'] === 'finita_prima' && $dellaFine !== null) {
+                    $opzioni['millesimi_di'] = (int) $dellaFine->id;
+                }
+                $opzioni['capitoli'] = $this->capitoliDellEsercizio($pianiDellEsercizio);
+                $esiti = [];
+                $cifreDi = [];
+                foreach ($suoiEsercizi as $e) {
+                    $suo = (int) $e->id === (int) $esercizio->id ? $speso : $this->spese->perEsercizio($e);
+                    $cifreE = array_filter(array_intersect_key($suo, array_flip($voci)), fn (int $c) => $c !== 0);
+                    $cifreDi[(int) $e->id] = $cifreE;
+                    $scritteE = array_values(array_filter($this->spese->perEsercizioEFattura($e, array_keys($cifreE)),
+                        fn (array $r) => $r['competenza_dal'] !== null && $r['competenza_al'] !== null && $r['importo'] !== 0));
+                    $pianiDiE = $pianiDellEsercizio->filter(fn (PianoRate $p) => (int) ($competenza->esercizioDelPiano($p)?->id ?? 0) === (int) $e->id)->values();
+                    // Due piani dello stesso esercizio con periodi diversi per la voce: la voce di quell'esercizio non si divide (come per un esercizio solo).
+                    foreach ($this->vociConPeriodiDiversi($pianiDiE, array_keys($cifreE), $e, $finestraS) as $vid => $fermata) {
+                        $scritte = (int) array_sum(array_column(array_filter($scritteE, fn (array $r) => (int) $r['conto_id'] === $vid), 'importo'));
+                        $periodiDiversi[$vid] = ['piani' => array_values(array_unique([...($periodiDiversi[$vid]['piani'] ?? []), ...$fermata['piani']])),
+                            'perche' => $fermata['perche'], 'importo' => ($periodiDiversi[$vid]['importo'] ?? 0) + (int) $cifreE[$vid] - $scritte];
+                        if ($scritte === 0) {
+                            unset($cifreE[$vid]);
+                        } else {
+                            $cifreE[$vid] = $scritte;
+                        }
+                    }
+                    $esiti[(int) $e->id] = (new CalcoloQuoteService())->consuntivoPerGestione($gestione, $e, $cifreE, $opzioni + ['competenze_scritte' => $scritteE]);
+                    if ((int) $e->id !== (int) $esercizio->id) {
+                        $spesoPrima += (int) array_sum($cifreDi[(int) $e->id]);
+                    }
+                }
+                $cifre = $cifreDi[(int) $esercizio->id] ?? [];
+                $spesoQui = (int) array_sum($cifre);
+                $anniEsiti = $esiti;
             } else {
                 $cifre = array_filter(array_intersect_key($speso, array_flip($voci)), fn (int $c) => $c !== 0);
                 $opzioni['capitoli'] = $this->capitoliDellEsercizio($pianiDellEsercizio);
@@ -236,7 +297,7 @@ class ConsuntivoPerPersona
                 }
             }
 
-            $esito = (new CalcoloQuoteService())->consuntivoPerGestione($gestione, $esercizio, $cifre, $opzioni);
+            $esito = $stagione !== null && ! $straordinaria ? $this->sommaDegliEsiti($anniEsiti, $suoiEsercizi) : (new CalcoloQuoteService())->consuntivoPerGestione($gestione, $esercizio, $cifre, $opzioni);
             // La voce ferma non passa dal motore: resta fra le uscite che nessuno paga, con il motivo, e si dice in un campo suo. Fra le `uscite` no:
             // sono le spese divise, e il controllo per unità le divide sulle tabelle, dove la voce ferma direbbe che le unità non tornano.
             $ferme = [];
@@ -268,6 +329,10 @@ class ConsuntivoPerPersona
                 'motivi' => $esito['motivi'],
                 'non_calcolabile' => $esito['non_calcolabile'],
                 'giorno_dell_urgenza' => $straordinaria ? ($giornoDellUrgenza ?? null) : null,
+                // I piani che la lettura conta nelle quote di questa gestione (tappa 4a, 3.2): la regola di quali quote porta il riporto sta qui, in un posto solo.
+                'piani' => $idsDeiPiani,
+                // Gli esercizi di cui il conguaglio divide le spese: il risultato dell'anno, alla chiusura, usa gli stessi (tappa 4b).
+                'esercizi' => array_map(fn (Esercizio $e) => (int) $e->id, array_values($suoiEsercizi)),
                 // Lo speso dell'esercizio (di un'opera finita, quello di questo esercizio): la 8.3 lo conta per la gestione che non si calcola.
                 'speso' => $spesoQui,
                 'competenze_scritte' => $esito['competenze_scritte'],
@@ -280,10 +345,30 @@ class ConsuntivoPerPersona
                 'periodi_diversi' => array_map(fn (array $f) => $f['piani'], $periodiDiversi),
                 'periodi_diversi_perche' => array_map(fn (array $f) => $f['perche'], $periodiDiversi),
             ];
+            if ($stagione !== null) {
+                // I dati nuovi della stagione stanno in campi nuovi della gestione, non dentro `in_corso` e `opera_finita`: le versioni conservate li confrontano interi.
+                $risultato['gestioni'][$gestione->id]['stagione'] = $this->datiDellaStagione($stagione);
+                $risultato['gestioni'][$gestione->id]['anni'] = $this->anniDellaStagione($anniEsiti, $suoiEsercizi);
+                $stagioni[$gestione->id] = $this->perLeStagioni($stagione, $suoiEsercizi);
+            }
             if (isset($dopoLaFine[$gestione->id])) {
                 $risultato['gestioni'][$gestione->id]['finita_prima'] = ['data_fine' => $opera['data_fine'], 'esercizio' => $opera['esercizio_della_fine'], 'speso_esercizio' => $spesoQui];
+                // Coda 1038: se il conguaglio è già in un rendiconto approvato la fine non si sposta più; e per un'opera le rate dei piani che contano qui.
+                if ($stagione !== null) {
+                    $risultato['gestioni'][$gestione->id]['finita_prima']['approvato'] = $stagione['esercizio_della_fine'] !== null && MillesimiDellEsercizio::approvato($stagione['esercizio_della_fine']);
+                } else {
+                    $risultato['gestioni'][$gestione->id]['finita_prima'] += ['chiesti' => $this->chiestiDaiPiani($esercizio, (int) $gestione->id, $idsDeiPiani, $alla),
+                        'approvato' => $opera['della_fine'] !== null && MillesimiDellEsercizio::approvato($opera['della_fine']), 'legata' => $opera['della_fine'] !== null];
+                }
             }
-            if (($opera['stato'] ?? null) === 'finita' && count($suoiEsercizi) > 1) {
+            if (($opera['stato'] ?? null) === 'finita' && count($suoiEsercizi) > 1 && $stagione !== null) {
+                // Le coppie dei passaggi degli esercizi prima della fine della stagione (e dei suoi giorni) sono nelle quote della stagione; l'inizio è quello della stagione.
+                $prima = array_values(array_filter($suoiEsercizi, fn (Esercizio $e) => (int) $e->id !== (int) $esercizio->id));
+                $risultato['gestioni'][$gestione->id]['opera_finita'] = ['data_fine' => $opera['data_fine'], 'spese_esercizi_prima' => $spesoPrima,
+                    'esercizi_prima' => array_map(fn (Esercizio $e) => (string) $e->nome, $prima)];
+                $dalPer[$gestione->id] = $stagione['periodo']->dal->toDateString();
+                $eserciziPer[$gestione->id] = array_map(fn (Esercizio $e) => (int) $e->id, $prima);
+            } elseif (($opera['stato'] ?? null) === 'finita' && count($suoiEsercizi) > 1) {
                 $prima = array_values(array_filter($suoiEsercizi, fn (Esercizio $e) => (int) $e->id !== (int) $esercizio->id));
                 $risultato['gestioni'][$gestione->id]['opera_finita'] = ['data_fine' => $opera['data_fine'], 'spese_esercizi_prima' => $spesoPrima,
                     'esercizi_prima' => array_map(fn (Esercizio $e) => (string) $e->nome, $prima)];
@@ -300,7 +385,321 @@ class ConsuntivoPerPersona
         }
 
         return $this->conguaglio($risultato, $esercizio, $gestioni->pluck('id')->map(fn ($id) => (int) $id)->all(), $pianiIds, $alla,
-            ['piani' => $pianiPer, 'dal' => $dalPer, 'esercizi_prima' => $eserciziPer, 'in_corso' => $inCorso, 'dopo_la_fine' => $dopoLaFine]);
+            ['piani' => $pianiPer, 'dal' => $dalPer, 'esercizi_prima' => $eserciziPer, 'in_corso' => $inCorso, 'dopo_la_fine' => $dopoLaFine, 'piani_dopo' => $pianiDopo, 'stagioni' => $stagioni]);
+    }
+
+    /**
+     * Le spese di un esercizio nelle stagioni che continuano oltre la sua fine, divise sul periodo dell'intera stagione, per persona e unità
+     * (Coda 984, B2): quello che di una stagione in corso tocca a ognuno in questo esercizio, con i millesimi di questo esercizio. Per la finestra dei
+     * millesimi: dentro `MillesimiDellEsercizio::comeSe` il motore legge la fotografia in memoria, perché il lettore dei millesimi lo crea qui dentro.
+     * Non tocca il consuntivo conservato e non scrive. Le gestioni che non sono una stagione in corso in questo esercizio non ci sono.
+     *
+     * @return array<int, array<int, array<int, int>>> gestione => anagrafica => immobile => centesimi (voci sommate)
+     */
+    public function speseNelleStagioniCheContinuano(Esercizio $esercizio): array
+    {
+        $esito = [];
+        $speso = $this->spese->perEsercizio($esercizio);
+        $gestioni = Gestione::join('esercizio_gestione as eg', 'eg.gestione_id', '=', 'gestioni.id')->where('eg.esercizio_id', $esercizio->id)
+            ->where('gestioni.tipo', '!=', 'straordinaria')->orderBy('gestioni.id')->get(['gestioni.*']);
+        foreach ($gestioni as $gestione) {
+            $stagione = StagioneDelPiano::stato($gestione, $esercizio);
+            if ($stagione === null || $stagione['stato'] !== 'in_corso') {
+                continue;
+            }
+            $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')->where('pc.gestione_id', $gestione->id)->pluck('conti.id')->map(fn ($id) => (int) $id)->all();
+            $cifre = array_filter(array_intersect_key($speso, array_flip($voci)), fn (int $c) => $c !== 0);
+            if ($cifre === []) {
+                continue;
+            }
+            $scritte = array_values(array_filter($this->spese->perEsercizioEFattura($esercizio, array_keys($cifre)),
+                fn (array $r) => $r['competenza_dal'] !== null && $r['competenza_al'] !== null && $r['importo'] !== 0));
+            $al = $stagione['periodo']->al->toDateString();
+            $opzioni = ['righe_per' => [], 'per_tabella' => false, 'competenze_scritte' => $scritte, 'stagione' => ['dal' => $stagione['periodo']->dal->toDateString(), 'al' => $al,
+                'tagli' => array_values(array_map(fn (Esercizio $e) => substr((string) $e->data_fine, 0, 10), array_filter($stagione['tutti'], fn (Esercizio $e) => substr((string) $e->data_fine, 0, 10) < $al)))]];
+            $risultato = (new CalcoloQuoteService())->consuntivoPerGestione($gestione, $esercizio, $cifre, $opzioni);
+            foreach ($risultato['persone'] as $aid => $perUnita) {
+                foreach ($perUnita as $iid => $perVoce) {
+                    $esito[(int) $gestione->id][(int) $aid][(int) $iid] = (int) array_sum($perVoce);
+                }
+            }
+        }
+
+        return $esito;
+    }
+
+    /**
+     * Le spese di un'opera scritte fino a oggi, di tutti i suoi esercizi, divise fra le persone come le dividerà il suo conguaglio: la finestra «Da quando
+     * valgono?» le mostra quando i lavori sono ancora in corso (Coda 1039). Senza quote e senza coppie: è la parte della spesa, non un conguaglio.
+     *
+     * @return array<int, array<int, int>> persona => unità => centesimi
+     */
+    public function speseDellOperaFinora(Gestione $gestione): array
+    {
+        $esercizi = $gestione->esercizi()->whereDate('esercizi.data_inizio', '<=', DateHelper::oggiUtente())->orderBy('esercizi.data_inizio')->get()->all();
+        $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')->where('pc.gestione_id', $gestione->id)->pluck('conti.id')->map(fn ($id) => (int) $id)->all();
+        $d = $esercizi === [] ? ['cifre' => []] : $this->cifreDellOpera($esercizi, $voci, PianoRate::where('gestione_id', $gestione->id)->delRiparto()->orderBy('id')->get(), app(CompetenzaDelPiano::class));
+        if ($d['cifre'] === []) {
+            return [];
+        }
+        $esito = (new CalcoloQuoteService())->consuntivoPerGestione($gestione, end($esercizi), $d['cifre'], ['righe_per' => [], 'per_tabella' => false, 'delibere' => $d['delibere']]);
+
+        return array_map(fn (array $perUnita) => array_map(fn (array $perVoce) => (int) array_sum($perVoce), $perUnita), $esito['persone']);
+    }
+
+    /**
+     * Le spese di un'opera negli esercizi dati, fattura per fattura, ognuna con la delibera a cui va se non ha la competenza scritta.
+     *
+     * @param  list<Esercizio>  $esercizi
+     * @param  list<int>  $voci
+     * @param  Collection<int, PianoRate>  $piani
+     * @return array{cifre: list<array<string, mixed>>, speso: array<int, int>, prima: ?string, delibere: list<string>} `speso` per esercizio
+     */
+    private function cifreDellOpera(array $esercizi, array $voci, Collection $piani, CompetenzaDelPiano $competenza): array
+    {
+        [$delibereDi, $prima, $esercizioDelPrimo] = $this->delibereDellOpera($piani, $competenza);
+        $cifre = [];
+        $speso = [];
+        foreach ($esercizi as $e) {
+            $sue = $this->spese->perEsercizioEFattura($e, $voci);
+            $speso[(int) $e->id] = (int) array_sum(array_column($sue, 'importo'));
+            $sueDelibere = (int) $e->id === $esercizioDelPrimo ? ($delibereDi[(int) $e->id] ?? []) : [];
+            foreach ($sue as $riga) {
+                $cifre[] = $riga + ['delibera' => count($sueDelibere) === 1 ? $sueDelibere[0] : ($sueDelibere === [] ? $prima : null),
+                    'delibere_diverse' => count($sueDelibere) > 1];
+            }
+        }
+
+        return ['cifre' => $cifre, 'speso' => $speso, 'prima' => $prima, 'delibere' => array_values(array_unique(array_merge(...array_values($delibereDi ?: [[]]))))];
+    }
+
+    /**
+     * Lo stato della stagione nella forma dell'opera, perché il resto del consuntivo la tratti allo stesso modo: in corso non propone, finita si
+     * conguaglia sui suoi esercizi, finita prima conguaglia le sole spese scritte dopo (Coda 984).
+     *
+     * @return array{stato: string, esercizi: list<Esercizio>, data_fine: ?string, legata_alla_fine: bool, esercizio_della_fine: ?string}
+     */
+    private function comeUnaOpera(array $stagione): array
+    {
+        return ['stato' => $stagione['stato'], 'esercizi' => $stagione['esercizi'], 'data_fine' => $stagione['data_fine'], 'legata_alla_fine' => $stagione['legata_alla_fine'],
+            'esercizio_della_fine' => $stagione['esercizio_della_fine'] === null ? null : (string) $stagione['esercizio_della_fine']->nome];
+    }
+
+    /** Lo speso delle voci in tutti gli esercizi della stagione fino a quello dato (una gestione riusata ha anche gli anni di prima, che non sono suoi). */
+    private function speseDellaStagione(array $esercizi, array $voci): int
+    {
+        $tot = 0;
+        foreach ($esercizi as $e) {
+            $tot += (int) array_sum(array_column($this->spese->perEsercizioEFattura($e, $voci), 'importo'));
+        }
+
+        return $tot;
+    }
+
+    /** I dati della stagione per chi legge il consuntivo: stato, periodo intero, esercizi (nomi). Campo nuovo della gestione, mai dentro `in_corso` né `opera_finita`. */
+    private function datiDellaStagione(array $stagione): array
+    {
+        return ['stato' => $stagione['stato'], 'dal' => $stagione['periodo']->dal->toDateString(), 'al' => $stagione['periodo']->al->toDateString(),
+            'esercizi' => array_map(fn (Esercizio $e) => (string) $e->nome, $stagione['esercizi']), 'esercizio_della_fine' => $stagione['esercizio_della_fine']?->nome];
+    }
+
+    /** Per il conguaglio: il periodo della stagione e la finestra (l'esercizio con le date della stagione) con cui contare giorni, inquilini e cambi. */
+    private function perLeStagioni(array $stagione, array $esercizi): array
+    {
+        $ultimo = end($esercizi) ?: null;
+        $finestra = null;
+        if ($ultimo !== null) {
+            $finestra = $ultimo->replicate();
+            $finestra->id = $ultimo->id;
+            $finestra->exists = true;
+            $finestra->data_inizio = $stagione['periodo']->dal->toDateString();
+            $finestra->data_fine = $stagione['periodo']->al->toDateString();
+        }
+
+        return ['stato' => $stagione['stato'], 'dal' => $stagione['periodo']->dal->toDateString(), 'al' => $stagione['periodo']->al->toDateString(), 'finestra' => $finestra,
+            'esercizi_ids' => array_map(fn (Esercizio $e) => (int) $e->id, $stagione['tutti'])];
+    }
+
+    /**
+     * La parte personale di una coppia viene da un piano di questo esercizio, o di uno degli esercizi prima che questo conguaglia insieme (l'opera e la stagione finite)?
+     *
+     * @param  array<string,mixed>  $personale  una voce di `coppie_personali`
+     * @param  list<int>  $eserciziPrima
+     */
+    private static function delPianoDi(array $personale, Esercizio $esercizio, array $eserciziPrima): bool
+    {
+        $suo = $personale['esercizio_id'] ?? null;
+
+        return $suo === null || (int) $suo === (int) $esercizio->id || in_array((int) $suo, array_map('intval', $eserciziPrima), true);
+    }
+
+    /** Il passaggio ha preso nel suo conguaglio uno di questi piani. @param list<PianoRate> $piani */
+    private static function passaggioDeiPiani(Subentro $sub, array $piani): bool
+    {
+        foreach ($piani as $piano) {
+            if ($piano->presoNelConguaglioDa($sub)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Il passaggio riguarda le rate della stagione? Con la decorrenza dentro la stagione sì. Con la decorrenza **prima** dell'inizio o **dopo** la fine sì, se
+     * ha una coppia (o una parte regolata fra le parti) su questa gestione: prima, le rate della stagione erano già di chi vende e la coppia le ha passate a chi
+     * compra; dopo, una rata che scade a stagione finita è passata a chi compra e la coppia la rimette a chi ha venduto. Senza contarla il conguaglio
+     * rifaceva lo stesso conto, e le due persone pagavano o ricevevano due volte.
+     *
+     * Una gestione riusata ha anche i piani di una stagione di prima: lì la coppia conta solo se il registro del passaggio ha spostato rate dei piani di questa.
+     *
+     * @param  array{dal: string, al: string, esercizi_ids: list<int>}  $stagione  `perLeStagioni`
+     */
+    private static function passaggioDellaStagione(Subentro $sub, int $g, array $stagione): bool
+    {
+        $decorrenza = substr((string) $sub->decorrenza, 0, 10);
+        if ($decorrenza >= $stagione['dal'] && $decorrenza <= $stagione['al']) {
+            return true;
+        }
+        $padre = $sub->subentro_padre_id === null ? $sub : (Subentro::find($sub->subentro_padre_id) ?? $sub);
+        $conLaCoppia = DB::table('saldi')->where('subentro_id', $sub->id)->where('gestione_id', $g)->exists()
+            || collect((array) ($padre->registro['regolato_fuori'] ?? []))->contains(fn ($v) => is_array($v) && (int) ($v['gestione_id'] ?? 0) === $g);
+        if (! $conLaCoppia) {
+            return false;
+        }
+        $piani = PianoRate::where('gestione_id', $g)->delRiparto()->pluck('esercizio_id', 'id');
+        $suoi = $piani->filter(fn ($e) => $e === null || in_array((int) $e, $stagione['esercizi_ids'], true))->keys()->all();
+        if (count($suoi) === $piani->count()) {
+            return true;
+        }
+        $rate = collect([...(array) ($sub->registro['quote'] ?? []), ...(array) ($padre->registro['quote'] ?? [])])->pluck('rata_id')->filter()->unique()->values()->all();
+
+        return $rate !== [] && DB::table('rate')->whereIn('id', $rate)->whereIn('piano_rate_id', $suoi)->exists();
+    }
+
+    /**
+     * Gli esiti del motore, uno per esercizio della stagione, in uno: le cifre delle persone si sommano voce per voce, le uscite e le non attribuite per voce.
+     * La somma delle persone fa la spesa dell'intera stagione al centesimo, perché ogni esercizio la fa già.
+     *
+     * @param  array<int, array<string,mixed>>  $esiti  esercizio => esito del motore
+     */
+    private function sommaDegliEsiti(array $esiti, array $esercizi): array
+    {
+        $somma = ['persone' => [], 'uscite' => [], 'diviso_su' => [], 'non_attribuite' => [], 'motivi' => [], 'righe' => [], 'non_calcolabile' => null, 'per_tabella' => null,
+            'competenze_scritte' => [], 'divisioni' => [], 'letture' => []];
+        foreach ($esiti as $esito) {
+            foreach ($esito['persone'] as $aid => $perUnita) {
+                foreach ($perUnita as $iid => $perVoce) {
+                    foreach ($perVoce as $vid => $cifra) {
+                        $somma['persone'][$aid][$iid][$vid] = ($somma['persone'][$aid][$iid][$vid] ?? 0) + $cifra;
+                    }
+                }
+            }
+            foreach (['uscite', 'non_attribuite', 'divisioni'] as $k) {
+                foreach ($esito[$k] as $vid => $cifra) {
+                    $somma[$k][$vid] = ($somma[$k][$vid] ?? 0) + $cifra;
+                }
+            }
+            // voce => conto => centesimi: si sommano i due livelli, non si uniscono le chiavi (la stessa voce nei due anni fa la somma dei due).
+            foreach ($esito['diviso_su'] as $vid => $perConto) {
+                foreach ((array) $perConto as $cid => $cifra) {
+                    $somma['diviso_su'][$vid][$cid] = ($somma['diviso_su'][$vid][$cid] ?? 0) + (int) $cifra;
+                }
+            }
+            foreach ($esito['motivi'] as $vid => $m) {
+                foreach ((array) $m as $k => $c) {
+                    $somma['motivi'][$vid][$k] = ($somma['motivi'][$vid][$k] ?? 0) + (is_numeric($c) ? $c : 0);
+                }
+            }
+            $somma['righe'] = [...$somma['righe'], ...$esito['righe']];
+            $somma['non_calcolabile'] ??= $esito['non_calcolabile'];
+            foreach ($esito['competenze_scritte'] as $iid => $perConto) {
+                foreach ((array) $perConto as $cid => $c) {
+                    if (! isset($somma['competenze_scritte'][$iid][$cid])) {
+                        $somma['competenze_scritte'][$iid][$cid] = $c;
+
+                        continue;
+                    }
+                    $t = &$somma['competenze_scritte'][$iid][$cid];
+                    $t['spese'] += $c['spese'];
+                    $t['unita'] += $c['unita'];
+                    $t['dal'] = min($t['dal'], $c['dal']);
+                    $t['al'] = max($t['al'], $c['al']);
+                    foreach ($c['persone'] as $aid => $v) {
+                        $t['persone'][$aid] = ($t['persone'][$aid] ?? 0) + $v;
+                    }
+                    unset($t);
+                }
+            }
+            // Le letture sono quelle dell'esercizio in cui la stagione finisce (`letture_di`), uguali in ogni anno: la prima vale per tutti. Quelle di ogni anno
+            // sono in `anni`.
+            $somma['letture'] = $somma['letture'] + $esito['letture'];
+            if ($esito['per_tabella'] !== null) {
+                $somma['per_tabella'] = $somma['per_tabella'] === null ? $esito['per_tabella'] : $this->sommaPerTabella($somma['per_tabella'], $esito['per_tabella']);
+            }
+        }
+
+        return $somma;
+    }
+
+    /**
+     * Le tabelle della lettura per tabella, sommate fra gli esercizi della stagione: le righe si sommano per persona, unità e tabella (con `[...$a, ...$b]` le
+     * chiavi, che sono gli id delle persone, si perdevano e la stampa per tabella leggeva zero), i millesimi sono quelli dell'ultimo anno.
+     */
+    private function sommaPerTabella(array $a, array $b): array
+    {
+        foreach ($b['righe'] ?? [] as $aid => $perUnita) {
+            foreach ($perUnita as $iid => $perTabella) {
+                foreach ($perTabella as $tid => $importo) {
+                    $a['righe'][$aid][$iid][$tid] = ($a['righe'][$aid][$iid][$tid] ?? 0) + $importo;
+                }
+            }
+        }
+        foreach (['tabelle', 'millesimi', 'ruoli'] as $k) {
+            $a[$k] = ($b[$k] ?? []) + ($a[$k] ?? []);
+        }
+
+        return $a;
+    }
+
+    /**
+     * I dati per anno della stagione (Coda 984, scettico A5): per ogni esercizio, le persone e le uscite divise con i suoi millesimi. I totali della
+     * gestione sono la loro somma; l'anno dice quanto di ogni cifra viene da quale esercizio.
+     *
+     * @return array<int, array{nome: string, persone: array, uscite: array<int,int>}>
+     */
+    private function anniDellaStagione(array $esiti, array $esercizi): array
+    {
+        $anni = [];
+        foreach ($esercizi as $e) {
+            $esito = $esiti[(int) $e->id] ?? null;
+            if ($esito !== null) {
+                // Gli stessi nomi che i dati hanno nel risultato della gestione: chi verifica le quote con i millesimi di quell'anno e chi stampa una riga per anno
+                // per tabella li trova qui (Coda 984, A5).
+                $anni[(int) $e->id] = ['nome' => (string) $e->nome, 'persone' => $esito['persone'], 'uscite' => $esito['uscite'], 'divisioni' => $esito['divisioni'],
+                    'letture' => $esito['letture'], 'competenze_scritte' => $esito['competenze_scritte'], 'per_tabella' => $esito['per_tabella']];
+            }
+        }
+
+        return $anni;
+    }
+
+    /**
+     * Quanto chiedono i piani dati per una gestione, senza le spese personali: il «chiesto» di un'opera o di una stagione in corso, e quello dei piani nati
+     * dopo il conguaglio approvato di un'opera.
+     *
+     * @param  list<int>  $piani
+     */
+    private function chiestiDaiPiani(Esercizio $esercizio, int $gestioneId, array $piani, string $alla): int
+    {
+        $chiesti = 0;
+        foreach ($piani === [] ? [] : app(LetturaDebiti::class)->quoteDeiPianiPerUnita((int) $esercizio->condominio_id, $piani, $alla) as $perGestione) {
+            foreach ($perGestione[$gestioneId] ?? [] as $q) {
+                $chiesti += $q['spesa'] - $q['personale'];
+            }
+        }
+
+        return $chiesti;
     }
 
     /**
@@ -309,7 +708,7 @@ class ConsuntivoPerPersona
      * dal primo); **finita prima** quando la data di fine è prima dell'esercizio: il conguaglio è nel rendiconto dell'esercizio in cui è finita, e qui
      * si conguagliano solo le spese scritte dopo la fine.
      *
-     * @return array{stato: string, esercizi: list<Esercizio>, data_fine: ?string, legata_alla_fine?: bool, esercizio_della_fine?: ?string}
+     * @return array{stato: string, esercizi: list<Esercizio>, data_fine: ?string, legata_alla_fine?: bool, esercizio_della_fine?: ?string, della_fine?: ?Esercizio, da_agganciare?: ?Esercizio}
      */
     private function opera(Gestione $gestione, Esercizio $esercizio): array
     {
@@ -320,15 +719,19 @@ class ConsuntivoPerPersona
             ->orderBy('esercizi.data_inizio')->get(['esercizi.*']);
         $contiene = fn (Esercizio $e) => substr((string) $e->data_inizio, 0, 10) <= $fine && $fine <= substr((string) $e->data_fine, 0, 10);
         if ($fine !== null && $fine < $inizio) {
-            $della = $legati->first($contiene) ?? Esercizio::where('condominio_id', $esercizio->condominio_id)->get()->first($contiene);
+            $legata = $legati->first($contiene);
+            $della = $legata ?? Esercizio::where('condominio_id', $esercizio->condominio_id)->get()->first($contiene);
 
-            return ['stato' => 'finita_prima', 'esercizi' => [], 'data_fine' => $fine, 'esercizio_della_fine' => $della === null ? null : (string) $della->nome];
+            // `della_fine`: solo un esercizio che ha la gestione conta i suoi piani ({@see PianiDellOpera}).
+            return ['stato' => 'finita_prima', 'esercizi' => [], 'data_fine' => $fine, 'esercizio_della_fine' => $della === null ? null : (string) $della->nome, 'della_fine' => $legata];
         }
         $esercizi = $legati->filter(fn (Esercizio $e) => substr((string) $e->data_inizio, 0, 10) <= $inizio && (int) $e->id !== (int) $esercizio->id)->values()
             ->push($esercizio)->all();
 
+        $legata = $fine !== null && $legati->contains($contiene);
+
         return ['stato' => $fine === null || $fine > substr((string) $esercizio->data_fine, 0, 10) ? 'in_corso' : 'finita', 'esercizi' => $esercizi, 'data_fine' => $fine,
-            'legata_alla_fine' => $fine !== null && $legati->contains($contiene)];
+            'legata_alla_fine' => $legata, 'da_agganciare' => $fine === null || $legata ? null : Esercizio::where('condominio_id', $esercizio->condominio_id)->get()->first($contiene)];
     }
 
     /**
@@ -346,9 +749,9 @@ class ConsuntivoPerPersona
     /**
      * Aggiunge alla spesa delle voci il già versato, le spese personali, le quote dei piani, la posizione e il saldo (vedi la classe).
      *
-     * @param array{piani?: array<int, list<int>>, dal?: array<int,string>, esercizi_prima?: array<int, list<int>>, in_corso?: array<int,bool>, dopo_la_fine?: array<int,bool>} $opere
+     * @param array{piani?: array<int, list<int>>, dal?: array<int,string>, esercizi_prima?: array<int, list<int>>, in_corso?: array<int,bool>, dopo_la_fine?: array<int,bool>, piani_dopo?: array<int, list<PianoRate>>} $opere
      *        per gestione: i piani delle quote, e per un'opera finita su più esercizi il primo giorno e gli esercizi prima; le opere in corso; le opere
-     *        finite in un esercizio prima, con le spese scritte qui (senza quote né coppie)
+     *        finite in un esercizio prima, con le spese scritte qui: vero se sono senza quote né coppie, falso se un loro piano conta qui (Coda 1038), e quei piani
      */
     private function conguaglio(array $risultato, Esercizio $esercizio, array $gestioniIds, array $pianiIds, string $alla, array $opere = []): array
     {
@@ -415,16 +818,27 @@ class ConsuntivoPerPersona
         $nonUsatoSenzaTitolare = [];
         $daDecidere = [];
         $titolariNonUsato = app(RisolutoreTitolari::class);
-        $daDividere = $this->giaVersatoNonUsato($esercizio, $usato);
+        $daDividere = $this->giaVersatoNonUsato($esercizio, $usato, $opere['esercizi_prima'] ?? []);
         // Dopo un cambio nell'esercizio il già versato dell'unità non usato non va sul foglio di nessuno: a chi va lo decide l'amministratore. Un cambio
         // di titolare di diritto reale in ogni gestione; un cambio d'inquilino solo nelle gestioni dove l'inquilino paga una parte, perché il
         // contributo dell'unità non dice chi l'ha versato, e lì può essere denaro dell'inquilino che esce (un anticipo delle spese a suo carico).
-        $cambiano = $daDividere === [] ? [] : $this->unitaCheCambiano($esercizio);
-        $conInquilino = array_keys(array_filter($cambiano, fn (array $ruoli) => isset($ruoli[RuoloAnagraficaImmobile::INQUILINO->value])));
-        $inquilinoPaga = $conInquilino === [] ? [] : $this->partiDellInquilino($conInquilino, $pianiIds, array_keys($daDividere))['per_gestione'];
+        // Ogni gestione guarda il suo periodo: una stagione, i giorni dell'intera stagione (Coda 984, punto C dell'inventario); le altre, l'esercizio.
+        $deiCambi = [];
+        $cambiDi = function (int $g) use (&$deiCambi, $esercizio, $opere, $daDividere, $pianiIds): array {
+            $f = ($opere['stagioni'][$g]['finestra'] ?? null) ?? $esercizio;
+            $chiave = substr((string) $f->data_inizio, 0, 10).'/'.substr((string) $f->data_fine, 0, 10);
+            if (! isset($deiCambi[$chiave])) {
+                $cambiano = $this->unitaCheCambiano($f);
+                $conInquilino = array_keys(array_filter($cambiano, fn (array $ruoli) => isset($ruoli[RuoloAnagraficaImmobile::INQUILINO->value])));
+                $deiCambi[$chiave] = [$cambiano, $conInquilino === [] ? [] : $this->partiDellInquilino($conInquilino, $pianiIds, array_keys($daDividere), $f)['per_gestione']];
+            }
+
+            return $deiCambi[$chiave];
+        };
         $perche = [];
         $tipi = $daDividere === [] ? [] : DB::table('gestioni')->whereIn('id', array_keys($daDividere))->pluck('tipo', 'id')->all();
         foreach ($daDividere as $g => $perUnita) {
+            [$cambiano, $inquilinoPaga] = $cambiDi((int) $g);
             $ordine = self::ordineDeiTitolari($tipi[$g] ?? null);
             foreach ($perUnita as $iid => $perChi) {
                 foreach ($perChi as $chi => $ambiti) {
@@ -457,18 +871,44 @@ class ConsuntivoPerPersona
         // I saldi scritti a mano con l'origine dichiarata in un altro esercizio, applicati o no, per gestione, persona e unità: se la stessa persona ha
         // anche rate o spese personali aperte di esercizi prima, la stessa cifra può essere nelle due (l'avviso sulla riga).
         $conOrigine = [];
-        $saldiDellEsercizio = DB::table('saldi')->where('condominio_id', $condominioId)->where('esercizio_id', $esercizio->id)->whereIn('gestione_id', $gestioniIds)->whereNotNull('anagrafica_id')
-            ->get(['id', 'anagrafica_id', 'immobile_id', 'gestione_id', 'subentro_id', 'saldo_iniziale', 'is_applicato', 'esercizio_origine_id']);
+        // Una coppia di passaggio (`subentro_id`) appartiene all'esercizio da cui viene (`esercizio_origine_id`), se c'è, altrimenti a quello dove è scritta:
+        // la vendita del 15/06/2026 registrata il 10/05/2027 la scrive nel 2027, ma è una cifra del conguaglio 2026 (tappa 4a, 3.9). Nell'altro esercizio non
+        // entra in B, né la sua parte personale. Come cifra da incassare (`liberi`, fuori dalle rate) resta contata anche dove è scritta, perché «saldo =
+        // posizione + fuori + conguaglio» sia vero in tutti e due.
+        $saldiDellEsercizio = DB::table('saldi')->where('condominio_id', $condominioId)->whereIn('gestione_id', $gestioniIds)->whereNotNull('anagrafica_id')
+            ->where(fn ($q) => $q->where('esercizio_id', $esercizio->id)->orWhere(fn ($o) => $o->whereNotNull('subentro_id')->where('esercizio_origine_id', $esercizio->id)))
+            ->get(['id', 'anagrafica_id', 'immobile_id', 'gestione_id', 'subentro_id', 'saldo_iniziale', 'is_applicato', 'esercizio_id', 'esercizio_origine_id', 'chiusura_id']);
         $degliAddebiti = Subentro::righeDegliAddebiti($saldiDellEsercizio->pluck('subentro_id')->all());
+        // Una stagione conta le coppie dei passaggi che riguardano le sue rate (Coda 984): anche una vendita di prima dell'inizio o di dopo la fine, se ha
+        // spostato rate della stagione; non quella che riguarda le rate di un'altra stagione della stessa gestione. Lo stesso dopo la fine di un'opera (Coda
+        // 1038): conta la coppia del passaggio che ha preso un piano contato qui, non quella delle rate già conguagliate con l'opera.
+        $fuori = [];
+        $fuoriStagione = function (int $g, ?int $subentroId) use (&$fuori, $opere): bool {
+            if ($subentroId === null || (! isset($opere['stagioni'][$g]) && ! isset($opere['piani_dopo'][$g]))) {
+                return false;
+            }
+
+            return $fuori[$g][$subentroId] ??= ($sub = Subentro::find($subentroId)) !== null && ! (isset($opere['stagioni'][$g])
+                ? self::passaggioDellaStagione($sub, $g, $opere['stagioni'][$g]) : self::passaggioDeiPiani($sub, $opere['piani_dopo'][$g]));
+        };
+        $liberiContati = [];
+        $coppieSue = collect();
+        $dellEsercizioDi = self::diChiEraLaCoppia($saldiDellEsercizio);
         foreach ($saldiDellEsercizio as $r) {
             $k = [(int) $r->gestione_id, (int) $r->anagrafica_id, (int) $r->immobile_id];
-            if ($r->subentro_id !== null && ! isset($degliAddebiti[(int) $r->id])) {
-                $coppie[$k[0]][$k[1]][$k[2]] = ($coppie[$k[0]][$k[1]][$k[2]] ?? 0) + (int) $r->saldo_iniziale;
+            $scrittaQui = (int) $r->esercizio_id === (int) $esercizio->id;
+            if ($r->subentro_id !== null && $dellEsercizioDi($r) === (int) $esercizio->id) {
+                $coppieSue->push($r);
+                if (! isset($degliAddebiti[(int) $r->id]) && ! $fuoriStagione($k[0], (int) $r->subentro_id)) {
+                    $coppie[$k[0]][$k[1]][$k[2]] = ($coppie[$k[0]][$k[1]][$k[2]] ?? 0) + (int) $r->saldo_iniziale;
+                }
             }
-            if (! (bool) $r->is_applicato) {
+            if (! (bool) $r->is_applicato && ($scrittaQui || $dellEsercizioDi($r) === (int) $esercizio->id)) {
                 $liberi[$k[0]][$k[1]][$k[2]] = ($liberi[$k[0]][$k[1]][$k[2]] ?? 0) + (int) $r->saldo_iniziale;
+                $liberiContati[(int) $r->id] = true;
             }
-            if ($r->subentro_id === null && $r->esercizio_origine_id !== null && (int) $r->esercizio_origine_id !== (int) $esercizio->id) {
+            // Il riporto di una chiusura ha l'origine dichiarata per costruzione: non è una cifra scritta a mano che può contare due volte.
+            if ($scrittaQui && $r->subentro_id === null && $r->chiusura_id === null && $r->esercizio_origine_id !== null && (int) $r->esercizio_origine_id !== (int) $esercizio->id) {
                 $o = &$conOrigine[$k[0]][$k[1]][$k[2]];
                 $o ??= ['importo' => 0, 'applicati' => 0, 'esercizi' => []];
                 $o['importo'] += (int) $r->saldo_iniziale;
@@ -480,11 +920,24 @@ class ConsuntivoPerPersona
         // La parte delle coppie che viene da spese di una sola unità (la spesa data a una persona nel piano, o con il periodo scritto sulla fattura): la
         // spesa personale chiesta da un piano non è né in A né nelle quote di B, e la sua parte della coppia nemmeno. Senza, il rendiconto restituiva a chi
         // entra ciò che il passaggio gli ha fatto pagare. Il registro del passaggio la conserva (`coppie_personali`); un passaggio registrato prima non la ha.
-        $conCoppia = $saldiDellEsercizio->filter(fn ($r) => $r->subentro_id !== null && ! isset($degliAddebiti[(int) $r->id]))->pluck('subentro_id')->map(fn ($id) => (int) $id)->unique()->all();
-        foreach (Subentro::whereIn('id', $conCoppia ?: [0])->get(['id', 'registro']) as $sub) {
+        $conCoppia = $coppieSue->filter(fn ($r) => ! isset($degliAddebiti[(int) $r->id]))->pluck('subentro_id')->map(fn ($id) => (int) $id)
+            ->unique()->mapWithKeys(fn (int $id) => [$id => array_fill_keys(array_map('intval', $gestioniIds), true)])->all();
+        // Un'opera o una stagione finita in questo esercizio conta anche le coppie, e i piani, dei suoi esercizi prima: la loro parte personale si toglie come quella di qui.
+        foreach ($opere['esercizi_prima'] ?? [] as $g => $esercizi) {
+            $coppiePrima = DB::table('saldi')->where('condominio_id', $condominioId)->whereIn('gestione_id', $gestioniIds)->whereNotNull('anagrafica_id')->whereNotNull('subentro_id')
+                ->where(fn ($q) => $q->whereIn('esercizio_id', $esercizi)->orWhereIn('esercizio_origine_id', $esercizi))
+                ->get(['subentro_id', 'esercizio_id', 'esercizio_origine_id']);
+            $diChi = self::diChiEraLaCoppia($coppiePrima);
+            foreach ($coppiePrima as $r) {
+                if (in_array($diChi($r), array_map('intval', $esercizi), true)) {
+                    $conCoppia[(int) $r->subentro_id][(int) $g] = true;
+                }
+            }
+        }
+        foreach (Subentro::whereIn('id', array_keys($conCoppia) ?: [0])->get() as $sub) {
             foreach ((array) ($sub->registro['coppie_personali'] ?? []) as $p) {
                 $g = (int) ($p['gestione_id'] ?? 0);
-                if (! in_array($g, array_map('intval', $gestioniIds), true) || (($p['esercizio_id'] ?? null) !== null && (int) $p['esercizio_id'] !== (int) $esercizio->id)) {
+                if (! isset($conCoppia[(int) $sub->id][$g]) || ! self::delPianoDi($p, $esercizio, $opere['esercizi_prima'][$g] ?? []) || $fuoriStagione($g, (int) $sub->id)) {
                     continue;
                 }
                 $iid = (int) $p['immobile_id'];
@@ -495,21 +948,25 @@ class ConsuntivoPerPersona
         // Le coppie dei passaggi degli esercizi prima di un'opera finita in questo: le sue quote sono di tutti i suoi esercizi, e le coppie con loro; quelle
         // non ancora in un piano sono anche fuori dalle rate, come le coppie dell'esercizio: nel saldo come nelle quote.
         foreach ($opere['esercizi_prima'] ?? [] as $g => $esercizi) {
-            $prima = DB::table('saldi')->where('condominio_id', $condominioId)->where('gestione_id', $g)->whereIn('esercizio_id', $esercizi)->whereNotNull('anagrafica_id')
-                ->whereNotNull('subentro_id')->get(['id', 'anagrafica_id', 'immobile_id', 'subentro_id', 'saldo_iniziale', 'is_applicato']);
+            $prima = DB::table('saldi')->where('condominio_id', $condominioId)->where('gestione_id', $g)->whereNotNull('anagrafica_id')->whereNotNull('subentro_id')
+                ->where(fn ($q) => $q->whereIn('esercizio_id', $esercizi)->orWhereIn('esercizio_origine_id', $esercizi))
+                ->get(['id', 'anagrafica_id', 'immobile_id', 'subentro_id', 'saldo_iniziale', 'is_applicato', 'esercizio_id', 'esercizio_origine_id']);
             $degliAddebitiPrima = Subentro::righeDegliAddebiti($prima->pluck('subentro_id')->all());
+            $diChi = self::diChiEraLaCoppia($prima);
             foreach ($prima as $r) {
-                if (! isset($degliAddebitiPrima[(int) $r->id])) {
+                // Come per l'esercizio: la coppia è dell'esercizio d'origine, se il passaggio decorre lì (tappa 4a, 3.9).
+                if (in_array($diChi($r), array_map('intval', $esercizi), true)
+                    && ! isset($degliAddebitiPrima[(int) $r->id]) && ! $fuoriStagione((int) $g, (int) $r->subentro_id)) {
                     $coppie[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] = ($coppie[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] ?? 0) + (int) $r->saldo_iniziale;
                 }
-                if (! (bool) $r->is_applicato) {
+                if (! (bool) $r->is_applicato && ! isset($liberiContati[(int) $r->id])) {
                     $liberi[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] = ($liberi[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] ?? 0) + (int) $r->saldo_iniziale;
                 }
             }
         }
 
-        [$regolato, $passaggi, $nonDisponibile, $comeDi] = $this->passaggi($esercizio, $gestioniIds, $opere['dal'] ?? []);
-        [$personali, $senzaTitolare, $nonRicostruite, $nonEmessePerUnita] = $this->personali($esercizio, $nelleGestioni, $alla);
+        [$regolato, $passaggi, $nonDisponibile, $comeDi] = $this->passaggi($esercizio, $gestioniIds, $opere['dal'] ?? [], $opere['stagioni'] ?? [], $opere['esercizi_prima'] ?? [], $opere['piani_dopo'] ?? []);
+        [$personali, $senzaTitolare, $nonRicostruite, $nonEmessePerUnita, $chiesteDi, $portateTolte] = $this->personali($esercizio, $nelleGestioni, $alla, $opere['stagioni'] ?? []);
         // Le spese personali per unità: non chieste, di giorni senza un titolare, chieste con rate non ancora emesse, contro le anticipazioni aperte. Dove non
         // tornano, una spesa personale non è né da chiedere né in un piano: il controllo delle spese personali e la riga dell'unità lo dicono.
         $personaliPerUnita = [];
@@ -535,6 +992,12 @@ class ConsuntivoPerPersona
         foreach ($nonEmessePerUnita as $iid => $cifra) {
             $personaliPerUnita[$iid] ??= $zero;
             $personaliPerUnita[$iid]['non_emesse'] += (int) $cifra;
+        }
+        // Le spese personali già portate da una chiusura (tappa 4a, 3.8): non sono più da chiedere, ma sul giornale restano aperte finché la 4b non lo muove,
+        // e il controllo CA le conta fra le spese dette. La chiave c'è solo dove c'è qualcosa, così le cifre di un esercizio senza chiusure non cambiano.
+        foreach ($portateTolte as $iid => $cifra) {
+            $personaliPerUnita[$iid] ??= $zero;
+            $personaliPerUnita[$iid]['portate'] = $cifra;
         }
         $personaliPerUnita = array_filter($personaliPerUnita, fn (array $u) => $u !== $zero);
         // Coda 681 (1.12.0-beta.14): le unità di un piano dell'esercizio senza il dettaglio del riparto che non si ricostruisce, con il perché. La parte
@@ -574,7 +1037,8 @@ class ConsuntivoPerPersona
                 $sue = $personali[0][$aid][$iid] ?? [];
                 $nonChieste = (int) array_sum(array_column($sue, 'importo'));
                 $riga = ['posizione' => $altre[$aid][$iid] ?? 0, 'personali' => ['non_chieste' => $nonChieste,
-                    'di_cui_esercizi_prima' => (int) array_sum(array_column(array_filter($sue, fn ($r) => $r['esercizio_prima']), 'importo')), 'righe' => $sue]];
+                    'di_cui_esercizi_prima' => (int) array_sum(array_column(array_filter($sue, fn ($r) => $r['esercizio_prima']), 'importo')), 'righe' => $sue,
+                    'chieste' => $chiesteDi[0][$aid][$iid] ?? []]];
                 $riga['conguaglio'] = $nonChieste;
                 $riga['saldo'] = $riga['posizione'] + $riga['conguaglio'];
                 if ($riga['posizione'] === 0 && $nonChieste === 0 && $sue === []) {
@@ -611,10 +1075,15 @@ class ConsuntivoPerPersona
         $nomiEsercizi = $conOrigine === [] ? [] : Esercizio::where('condominio_id', $condominioId)->pluck('nome', 'id')->all();
 
         $vuota = ['voci' => [], 'righe' => []];
-        $senzaRate = $this->inquiliniDelleUnita($esercizio);
-        $scelte = $senzaRate === [] ? [] : \App\Models\Gestionale\SceltaInquilinoSenzaRate::dellEsercizio((int) $esercizio->id);
+        $senzaRatePer = [];
+        $scelte = null;
         $proposta = null;
         foreach ($gestioniIds as $g) {
+            // Una stagione conta inquilini e giorni sul suo periodo intero (Coda 984, scettico M4), le altre gestioni sull'esercizio.
+            $finestra = ($opere['stagioni'][$g]['finestra'] ?? null) ?? $esercizio;
+            $chiaveFinestra = substr((string) $finestra->data_inizio, 0, 10).'/'.substr((string) $finestra->data_fine, 0, 10);
+            $senzaRate = $senzaRatePer[$chiaveFinestra] ??= $this->inquiliniDelleUnita($finestra);
+            $scelte ??= $senzaRate === [] ? null : \App\Models\Gestionale\SceltaInquilinoSenzaRate::dellEsercizio((int) $esercizio->id);
             $persone = $risultato['persone'][$g] ?? [];
             // L'inquilino che nei piani dell'esercizio di questa gestione non ha nessuna quota a suo nome sull'unità: la sua parte non si chiede due volte.
             // Come, lo sceglie l'amministratore (`SceltaInquilinoSenzaRate`); prima di salvare vale la proposta. Si sposta prima del già versato dell'unità,
@@ -622,7 +1091,7 @@ class ConsuntivoPerPersona
             $nascondi = [];
             if (! isset($inCorso[$g]) && $senzaRate !== []) {
                 $proposta ??= \App\Models\Gestionale\SceltaInquilinoSenzaRate::proposta($esercizio);
-                [$persone, $risultato['gestioni'][$g]['conduttori_senza_rate'], $nascondi] = $this->conduttoriSenzaRate($persone, $g, $quote, $senzaRate, $scelte[$g] ?? [], $proposta, $esercizio);
+                [$persone, $risultato['gestioni'][$g]['conduttori_senza_rate'], $nascondi] = $this->conduttoriSenzaRate($persone, $g, $quote, $senzaRate, ($scelte ?? [])[$g] ?? [], $proposta, $finestra);
             }
             $chiavi = [];
             foreach ([$persone, $personali[$g] ?? [], $coppie[$g] ?? [], $liberi[$g] ?? [], $regolato[$g] ?? [], $versatoPersona[$g] ?? [], $nonUsato[$g] ?? []] as $fonte) {
@@ -670,9 +1139,9 @@ class ConsuntivoPerPersona
                     $riga = $persone[$aid][$iid] ?? $vuota;
                     $q = $quote[$aid][$g][$iid] ?? null;
                     // L'opera in corso non propone: le quote, le coppie e la cifra regolata contano quando l'opera è finita, sull'intera gestione. Le spese
-                    // scritte dopo la fine di un'opera finita prima non hanno quote né coppie: sono tutte nel conguaglio dell'opera.
+                    // scritte dopo la fine di un'opera finita prima non hanno quote né coppie: sono tutte nel conguaglio dell'opera. Le ha se un piano conta qui.
                     $operaInCorso = isset($inCorso[$g]);
-                    $senzaCoppie = $operaInCorso || isset($dopoLaFine[$g]);
+                    $senzaCoppie = $operaInCorso || ($dopoLaFine[$g] ?? false);
                     $b = [
                         'quote' => $q === null ? 0 : $q['spesa'] - $q['personale'],
                         'di_cui_non_emesse' => $q === null ? 0 : $q['spesa_non_emessa'] - $q['personale_non_emessa'],
@@ -682,7 +1151,7 @@ class ConsuntivoPerPersona
                     ];
                     $riga['in_corso'] = $operaInCorso;
                     $pu = $personaliPerUnita[$iid] ?? null;
-                    $riga['personali_non_tornano'] = $pu !== null && $pu['non_chieste'] + $pu['senza_titolare'] + $pu['non_emesse'] !== $pu['aperte'] ? $pu : null;
+                    $riga['personali_non_tornano'] = $pu !== null && $pu['non_chieste'] + $pu['senza_titolare'] + $pu['non_emesse'] + ($pu['portate'] ?? 0) !== $pu['aperte'] ? $pu : null;
                     $riga['passaggio_non_registrato'] = $nonRegistrati[$iid] ?? [];
                     $riga['gia_versato_da_decidere'] = (int) ($daDecidere[$g][$iid] ?? 0);
                     // Che cosa è cambiato nell'unità, per la frase della scheda: `titolare`, `inquilino` o `titolare_e_inquilino`.
@@ -701,6 +1170,9 @@ class ConsuntivoPerPersona
                         'non_chieste' => (int) array_sum(array_column($sue, 'importo')),
                         'di_cui_esercizi_prima' => (int) array_sum(array_column(array_filter($sue, fn ($r) => $r['esercizio_prima']), 'importo')),
                         'righe' => $sue,
+                        // Quanto i piani e gli addebiti fino a questo esercizio hanno già chiesto a questa persona su questa unità, riga di fattura per riga
+                        // di fattura, anche dove il non chiesto è zero (tappa 4a, 3.8): il riporto della chiusura ne toglie ciò che è stato chiesto dopo la versione.
+                        'chieste' => $chiesteDi[$g][$aid][$iid] ?? [],
                         // La parte personale delle quote dei piani dell'esercizio non ancora emesse: chiesta, ma non ancora sul giornale della persona.
                         'chieste_non_emesse' => (int) ($q['personale_non_emessa'] ?? 0),
                     ];
@@ -759,6 +1231,19 @@ class ConsuntivoPerPersona
             ];
         }
         $risultato['da_altre_gestioni'] = $daAltre;
+        // Le spese personali già chieste di chi non ha una riga nel consuntivo (il non chiesto è zero e il resto pure): `[gestione][persona][unità]`, in una
+        // chiave a parte per non far nascere righe che oggi non ci sono.
+        $risultato['personali_chieste'] = [];
+        foreach ($chiesteDi as $g => $perPersona) {
+            foreach ($perPersona as $aid => $perUnita) {
+                foreach ($perUnita as $iid => $elenco) {
+                    $haLaRiga = $g === 0 ? isset($daAltre['persone'][$aid][$iid]) : isset($risultato['persone'][$g][$aid][$iid]);
+                    if (! $haLaRiga) {
+                        $risultato['personali_chieste'][$g][$aid][$iid] = $elenco;
+                    }
+                }
+            }
+        }
         $risultato['alla'] = $alla;
         $risultato['personali_per_unita'] = $personaliPerUnita;
         $risultato['personali_non_calcolabili'] = $personaliNonCalcolabili;
@@ -815,7 +1300,6 @@ class ConsuntivoPerPersona
      */
     private function conduttoriSenzaRate(array $persone, int $g, array $quote, array $inquilini, array $salvate, string $proposta, ?Esercizio $esercizio = null): array
     {
-        $Scelta = \App\Models\Gestionale\SceltaInquilinoSenzaRate::class;
         $senza = [];
         $nascondi = [];
         foreach ($inquilini as $iid => $perInquilino) {
@@ -834,21 +1318,13 @@ class ConsuntivoPerPersona
                 }
                 $salvata = $salvate[$iid][$aid] ?? null;
                 $scelta = $salvata?->scelta ?? $proposta;
-                $all = match ($scelta) {
-                    $Scelta::AL_CONDOMINIO => $parte,
-                    $Scelta::DUE_IMPORTI => max(min((int) $salvata?->importo_inquilino, max($parte, 0)), min($parte, 0)),
-                    default => 0,
-                };
-                // Le voci che restano all'inquilino, in proporzione alle sue voci; le altre vanno a chi ha le rate, voce per voce.
-                $restano = $all === $parte ? $voci : ($all === 0 ? array_map(fn () => 0, $voci)
-                    : MoneyHelper::ripartisciPerQuote($all, array_map(fn (int $c) => (float) abs($c), $voci)));
+                // La divisione voce per voce sta in una funzione sola: la usa anche il servizio della chiusura (tappa 4a, 3.6), con gli stessi centesimi.
+                $divisa = self::dividiInquilinoSenzaRate($voci, $pesi, $scelta, $salvata?->importo_inquilino === null ? null : (int) $salvata->importo_inquilino);
+                $restano = $divisa['inquilino'];
+                $all = (int) array_sum($restano);
                 $aChi = [];
-                foreach ($voci as $conto => $cifra) {
-                    $sposta = (int) $cifra - (int) ($restano[$conto] ?? 0);
-                    if ($sposta === 0) {
-                        continue;
-                    }
-                    foreach (count($pesi) === 1 ? [array_key_first($pesi) => $sposta] : MoneyHelper::ripartisciPerQuote($sposta, $pesi) as $chi => $pezzo) {
+                foreach ($divisa['a_chi'] as $chi => $perVoce) {
+                    foreach ($perVoce as $conto => $pezzo) {
                         $persone[$chi][$iid]['voci'][$conto] = ($persone[$chi][$iid]['voci'][$conto] ?? 0) + $pezzo;
                         $persone[$chi][$iid]['righe'] ??= [];
                         $aChi[$chi] = ($aChi[$chi] ?? 0) + $pezzo;
@@ -859,12 +1335,50 @@ class ConsuntivoPerPersona
                     $nascondi[$aid][$iid] = true;
                 }
                 $senza[$iid][$aid] = ['voci' => $voci, 'parte' => $parte, 'giorni' => $giorni, 'a_chi' => array_map('intval', $aChi),
-                    'chi_ha_le_rate' => array_keys($pesi), 'scelta' => $scelta, 'salvata' => $salvata !== null, 'importo_inquilino' => $all,
+                    'chi_ha_le_rate' => array_keys($pesi), 'pesi' => $pesi, 'scelta' => $scelta, 'salvata' => $salvata !== null, 'importo_inquilino' => $all,
                     'importo_salvato' => $salvata?->importo_inquilino, 'nota' => $salvata?->nota, 'salvata_il' => $salvata?->updated_at?->toDateString()];
             }
         }
 
         return [$persone, $senza, $nascondi];
+    }
+
+    /**
+     * La parte di un inquilino senza rate, divisa voce per voce fra lui e chi ha le rate dell'unità (tappa 4a, 3.6). Pura, senza accesso ai dati: la usano il
+     * consuntivo e il servizio della chiusura, perché i centesimi siano gli stessi.
+     *
+     * Le scelte sono quelle di {@see \App\Models\Gestionale\SceltaInquilinoSenzaRate::SCELTE}: «Al condominio» lascia tutto all'inquilino, «Due importi»
+     * gli lascia `$importoInquilino` (tenuto fra zero e la sua parte), le altre spostano tutto a chi ha le rate, per i loro pesi (con uno solo, tutto a lui).
+     *
+     * @param  array<int,int>  $voci  conto => centesimi della parte dell'inquilino
+     * @param  array<int,float>  $pesi  chi ha le rate => peso
+     * @return array{inquilino: array<int,int>, a_chi: array<int, array<int,int>>} le voci che restano all'inquilino (conto => centesimi, anche zero) e
+     *         quelle che vanno a ognuno (persona => conto => centesimi)
+     */
+    public static function dividiInquilinoSenzaRate(array $voci, array $pesi, string $scelta, ?int $importoInquilino): array
+    {
+        $Scelta = \App\Models\Gestionale\SceltaInquilinoSenzaRate::class;
+        $parte = (int) array_sum($voci);
+        $all = match ($scelta) {
+            $Scelta::AL_CONDOMINIO => $parte,
+            $Scelta::DUE_IMPORTI => max(min((int) $importoInquilino, max($parte, 0)), min($parte, 0)),
+            default => 0,
+        };
+        // Le voci che restano all'inquilino, in proporzione alle sue voci; le altre vanno a chi ha le rate, voce per voce.
+        $restano = $all === $parte ? $voci : ($all === 0 ? array_map(fn () => 0, $voci)
+            : MoneyHelper::ripartisciPerQuote($all, array_map(fn (int $c) => (float) abs($c), $voci)));
+        $aChi = [];
+        foreach ($voci as $conto => $cifra) {
+            $sposta = (int) $cifra - (int) ($restano[$conto] ?? 0);
+            if ($sposta === 0 || $pesi === []) {
+                continue;
+            }
+            foreach (count($pesi) === 1 ? [array_key_first($pesi) => $sposta] : MoneyHelper::ripartisciPerQuote($sposta, $pesi) as $chi => $pezzo) {
+                $aChi[$chi][$conto] = ($aChi[$chi][$conto] ?? 0) + $pezzo;
+            }
+        }
+
+        return ['inquilino' => array_map('intval', $restano), 'a_chi' => $aChi];
     }
 
     /**
@@ -1015,7 +1529,7 @@ class ConsuntivoPerPersona
                     $non[$iid] = ['quote' => $spesa[$iid] ?? 0, 'riparto' => $riparto[$iid] ?? 0, 'piano_rate_id' => $pianoDi[$iid] ?? $registrati[0]];
                 }
             }
-            $esito[$g] = ['controllate' => count($unita), 'non_tornano' => $non, 'tabelle_cambiate' => $this->tabelleCambiate($registrati), 'piano_rate_id' => $registrati[0]];
+            $esito[$g] = ['controllate' => count($unita), 'non_tornano' => $non, 'tabelle_cambiate' => $this->tabelleCambiate($registrati, $g), 'piano_rate_id' => $registrati[0]];
         }
 
         return $esito;
@@ -1026,10 +1540,33 @@ class ConsuntivoPerPersona
      * che il piano ha usato; si confrontano con quelli di oggi. Le quote e il riparto restano quelli del piano, le spese dell'esercizio si dividono con la
      * tabella di oggi: il conguaglio comprende la differenza, e il controllo la fa leggere (una segnalazione, non una riga non disponibile).
      *
+     * **Il confronto è con la fotografia dell'esercizio del piano** (Coda 956, scettico M14), non con oggi: un piano del 2026 letto dal 2027 non dice «tabella
+     * cambiata dopo il piano» per un cambio che vale dal 2027. Senza la fotografia (l'esercizio in corso) i dati di oggi, come prima. I piani di
+     * esercizi diversi (una stagione) si confrontano ognuno con il suo.
+     *
      * @param  list<int>  $piani  i piani con le righe del riparto
      * @return array<int, list<array{tabella:string, prima:float, somma_prima:float, oggi:?float, somma_oggi:float, coefficiente_prima:?float, coefficiente_oggi:?float}>>
      */
-    private function tabelleCambiate(array $piani): array
+    private function tabelleCambiate(array $piani, int $gestioneId = 0): array
+    {
+        $perEsercizio = DB::table('piani_rate')->whereIn('id', $piani)->pluck('esercizio_id', 'id');
+        $gruppi = [];
+        foreach ($piani as $piano) {
+            $gruppi[(int) ($perEsercizio[$piano] ?? 0)][] = (int) $piano;
+        }
+        $cambiate = [];
+        foreach ($gruppi as $esercizioId => $pianiDelGruppo) {
+            $lettore = MillesimiDellEsercizio::per($esercizioId === 0 ? null : $esercizioId, $gestioneId === 0 ? null : $gestioneId);
+            foreach ($this->tabelleCambiateNellEsercizio($pianiDelGruppo, $lettore) as $iid => $perTabella) {
+                $cambiate[$iid] = array_merge($cambiate[$iid] ?? [], $perTabella);
+            }
+        }
+
+        return array_map('array_values', $cambiate);
+    }
+
+    /** @return array<int, array<int, array<string, mixed>>> unità => tabella => la riga */
+    private function tabelleCambiateNellEsercizio(array $piani, MillesimiDellEsercizio $lettore): array
     {
         $usati = DB::table('righe_riparto')->whereIn('piano_rate_id', $piani)->whereNotNull('tabella_id')->whereNotNull('immobile_id')
             ->distinct()->get(['tabella_id', 'tabella_nome', 'immobile_id', 'valore_millesimo', 'somma_valori']);
@@ -1039,13 +1576,21 @@ class ConsuntivoPerPersona
         $tabelle = $usati->pluck('tabella_id')->unique()->map(fn ($id) => (int) $id)->all();
         $oggi = [];
         $somme = [];
-        foreach (DB::table('quote_tabella')->whereIn('tabella_id', $tabelle)->get(['tabella_id', 'immobile_id', 'valore']) as $q) {
-            $oggi[(int) $q->tabella_id][(int) $q->immobile_id] = $q->valore === null ? null : (float) $q->valore;
-            $somme[(int) $q->tabella_id] = ($somme[(int) $q->tabella_id] ?? 0.0) + (float) $q->valore;
+        foreach ($lettore->valori($tabelle) as $tid => $perUnita) {
+            foreach ($perUnita as $iid => $q) {
+                $oggi[(int) $tid][(int) $iid] = $q['valore'] === null ? null : (float) $q['valore'];
+                $somme[(int) $tid] = ($somme[(int) $tid] ?? 0.0) + (float) $q['valore'];
+            }
         }
-        // Il coefficiente di ogni voce sulla tabella, nel piano e oggi: un coefficiente cambiato cambia la parte di tutte le unità della voce.
-        $coeffOggi = DB::table('conto_tabella_millesimale')->whereIn('tabella_id', $tabelle)->get(['conto_id', 'tabella_id', 'coefficiente'])
-            ->mapWithKeys(fn ($r) => [$r->conto_id.'|'.$r->tabella_id => (float) $r->coefficiente])->all();
+        // Il coefficiente di ogni voce sulla tabella, nel piano e in quell'esercizio: un coefficiente cambiato cambia la parte di tutte le unità della voce.
+        $coeffOggi = [];
+        $vociDelPiano = DB::table('righe_riparto')->whereIn('piano_rate_id', $piani)->whereNotNull('tabella_id')->whereNotNull('conto_id')->distinct()->pluck('conto_id')
+            ->map(fn ($id) => (int) $id)->all();
+        foreach ($lettore->legami($vociDelPiano) as $contoId => $legami) {
+            foreach ($legami as $l) {
+                $coeffOggi[$contoId.'|'.$l->tabella_id] = (float) $l->coefficiente;
+            }
+        }
         $coeffCambiati = [];
         foreach (DB::table('righe_riparto')->whereIn('piano_rate_id', $piani)->whereNotNull('tabella_id')->whereNotNull('conto_id')->distinct()
             ->get(['conto_id', 'tabella_id', 'coefficiente']) as $r) {
@@ -1068,7 +1613,7 @@ class ConsuntivoPerPersona
             }
         }
 
-        return array_map('array_values', $cambiate);
+        return $cambiate;
     }
 
     private static function euro(int $c): string
@@ -1116,10 +1661,12 @@ class ConsuntivoPerPersona
      * Per ambito: `questo_esercizio` (registrato per l'esercizio) e `tutti_gli_esercizi` (registrato senza esercizio: un piano di un altro esercizio
      * può ancora usarlo); quello che i piani hanno usato si toglie prima dal primo.
      *
+     * Di un'opera o di una stagione finita in questo esercizio contano anche gli esercizi prima (`$eserciziPrima`, per gestione): `$usato` ha già i loro piani.
+     *
      * @param array<int, array<int, array<int,int>>> $usato le righe `netting` dei piani dell'esercizio, positive
      * @return array<int, array<int, array<int, array{questo_esercizio:int, tutti_gli_esercizi:int}>>>
      */
-    private function giaVersatoNonUsato(Esercizio $esercizio, array $usato): array
+    private function giaVersatoNonUsato(Esercizio $esercizio, array $usato, array $eserciziPrima = []): array
     {
         $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
             ->join('esercizio_gestione as eg', 'eg.gestione_id', '=', 'pc.gestione_id')->where('eg.esercizio_id', $esercizio->id)
@@ -1129,19 +1676,23 @@ class ConsuntivoPerPersona
         }
         $registrato = [];
         foreach (DB::table('contributi_versati')->where('condominio_id', $esercizio->condominio_id)->where('target_type', \App\Models\Gestionale\Conto::class)
-            ->whereIn('target_id', array_keys($voci))->where(fn ($q) => $q->where('esercizio_id', $esercizio->id)->orWhereNull('esercizio_id'))
+            ->whereIn('target_id', array_keys($voci))
+            ->where(fn ($q) => $q->whereIn('esercizio_id', [(int) $esercizio->id, ...array_merge([], ...array_values($eserciziPrima))])->orWhereNull('esercizio_id'))
             ->get(['target_id', 'immobile_id', 'anagrafica_id', 'importo_cents', 'esercizio_id', 'data_versamento', 'a_chi']) as $r) {
             $g = (int) $voci[(int) $r->target_id];
+            if ($r->esercizio_id !== null && (int) $r->esercizio_id !== (int) $esercizio->id && ! in_array((int) $r->esercizio_id, $eserciziPrima[$g] ?? [], true)) {
+                continue;
+            }
             $ambito = $r->esercizio_id === null ? 'tutti_gli_esercizi' : 'questo_esercizio';
             // Il versamento senza persona con il giorno è di chi era titolare quel giorno, come nel motore (`ContributoVersato::aChiVa`).
-            foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi) as $chi => $cents) {
+            foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi, (int) $esercizio->id) as $chi => $cents) {
                 $chi = (int) ($chi === '' ? 0 : $chi);
                 $registrato[$g][(int) $r->immobile_id][$chi][$ambito] = ($registrato[$g][(int) $r->immobile_id][$chi][$ambito] ?? 0) + $cents;
             }
         }
         // Quello per tutti gli esercizi lo usano anche i piani degli altri esercizi della gestione: di ogni esercizio, quello che i suoi piani hanno usato
         // oltre il già versato registrato per lui.
-        $usatoAltrove = $this->usatoDaTuttiNegliAltriEsercizi($esercizio, array_keys($registrato), array_keys($voci));
+        $usatoAltrove = $this->usatoDaTuttiNegliAltriEsercizi($esercizio, array_keys($registrato), array_keys($voci), $eserciziPrima);
         // Quello che i piani dell'esercizio hanno usato si toglie prima dal già versato registrato per l'esercizio, poi da quello per tutti gli esercizi.
         $nonUsato = [];
         foreach ($registrato as $g => $perUnita) {
@@ -1169,13 +1720,13 @@ class ConsuntivoPerPersona
      * @param  list<int>  $voci  le voci delle gestioni dell'esercizio
      * @return array<int, array<int, array<int,int>>>
      */
-    private function usatoDaTuttiNegliAltriEsercizi(Esercizio $esercizio, array $gestioni, array $voci): array
+    private function usatoDaTuttiNegliAltriEsercizi(Esercizio $esercizio, array $gestioni, array $voci, array $eserciziPrima = []): array
     {
         $competenza = app(CompetenzaDelPiano::class);
         $esercizioDi = [];
         foreach (PianoRate::whereIn('gestione_id', $gestioni)->get() as $p) {
             $e = (int) ($competenza->esercizioDelPiano($p)?->id ?? 0);
-            if ($e !== (int) $esercizio->id) {
+            if ($e !== (int) $esercizio->id && ! in_array($e, $eserciziPrima[(int) $p->gestione_id] ?? [], true)) {
                 $esercizioDi[(int) $p->id] = $e;
             }
         }
@@ -1195,7 +1746,7 @@ class ConsuntivoPerPersona
             foreach (DB::table('contributi_versati as cv')->join('conti', 'conti.id', '=', 'cv.target_id')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
                 ->where('cv.condominio_id', $esercizio->condominio_id)->where('cv.target_type', \App\Models\Gestionale\Conto::class)->whereIn('cv.esercizio_id', $eserciziAltri)
                 ->whereIn('pc.gestione_id', $gestioni)->get(['pc.gestione_id', 'cv.immobile_id', 'cv.anagrafica_id', 'cv.importo_cents', 'cv.esercizio_id', 'cv.data_versamento', 'cv.target_id', 'cv.a_chi']) as $r) {
-                foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi) as $chi => $cents) {
+                foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi, (int) $r->esercizio_id) as $chi => $cents) {
                     $chi = (int) ($chi === '' ? 0 : $chi);
                     $registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] = ($registratoPer[(int) $r->gestione_id][(int) $r->immobile_id][$chi][(int) $r->esercizio_id] ?? 0) + $cents;
                 }
@@ -1227,7 +1778,7 @@ class ConsuntivoPerPersona
      *
      * @return array{0: array<int, array<int, array<int, int>>>, 1: array<int, array<int, array{come:string, motivo:?string}>>, 2: array<int, array<int, array<int, string>>>, 3: array<int, array<int, array<int, string>>>}
      */
-    private function passaggi(Esercizio $esercizio, array $gestioniIds, array $dalPer = []): array
+    private function passaggi(Esercizio $esercizio, array $gestioniIds, array $dalPer = [], array $stagioni = [], array $eserciziPrima = [], array $pianiDopo = []): array
     {
         $comeDi = [];
         $regolato = [];
@@ -1237,8 +1788,9 @@ class ConsuntivoPerPersona
         $al = substr((string) $esercizio->data_fine, 0, 10);
         // Un'opera finita in questo esercizio conta anche i passaggi dei suoi esercizi prima (`$dalPer`, gestione => primo giorno).
         $primo = min([$dal, ...array_values($dalPer)]);
+        // Una stagione conta anche le vendite di prima del suo inizio che hanno passato le sue rate (`passaggioDellaStagione`): per lei non c'è un primo giorno.
         $subentri = Subentro::where('condominio_id', $esercizio->condominio_id)->whereNull('subentro_padre_id')
-            ->whereDate('decorrenza', '>=', $primo)->whereDate('decorrenza', '<=', $al)->orderBy('id')->get();
+            ->when($stagioni === [], fn ($q) => $q->whereDate('decorrenza', '>=', $primo))->whereDate('decorrenza', '<=', $al)->orderBy('id')->get();
         foreach ($subentri as $sub) {
             $fuori = $sub->conguaglioRinunciato() || $sub->conguaglioAnnullato();
             $come = ! $fuori ? 'coppia' : ($sub->conguaglioNonScritto() ? 'non_scritto' : 'regolato');
@@ -1246,7 +1798,10 @@ class ConsuntivoPerPersona
             $voci = $sub->registro['regolato_fuori'] ?? null;
             $decorrenza = substr((string) $sub->decorrenza, 0, 10);
             foreach ($gestioniIds as $g) {
-                if ($decorrenza < ($dalPer[$g] ?? $dal)) {
+                // Dopo la fine della stagione si conguagliano le sole spese arrivate dopo: le quote e i passaggi sono già nel conguaglio della stagione.
+                $suo = isset($stagioni[$g]) ? $stagioni[$g]['stato'] !== 'finita_prima' && self::passaggioDellaStagione($sub, (int) $g, $stagioni[$g])
+                    : $decorrenza >= ($dalPer[$g] ?? $dal) && (! isset($pianiDopo[$g]) || self::passaggioDeiPiani($sub, $pianiDopo[$g]));
+                if (! $suo) {
                     continue;
                 }
                 if (! $fuori) {
@@ -1275,7 +1830,7 @@ class ConsuntivoPerPersona
                 }
                 // La parte regolata fra le parti che viene da spese di una sola unità: fuori, come dalle coppie (le spese personali non sono nelle quote).
                 foreach ((array) ($sub->registro['coppie_personali'] ?? []) as $p) {
-                    if ((int) ($p['gestione_id'] ?? 0) !== $g || (($p['esercizio_id'] ?? null) !== null && (int) $p['esercizio_id'] !== (int) $esercizio->id)) {
+                    if ((int) ($p['gestione_id'] ?? 0) !== $g || ! self::delPianoDi($p, $esercizio, $eserciziPrima[$g] ?? [])) {
                         continue;
                     }
                     $iid = (int) $p['immobile_id'];
@@ -1309,6 +1864,32 @@ class ConsuntivoPerPersona
         }
 
         return [$regolato, $passaggi, $nonDisponibile, $comeDi];
+    }
+
+    /**
+     * Di quale esercizio è la coppia di un passaggio: di quello da cui viene (`esercizio_origine_id`) solo se il passaggio decorre dentro quell'esercizio
+     * (la vendita del 15/06/2026 scritta nel 2027 è del 2026). Una successione che decorre dal 01/01/2027 con il 2026 approvato è del 2027, dove è scritta:
+     * il 2026 non cambia (decisione 1143). La stessa regola per l'esercizio che si legge e per quelli prima di un'opera finita: con due regole una coppia
+     * si conterebbe due volte, o nessuna.
+     *
+     * @param  Collection<int, object>  $righe  righe di `saldi` con `subentro_id`, `esercizio_id` ed `esercizio_origine_id`
+     * @return \Closure(object): int
+     */
+    private static function diChiEraLaCoppia(Collection $righe): \Closure
+    {
+        $decorrenze = DB::table('subentri')->whereIn('id', $righe->pluck('subentro_id')->filter()->unique()->all())->pluck('decorrenza', 'id');
+        $fineDegliEsercizi = DB::table('esercizi')->whereIn('id', $righe->pluck('esercizio_origine_id')->filter()->unique()->all())->pluck('data_fine', 'id');
+
+        return function (object $r) use ($decorrenze, $fineDegliEsercizi): int {
+            $origine = $r->esercizio_origine_id === null ? null : (int) $r->esercizio_origine_id;
+            if ($origine === null || $origine === (int) $r->esercizio_id) {
+                return (int) $r->esercizio_id;
+            }
+            $fine = substr((string) ($fineDegliEsercizi[$origine] ?? ''), 0, 10);
+            $decorre = substr((string) ($decorrenze[(int) $r->subentro_id] ?? ''), 0, 10);
+
+            return $fine !== '' && $decorre !== '' && $decorre <= $fine ? $origine : (int) $r->esercizio_id;
+        };
     }
 
     /**
@@ -1374,7 +1955,7 @@ class ConsuntivoPerPersona
      * @param array<int, int> $nelleGestioni le gestioni dell'esercizio (id => posizione)
      * @return array{0: array<int, array<int, array<int, list<array<string,mixed>>>>>, 1: array<int, array<int, int>>, 2: array<int, array<int, string>>, 3: array<int, int>}
      */
-    private function personali(Esercizio $esercizio, array $nelleGestioni, string $alla): array
+    private function personali(Esercizio $esercizio, array $nelleGestioni, string $alla, array $stagioni = []): array
     {
         $dopo = CarbonImmutable::parse($alla, 'UTC')->addDay()->format('Y-m-d');
         $inizio = substr((string) $esercizio->data_inizio, 0, 10);
@@ -1391,11 +1972,21 @@ class ConsuntivoPerPersona
         // Quanto ogni piano ha chiesto di ogni riga di fattura: la somma delle sue righe `ad_personam`.
         $chiesto = [];
         $conAdPersonam = [];
+        // Quanto è già stato chiesto, per riga di fattura, persona e unità (1.13.0-beta.3, tappa 4a, 3.8): lo legge il riporto della chiusura per
+        // sapere quanto di una spesa personale è stato chiesto con un piano o un addebito dopo la versione. `riga|persona|unità => [piano => gestione]`.
+        $chiestoDi = [];
+        $gestioneDelPiano = $piani->pluck('gestione_id', 'id')->map(fn ($g) => (int) $g)->all();
+        $gestioneChiesta = [];
         if ($pianiIds !== []) {
             foreach (DB::table('righe_riparto')->whereIn('piano_rate_id', $pianiIds)->where('tipo', RigaRiparto::TIPO_AD_PERSONAM)->whereNotNull('riga_fattura_id')
-                ->groupBy('riga_fattura_id', 'piano_rate_id')->select('riga_fattura_id', 'piano_rate_id', DB::raw('SUM(importo) as importo'))->get() as $r) {
+                ->groupBy('riga_fattura_id', 'piano_rate_id', 'anagrafica_id', 'immobile_id')
+                ->select('riga_fattura_id', 'piano_rate_id', 'anagrafica_id', 'immobile_id', DB::raw('SUM(importo) as importo'))->get() as $r) {
                 $chiesto[(int) $r->riga_fattura_id] = ($chiesto[(int) $r->riga_fattura_id] ?? 0) + (int) $r->importo;
                 $conAdPersonam[(int) $r->piano_rate_id] = true;
+                $gestioneChiesta[(int) $r->riga_fattura_id] ??= $gestioneDelPiano[(int) $r->piano_rate_id] ?? 0;
+                if ($r->anagrafica_id !== null && $r->immobile_id !== null) {
+                    $chiestoDi[(int) $r->riga_fattura_id][(int) $r->anagrafica_id][(int) $r->immobile_id] = ($chiestoDi[(int) $r->riga_fattura_id][(int) $r->anagrafica_id][(int) $r->immobile_id] ?? 0) + (int) $r->importo;
+                }
             }
         }
         $conRegistro = $pianiIds === [] ? [] : array_flip(DB::table('righe_riparto')->whereIn('piano_rate_id', $pianiIds)->distinct()->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->all());
@@ -1415,6 +2006,10 @@ class ConsuntivoPerPersona
                 foreach ($ricostruite as $r) {
                     if ($r['riga_fattura_id'] !== null) {
                         $chiesto[(int) $r['riga_fattura_id']] = ($chiesto[(int) $r['riga_fattura_id']] ?? 0) + (int) $r['importo'];
+                        $gestioneChiesta[(int) $r['riga_fattura_id']] ??= (int) $piano->gestione_id;
+                        if (($r['anagrafica_id'] ?? null) !== null && ($r['immobile_id'] ?? null) !== null) {
+                            $chiestoDi[(int) $r['riga_fattura_id']][(int) $r['anagrafica_id']][(int) $r['immobile_id']] = ($chiestoDi[(int) $r['riga_fattura_id']][(int) $r['anagrafica_id']][(int) $r['immobile_id']] ?? 0) + (int) $r['importo'];
+                        }
                     }
                 }
                 $conAdPersonam[(int) $piano->id] = true;
@@ -1462,16 +2057,17 @@ class ConsuntivoPerPersona
             $k = (int) ($r->fattura_rettificata_id ?? $r->fattura_passiva_id) . '|' . (int) $r->immobile_id;
             if (! isset($chiestoSu[$k])) {
                 // Niente chiesto di questa fattura su questa unità: ogni riga per sé, con la sua data.
-                $voci[] = ['r' => $r, 'importo' => $lordo];
+                $voci[] = ['r' => $r, 'importo' => $lordo, 'righe' => [(int) $r->id]];
 
                 continue;
             }
             if (! isset($gruppi[$k])) {
                 // La cifra della fattura sta al posto della sua prima riga.
-                $gruppi[$k] = ['r' => $r, 'importo' => -$chiestoSu[$k]];
+                $gruppi[$k] = ['r' => $r, 'importo' => -$chiestoSu[$k], 'righe' => []];
                 $voci[] = ['gruppo' => $k];
             }
             $gruppi[$k]['importo'] += $lordo;
+            $gruppi[$k]['righe'][] = (int) $r->id;
             // La riga della fattura (non della nota) dice la data, la gestione e il legame.
             if ($r->fattura_rettificata_id === null && $gruppi[$k]['r']->fattura_rettificata_id !== null) {
                 $gruppi[$k]['r'] = $r;
@@ -1488,17 +2084,50 @@ class ConsuntivoPerPersona
         $tipiDelleGestioni = DB::table('gestioni')->whereIn('id', $righe->pluck('gestione_id')->filter()->unique()->all())->pluck('tipo', 'id')->all();
         $basi = [];
         $ruoliDelleVoci = [];
+        $lettoriDelleVoci = [];
         // A chi va la spesa con la data fuori dal periodo, come l'ha scelta l'amministratore nel carrello del piano (`AChiVaLaSpesaVecchia`).
         $scelte = \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::perRighe($righe->pluck('id')->map(fn ($id) => (int) $id)->all());
         $perPersonaDopoIPassaggi = \App\Services\Subentro\SpeseAssegnateNelPassaggio::perRighe(array_keys(array_filter($scelte, fn ($s) => $s->scelta === \App\Models\Gestionale\SceltaSpesaSenzaPeriodo::PERSONA)));
-        foreach ($voci as ['r' => $r, 'importo' => $importo]) {
-            if ($importo === 0) {
+        // Ciò che le chiusure dei rendiconti già approvati hanno portato nel nuovo esercizio, per riga di fattura, unità e persona (tappa 4a, 3.8): in un
+        // esercizio dopo, una spesa già portata non si chiede di nuovo. L'esercizio chiuso e quelli prima si leggono com'erano.
+        $portate = $this->portateDalleChiusure($esercizio);
+        $portateTolte = [];
+        $gestioneDellaRiga = [];
+        foreach ($righe as $r) {
+            $gestioneDellaRiga[(int) $r->id] = (int) ($r->gestione_id ?? 0);
+        }
+        foreach ($voci as ['r' => $r, 'importo' => $importo, 'righe' => $delleRighe]) {
+            // La fattura e le sue note fanno una cifra sola quando una parte è chiesta: il portato è quello di tutte le sue righe, non della sola che la
+            // rappresenta. Fattura € 120,00 e nota € −40,00 portate riga per riga, € 50,00 chiesti: € 70,00 e € −40,00, e qui non resta niente.
+            $portataDellaRiga = [];
+            foreach ($delleRighe as $rid) {
+                foreach ($portate[$rid][(int) $r->immobile_id] ?? [] as $aid => $x) {
+                    $portataDellaRiga[$aid] = ['importo' => ($portataDellaRiga[$aid]['importo'] ?? 0) + $x['importo'],
+                        'esercizi' => array_values(array_unique([...($portataDellaRiga[$aid]['esercizi'] ?? []), ...$x['esercizi']]))];
+                }
+            }
+            $portatoInTutto = (int) array_sum(array_column($portataDellaRiga, 'importo'));
+            if ($importo === 0 && $portatoInTutto === 0) {
                 continue;
             }
             $giorno = substr((string) ($r->competenza_dal ?? $r->data_documento), 0, 10);
             $fino = $r->competenza_dal !== null && $r->competenza_al !== null ? substr((string) $r->competenza_al, 0, 10) : $giorno;
             $g = isset($nelleGestioni[(int) $r->gestione_id]) ? (int) $r->gestione_id : 0;
+            // Una spesa personale di una stagione si conta una volta sola, nell'esercizio in cui è scritta (Coda 984, scettico M4): non si riporta negli altri
+            // esercizi della stessa stagione, dove ricomparirebbe come «di esercizi prima» e si conterebbe due volte.
+            if ($g !== 0 && isset($stagioni[$g]) && $r->esercizio_id !== null && (int) $r->esercizio_id !== (int) $esercizio->id
+                && in_array((int) $r->esercizio_id, $stagioni[$g]['esercizi_ids'], true)) {
+                continue;
+            }
             $iid = (int) $r->immobile_id;
+            // Ciò che una chiusura ha già portato di questa riga resta aperto sul giornale finché la 4b non lo muove: il controllo CA lo conta fra le spese dette.
+            if ($portatoInTutto !== 0) {
+                $portateTolte[$iid] = ($portateTolte[$iid] ?? 0) + $portatoInTutto;
+            }
+            // Tutta la riga è già stata portata: non c'è più. Le parti dei giorni senza titolare non sono mai state portate, quindi non pareggiano.
+            if ($portatoInTutto !== 0 && $portatoInTutto === $importo) {
+                continue;
+            }
             // La spesa vecchia senza periodo, come nel piano da fatture (`CalcoloQuoteService::giornoDellaSpesaPersonale`): su una gestione ordinaria
             // dell'esercizio, senza la competenza scritta, con il giorno della fattura prima della base o pregressa, non si indovina chi era titolare quando
             // il costo è maturato, e si divide sui giorni della base, quella delle spese comuni senza competenza (la gestione dentro l'esercizio).
@@ -1533,7 +2162,8 @@ class ConsuntivoPerPersona
             // La voce della riga (`conto_id`, sulle righe scritte prima della 1.9.0), altrimenti la voce dell'addebito: la riga di un'unità scritta dalla
             // pagina della fattura ha la voce comune vuota e la voce scelta in `conto_addebito_id`.
             $idVoce = $r->conto_id ?? $r->conto_addebito_id;
-            $voce = $idVoce === null ? null : ($ruoliDelleVoci[(int) $idVoce] ??= [RuoloDellaVoce::di((int) $idVoce)])[0];
+            // Il ruolo della voce com'era in quell'esercizio (Coda 956): il già versato e le spese personali di un anno terminato seguono le percentuali di allora.
+            $voce = $idVoce === null ? null : ($ruoliDelleVoci[(int) $idVoce] ??= [RuoloDellaVoce::di((int) $idVoce, $this->millesimiDellaVoce($esercizio, (int) $idVoce, $lettoriDelleVoci))])[0];
             $chiave = $tipo . '|' . ($voce?->value ?? '');
             if (count($tratti) === 1) {
                 $pesi = $destinatariDi[$iid . '|' . $giorno . '|' . $chiave] ??= $this->titolariDiDirittoReale($titolari, $iid, $giorno, $this->ordineDelleSpesePersonali($titolari, $iid, $giorno, $tipo, $voce));
@@ -1568,17 +2198,48 @@ class ConsuntivoPerPersona
 
                 continue;
             }
-            foreach (count($pesi) === 1 ? [array_key_first($pesi) => $importo] : MoneyHelper::ripartisciPerQuote($importo, $pesi) as $aid => $parte) {
+            $parti = $importo === 0 ? [] : (count($pesi) === 1 ? [array_key_first($pesi) => $importo] : MoneyHelper::ripartisciPerQuote($importo, $pesi));
+            // Chi aveva la sua parte già portata e ora non c'è fra chi la deve (il titolare è cambiato): il suo riporto si toglie come credito, perché la
+            // cifra di chi la deve adesso è intera.
+            foreach ($portataDellaRiga as $aid => $_) {
+                $parti[$aid] ??= 0;
+            }
+            foreach ($parti as $aid => $parte) {
                 if ((int) $aid === 0) {
                     $senzaTitolare[$g][$iid] = ($senzaTitolare[$g][$iid] ?? 0) + $parte;
 
                     continue;
                 }
-                $esito[$g][$aid][$iid][] = ['riga_fattura_id' => (int) $r->id, 'fattura_passiva_id' => (int) $r->fattura_passiva_id,
+                $portata = (int) ($portataDellaRiga[(int) $aid]['importo'] ?? 0);
+                $parte -= $portata;
+                if ($parte === 0) {
+                    continue;
+                }
+                $entrata = ['riga_fattura_id' => (int) $r->id, 'fattura_passiva_id' => (int) $r->fattura_passiva_id, 'gestione_id' => $gDellaRiga,
                     'giorno' => $sulleBase ? substr((string) $r->data_documento, 0, 10) : $giorno,
                     'importo' => $parte, 'esercizio_prima' => substr((string) $r->data_documento, 0, 10) < $inizio,
                     // La spesa senza periodo divisa sui giorni della base: le stampe dicono quei giorni, non il solo giorno della fattura.
                     'divisa_sui_giorni' => $sulleBase ? $base->toArray() : null];
+                if ($portata !== 0) {
+                    // Quanto una chiusura ne ha già portato nel nuovo esercizio, e con quale esercizio: la spiegazione lo dice.
+                    $entrata['gia_portata'] = $portata;
+                    $entrata['portata_con'] = $portataDellaRiga[(int) $aid]['esercizi'];
+                }
+                $esito[$g][$aid][$iid][] = $entrata;
+            }
+        }
+
+        // Le spese personali già chieste, per persona e unità, con la gestione della riga: anche dove il non chiesto è zero.
+        $chieste = [];
+        foreach ($chiestoDi as $rigaId => $perPersona) {
+            $gestioneId = $gestioneDellaRiga[$rigaId] ?? ($gestioneChiesta[$rigaId] ?? 0);
+            $g = isset($nelleGestioni[$gestioneId]) ? $gestioneId : 0;
+            foreach ($perPersona as $aid => $perUnita) {
+                foreach ($perUnita as $iid => $importo) {
+                    if ($importo !== 0) {
+                        $chieste[$g][$aid][$iid][] = ['riga_fattura_id' => $rigaId, 'gestione_id' => $gestioneId, 'importo' => $importo];
+                    }
+                }
             }
         }
 
@@ -1594,7 +2255,51 @@ class ConsuntivoPerPersona
             }
         }
 
-        return [$esito, $senzaTitolare, $nonRicostruite, $nonEmesse];
+        return [$esito, $senzaTitolare, $nonRicostruite, $nonEmesse, $chieste, $portateTolte];
+    }
+
+    /**
+     * Ciò che le chiusure valide e approvate dei rendiconti di esercizi **prima** di questo hanno già portato nel nuovo esercizio come spesa personale, per
+     * riga di fattura, unità e persona (1.13.0-beta.3, tappa 4a, 3.8). La chiusura lo conserva riga per riga in `righe.persone[].personali`.
+     * L'esercizio chiuso e quelli prima si leggono com'erano: non toglie niente. La chiusura con il riporto rinviato non ha portato niente.
+     *
+     * @return array<int, array<int, array<int, array{importo: int, esercizi: list<string>}>>> riga di fattura => unità => persona
+     */
+    private function portateDalleChiusure(Esercizio $esercizio): array
+    {
+        $inizio = substr((string) $esercizio->data_inizio, 0, 10);
+        $prima = Esercizio::where('condominio_id', $esercizio->condominio_id)->whereDate('data_fine', '<', $inizio)->pluck('nome', 'id')->all();
+        if ($prima === []) {
+            return [];
+        }
+        $portate = [];
+        foreach (\App\Models\Gestionale\ChiusuraEsercizio::valide()->where('stato', \App\Models\Gestionale\ChiusuraEsercizio::APPROVATA)
+            ->where('condominio_id', $esercizio->condominio_id)->whereIn('esercizio_id', array_keys($prima))->orderBy('id')->get() as $chiusura) {
+            foreach ((array) ($chiusura->righe['persone'] ?? []) as $p) {
+                $aid = (int) ($p['anagrafica_id'] ?? 0);
+                $iid = (int) ($p['immobile_id'] ?? 0);
+                foreach ((array) ($p['personali'] ?? []) as $voce) {
+                    $rid = (int) ($voce['riga_fattura_id'] ?? 0);
+                    if ($rid === 0 || $aid === 0 || (int) ($voce['importo'] ?? 0) === 0) {
+                        continue;
+                    }
+                    $dove = &$portate[$rid][$iid][$aid];
+                    $dove ??= ['importo' => 0, 'esercizi' => []];
+                    $dove['importo'] += (int) $voce['importo'];
+                    $dove['esercizi'][$prima[(int) $chiusura->esercizio_id]] = $prima[(int) $chiusura->esercizio_id];
+                    unset($dove);
+                }
+            }
+        }
+        foreach ($portate as &$perUnita) {
+            foreach ($perUnita as &$perPersona) {
+                foreach ($perPersona as &$p) {
+                    $p['esercizi'] = array_values($p['esercizi']);
+                }
+            }
+        }
+
+        return $portate;
     }
 
     /**
@@ -1607,6 +2312,10 @@ class ConsuntivoPerPersona
         $gestione = Gestione::find($gestioneId);
         if ($periodoEsercizio === null || $gestione === null) {
             return $periodoEsercizio;
+        }
+        // Una stagione: la base delle spese senza periodo è la stagione intera, in tutti e due gli anni (Coda 984, M4).
+        if (($stagione = StagioneDelPiano::stato($gestione, $esercizio)) !== null) {
+            return $stagione['periodo'];
         }
 
         return PeriodoCompetenza::daGestione($gestione)?->intersezione($periodoEsercizio) ?? $periodoEsercizio;
@@ -1665,7 +2374,7 @@ class ConsuntivoPerPersona
      *
      * @return list<RuoloAnagraficaImmobile>
      */
-    private static function ordineDeiTitolari(?string $tipoGestione): array
+    public static function ordineDeiTitolari(?string $tipoGestione): array
     {
         $catena = RuoloAnagraficaImmobile::catenaSaldoSolidale($tipoGestione);
 
@@ -1708,7 +2417,7 @@ class ConsuntivoPerPersona
      *
      * @return array<int, float>
      */
-    private function titolariDiDirittoReale(RisolutoreTitolari $titolari, int $immobileId, string $giorno, ?array $ordine = null): array
+    public function titolariDiDirittoReale(RisolutoreTitolari $titolari, int $immobileId, string $giorno, ?array $ordine = null): array
     {
         $giornoSolo = PeriodoCompetenza::puntuale($giorno);
         $attivi = $titolari->vincolaQuery(DB::table('anagrafica_immobile')->where('immobile_id', $immobileId), $giornoSolo)
@@ -1744,7 +2453,7 @@ class ConsuntivoPerPersona
      * @param  list<int>  $voci
      * @return array<int, array{piani: list<string>, perche: string}>
      */
-    private function vociConPeriodiDiversi($pianiDellEsercizio, array $voci, Esercizio $esercizio): array
+    private function vociConPeriodiDiversi($pianiDellEsercizio, array $voci, Esercizio $esercizio, ?Esercizio $finestra = null): array
     {
         $pianiIds = $pianiDellEsercizio->pluck('id')->map(fn ($id) => (int) $id)->all();
         if (count($pianiIds) < 2 || $voci === []) {
@@ -1773,9 +2482,11 @@ class ConsuntivoPerPersona
             $padri += $nuovi;
             $cerca = array_values(array_diff(array_unique(array_values($nuovi)), array_keys($padri)));
         }
-        $cambiano = $this->unitaCheCambiano($esercizio);
+        // Una stagione guarda i cambi nel periodo intero (Coda 984, punto C dell'inventario): la finestra è l'esercizio con le date della stagione.
+        $cambiano = $this->unitaCheCambiano($finestra ?? $esercizio);
+        $lettoriDelleVoci = [];
         $conInquilino = array_keys(array_filter($cambiano, fn (array $ruoli) => isset($ruoli[RuoloAnagraficaImmobile::INQUILINO->value])));
-        $parti = $conInquilino === [] ? ['per_conto' => []] : $this->partiDellInquilino($conInquilino, $pianiIds);
+        $parti = $conInquilino === [] ? ['per_conto' => []] : $this->partiDellInquilino($conInquilino, $pianiIds, null, $finestra ?? $esercizio);
         $esito = [];
         foreach ($voci as $vid) {
             $capitolo = null;
@@ -1788,8 +2499,23 @@ class ConsuntivoPerPersona
             if ($capitolo === null) {
                 continue;
             }
-            $unita = DB::table('conto_tabella_millesimale as ctm')->join('quote_tabella as qt', 'qt.tabella_id', '=', 'ctm.tabella_id')
-                ->whereIn('ctm.conto_id', [(int) $vid, $capitolo])->where('qt.valore', '>', 0)->distinct()->pluck('qt.immobile_id')->map(fn ($id) => (int) $id)->all();
+            // Le unità che hanno un millesimo sulle tabelle della voce e del suo capitolo, com'erano in quell'esercizio (Coda 956).
+            $lettore = $this->millesimiDellaVoce($esercizio, (int) $vid, $lettoriDelleVoci);
+            $tabelleDellaVoce = [];
+            foreach ($lettore->legami([(int) $vid, $capitolo]) as $legami) {
+                foreach ($legami as $l) {
+                    $tabelleDellaVoce[(int) $l->tabella_id] = true;
+                }
+            }
+            $unita = [];
+            foreach ($lettore->valori(array_keys($tabelleDellaVoce)) as $perUnita) {
+                foreach ($perUnita as $iid => $q) {
+                    if ($q['valore'] !== null && (float) $q['valore'] > 0) {
+                        $unita[(int) $iid] = (int) $iid;
+                    }
+                }
+            }
+            $unita = array_values($unita);
             $titolare = false;
             $inquilino = false;
             foreach (array_intersect_key($cambiano, array_flip($unita)) as $iid => $ruoli) {
@@ -1815,7 +2541,7 @@ class ConsuntivoPerPersona
      *
      * @return array<int, array<string, true>> unità => ruolo => true
      */
-    private function unitaCheCambiano(Esercizio $esercizio): array
+    public function unitaCheCambiano(Esercizio $esercizio): array
     {
         $inizio = substr((string) $esercizio->data_inizio, 0, 10);
         $fine = substr((string) $esercizio->data_fine, 0, 10);
@@ -1861,6 +2587,19 @@ class ConsuntivoPerPersona
     }
 
     /**
+     * Il lettore dei millesimi di quell'esercizio per la gestione della voce (Coda 956): la sua riga vince su quella di tutte. Uno per gestione, tenuto da chi
+     * chiama per tutta la sua lettura: ogni lettore legge i legami una volta per voce e i valori una volta per tabella.
+     *
+     * @param  array<int, MillesimiDellEsercizio>  $lettori  gestione => lettore, quelli già fatti
+     */
+    private function millesimiDellaVoce(Esercizio $esercizio, int $voceId, array &$lettori): MillesimiDellEsercizio
+    {
+        $gestione = (int) DB::table('conti')->join('piani_conti', 'piani_conti.id', '=', 'conti.piano_conto_id')->where('conti.id', $voceId)->value('piani_conti.gestione_id');
+
+        return $lettori[$gestione] ??= MillesimiDellEsercizio::per($esercizio, $gestione === 0 ? null : $gestione);
+    }
+
+    /**
      * Dove l'inquilino di un'unità paga una parte, per gestione e per conto: una voce con una parte per l'inquilino (percentuale maggiore di zero) su una
      * tabella dove l'unità ha i millesimi (la regola con cui il consuntivo divide), o una riga del riparto dei piani data a un inquilino dell'unità
      * (quello che le rate gli hanno chiesto, anche se la voce è cambiata dopo). Senza l'una e l'altra l'inquilino lì non paga niente: nessuna catena di
@@ -1868,12 +2607,25 @@ class ConsuntivoPerPersona
      *
      * @param  list<int>  $unita
      * @param  list<int>  $pianiIds  i piani dell'esercizio
+     * Con l'esercizio, le voci che quell'anno ha fotografato (Coda 956) si leggono com'erano: la parte dell'inquilino e i millesimi delle unità di allora.
+     *
      * @param  list<int>|null  $gestioni  solo queste gestioni; null, tutte
      * @return array{per_gestione: array<int, array<int, true>>, per_conto: array<int, array<int, true>>}
      */
-    private function partiDellInquilino(array $unita, array $pianiIds, ?array $gestioni = null): array
+    private function partiDellInquilino(array $unita, array $pianiIds, ?array $gestioni = null, ?Esercizio $esercizio = null): array
     {
         $esito = ['per_gestione' => [], 'per_conto' => []];
+        // Per gestione: un'opera legge l'anno della sua delibera (Coda 1039), e la sua voce può essere fotografata lì e non in questo esercizio.
+        $lettori = [];
+        $gestioneDi = $esercizio === null ? collect() : DB::table('conti')->join('piani_conti', 'piani_conti.id', '=', 'conti.piano_conto_id')
+            ->where('piani_conti.condominio_id', $esercizio->condominio_id)->when($gestioni !== null, fn ($q) => $q->whereIn('piani_conti.gestione_id', $gestioni))
+            ->pluck('piani_conti.gestione_id', 'conti.id')
+            ->filter(function ($g, $voce) use (&$lettori, $esercizio) {
+                $lettori[(int) $g] ??= MillesimiDellEsercizio::per($esercizio, (int) $g);
+
+                return $lettori[(int) $g]->haLaVoce((int) $voce);
+            });
+        $fotografate = $gestioneDi->keys()->map(fn ($id) => (int) $id)->all();
         $q = DB::table('conto_tabella_ripartizioni as r')->join('conto_tabella_millesimale as ctm', 'ctm.id', '=', 'r.conto_tabella_millesimale_id')
             ->join('conti', 'conti.id', '=', 'ctm.conto_id')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
             ->join('quote_tabella as qt', 'qt.tabella_id', '=', 'ctm.tabella_id')
@@ -1882,7 +2634,30 @@ class ConsuntivoPerPersona
         if ($gestioni !== null) {
             $q->whereIn('pc.gestione_id', $gestioni);
         }
+        if ($fotografate !== []) {
+            $q->whereNotIn('ctm.conto_id', $fotografate);
+        }
         $trovate = $q->distinct()->get(['pc.gestione_id', 'ctm.conto_id', 'qt.immobile_id'])->all();
+        // Le voci fotografate: le tabelle di allora con una parte per l'inquilino, e le unità che ci avevano un millesimo.
+        if ($fotografate !== []) {
+            foreach ($gestioneDi->groupBy(fn ($g) => (int) $g, preserveKeys: true) as $g => $voci) {
+                $lettore = $lettori[(int) $g];
+                $perVoce = $lettore->legami($voci->keys()->map(fn ($id) => (int) $id)->all());
+                $valori = $lettore->valori(array_values(array_unique(array_map(fn (object $l) => (int) $l->tabella_id, array_merge(...array_values($perVoce) ?: [[]])))));
+                foreach ($perVoce as $voceId => $legami) {
+                    foreach ($legami as $l) {
+                        if (! collect($l->ripartizioni)->contains(fn ($r) => $r->soggetto === RuoloAnagraficaImmobile::INQUILINO->value && (float) $r->percentuale > 0)) {
+                            continue;
+                        }
+                        foreach ($valori[(int) $l->tabella_id] ?? [] as $iid => $riga) {
+                            if (in_array((int) $iid, $unita, true) && $riga['valore'] !== null && (float) $riga['valore'] > 0) {
+                                $trovate[] = (object) ['gestione_id' => (int) $g, 'conto_id' => (int) $voceId, 'immobile_id' => (int) $iid];
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if ($pianiIds !== []) {
             $q = DB::table('righe_riparto as rr')->join('piani_rate as p', 'p.id', '=', 'rr.piano_rate_id')->whereIn('rr.piano_rate_id', $pianiIds)
                 ->whereIn('rr.immobile_id', $unita)->where('rr.ruolo_risolto', RuoloAnagraficaImmobile::INQUILINO->value)->where('rr.importo', '!=', 0);

@@ -42,7 +42,7 @@ class BudgetMovementController extends Controller
             return back()->withErrors(['piano' => $rifiuto]);
         }
         // Decisione 1117: le righe del piano di un anno terminato, approvato o bloccato non cambiano.
-        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+        if (($rifiuto = $pianoRate->fraseDelleQuoteFerme()) !== null) {
             return back()->withErrors(['piano' => $rifiuto]);
         }
         // Nel piano straordinario le voci del piano sono le fatture, che non hanno una riga in `piano_rate_capitoli`: lo spostamento non ha su che cosa lavorare.
@@ -134,7 +134,7 @@ class BudgetMovementController extends Controller
         abort_unless($pianoRate->condominio_id === $condominio->id, 404);
         abort_unless($budgetMovement->piano_rate_id === $pianoRate->id, 404);
         // Decisione 1117: anche lo storno di uno spostamento cambia le righe del piano.
-        if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
+        if (($rifiuto = $pianoRate->fraseDelleQuoteFerme()) !== null) {
             return back()->withErrors(['piano' => $rifiuto]);
         }
 

@@ -115,7 +115,7 @@ it('la scheda «Conguaglio» ha una riga per persona e unità con le colonne del
         // La coppia del passaggio: una nota per l'amministratore.
         ->and(rcgRiga($p, $s, 'Bianchi', 'U2')['note'])->toBe(['Nelle quote € -604,93 della coppia del passaggio.'])
         ->and($p['conguaglio']['data']['frase'])->toStartWith('Alla fine dell\'esercizio, il 31/12/2026; calcolato il ')
-        ->and($p['frasi']['proposta'])->toBe('Proposta di conguaglio, da approvare dall\'assemblea: il programma la calcola e la stampa, non la registra.')
+        ->and($p['frasi']['proposta'])->toBe('Proposta di conguaglio, da approvare dall\'assemblea: si registra quando il rendiconto è approvato.')
         ->and(preg_match(RCG_PAROLE_VIETATE, json_encode($p['conguaglio'], JSON_UNESCAPED_UNICODE).json_encode($p['frasi'], JSON_UNESCAPED_UNICODE)))->toBe(0);
 });
 
@@ -192,8 +192,8 @@ it('la stampa del conguaglio per persona: nove colonne, «Come leggere» con il 
         expect($testo)->toContain($colonna);
     }
     // Il perché della voce senza tabella è quello per chi legge: la causa, senza l'istruzione della scheda.
-    expect($testo)->toContain(ConguaglioDelRendiconto::FRASE_SEGNO)->toContain(\App\Services\Gestionale\ParoleDelConguaglio::PROPOSTA)->toContain('calcolato il')
-        ->toContain('€ +29,75')->toContain('€ -604,93')->toContain('€ +580,00')->toContain('Varie')->toContain(\App\Services\Gestionale\ParoleDelConguaglio::MOTIVI['conto_senza_tabella'])
+    expect($testo)->toContain(\App\Services\Gestionale\ParoleDelConguaglio::VERSO)->toContain(\App\Services\Gestionale\ParoleDelConguaglio::PROPOSTA)->toContain('calcolato il')
+        ->toContain('da versare € 29,75')->toContain('a credito € 604,93')->toContain('da versare € 580,00')->toContain('Varie')->toContain(\App\Services\Gestionale\ParoleDelConguaglio::MOTIVI['conto_senza_tabella'])
         ->not->toContain('Collega una tabella con i millesimi alla voce')
         ->not->toContain('regolat')->not->toContain('coppia del passaggio')->not->toContain('Controllalo')
         ->and(preg_match(RCG_PAROLE_VIETATE, $testo))->toBe(0)
@@ -256,8 +256,8 @@ it('il foglio della persona: le sue unità voce per voce con la tabella, i mille
         ->and($f['spiegano'])->toMatchArray(['versato_in_cassa' => 120000, 'usato_un_credito' => 0, 'anno_prima' => 0]);
 
     $testo = vrmTesto(view('pdf.gestionale.foglio_conguaglio', ['condominio' => $s['c'], 'esercizio' => $s['e'], 'foglio' => $f])->render());
-    expect($testo)->toContain(ConguaglioDelRendiconto::FRASE_SEGNO)->toContain('Versato in cassa nell\'esercizio')->toContain('€ 1.200,00')->toContain('181 giorni')
-        ->toContain('€ +29,75')->not->toContain('regolat')->not->toContain('coppia')
+    expect($testo)->toContain(\App\Services\Gestionale\ParoleDelConguaglio::VERSO)->toContain('Versato in cassa nell\'esercizio')->toContain('€ 1.200,00')->toContain('181 giorni')
+        ->toContain('da versare € 29,75')->not->toContain('regolat')->not->toContain('coppia')
         ->and(preg_match(RCG_PAROLE_VIETATE, $testo))->toBe(0);
 
     // Il credito di Verdi dall'anno prima (−50,00) è una riga che spiega.
@@ -290,11 +290,8 @@ it('i fogli in un archivio: le persone scelte, un PDF a testa e l\'elenco degli 
     $r = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.conguaglio.fogli', [$s['c'], $s['e']]).'?chi=con_email')->assertOk();
     expect($leggiZip($r))->toBe(['Bianchi.pdf', 'Indirizzi email.txt', 'Neri.pdf', 'Verdi.pdf']);
 
-    // La scheda ricorda l'ultima scelta e dice quante persone per ogni scelta.
-    $p = rcgProps($this, $s);
-    expect($p['fogli']['ricordata'])->toBe('con_email')
-        ->and($p['fogli']['tutto'])->toBe(['tutte' => 4, 'a_debito' => 4, 'con_email' => 3, 'non_disponibili' => 0])
-        ->and($p['fogli']['tetto'])->toBe(200);
+    // La scheda dice quanti fogli sono: le persone le scelgono i filtri.
+    expect(rcgProps($this, $s)['fogli'])->toBe(['tutto' => 4, 'pagina' => 4, 'tetto' => 200]);
 });
 
 it('il fascicolo ha la parte «Riparto del consuntivo e conguaglio» dopo i condòmini, con le due tabelle, dalla stessa lettura dei controlli', function () {

@@ -17,10 +17,13 @@ use App\Models\Condominio;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContributoVersato;
+use App\Models\Immobile;
 use App\Models\TitolaritaImmobile;
 use App\Services\Assemblee\CollegamentiDelleDelibere;
 use App\Services\Assemblee\DeliberaInParole;
+use App\Services\Gestionale\DeliberaDellOpera;
 use App\Services\Gestionale\InboxService;
+use App\Services\Gestionale\MillesimiDellEsercizio;
 use App\Services\Gestionale\SaldoCassaService;
 use App\Traits\HasEsercizio;
 use Illuminate\Http\Request;
@@ -120,7 +123,6 @@ class ContributoVersatoController extends Controller
         abort_unless($conto->pianoConto?->condominio_id === $condominio->id, 404);
         abort_if((bool) $conto->is_capitolo, 404);
 
-        $conto->load('tabelleMillesimali.tabella.quote.immobile', 'tabelleMillesimali.ripartizioni');
 
         $importo = (int) $conto->importo;
 
@@ -140,11 +142,21 @@ class ContributoVersatoController extends Controller
         $immobili = [];
         $ripartizioneNonStandard = false;
 
-        foreach ($conto->tabelleMillesimali as $ctm) {
-            $tabella = $ctm->tabella;
-            $coeff   = (float) $ctm->coefficiente;
+        // Un'opera si divide tutta con i millesimi della sua delibera (Coda 1039): la quota è quella, anche se oggi la tabella è un'altra. Le altre gestioni
+        // con i millesimi di oggi.
+        $gestione = $conto->pianoConto->gestione;
+        $ultimo = $gestione !== null && DeliberaDellOpera::esercizioDeiMillesimi((int) $gestione->id) !== null
+            ? $gestione->esercizi()->orderByDesc('esercizi.data_inizio')->orderByDesc('esercizi.id')->first() : null;
+        $lettore = MillesimiDellEsercizio::per($ultimo, (int) ($gestione?->id ?? 0));
+        $legami = $lettore->legami([(int) $conto->id])[(int) $conto->id] ?? [];
+        $valori = $lettore->valori(array_map(fn (object $l) => (int) $l->tabella_id, $legami));
+        $unita = Immobile::query()->whereIn('id', array_unique(array_merge(...array_map('array_keys', array_values($valori) ?: [[]]))))->get(['id', 'nome', 'interno'])->keyBy('id');
 
-            if (! $tabella || $coeff <= 0) {
+        foreach ($legami as $legame) {
+            $quote = $valori[(int) $legame->tabella_id] ?? [];
+            $coeff = (float) $legame->coefficiente;
+
+            if ($coeff <= 0) {
                 continue;
             }
 
@@ -152,7 +164,7 @@ class ContributoVersatoController extends Controller
             // implicita anche quando non c'è alcuna riga configurata. Qualunque
             // altra cosa (più soggetti, percentuali diverse, o soggetto diverso
             // da proprietario) non è rappresentata da questa stima.
-            $rip = $ctm->ripartizioni;
+            $rip = collect($legame->ripartizioni);
             if ($rip->isNotEmpty()
                 && !($rip->count() === 1
                     && $rip->first()->soggetto === 'proprietario'
@@ -160,26 +172,26 @@ class ContributoVersatoController extends Controller
                 $ripartizioneNonStandard = true;
             }
 
-            $somma = (float) $tabella->quote->sum('valore');
+            $somma = array_sum(array_map(fn (array $q) => (float) $q['valore'], $quote));
             if ($somma <= 0) {
                 continue;
             }
 
-            foreach ($tabella->quote as $q) {
-                if (! $q->immobile || (float) $q->valore <= 0) {
+            foreach ($quote as $id => $q) {
+                $immobile = $unita->get($id);
+                if ($immobile === null || (float) $q['valore'] <= 0) {
                     continue;
                 }
 
-                $id = $q->immobile->id;
                 $immobili[$id] ??= [
                     'id'        => $id,
-                    'nome'      => $q->immobile->nome,
-                    'interno'   => $q->immobile->interno,
+                    'nome'      => $immobile->nome,
+                    'interno'   => $immobile->interno,
                     'millesimi' => 0.0,
                 ];
-                $immobili[$id]['millesimi'] += (float) $q->valore;
+                $immobili[$id]['millesimi'] += (float) $q['valore'];
 
-                $pesi[$id] = ($pesi[$id] ?? 0) + ((float) $q->valore / $somma) * ($coeff / 100);
+                $pesi[$id] = ($pesi[$id] ?? 0) + ((float) $q['valore'] / $somma) * ($coeff / 100);
             }
         }
 

@@ -121,6 +121,8 @@ it('Impostazioni › Profilo: «Clicca qui per ricevere una nuova email di verif
     $this->actingAs($utente)->patch('/settings/profile', ['name' => 'Persona Vera', 'email' => 'nuova@example.test', 'current_password' => 'password'])
         ->assertSessionHasNoErrors();
     Notification::fake();
+    // L'orologio fermo: il controllo chiede un secondo fra la pagina e l'invio, e in una suite lenta quel secondo passava da solo (Coda 969).
+    $this->freezeTime();
 
     $subito = ctCampi($this, '/settings/profile');
     $this->from('/settings/profile')->post(route('verification.send'), $subito)->assertRedirect('/settings/profile')->assertSessionHasErrors('modulo');

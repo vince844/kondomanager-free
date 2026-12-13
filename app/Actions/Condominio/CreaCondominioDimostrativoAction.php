@@ -139,6 +139,17 @@ class CreaCondominioDimostrativoAction
             // 4. I saldi, che bloccano le gestioni.
             DB::table('saldi')->where('condominio_id', $id)->delete();
 
+            // 4-bis. Le chiusure degli esercizi (1.13.0-beta.3): le loro chiavi da saldi, quote, scritture e accordi sono `restrict`, e loro stesse
+            //    bloccano versioni ed esercizi. I saldi e le scritture sono già andati; le quote (che scenderebbero a cascata più giù) e gli accordi
+            //    si staccano prima, e poi le chiusure si tolgono, comprese le annullate.
+            $chiusure = DB::table('chiusure_degli_esercizi')->where('condominio_id', $id)->pluck('id');
+            if ($chiusure->isNotEmpty()) {
+                DB::table('rate_quote')->whereIn('chiusura_id', $chiusure)->update(['chiusura_id' => null]);
+                DB::table('accordi_rientro')->whereIn('chiusura_id', $chiusure)->update(['chiusura_id' => null]);
+                DB::table('scritture_contabili')->whereIn('chiusura_id', $chiusure)->update(['chiusura_id' => null]);
+                DB::table('chiusure_degli_esercizi')->whereIn('id', $chiusure)->delete();
+            }
+
             // 5. Le casse, che bloccano i conti contabili. Prima i loro conti correnti: `conti_correnti` è polimorfica e senza chiave esterna, quindi
             //    nessun vincolo li porta via e restavano righe senza padrone (Coda 152).
             DB::table('conti_correnti')->where('contable_type', \App\Models\Gestionale\Cassa::class)

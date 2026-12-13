@@ -4,6 +4,7 @@
 
 import { Component } from 'vue';
 import { Esercizio } from './esercizi';
+import type { StatoDeiLavori } from '@/lib/gestionale/gestioni/lavori';
 
 // Nel tuo file Vue (es. FatturaRegisterNew.vue)
 export interface Gestione {
@@ -20,6 +21,9 @@ export interface Gestione {
      * non ha date e si vedono quelle della gestione.
      */
     periodo?: PeriodoDellaGestione;
+
+    /** I lavori di una straordinaria (Coda 1037), solo nell'elenco delle gestioni: in corso o finiti, e se si possono riaprire; null per un'ordinaria. */
+    lavori?: StatoDeiLavori | null;
 
     // NUOVO: Array degli ID degli esercizi a cui questa gestione è collegata
     esercizio_ids?: number[]; 

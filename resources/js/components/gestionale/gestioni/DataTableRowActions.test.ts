@@ -134,3 +134,47 @@ describe('le gestioni di un esercizio fermo (1235 (1), 1240)', () => {
         terminato.unmount();
     });
 });
+
+describe('«Chiudi i lavori» e «Riapri i lavori» nel menu di una straordinaria (Coda 1037)', () => {
+    const finestre = { FinestraChiudiILavori: { props: ['gestioneId', 'nome'], template: '<div data-testid="finestra-chiudi">{{ nome }}</div>' },
+        FinestraRiapriILavori: { props: ['gestioneId', 'nome'], template: '<div data-testid="finestra-riapri">{{ nome }}</div>' } };
+    const montaConLavori = (lavori: { in_corso: boolean; fine: string | null; si_riapre: boolean } | null, stato = 'in_corso') => mount(Azioni, {
+        props: { gestione: { id: 2, nome: 'Facciata', tipo: 'straordinaria', lavori } as any, esercizio: { id: 7, nome: 'Esercizio 2026', stato } as any, condominio: { id: 3 } as any, aggancio: null },
+        global: { mocks: { route }, stubs: { DropdownMenu: slot, DropdownMenuTrigger: slot, DropdownMenuContent: slot, DropdownMenuItem: voce, DropdownMenuLabel: slot,
+            ConfirmDialog: conferma, ...finestre } },
+    });
+
+    test('in corso: «Chiudi i lavori», che apre la sua finestra; chiusi e riapribili: «Riapri i lavori»', async () => {
+        vi.useFakeTimers();
+        const w = montaConLavori({ in_corso: true, fine: null, si_riapre: false });
+        expect(w.get('[data-test="chiudi-lavori"]').text()).toBe('Chiudi i lavori');
+        expect(w.find('[data-test="riapri-lavori"]').exists()).toBe(false);
+        expect(w.find('[data-testid="finestra-chiudi"]').exists()).toBe(false);
+        await w.get('[data-test="chiudi-lavori"]').trigger('click');
+        vi.runAllTimers();
+        await nextTick();
+        expect(w.get('[data-testid="finestra-chiudi"]').text()).toBe('Facciata');
+        w.unmount();
+
+        const chiusi = montaConLavori({ in_corso: false, fine: '2027-02-15', si_riapre: true });
+        expect(chiusi.get('[data-test="riapri-lavori"]').text()).toBe('Riapri i lavori');
+        expect(chiusi.find('[data-test="chiudi-lavori"]').exists()).toBe(false);
+        await chiusi.get('[data-test="riapri-lavori"]').trigger('click');
+        vi.runAllTimers();
+        await nextTick();
+        expect(chiusi.find('[data-testid="finestra-riapri"]').exists()).toBe(true);
+        chiusi.unmount();
+    });
+
+    test('niente gesto per i lavori chiusi in un anno approvato, per un\'ordinaria, né dalla pagina di un esercizio fermo', () => {
+        const fermi = montaConLavori({ in_corso: false, fine: '2026-11-30', si_riapre: false });
+        expect(fermi.find('[data-test="riapri-lavori"]').exists()).toBe(false);
+        fermi.unmount();
+        const ordinaria = montaConLavori(null);
+        expect(ordinaria.find('[data-test="chiudi-lavori"]').exists()).toBe(false);
+        ordinaria.unmount();
+        const approvato = montaConLavori({ in_corso: true, fine: null, si_riapre: false }, 'approvato');
+        expect(approvato.find('[data-test="chiudi-lavori"]').exists()).toBe(false);
+        approvato.unmount();
+    });
+});

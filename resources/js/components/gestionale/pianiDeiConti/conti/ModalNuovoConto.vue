@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { CircleAlert, Info } from 'lucide-vue-next'
+import { CircleAlert, Info, Plus } from 'lucide-vue-next'
 import InputError from '@/components/InputError.vue'
 import { useTabelle } from '@/composables/useTabelle'
 import { useCapitoliConti, type CapitoloDropdown } from '@/composables/useCapitoliConti'
@@ -23,6 +23,8 @@ import MoneyInput from '@/components/MoneyInput.vue'
 import SuggerimentoEntrataUsufrutto from './SuggerimentoEntrataUsufrutto.vue'
 import { trans } from 'laravel-vue-i18n'
 import type { TabellaDropdown } from '@/types/gestionale/tabelle'
+import TabellaConAlcuneUnitaDialog from '@/components/gestionale/tabelle/TabellaConAlcuneUnitaDialog.vue'
+import { centesimiDaTesto } from '@/lib/gestionale/tabelle/tabellaConAlcuneUnita'
 
 // La natura fiscale della spesa, nel menu «Natura spesa» (decisione 392: v-select, non il <select> del browser): le stesse quattro voci di prima.
 const NATURE_SPESA = [
@@ -45,12 +47,14 @@ interface Props {
   fornitori?: Array<{ id: number, ragione_sociale: string }> 
   /**
    * Decisione 1140 (1.13.0-beta.2): dalla pagina di un esercizio terminato una voce nuova nasce a € 0,00, e l'importo si scrive dalla
-   * pagina dell'in corso. La frase del server (`ImportoDellaVoce::fraseDelTerminato`); null nell'in corso.
+   * pagina dell'in corso. La frase del server (`ImportoDellaVoce::fraseDelFermo`, anche per l'approvato e il bloccato); null nell'in corso.
    */
   importoFermo?: string | null
+  /** «Modifica condomini» (Coda 1016): chi può creare una tabella ha l'ultima riga del menu «Tabella millesimale», «Una tabella con alcune unità…». */
+  puoCreareTabelle?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), { importoFermo: null })
+const props = withDefaults(defineProps<Props>(), { importoFermo: null, puoCreareTabelle: false })
 const emit = defineEmits<Emits>()
 const isCapitolo = ref(false)
 const isSottoConto = ref(false)
@@ -128,6 +132,23 @@ watch(() => form.codice, () => {
 const closeModal = () => {
   emit('update:show', false)
   form.reset()
+}
+
+// «Una tabella con alcune unità» (Coda 1016): la finestra si apre sopra questa, e la tabella nata torna scelta nella voce **senza** toccare ciò che c'è già scritto
+// (la richiesta è una chiamata JSON, non un invio di pagina). L'elenco delle tabelle si rilegge, così la nuova c'è e le altre pure.
+const alcuneUnitaAperta = ref(false)
+const importoDellaVoce = computed(() => centesimiDaTesto(form.importo))
+
+// Il fuoco esce dal menu prima che la finestra si apra: alla chiusura torna dov'era, e sul menu lo riaprirebbe da solo.
+const campoTabella = ref<HTMLElement | null>(null)
+const apriAlcuneUnita = () => {
+  campoTabella.value?.focus({ preventScroll: true })
+  alcuneUnitaAperta.value = true
+}
+
+const usaLaTabella = async (tabella: { id: number, nome: string }) => {
+  await fetchTabelle(props.condominioId)
+  form.tabella_millesimale_id = tabella.id
 }
 
 const onDropdownTabelleOpen = () => {
@@ -330,7 +351,7 @@ const submit = () => {
               <InputError :message="form.errors.importo" />
             </div>
 
-            <div v-if="!isCapitolo">
+            <div v-if="!isCapitolo" ref="campoTabella" tabindex="-1" class="outline-none">
               <Label>Tabella millesimale</Label>
               <v-select
                 :options="tabelle"
@@ -343,6 +364,13 @@ const submit = () => {
                 :clearable="true"
                 class="mt-1"
               >
+                <!-- Coda 1016: l'ultima riga del menu. -->
+                <template v-if="props.puoCreareTabelle" #list-footer>
+                  <li class="flex cursor-pointer items-center gap-1.5 border-t px-3 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800" data-testid="tabella-con-alcune-unita"
+                      @mousedown.prevent.stop="apriAlcuneUnita">
+                    <Plus class="h-3.5 w-3.5" /> Una tabella con alcune unità…
+                  </li>
+                </template>
               </v-select>
               <InputError :message="form.errors.tabella_millesimale_id" />
             </div>
@@ -377,6 +405,15 @@ const submit = () => {
             </DialogFooter>
           </form>
       </div>
+
+      <TabellaConAlcuneUnitaDialog
+        v-if="alcuneUnitaAperta"
+        v-model:open="alcuneUnitaAperta"
+        :condominio-id="props.condominioId"
+        contesto="voce"
+        :importo-centesimi="importoDellaVoce"
+        @creata="usaLaTabella"
+      />
     </DialogContent>
   </Dialog>
 </template>

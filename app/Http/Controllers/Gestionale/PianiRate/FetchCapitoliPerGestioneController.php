@@ -91,11 +91,12 @@ class FetchCapitoliPerGestioneController extends Controller
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
                 ->where('fatture_passive.esercizio_id', $esercizioId)
-                ->where('fatture_passive.stato_approvazione', 'sforo_motivato')
+                ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereIn('righe_fattura.conto_id', $allContiIds)
                 ->whereNull('righe_fattura.immobile_id')
                 ->select(
                     'righe_fattura.conto_id', 
+                    'righe_fattura.is_sopravvenienza',
                     'fatture_passive.dati_extra', 
                     'righe_fattura.importo_imponibile', 
                     'righe_fattura.importo_iva'
@@ -105,7 +106,7 @@ class FetchCapitoliPerGestioneController extends Controller
             $coperturaVirtualeMap = [];
             foreach ($fattureSforo as $row) {
                 $datiExtra = is_string($row->dati_extra) ? json_decode($row->dati_extra, true) : (array) $row->dati_extra;
-                $strat = $datiExtra['override_budget']['strategia_rientro'] ?? 'conguaglio_fine_anno'; 
+                $strat = \App\Models\Gestionale\FatturaPassiva::strategiaDellaRigaInSforo($datiExtra, (bool) $row->is_sopravvenienza);
                 $importoRiga = abs((int)$row->importo_imponibile + (int)$row->importo_iva);
 
                 if (in_array($strat, ['conguaglio_fine_anno', 'fondo_riserva'])) {

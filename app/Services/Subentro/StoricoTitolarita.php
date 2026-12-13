@@ -110,8 +110,8 @@ class StoricoTitolarita
                 // 1.11.0-beta.44: le righe dell'arretrato di una successione stanno con quelle del conguaglio, ma sono un'altra cosa.
                 $righeArretrato = $saldi->whereIn('id', $s->saldiDellArretrato());
                 $saldi = $saldi->whereNotIn('id', $s->saldiDellArretrato());
-                // Decisione 1146: le righe delle spese dopo il decesso della successione tardiva non sono del conguaglio: si tolgono con il passaggio.
-                $saldi = $saldi->whereNotIn('id', array_map('intval', (array) ($s->registro['spese_dopo_il_decesso']['saldi'] ?? [])));
+                // Decisione 1146 e Coda 1008: le righe delle scelte (le spese dopo il decesso, i giorni dell'anno chiuso) non sono del conguaglio: si tolgono con il passaggio.
+                $saldi = $saldi->whereNotIn('id', $s->saldiDelleScelte());
                 $motivo = $s->annullato() ? null : $annullamento->motivoBlocco($s);
                 $conguaglio = match (true) {
                     $s->conguaglioAnnullato() => 'annullato',

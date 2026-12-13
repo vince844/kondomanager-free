@@ -97,8 +97,25 @@ final class GestiDelRegistro
                 $gesto->perche($perche);
             }
 
-            return 'Passaggio registrato: ' . self::frasePassaggio($subentro, $immobile) . $spese;
+            return 'Passaggio registrato: ' . self::frasePassaggio($subentro, $immobile) . $spese . self::giorniDellAnnoChiuso($subentro);
         });
+    }
+
+    /**
+     * Coda 1008: la scelta sui giorni dell'anno chiuso della vendita, per il riepilogo: «; giorni del 2025 pareggiati nei saldi: € 752,88» o «; giorni del 2025
+     * restano a chi vende». Vuoto se il passaggio non ha la scelta.
+     */
+    private static function giorniDellAnnoChiuso(Subentro $subentro): string
+    {
+        $g = (array) ($subentro->registro['giorni_dell_anno_chiuso'] ?? []);
+        if ($g === []) {
+            return '';
+        }
+        $anni = implode(' e ', array_map(fn ($e) => preg_match('/(\d{4})/', (string) ($e['nome'] ?? ''), $m) ? $m[1] : (string) ($e['nome'] ?? ''), (array) ($g['esercizi'] ?? [])));
+
+        return ($g['scelta'] ?? '') === 'pareggia'
+            ? sprintf('; giorni del %s pareggiati nei saldi: %s', $anni, \App\Helpers\MoneyHelper::format((int) ($g['importo'] ?? 0)))
+            : sprintf('; giorni del %s restano a chi vende', $anni);
     }
 
     /**
@@ -138,6 +155,13 @@ final class GestiDelRegistro
                 if ($testo !== '' && ! in_array($prima . $testo, $righe, true)) {
                     $righe[] = $prima . $testo;
                 }
+            }
+        }
+        // Coda 1008: il perché dei giorni dell'anno chiuso, scritto accanto alla scelta (anche «restano», se l'amministratore ha scritto una nota).
+        foreach ($passaggi as $p) {
+            $testo = trim((string) ($p->registro['giorni_dell_anno_chiuso']['nota'] ?? ''));
+            if ($testo !== '' && ! in_array('Perché i giorni dell\'anno chiuso: ' . $testo, $righe, true)) {
+                $righe[] = 'Perché i giorni dell\'anno chiuso: ' . $testo;
             }
         }
 
@@ -270,6 +294,18 @@ final class GestiDelRegistro
 
         return trim(($immobile?->etichetta ?? '') . ($uscente !== null ? ' da ' . $uscente : '') . ($entrante !== null ? ' a ' . $entrante : '')
             . ($dal !== null ? ' dal ' . FormatoDelValore::testo($dal, 'data') : ''));
+    }
+
+    /** «Usa questi anche per il 2026» (Coda 956): la tabella o la voce vale anche per gli anni fatti. Un gesto con un campo solo, «Da quando valgono». */
+    public static function usatiAncheNegliAnni(?\App\Models\Tabella $tabella, ?\App\Models\Gestionale\Conto $voce, ?string $daQuando): void
+    {
+        $oggetto = $tabella ?? $voce;
+        if ($oggetto === null || $daQuando === null) {
+            return;
+        }
+        RegistroModifiche::gesto(Gesto::sulModello($oggetto)->azione('modificata')
+            ->campo('da_quando', 'Da quando valgono', 'dal ' . date('Y'), $daQuando)
+            ->riepilogo(($tabella !== null ? 'Millesimi della tabella «' . $tabella->nome . '»' : 'Divisione della voce «' . $voce->nome . '»') . ' usati ' . $daQuando));
     }
 
     /** I millesimi di una tabella adesso: unità => [etichetta, valore grezzo]. @return array<int, array{0: string, 1: ?string}> */
@@ -617,15 +653,24 @@ final class GestiDelRegistro
         return $per;
     }
 
-    /** Gesto 7, voci e tabelle: il campo «Tabelle millesimali» della voce, se le tabelle, i coefficienti o le ripartizioni sono cambiati. @param array<int, string> $prima */
-    public static function scriviTabelleDellaVoce(\App\Models\Gestionale\Conto $voce, array $prima): void
+    /**
+     * Gesto 7, voci e tabelle: il campo «Tabelle millesimali» della voce, se le tabelle, i coefficienti o le ripartizioni sono cambiati. Con un esercizio non
+     * in corso, la riga dice da quando valgono (Coda 956): «dal 2027» o «anche per il 2026».
+     *
+     * @param array<int, string> $prima
+     */
+    public static function scriviTabelleDellaVoce(\App\Models\Gestionale\Conto $voce, array $prima, ?string $daQuando = null): void
     {
         $dopo = self::tabelleDellaVoce((int) $voce->id);
         if ($prima === $dopo) {
             return;
         }
-        RegistroModifiche::gesto(Gesto::sulModello($voce)->azione('modificata')->campo('tabelle', 'Tabelle millesimali',
-            $prima === [] ? null : implode('; ', $prima), $dopo === [] ? null : implode('; ', $dopo), array_keys($prima), array_keys($dopo)));
+        $gesto = Gesto::sulModello($voce)->azione('modificata')->campo('tabelle', 'Tabelle millesimali',
+            $prima === [] ? null : implode('; ', $prima), $dopo === [] ? null : implode('; ', $dopo), array_keys($prima), array_keys($dopo));
+        if ($daQuando !== null) {
+            $gesto->riepilogo('Tabelle millesimali della voce «' . $voce->nome . '» cambiate, ' . $daQuando);
+        }
+        RegistroModifiche::gesto($gesto);
     }
 
     // ── Le assemblee (Coda 679, §6.3 del progetto della tappa 2) ─────────────────────────────────────────────────────────────────────────────────────
