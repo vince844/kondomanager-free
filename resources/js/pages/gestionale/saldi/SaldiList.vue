@@ -19,6 +19,8 @@ import { Coins, Lock, Search, Building2, Users, ChevronLeft, FileSearch } from '
 import type { Building } from '@/types/buildings';
 import type { ImmobileConSaldi } from '@/types/gestionale/saldi';
 import { fraseDeiSaldiLiberi } from '@/lib/gestionale/saldi/saldiLiberi';
+import { riquadroDelleGestioni } from '@/lib/gestionale/saldi/riquadroDelleGestioni';
+import SaldiDaIncassareCassetto from '@/components/gestionale/saldi/SaldiDaIncassareCassetto.vue';
 
 const props = defineProps<{
   condominio: Building;
@@ -53,9 +55,12 @@ const versoLEsercizio = (e: { id: number; stato: string }) => route(generateRout
 
 // «Rendi incassabili questi saldi»: un saldo si incassa solo dentro una rata. Il pulsante apre la creazione del piano già compilata.
 const euro = (cents: number) => `€ ${(cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as Intl.NumberFormatOptions)}`;
-// Coda 1045: i debiti e i crediti separati. Senza la divisione dal server (una pagina di prima) il totale conta come debito, com'era.
+// Coda 1045: i debiti e i crediti separati. Senza la divisione dal server (una pagina di prima) il totale conta come debito se è a debito, e come credito
+// se è a credito: mai «€ -20,00 da incassare», e nel riquadro che somma le gestioni un credito non si scala dal debito di un'altra (scettico della Coda 1104).
 const segnoDelLibero = (libero: { gestione_id: number; numero: number; totale: number }) => props.saldi_incassabili_per_segno?.find((x) => x.gestione_id === libero.gestione_id)
-  ?? { gestione_id: libero.gestione_id, numero_debiti: libero.numero, totale_debiti: libero.totale, numero_crediti: 0, totale_crediti: 0 };
+  ?? (libero.totale < 0
+    ? { gestione_id: libero.gestione_id, numero_debiti: 0, totale_debiti: 0, numero_crediti: libero.numero, totale_crediti: -libero.totale }
+    : { gestione_id: libero.gestione_id, numero_debiti: libero.numero, totale_debiti: libero.totale, numero_crediti: 0, totale_crediti: 0 });
 const fraseDelLibero = (libero: { gestione_id: number; numero: number; totale: number }) => fraseDeiSaldiLiberi(segnoDelLibero(libero), euro);
 const versoIlPiano = (gestioneId: number) => route(generateRoute('gestionale.esercizi.piani-rate.create'), {
   condominio: props.condominio.id, esercizio: props.esercizio?.id, origine: 'saldi', gestione_id: gestioneId,
@@ -64,6 +69,12 @@ const versoIlPiano = (gestioneId: number) => route(generateRoute('gestionale.ese
 const euroConSegno = (cents: number) => (cents < 0 ? `${euro(-cents)} a credito` : euro(cents));
 // «Esercizio 2027» si legge «2027»: «dell'esercizio 2027», non «dell'esercizio Esercizio 2027».
 const nomeEsercizio = (nome: string) => nome.replace(/^esercizio\s+/i, '');
+// «di cui 1 saldo, € 50,00, dell'esercizio 2027: …»: la riga dei saldi di un altro esercizio, nel riquadro di una gestione e nel cassetto.
+const fraseAltroEsercizio = (altro: { esercizio: string; numero: number; totale: number }) => ({
+  prima: `di cui ${altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi`},`,
+  cifra: euroConSegno(altro.totale),
+  dopo: `, dell'esercizio ${nomeEsercizio(altro.esercizio)}: nella creazione del piano ${altro.numero === 1 ? 'è a parte, e il piano lo prende se resta spuntato' : 'sono a parte, e il piano li prende se restano spuntati'}.`,
+});
 // Un credito si scrive «a credito», senza il meno: nessuna rata lo chiede, lo scala.
 const lucchetto = (s: { numero: number; totale: number; unita: unknown[] }) => {
   const uno = s.numero === 1;
@@ -73,6 +84,28 @@ const lucchetto = (s: { numero: number; totale: number; unita: unknown[] }) => {
     comeSiRiapre: `${uno ? 'Si riapre' : 'Si riaprono'} ${s.unita.length === 1 ? 'dall\'unità' : 'dalle unità'}, dal lucchetto:`,
   };
 };
+
+// Coda 1104, decisione 1409: da due gestioni in su un riquadro solo, che somma, e le gestioni nel cassetto; con una gestione sola i riquadri di oggi.
+const riquadro = computed(() => riquadroDelleGestioni(
+  (props.saldi_incassabili ?? []).map(segnoDelLibero),
+  props.saldi_col_lucchetto_senza_piano ?? [],
+  euro,
+));
+const cassettoAperto = ref(false);
+// Le gestioni con soli crediti, che non hanno niente da rendere incassabile né il pulsante, in fondo al gruppo (scettico della Coda 1104).
+const righeDelCassetto = computed(() => (props.saldi_incassabili ?? []).map((libero) => {
+  const frase = fraseDelLibero(libero);
+  return {
+    gestione_id: libero.gestione_id, gestione: libero.gestione, principale: frase.principale, crediti: frase.crediti,
+    altri: (libero.altri_esercizi ?? []).map(fraseAltroEsercizio), href: frase.conPulsante ? versoIlPiano(libero.gestione_id) : null,
+  };
+}).sort((a, b) => Number(a.href === null) - Number(b.href === null)));
+const lucchettiDelCassetto = computed(() => (props.saldi_col_lucchetto_senza_piano ?? []).map((chiuso) => ({
+  gestione_id: chiuso.gestione_id, gestione: chiuso.gestione, testata: lucchetto(chiuso).testata,
+  resto: `${lucchetto(chiuso).nessunaRata} ${lucchetto(chiuso).comeSiRiapre}`, unita: chiuso.unita,
+})));
+const rimandoDelCassetto = computed(() => ((props.saldi_incassabili ?? []).some((l) => fraseDelLibero(l).conPulsante) ? 'Un saldo si incassa solo dentro una rata.' : null));
+const sottotitoloDelCassetto = computed(() => `${props.esercizio?.nome ?? 'Esercizio'} · ${riquadro.value.gestioni} gestioni`);
 
 // «Dichiara l'origine» del pregresso, per un saldo o in blocco: i saldi a debito dei condòmini, di tutte le unità.
 const origineAperta = ref(false);
@@ -118,6 +151,12 @@ const apriDalRiquadro = async (id: number) => {
   apri(id);
   await nextTick();
   pannello.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+};
+// Dal cassetto il nome di un'unità chiude il cassetto e apre l'unità nella pagina.
+const apriDalCassetto = async (id: number) => {
+  cassettoAperto.value = false;
+  await nextTick();
+  await apriDalRiquadro(id);
 };
 const tornaAllElenco = async () => {
   selectedId.value = null;
@@ -209,6 +248,7 @@ const pageGuides = [
         {{ frase_del_terminato }}
       </p>
 
+      <template v-if="!riquadro.conCassetto">
       <div v-for="libero in saldi_incassabili ?? []" :key="libero.gestione_id" data-testid="saldi-incassabili"
            class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/60 dark:bg-amber-950/30">
         <div class="space-y-1 text-sm text-amber-900 dark:text-amber-200">
@@ -216,8 +256,7 @@ const pageGuides = [
           <p data-testid="frase-saldi-liberi"><strong>{{ fraseDelLibero(libero).principale }}</strong> {{ [fraseDelLibero(libero).crediti, fraseDelLibero(libero).rimando].filter(Boolean).join(' ') }}</p>
           <p v-for="(altro, i) in libero.altri_esercizi ?? []" :key="i" data-testid="saldi-di-altri-esercizi"
              class="text-xs text-amber-800 dark:text-amber-300">
-            di cui {{ altro.numero === 1 ? '1 saldo' : `${altro.numero} saldi` }}, <strong>{{ euroConSegno(altro.totale) }}</strong>, dell'esercizio
-            {{ nomeEsercizio(altro.esercizio) }}: nella creazione del piano {{ altro.numero === 1 ? 'è a parte, e il piano lo prende se resta spuntato' : 'sono a parte, e il piano li prende se restano spuntati' }}.
+            {{ fraseAltroEsercizio(altro).prima }} <strong>{{ fraseAltroEsercizio(altro).cifra }}</strong>{{ fraseAltroEsercizio(altro).dopo }}
           </p>
         </div>
         <Link v-if="fraseDelLibero(libero).conPulsante" :href="versoIlPiano(libero.gestione_id)"
@@ -240,6 +279,30 @@ const pageGuides = [
           </template>
         </p>
       </div>
+      </template>
+
+      <!-- Coda 1104, decisione 1409: da due gestioni in su un riquadro solo che somma; «Vedi le N gestioni» apre il cassetto con una riga per gestione. -->
+      <div v-else data-testid="saldi-delle-gestioni"
+           class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
+           :class="riquadro.principale ? 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60'">
+        <div class="space-y-1 text-sm" :class="riquadro.principale ? 'text-amber-900 dark:text-amber-200' : 'text-slate-800 dark:text-slate-200'">
+          <p class="text-xs font-semibold" :class="riquadro.principale ? 'text-amber-700 dark:text-amber-300' : ''">{{ riquadro.titolo }}</p>
+          <p v-if="riquadro.principale" data-testid="frase-delle-gestioni"><strong>{{ riquadro.principale }}</strong> <template v-if="riquadro.crediti">{{ riquadro.crediti }}</template></p>
+          <p v-if="riquadro.lucchetto" data-testid="lucchetto-delle-gestioni" class="flex items-start gap-1.5 text-xs"
+             :class="riquadro.principale ? 'text-amber-800 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'">
+            <Lock class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{{ riquadro.lucchetto }}</span>
+          </p>
+        </div>
+        <button type="button" data-testid="apri-cassetto-saldi" @click="cassettoAperto = true"
+                class="inline-flex h-[30px] shrink-0 items-center justify-center rounded-md border border-amber-500 bg-white px-3 text-xs font-semibold text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-950/40">
+          {{ riquadro.pulsante }}
+        </button>
+      </div>
+
+      <SaldiDaIncassareCassetto v-if="riquadro.conCassetto" v-model:open="cassettoAperto" :sottotitolo="sottotitoloDelCassetto"
+                                :gruppo-incassabili="riquadro.gruppoIncassabili" :liberi="righeDelCassetto" :lucchetti="lucchettiDelCassetto"
+                                :rimando="rimandoDelCassetto" @apri-unita="apriDalCassetto" />
 
       <StrutturaLayout>
         <!-- Split layout container -->

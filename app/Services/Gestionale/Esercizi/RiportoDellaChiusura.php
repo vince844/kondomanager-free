@@ -48,6 +48,10 @@ use Illuminate\Support\Facades\DB;
  *   `acconto` della riga, in `totale` e mai in `conguaglio`, così il risultato dell'anno e la versione approvata restano quelli), «Resta un acconto» lo passa
  *   all'ordinaria del nuovo esercizio, dove la prima emissione propone di scalarlo ({@see ScrittureDiChiusura::degliAcconti()}).
  *
+ * - **Le unità della stessa persona compensate** (Coda 1057, decisioni 1383, 1385, 1387): con la scelta dell'amministratore, dopo `doveVanno`, il credito di un'unità
+ *   paga il debito di un'altra della stessa persona, con lo stesso ruolo; con la casella anche fra gestioni. La componente `compensato` entra nel `totale` e mai in
+ *   `conguaglio`, come l'acconto ({@see CompensazioneDelleUnita}).
+ *
  * Ciò che non si può riportare con una cifra sicura resta **fuori**, con il nome e il perché, e le sue rate non si toccano: si porta dopo, con «Riporta il
  * conguaglio» (decisione 1271 (3)). Ciò che deve scegliere l'amministratore e non ha scelto sta in `mancano`: con un elenco non vuoto il clic si ferma.
  */
@@ -141,6 +145,9 @@ final class RiportoDellaChiusura
     /** @var list<array{chiave:string, frase:string, quali:list<mixed>}> le scelte che mancano */
     public array $mancano = [];
 
+    /** Le unità della stessa persona che si possono compensare, e che cosa ha scelto l'amministratore (Coda 1057): la carta «Persone con un credito e un debito». */
+    public ?CompensazioneDelleUnita $compensazione = null;
+
     /** @var array<string,int> */
     public array $totali = ['conguaglio' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'mai_emesse' => 0, 'non_pagate' => 0, 'acconto' => 0, 'riporto' => 0, 'da_decidere_non_pagate' => 0];
 
@@ -164,6 +171,9 @@ final class RiportoDellaChiusura
 
     /** @var array<int, string> persona => nome */
     private array $nomi = [];
+
+    /** @var array<int, string> i nomi delle gestioni che il riporto non legge (le ordinarie del nuovo esercizio) */
+    private array $altreGestioni = [];
 
     /** @var array<int, string> unità => etichetta */
     private array $unita = [];
@@ -197,6 +207,7 @@ final class RiportoDellaChiusura
         $r->leRighe();
         $r->gliAcconti();
         $r->doveVanno();
+        $r->leUnitaCompensate();
         $r->scritteAMano();
         $r->ilRipartoNonDetto();
         $r->iSaldiSenzaUnPiano();
@@ -1177,7 +1188,7 @@ final class RiportoDellaChiusura
                         'conguaglio' => $p['conguaglio'], 'chiesto_dopo' => $p['chiesto_dopo'], 'gia_portate' => $p['gia_portate'], 'mai_emesse' => $p['mai_emesse'], 'non_pagate' => $p['non_pagate'],
                         'di_inquilini' => array_map(fn (int $chi) => ['anagrafica_id' => $chi, 'nome' => $this->nome($chi), 'importo' => $p['di_inquilini'][$chi]], array_keys($p['di_inquilini'])),
                         'quote' => [...array_keys($p['quote_mai_emesse']), ...array_keys($p['quote_non_pagate'])],
-                        'personali' => $personali, 'acconto' => 0, 'totale' => $totale, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null,
+                        'personali' => $personali, 'acconto' => 0, 'compensato' => 0, 'compensato_con' => [], 'totale' => $totale, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null,
                     ];
                 }
             }
@@ -1269,7 +1280,7 @@ final class RiportoDellaChiusura
         }
         $this->righe[] = ['anagrafica_id' => $aid, 'immobile_id' => $iid, 'gestione_id' => $g, 'nome' => $this->nome($aid), 'unita' => $this->etichetta($iid), 'gestione' => $this->nomeGestione($g),
             'conguaglio' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'mai_emesse' => 0, 'non_pagate' => 0, 'di_inquilini' => [], 'quote' => [], 'personali' => [],
-            'acconto' => -$importo, 'totale' => -$importo, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null];
+            'acconto' => -$importo, 'compensato' => 0, 'compensato_con' => [], 'totale' => -$importo, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null];
     }
 
     /**
@@ -1338,13 +1349,32 @@ final class RiportoDellaChiusura
         }
     }
 
+    /**
+     * Le unità della stessa persona compensate (Coda 1057): dopo `doveVanno`, perché serve la gestione di arrivo. `scritteAMano` guarda il totale prima della
+     * compensazione: un box portato a zero, il cui credito paga l'appartamento, chiede lo stesso «Tieni» o «Sostituisci». Una divisione scritta che non torna ferma il clic.
+     */
+    private function leUnitaCompensate(): void
+    {
+        $giorno = $this->approvato->data_fine->format('Y-m-d');
+        $this->compensazione = CompensazioneDelleUnita::calcola($this->righe, $this->scelte,
+            fn (int $aid, int $iid) => $this->eraInquilino($aid, $iid, $giorno),
+            fn (int $g) => $this->nomeGestione($g),
+            fn (int $g) => ($this->gestioni[$g]['tipo'] ?? null) === 'straordinaria' && ($this->gestioni[$g]['regola'] ?? null) === self::FINITA,
+            AggancioDellaGestione::anni($this->nuovo));
+        foreach ($this->compensazione->errori as $e) {
+            $this->manca('compensa', $e['frase'], [$e['anagrafica_id']]);
+        }
+    }
+
     /** Le righe scritte a mano sul nuovo esercizio, nel posto di una riga del riporto (decisione 1262): si chiede riga per riga, senza una scelta già fatta. */
     private function scritteAMano(): void
     {
         $viste = [];
         $senzaScelta = [];
         foreach ($this->righe as $r) {
-            if ($r['totale'] === 0 || $r['gestione_di_arrivo'] === null) {
+            // Il totale prima della compensazione (Coda 1057): un box portato a zero perché il suo credito paga l'appartamento chiede lo stesso che cosa fare del
+            // saldo scritto a mano. Senza la domanda il saldo resterebbe, e il credito si userebbe due volte.
+            if ($r['totale'] - (int) ($r['compensato'] ?? 0) === 0 || $r['gestione_di_arrivo'] === null) {
                 continue;
             }
             foreach (Saldo::query()->postoOccupato((int) $this->nuovo->id, $r['gestione_di_arrivo'], $r['immobile_id'], $r['anagrafica_id'])->orderBy('id')->get() as $s) {
@@ -1437,6 +1467,12 @@ final class RiportoDellaChiusura
             }
             if ($r['acconto'] !== 0) {
                 $pezzi[] = 'acconto versato ' . ApprovazioneDellEsercizio::euroConMeno($r['acconto']);
+            }
+            // Coda 1057: «credito del Box 3 − € 50,00», fra gestioni «credito dell'Ordinaria (Box 3) − € 50,00»; sull'unità che dà, «passato all'Appartamento 2 € 50,00».
+            foreach ($r['compensato_con'] ?? [] as $x) {
+                $pezzi[] = $x['importo'] < 0
+                    ? 'credito ' . ($x['fra'] ? CompensazioneDelleUnita::con('di', $x['gestione'], true) . ' (' . $x['unita'] . ')' : CompensazioneDelleUnita::con('di', $x['unita'])) . ' ' . ApprovazioneDellEsercizio::euroConMeno($x['importo'])
+                    : 'passato ' . ($x['fra'] ? CompensazioneDelleUnita::con('a', $x['gestione'], true) . ' (' . $x['unita'] . ')' : CompensazioneDelleUnita::con('a', $x['unita'])) . ' ' . ApprovazioneDellEsercizio::euroConMeno($x['importo']);
             }
             $dove = $r['gestione_di_arrivo'] !== null && $r['gestione_di_arrivo'] !== $r['gestione_id'] && $r['gestione_id'] !== 0 ? ', ' . $r['gestione'] : '';
             $this->righe[$i]['descrizione'] = mb_substr('Dal ' . $anni . $dove . ': ' . implode(', ', $pezzi), 0, 255);
@@ -1533,7 +1569,7 @@ final class RiportoDellaChiusura
 
     private function nomeGestione(int $g): string
     {
-        return $this->gestioni[$g]['nome'] ?? ($g === 0 ? 'Altre gestioni' : (string) (DB::table('gestioni')->where('id', $g)->value('nome') ?? ''));
+        return $this->gestioni[$g]['nome'] ?? ($g === 0 ? 'Altre gestioni' : ($this->altreGestioni[$g] ??= (string) (DB::table('gestioni')->where('id', $g)->value('nome') ?? '')));
     }
 
     /** @param list<int> $persone */

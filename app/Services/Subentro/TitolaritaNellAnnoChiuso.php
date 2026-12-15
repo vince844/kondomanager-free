@@ -12,26 +12,44 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * La titolarità in un esercizio approvato o bloccato non cambia (decisioni 1113 e 1130): chi era titolare in quell'anno lo resta, perché il suo
- * rendiconto, il conguaglio e lo stato patrimoniale lo dicono già. Un atto datato lì vale nei conti dal primo giorno dell'esercizio in corso, e la data
- * dell'atto resta sul passaggio (`subentri.data_atto`); le correzioni a mano delle righe di titolarità con una data lì si rifiutano, con la strada. Dalla
- * 1.13.0-beta.2 vale anche per la successione, con il giorno del decesso in `data_atto` (decisioni 1143 e 1146, `SuccessioneTardiva`).
+ * rendiconto, il conguaglio e lo stato patrimoniale lo dicono già. Un atto datato lì vale nei conti dal primo giorno del primo esercizio dopo l'atto che
+ * non è approvato né bloccato, e la data dell'atto resta sul passaggio (`subentri.data_atto`); le correzioni a mano delle righe di titolarità con una data
+ * lì si rifiutano, con la strada. Dalla 1.13.0-beta.2 vale anche per la successione, con il giorno del decesso in `data_atto` (decisioni 1143 e 1146,
+ * `SuccessioneTardiva`).
+ *
+ * Un anno terminato non è chiuso (decisione 1407, Coda 1098): il suo rendiconto non è approvato, quindi si ricalcola con chi entra. Con il 2024 approvato,
+ * il 2025 terminato e il 2026 in corso, l'atto del 01/10/2024 vale dal 01/01/2025, non dal 01/01/2026; prima della 1.13.0-beta.4 il 2025 restava tutto a
+ * chi vendeva, mentre la successione lo prendeva nel riquadro come se fosse chiuso.
  */
 final class TitolaritaNellAnnoChiuso
 {
     /**
-     * Il giorno da cui un atto con quella data cambia la titolarità: il giorno stesso, o il primo dell'esercizio in corso se il giorno sta in un
-     * esercizio approvato o bloccato e l'in corso c'è. Senza in corso il giorno resta, e la registrazione lo rifiuta con la frase.
+     * Il giorno da cui un atto con quella data cambia la titolarità: il giorno stesso, o, se il giorno sta in un esercizio approvato o bloccato, il primo
+     * giorno del primo esercizio dopo che non lo è (`primoNonChiusoDopo`: in corso o terminato, decisione 1407). Senza un esercizio così il giorno
+     * resta, e la registrazione lo rifiuta con la frase.
      *
      * @return array{decorrenza: CarbonImmutable, data_atto: ?CarbonImmutable}
      */
     public static function decorrenzaNeiConti(int $condominioId, CarbonImmutable $atto): array
     {
-        $inCorso = Esercizio::apertoPiuRecente($condominioId);
-        if (Esercizio::chiusoAllaData($condominioId, $atto) === null || $inCorso === null || $atto->toDateString() >= $inCorso->data_inizio->toDateString()) {
+        $dopo = Esercizio::chiusoAllaData($condominioId, $atto) !== null ? self::primoNonChiusoDopo($condominioId, $atto) : null;
+        if ($dopo === null) {
             return ['decorrenza' => $atto, 'data_atto' => null];
         }
 
-        return ['decorrenza' => CarbonImmutable::parse($inCorso->data_inizio->toDateString())->startOfDay(), 'data_atto' => $atto];
+        return ['decorrenza' => CarbonImmutable::parse($dopo->data_inizio->toDateString())->startOfDay(), 'data_atto' => $atto];
+    }
+
+    /**
+     * Il primo esercizio che comincia dopo il giorno e riceve ancora registrazioni, in corso o terminato (decisione 1407: un anno terminato non è chiuso,
+     * e si ricalcola con chi entra); null se non c'è. Un esercizio il cui primo giorno sta in uno chiuso (date sovrapposte) non conta: lì la titolarità non
+     * cambia, e la registrazione si rifiuterebbe con un giorno che la richiesta non userebbe mai (scettico della Coda 1098).
+     */
+    public static function primoNonChiusoDopo(int $condominioId, string|\DateTimeInterface $giorno): ?Esercizio
+    {
+        return Esercizio::query()->where('condominio_id', $condominioId)->whereIn('stato', Esercizio::SCRIVIBILI)
+            ->whereDate('data_inizio', '>', self::giorno($giorno))->orderBy('data_inizio')->orderBy('id')->get()
+            ->first(fn (Esercizio $e) => Esercizio::chiusoAllaData($condominioId, $e->data_inizio) === null);
     }
 
     /**
@@ -86,7 +104,8 @@ final class TitolaritaNellAnnoChiuso
 
     /**
      * La frase: «Il 15/06/2026 è nell'«Esercizio 2026», bloccato: la titolarità può cambiare dal 01/01/2027. Per un atto di quella data usa il
-     * passaggio.» Il giorno da cui può cambiare è il primo dell'esercizio in corso, o senza in corso il giorno dopo la fine dell'esercizio chiuso.
+     * passaggio.» Il giorno da cui può cambiare è il primo del primo esercizio dopo, in corso o terminato (decisione 1407), o senza un esercizio così il
+     * giorno dopo la fine dell'esercizio chiuso.
      *
      * Con `$cosa` («quota» o «tipologia», decisione 1137) la correzione cambia solo la quota o la tipologia di una riga che vale anche nell'anno chiuso, e
      * la frase lo dice con le due strade (1.13.0-beta.2: «Per un atto di quella data usa il passaggio» lì si leggeva male): «Questa riga vale
@@ -100,8 +119,8 @@ final class TitolaritaNellAnnoChiuso
      */
     public static function frase(string $giorno, Esercizio $chiuso, ?string $cosa = null): string
     {
-        $inCorso = Esercizio::apertoPiuRecente((int) $chiuso->condominio_id);
-        $dal = $inCorso !== null && $inCorso->data_inizio->gt($chiuso->data_fine) ? $inCorso->data_inizio : $chiuso->data_fine->copy()->addDay();
+        $dopo = self::primoNonChiusoDopo((int) $chiuso->condominio_id, $chiuso->data_fine);
+        $dal = $dopo !== null ? $dopo->data_inizio : $chiuso->data_fine->copy()->addDay();
         if ($cosa === 'quota' || $cosa === 'tipologia') {
             $la = $cosa === 'quota' ? 'la quota' : 'la tipologia';
 
@@ -114,7 +133,7 @@ final class TitolaritaNellAnnoChiuso
             $nel = 'Il ' . CarbonImmutable::parse($giorno)->format('d/m/Y') . ' è ' . AperturaDellEsercizio::nominato((string) $chiuso->nome, 'nel') . ', '
                 . Esercizio::statoInParole($chiuso->stato);
 
-            return $inCorso !== null && $inCorso->data_inizio->gt($chiuso->data_fine)
+            return $dopo !== null
                 ? $nel . ': nei conti il passaggio può valere dal ' . $dal->format('d/m/Y') . '.'
                 : $nel . ', e non c\'è un esercizio in corso da cui il passaggio possa valere nei conti. Apri il nuovo esercizio, poi registra il passaggio: varrà dal suo primo giorno, e la data dell\'atto resterà scritta.';
         }

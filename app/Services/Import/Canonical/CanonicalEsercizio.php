@@ -48,6 +48,30 @@ final readonly class CanonicalEsercizio
         return $this->tipo !== null && str_starts_with(mb_strtolower($this->tipo), 'straordinar');
     }
 
+    /**
+     * Il nome da dire e da dare (Coda 1103): quello scritto nella testata; senza, lo dicono le date. Per lo straordinario è il nome della sua gestione
+     * («Straordinario dal 01/05/2025 al 30/09/2025»), per l'ordinario l'anno o i due anni, come l'etichetta di una testata senza nome. Lo usano
+     * l'importazione (`LivelloEsercizi`), la verifica e l'anteprima: prima le due pagine mostravano un nome vuoto, «».
+     */
+    public function nome(): string
+    {
+        $scritto = trim($this->etichetta);
+
+        if ($scritto !== '') {
+            return $scritto;
+        }
+
+        return $this->eStraordinario()
+            ? sprintf('Straordinario dal %s al %s', $this->dataInizio->format('d/m/Y'), $this->dataFine->format('d/m/Y'))
+            : self::etichettaDalleDate($this->dataInizio, $this->dataFine);
+    }
+
+    /** L'etichetta di un anno senza nome: «2026», o «2024/2025» per un anno a cavallo. */
+    public static function etichettaDalleDate(CarbonImmutable $inizio, CarbonImmutable $fine): string
+    {
+        return $inizio->year === $fine->year ? (string) $inizio->year : $inizio->year.'/'.$fine->year;
+    }
+
     public function isSolare(): bool
     {
         return $this->dataInizio->month === 1

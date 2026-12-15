@@ -291,6 +291,61 @@ test('la guardia arriva come errore di validazione, non come pagina 500', functi
     expect($risposta->getStatusCode())->not->toBe(500);
 });
 
+test('la quota del pagante portata a € 0,00 dopo che la pagina si è aperta: la frase lo dice, non manda a cambiare il pagante (Coda 1088)', function () {
+    $s = scenarioDueComproprietari();
+
+    // Rata 2: Verdi € 100,00, e la quota di Bianchi che il piano ridiviso ha portato a € 0,00. La pagina era aperta da prima, con la riga di Bianchi.
+    $quotaBianchi = RataQuote::create([
+        'rata_id' => $s->rata2->id, 'anagrafica_id' => $s->bianchi->id, 'immobile_id' => $s->immobile->id,
+        'importo' => 0, 'importo_pagato' => 0, 'stato' => 'da_pagare', 'data_scadenza' => '2026-02-28',
+    ]);
+    $dati = [
+        'pagante_id' => $s->bianchi->id, 'cassa_id' => $s->cassa->id, 'gestione_id' => $s->gestione->id, 'data_pagamento' => '2026-03-01',
+        'importo_totale' => 100.00, 'descrizione' => 'Incasso', 'eccedenza' => 0,
+        'dettaglio_pagamenti' => [['rata_id' => $quotaBianchi->id, 'importo' => 100.00]],
+    ];
+    $frase = 'La rata n.2 non chiede più niente a Luca Bianchi: la sua quota adesso è € 0,00, cambiata dopo che hai aperto la pagina. Ricaricala: le rate da '
+        . 'pagare saranno quelle di adesso.';
+
+    expect(fn () => app(StoreIncassoRateAction::class)->execute($dati, $s->condominio, $s->esercizio))
+        ->toThrow(\App\Exceptions\Gestionale\QuotaNonPiuDaPagareException::class, $frase);
+    expect(\App\Models\Gestionale\ScritturaContabile::count())->toBe(0)
+        ->and($quotaBianchi->refresh()->importo_pagato)->toBe(0)
+        ->and($s->debitoVerdi->refresh()->importo_pagato)->toBe(0);
+
+    // Dalla pagina: torna sul modulo con la frase, nella fascia degli errori.
+    $utente = \App\Models\User::factory()->create();
+    $utente->assignRole(\Spatie\Permission\Models\Role::firstOrCreate(['name' => 'amministratore', 'guard_name' => 'web']));
+    $this->actingAs($utente)->post("/admin/gestionale/{$s->condominio->id}/movimenti-rate", $dati)->assertSessionHasErrors(['dettaglio_pagamenti' => $frase]);
+});
+
+test('scettico della Coda 1088: la riga che porta l\'id della quota a credito del pagante, con un suo debito sulla rata, si incassa come prima', function () {
+    $s = scenarioDueComproprietari();
+
+    // Rata 2: la quota a credito di Bianchi (− € 30,00) viene prima, e la riga ne porta l'id; Bianchi ha anche € 50,00 da pagare sulla stessa rata.
+    $credito = RataQuote::create([
+        'rata_id' => $s->rata2->id, 'anagrafica_id' => $s->bianchi->id, 'immobile_id' => $s->immobile->id,
+        'importo' => -3000, 'importo_pagato' => 0, 'stato' => 'da_pagare', 'data_scadenza' => '2026-02-28',
+    ]);
+    $debito = RataQuote::create([
+        'rata_id' => $s->rata2->id, 'anagrafica_id' => $s->bianchi->id, 'immobile_id' => $s->immobile->id,
+        'importo' => 5000, 'importo_pagato' => 0, 'stato' => 'da_pagare', 'data_scadenza' => '2026-02-28',
+    ]);
+    $errore = null;
+    try {
+        app(StoreIncassoRateAction::class)->execute([
+            'pagante_id' => $s->bianchi->id, 'cassa_id' => $s->cassa->id, 'gestione_id' => $s->gestione->id, 'data_pagamento' => '2026-03-01',
+            'importo_totale' => 50.00, 'descrizione' => 'Incasso', 'eccedenza' => 0,
+            'dettaglio_pagamenti' => [['rata_id' => $credito->id, 'importo' => 50.00]],
+        ], $s->condominio, $s->esercizio);
+    } catch (\Throwable $e) {
+        $errore = $e;
+    }
+
+    expect($errore)->toBeNull()
+        ->and($debito->refresh()->importo_pagato)->toBe(5000);
+});
+
 test('il pagante può saldare il PROPRIO debito sulla stessa unità', function () {
     $s = scenarioDueComproprietari();
 

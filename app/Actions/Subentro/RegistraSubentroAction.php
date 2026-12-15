@@ -101,6 +101,15 @@ final class RegistraSubentroAction
             // lotto (il «prima e dopo» resta in `subentri.registro`).
             $esito = RegistroModifiche::durante(GestiDelRegistro::passaggioRegistrato($condominio, $immobile), function () use ($condominio, $immobile, $dati, $utente, $prova, &$path, &$avvisi) {
                 $decorrenza = $dati['decorrenza'];
+                // Lente «decide l'amministratore» della chiusura della 1.13.0-beta.4, R2: il giorno da cui il passaggio vale nei conti si ricalcola qui dallo
+                // stato degli esercizi. Se non è quello che il pannello ha mostrato (un esercizio approvato, bloccato o riaperto nel frattempo), niente si
+                // scrive e il modulo ricalcola il pannello.
+                $vista = $dati['decorrenza_vista'] ?? null;
+                if (! $prova && $vista !== null && $vista !== $decorrenza->toDateString()) {
+                    throw ValidationException::withMessages(['decorrenza_vista' => sprintf(
+                        'Nel frattempo è cambiato lo stato di un esercizio: nei conti il passaggio ora vale dal %s, non dal %s che il pannello mostrava. Il pannello è stato ricalcolato: ricontrollalo e conferma di nuovo.',
+                        $decorrenza->format('d/m/Y'), CarbonImmutable::parse($vista)->format('d/m/Y'))]);
+                }
                 $giornoPrima = $decorrenza->subDay();
                 $tipo = (string) $dati['tipo'];
                 $sottotipo = $dati['sottotipo'] ?? null;
@@ -228,7 +237,7 @@ final class RegistraSubentroAction
                     'tipologia'              => (string) $dati['tipologia'],
                     'tipo_passaggio'         => $tipo,
                     'decorrenza'             => $decorrenza->toDateString(),
-                    // Decisione 1113: l'atto di un anno approvato o bloccato vale dal primo giorno dell'in corso; la sua data resta qui.
+                    // Decisione 1113: l'atto di un anno approvato o bloccato vale dal primo giorno del primo esercizio dopo che non lo è (1407); la sua data resta qui.
                     'data_atto'              => isset($dati['data_atto']) ? $dati['data_atto']->toDateString() : null,
                     'data_fine_locazione'    => $dati['data_fine_locazione']?->toDateString(),
                     'regime_contratto'       => $dati['regime_contratto'] ?? null,
@@ -513,7 +522,7 @@ final class RegistraSubentroAction
     private function applicaRighe(Immobile $unita, string $tipo, ?string $sottotipo, ?TitolaritaImmobile $uscente, ?Anagrafica $entrante, float $quotaEntrante, string $tipologiaEntrante, CarbonImmutable $decorrenza, CarbonImmutable $giornoPrima, string $fonteQuota, ?array $nudiCheTornano = null, bool $nudiPerQuota = false): array
     {
         // Decisione 1130 (righe :630, :793, :859 della tabella): ogni riga che si chiude, si apre o si riscrive cambia la titolarità dalla decorrenza.
-        // La richiesta la sposta già al primo giorno dell'in corso (1113), dalla 1.13.0-beta.2 anche nella successione (1143, il decesso in `data_atto`);
+        // La richiesta la sposta già al primo giorno del primo esercizio non chiuso dopo l'atto (1113, 1407), dalla 1.13.0-beta.2 anche nella successione (1143, il decesso in `data_atto`);
         // qui la rete per chi chiama senza la richiesta, o senza un esercizio in corso.
         TitolaritaNellAnnoChiuso::controlla((int) $unita->condominio_id, 'decorrenza', $decorrenza, $decorrenza);
 

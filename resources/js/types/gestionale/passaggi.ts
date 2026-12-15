@@ -181,7 +181,7 @@ export interface AnteprimaPassaggioDati {
     uscente_fino_al: string | null;
     entrante_dal: string;
     frase: string;
-    /** Decisione 1113: la data dell'atto quando è in un esercizio approvato o bloccato e nei conti il passaggio vale dal primo giorno dell'in corso. */
+    /** Decisione 1113: la data dell'atto quando è in un esercizio approvato o bloccato e nei conti il passaggio vale dal primo giorno del primo esercizio dopo che non lo è (1407). */
     data_atto?: string | null;
     frase_atto?: string | null;
     /** 1.13.0-beta.2: lo stato dell'esercizio dell'atto (`approvato`, `bloccato`, un `chiuso` rimasto), per il badge accanto alla frase. */
@@ -607,7 +607,8 @@ export interface GiorniDellAnnoChiuso {
   spese: number;
   spese_formattate: string;
   atto: string;
-  esercizi: { id: number; nome: string; stato: string; giorni: number; totale_giorni: number; spese: number; importo: number }[];
+  /** `totale_giorni`: i giorni di chi vende in quell'anno, null se diversi per unità; `giorni_dell_anno` quelli dell'anno intero (Coda 1100). */
+  esercizi: { id: number; nome: string; stato: string; giorni: number; totale_giorni: number | null; giorni_dell_anno?: number; spese: number; importo: number }[];
   esercizio_in_corso: string | null;
   frase: string;
   etichetta_restano: string;
@@ -673,6 +674,8 @@ export interface SpeseDopoIlDecesso {
   etichetta_restano: string;
   frase_restano: string;
   etichetta_agli_eredi: string;
+  /** Falso senza un esercizio in corso (decisione 1407: un terminato dopo il decesso e nessun aperto): la scelta è spenta, e la frase dice di aprirlo. */
+  agli_eredi_possibile?: boolean;
   frase_agli_eredi: string;
   frase_cosa_cambia: string;
 }

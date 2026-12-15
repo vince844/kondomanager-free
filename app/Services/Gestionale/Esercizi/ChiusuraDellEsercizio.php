@@ -160,8 +160,7 @@ final class ChiusuraDellEsercizio
         }
         $versione = VersioniDelRendiconto::perLaChiusura($esercizio);
         if ($versione === null) {
-            throw new ChiusuraRifiutataException('senza_versione', 'Il rendiconto ' . AperturaDellEsercizio::detto($esercizio, 'del')
-                . ' non ha una versione approvata dall\'assemblea: fermane una e registra l\'approvazione.');
+            throw self::senzaVersione($esercizio);
         }
         $fondi = $conIFondi ? app(RiallineaFondiService::class)->rileva($condominio) : collect();
         if ($fondi->isNotEmpty()) {
@@ -170,6 +169,28 @@ final class ChiusuraDellEsercizio
         }
 
         return [$nuovo, $versione];
+    }
+
+    /**
+     * Il rifiuto senza una versione approvata, con la causa vera (Coda 1091): nessuna versione fermata, una fermata con l'approvazione non registrata, o
+     * l'approvazione annullata. Lo stato è quello che la pagina degli esercizi legge (`VersioniDelRendiconto::statiInTesta`); ognuna dice il gesto e dove.
+     */
+    public static function senzaVersione(Esercizio $esercizio): ChiusuraRifiutataException
+    {
+        $del = AperturaDellEsercizio::detto($esercizio, 'del');
+        $stato = VersioniDelRendiconto::statiInTesta([(int) $esercizio->id])[(int) $esercizio->id] ?? ['stato' => 'bozza', 'versione_id' => null];
+        $versione = $stato['versione_id'] !== null ? RendicontoVersione::find($stato['versione_id']) : null;
+        $annullataIl = $versione?->annullata_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y');
+
+        return new ChiusuraRifiutataException('senza_versione', match (true) {
+            $stato['stato'] === RendicontoVersione::PRESENTATA && $versione !== null => sprintf('La versione %d del rendiconto %s è fermata dal %s, ma la sua approvazione '
+                . 'non è registrata. Registrala nella Sintesi del rendiconto, con «Registra l\'approvazione» sulla versione %d.', $versione->numero, $del,
+                VersioniDelRendiconto::emessaIl($versione)->format('d/m/Y'), $versione->numero),
+            $stato['stato'] === RendicontoVersione::ANNULLATA => sprintf('L\'approvazione del rendiconto %s è stata annullata%s. Ferma una versione nuova nella Sintesi '
+                . 'del rendiconto, con «Ferma per l\'assemblea», e registra la sua approvazione.', $del, $annullataIl !== null ? ' il ' . $annullataIl : ''),
+            default => sprintf('Il rendiconto %s non è ancora fermato per l\'assemblea. Fermalo nella Sintesi del rendiconto con «Ferma per l\'assemblea»; dopo '
+                . 'l\'assemblea, registra l\'approvazione con «Registra l\'approvazione».', $del),
+        });
     }
 
     // --- «Riporta il conguaglio» e «Registra l'approvazione del riparto» --------------------------------------------------------------------
@@ -185,7 +206,7 @@ final class ChiusuraDellEsercizio
         return self::sottoIlLucchetto($condominio, $esercizio, function (Esercizio $esercizio) use ($condominio, $dati) {
             $versione = RendicontoVersione::where('esercizio_id', $esercizio->id)->where('stato', RendicontoVersione::APPROVATA)->orderByDesc('numero')->first();
             if ($versione === null) {
-                throw new ChiusuraRifiutataException('senza_versione', 'Il rendiconto ' . AperturaDellEsercizio::detto($esercizio, 'del') . ' non ha una versione approvata dall\'assemblea.');
+                throw self::senzaVersione($esercizio);
             }
             if ($versione->riparto_approvato) {
                 throw new ChiusuraRifiutataException('riparto_approvato', 'Il riparto della versione ' . $versione->numero . ' è già approvato.');
@@ -391,7 +412,7 @@ final class ChiusuraDellEsercizio
                 . ', le rate portate ' . MoneyHelper::format($portati) . ' e gli acconti ' . MoneyHelper::format($acconti) . '. È un errore del programma, non dei tuoi dati: non è cambiato niente.');
         }
 
-        ScrittureDiChiusura::delRiporto($chiusura, $nuovo, $righe, $riporto->quote, $riporto->acconti);
+        ScrittureDiChiusura::delRiporto($chiusura, $nuovo, $righe, $riporto->quote, $riporto->acconti, $riporto->compensazione?->movimenti ?? []);
 
         // Le righe riportate in un secondo momento si aggiungono alle prime; fuori resta ciò che manca ancora adesso.
         $chiusura->fill([
@@ -588,8 +609,12 @@ final class ChiusuraDellEsercizio
         }
         $dopo = self::altri($esercizio)->first(fn (Esercizio $e) => $e->data_inizio->gt($esercizio->data_inizio) && $e->chiusoAllaScrittura());
         if ($dopo !== null) {
-            throw new ChiusuraRifiutataException('anno_dopo', ucfirst(AperturaDellEsercizio::detto($dopo, 'il')) . ' è già ' . $dopo->stato . ': il suo rendiconto parte da questo riporto. Annulla prima l\'approvazione '
-                . AperturaDellEsercizio::detto($dopo, 'del') . '.', [(int) $dopo->id]);
+            // Con l'anno dopo bloccato, la sua approvazione non si annulla più: la frase non lo chiede, dice la strada che resta (Coda 1096).
+            $prima = $dopo->stato === Esercizio::BLOCCATO
+                ? ', e la sua approvazione non si annulla più. Una correzione si registra nell\'esercizio in corso.'
+                : '. Annulla prima l\'approvazione ' . AperturaDellEsercizio::detto($dopo, 'del') . '.';
+            throw new ChiusuraRifiutataException('anno_dopo', ucfirst(AperturaDellEsercizio::detto($dopo, 'il')) . ' è già ' . $dopo->stato . ': il suo rendiconto parte da questo riporto'
+                . $prima, [(int) $dopo->id]);
         }
         $saldi = Saldo::query()->where('chiusura_id', $chiusura->id)->with(['pianoRate', 'anagrafica'])->orderBy('id')->get();
         $presi = $saldi->filter(fn (Saldo $s) => $s->piano_rate_id !== null || $s->is_applicato);
@@ -922,7 +947,12 @@ final class ChiusuraDellEsercizio
         $righe = array_filter($riporto->righe, fn (array $r) => $r['totale'] !== 0);
         $n = count(array_unique(array_column($righe, 'anagrafica_id')));
 
+        // Coda 1057: «; compensate le unità di 2 persone, 1 fra gestioni».
+        $compensate = CompensazioneDelleUnita::quante($riporto->righe);
+
         return 'conguaglio ' . MoneyHelper::format($riporto->totali['riporto']) . ' riportato ' . AperturaDellEsercizio::detto($nuovo, 'nel') . ' per ' . $n . ($n === 1 ? ' persona' : ' persone')
+            . ($compensate['persone'] === 0 ? '' : '; compensate le unità di ' . ($compensate['persone'] === 1 ? '1 persona' : $compensate['persone'] . ' persone')
+                . ($compensate['fra'] === 0 ? '' : ', ' . $compensate['fra'] . ' fra gestioni'))
             . ($riporto->fuori === [] ? '' : '; fuori dal riporto: ' . self::nomi($riporto->fuori));
     }
 

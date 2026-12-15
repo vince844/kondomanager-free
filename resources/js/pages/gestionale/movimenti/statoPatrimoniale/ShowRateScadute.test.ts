@@ -82,8 +82,15 @@ describe('il collegamento alle rate scadute', () => {
 
 describe('un esercizio con la chiusura registrata', () => {
     test('la pagina dice quanto erano i crediti nel rendiconto votato; senza la chiusura, niente', () => {
-        const riga = monta({ prima_della_chiusura: { crediti_condomini: 20000 } }).get('[data-test="con-la-chiusura"]').text().replace(/\s+/g, ' ');
-        expect(riga).toBe('La situazione comprende la chiusura dell\'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. Nel rendiconto votato i crediti verso i condòmini erano € 200,00.');
+        const riga = monta({ prima_della_chiusura: { crediti_condomini: 20000, versione: 2 } }).get('[data-test="con-la-chiusura"]').text().replace(/\s+/g, ' ');
+        expect(riga).toBe('La situazione comprende la chiusura dell\'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. Nel rendiconto votato, versione 2, i crediti verso i condòmini erano € 200,00.');
+        // Una versione fermata prima della fine dell'esercizio: la riga dice il giorno della sua situazione (scettico della Coda 1105).
+        const prima = monta({ prima_della_chiusura: { crediti_condomini: 20000, versione: 2, al: '2026-12-15' } }).get('[data-test="con-la-chiusura"]').text().replace(/\s+/g, ' ');
+        expect(prima).toContain('Nel rendiconto votato, versione 2, i crediti verso i condòmini al 15/12/2026 erano € 200,00.');
+        // Coda 1105: senza la cifra nella versione, la pagina non dice «votato».
+        const senza = monta({ prima_della_chiusura: { crediti_condomini: 20000, versione: null } }).get('[data-test="con-la-chiusura"]').text().replace(/\s+/g, ' ');
+        expect(senza).toContain('Senza la chiusura i crediti verso i condòmini sarebbero € 200,00.');
+        expect(senza).not.toContain('votato');
         expect(monta({ prima_della_chiusura: null }).find('[data-test="con-la-chiusura"]').exists()).toBe(false);
     });
 });

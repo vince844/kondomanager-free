@@ -86,10 +86,12 @@ final class ScrittureDiChiusura
      * @param  list<array<string,mixed>>  $righe  le righe del riporto ({@see RiportoDellaChiusura::$righe})
      * @param  array<int, array{riportato:int, emessa:bool, rata_id:int, anagrafica_id:int}>  $quote  le quote che il riporto porta, già segnate
      * @param  list<array<string,mixed>>  $acconti  gli acconti rimasti con la scelta fatta ({@see RiportoDellaChiusura::$acconti})
+     * @param  list<array{anagrafica_id:int, nome:string, da:int, a:int, importo:int, fra:bool}>  $compensate  le unità della stessa persona compensate (Coda 1057),
+     *                                                                                                          con gli indici di `$righe`
      *
      * @throws ChiusuraRifiutataException
      */
-    public static function delRiporto(ChiusuraEsercizio $chiusura, Esercizio $nuovo, array $righe, array $quote, array $acconti = []): void
+    public static function delRiporto(ChiusuraEsercizio $chiusura, Esercizio $nuovo, array $righe, array $quote, array $acconti = [], array $compensate = []): void
     {
         $esercizio = $chiusura->esercizio;
         $conti = self::conti((int) $chiusura->condominio_id);
@@ -132,12 +134,15 @@ final class ScrittureDiChiusura
                     $dopo[] = [self::CREDITI, -(int) $i['importo'], ['anagrafica_id' => (int) $i['anagrafica_id'], 'immobile_id' => $chi['immobile_id']], 'Rata passata a ' . $r['nome']];
                 }
                 // L'acconto che entra nel saldo non è un conguaglio: lo sposta qui sotto, a parte, e non cambia ciò che il conguaglio e le rate portate compensano.
+                // Nemmeno ciò che l'unità dà o prende da un'altra della stessa persona (Coda 1057): ha le sue scritture, e qui si conta il totale senza. Con il totale e
+                // basta il box a zero (conguaglio − € 50,00, passato all'appartamento) sembrerebbe un credito che si compensa con le sue rate.
                 $acconto = (int) ($r['acconto'] ?? 0);
-                $sposta = max(0, -((int) $r['totale'] - $acconto)) - max(0, -$importo);
+                $senza = (int) $r['totale'] - (int) ($r['compensato'] ?? 0);
+                $sposta = max(0, -($senza - $acconto)) - max(0, -$importo);
                 $dopo[] = [self::CREDITI, $sposta, $chi, $sposta < 0 ? 'Il conguaglio a credito di ' . $r['nome'] . ' si compensa con le sue rate' : 'Il credito di ' . $r['nome'] . ' va con il conguaglio'];
                 $dopo[] = [self::RIPORTI, -$sposta, $chi, $sposta < 0 ? 'Il conguaglio a credito di ' . $r['nome'] . ' si compensa con le sue rate' : 'Il credito di ' . $r['nome'] . ' va con il conguaglio'];
                 // Un debito che l'acconto in saldo compensa (il saldo è uno solo, con il segno): la parte di credito dell'acconto pareggia il debito, senza passare dai riporti due volte.
-                $compensa = max(0, (int) $r['totale']) - max(0, (int) $r['totale'] - $acconto);
+                $compensa = max(0, $senza) - max(0, $senza - $acconto);
                 $dopo[] = [self::CREDITI, $compensa, $chi, 'L\'acconto di ' . $r['nome'] . ' compensa ciò che deve nel saldo'];
                 $dopo[] = [self::RIPORTI, -$compensa, $chi, 'L\'acconto di ' . $r['nome'] . ' compensa ciò che deve nel saldo'];
             }
@@ -150,6 +155,7 @@ final class ScrittureDiChiusura
             self::somma($scritto, [...$approvato, ...$dopo]);
         }
         self::degliAcconti($chiusura, $nuovo, $nelNuovo, $acconti, $conti, $scritto);
+        self::delleUnitaCompensate($chiusura, $nuovo, $nelNuovo, $righe, $compensate, $conti, $scritto);
         self::controlla($chiusura, $righe, $quote, $scritto);
 
         // Una rata mai emessa che aveva dentro il conguaglio di un esercizio prima: il suo debito è già in quella chiusura, e questa lo ha appena scritto con la rata.
@@ -191,6 +197,86 @@ final class ScrittureDiChiusura
                 self::somma($scritto, $entrata);
             }
         }
+    }
+
+    /**
+     * Le unità della stessa persona compensate (Coda 1057), nel nuovo esercizio.
+     *
+     * Ogni gamba va nella gestione d'origine della sua riga, come le scritture del riporto: lì sta il credito verso il condomino, e lì lo chiude la rata che
+     * chiede il saldo ({@see conguagliNellaRata()}). Con una straordinaria portata sull'ordinaria la gestione di arrivo è un'altra, e una gamba scritta lì
+     * lascerebbe aperti i crediti di tutte e due le gestioni.
+     *
+     * - **Nella stessa gestione di arrivo:** una scrittura per gestione d'origine, «unità della stessa persona compensate»: DARE «Riporti da esercizi precedenti»
+     *   sull'unità che dà, AVERE «Crediti verso condomini» su quella che prende, con la persona. Se le due righe vengono da due gestioni, ognuna ha la sua scrittura,
+     *   legate dalla persona senza unità come qui sotto.
+     * - **Fra gestioni (1385):** due scritture, una per gestione, sul modello degli acconti: in quella che dà, DARE «Riporti» sull'unità, AVERE «Riporti» sulla persona
+     *   senza unità; in quella che prende, DARE «Riporti» sulla persona senza unità, AVERE «Crediti» sull'unità. La riga della persona senza unità, sommata, fa zero.
+     *   Nessun giroconto: la liquidità è una sola, del condominio.
+     *
+     * @param  list<array<string,mixed>>  $righe
+     * @param  list<array{anagrafica_id:int, nome:string, da:int, a:int, importo:int, fra:bool}>  $compensate
+     * @param  array<string,array<string,int>>  $scritto
+     */
+    private static function delleUnitaCompensate(ChiusuraEsercizio $chiusura, Esercizio $nuovo, string $giorno, array $righe, array $compensate, array $conti, array &$scritto): void
+    {
+        $chiusa = 'Chiusura ' . self::del($chiusura->esercizio);
+        $stesse = [];
+        $passate = [];
+        $arrivate = [];
+        foreach ($compensate as $m) {
+            $da = $righe[$m['da']];
+            $a = $righe[$m['a']];
+            $persona = (int) $m['anagrafica_id'];
+            // Le gestioni d'origine, dove si scrive; i nomi di arrivo, che dicono dove va il credito.
+            $gDa = (int) $da['gestione_id'];
+            $gA = (int) $a['gestione_id'];
+            $nomeA = self::nomeDellArrivo($righe, $m['a'], $m['da']);
+            $nomeDa = self::nomeDellArrivo($righe, $m['da'], $m['a']);
+            $x = (int) $m['importo'];
+            $unitaDa = (string) $da['unita'];
+            $unitaA = (string) $a['unita'];
+            if (! $m['fra']) {
+                $nota = 'Il credito di ' . $m['nome'] . ' ' . CompensazioneDelleUnita::con('su', $unitaDa) . ' paga ' . CompensazioneDelleUnita::con('', $unitaA);
+                $stesse[$gDa]['nome'] = (string) $da['gestione'];
+                $stesse[$gDa]['righe'][] = [self::RIPORTI, $x, ['anagrafica_id' => $persona, 'immobile_id' => (int) $da['immobile_id']], $nota];
+                if ($gDa !== $gA) {
+                    $stesse[$gDa]['righe'][] = [self::RIPORTI, -$x, ['anagrafica_id' => $persona, 'immobile_id' => null], $nota];
+                    $stesse[$gA]['nome'] = (string) $a['gestione'];
+                    $stesse[$gA]['righe'][] = [self::RIPORTI, $x, ['anagrafica_id' => $persona, 'immobile_id' => null], $nota];
+                }
+                $stesse[$gA]['righe'][] = [self::CREDITI, -$x, ['anagrafica_id' => $persona, 'immobile_id' => (int) $a['immobile_id']], $nota];
+
+                continue;
+            }
+            $notaDa = 'Il credito di ' . $m['nome'] . ' passa ' . CompensazioneDelleUnita::con('a', $nomeA, true) . ', scelto dall\'amministratore';
+            $notaA = 'Il credito di ' . $m['nome'] . ' ' . CompensazioneDelleUnita::con('da', $nomeDa, true) . ' paga ' . CompensazioneDelleUnita::con('', $unitaA) . ', scelto dall\'amministratore';
+            $passate[$gDa . '|' . $gA] ??= ['gestione' => $gDa, 'causale' => $chiusa . ', credito passato ' . CompensazioneDelleUnita::con('a', $nomeA, true) . ' — ' . $da['gestione'], 'righe' => []];
+            $passate[$gDa . '|' . $gA]['righe'][] = [self::RIPORTI, $x, ['anagrafica_id' => $persona, 'immobile_id' => (int) $da['immobile_id']], $notaDa];
+            $passate[$gDa . '|' . $gA]['righe'][] = [self::RIPORTI, -$x, ['anagrafica_id' => $persona, 'immobile_id' => null], $notaDa];
+            $arrivate[$gDa . '|' . $gA] ??= ['gestione' => $gA, 'causale' => $chiusa . ', credito ' . CompensazioneDelleUnita::con('da', $nomeDa, true) . ' — ' . $a['gestione'], 'righe' => []];
+            $arrivate[$gDa . '|' . $gA]['righe'][] = [self::RIPORTI, $x, ['anagrafica_id' => $persona, 'immobile_id' => null], $notaA];
+            $arrivate[$gDa . '|' . $gA]['righe'][] = [self::CREDITI, -$x, ['anagrafica_id' => $persona, 'immobile_id' => (int) $a['immobile_id']], $notaA];
+        }
+        foreach ($stesse as $g => $s) {
+            self::scrivi($chiusura, $nuovo, $giorno, $g ?: null, $chiusa . ', unità della stessa persona compensate — ' . $s['nome'], $s['righe'], $conti);
+            self::somma($scritto, $s['righe']);
+        }
+        foreach ([...array_values($passate), ...array_values($arrivate)] as $s) {
+            self::scrivi($chiusura, $nuovo, $giorno, $s['gestione'] ?: null, $s['causale'], $s['righe'], $conti);
+            self::somma($scritto, $s['righe']);
+        }
+    }
+
+    /** Il nome della gestione di arrivo di una riga, come lo ha scritto la compensazione nella riga che le sta di fronte. */
+    private static function nomeDellArrivo(array $righe, int $quale, int $diFronte): string
+    {
+        foreach ((array) ($righe[$diFronte]['compensato_con'] ?? []) as $x) {
+            if ((int) $x['immobile_id'] === (int) $righe[$quale]['immobile_id']) {
+                return (string) $x['gestione'];
+            }
+        }
+
+        return (string) (DB::table('gestioni')->where('id', (int) $righe[$quale]['gestione_di_arrivo'])->value('nome') ?? '');
     }
 
     /** @param list<array{0:string, 1:int, 2:array<string,?int>, 3:string}> $righe */
@@ -566,7 +652,7 @@ final class ScrittureDiChiusura
                 ->where('st.tipo_movimento', TipoMovimentoContabile::RETTIFICA->value)->whereNull('st.deleted_at'))->orderBy('id')->get();
         foreach ($scritture as $s) {
             $storno = ScritturaContabile::create(['condominio_id' => $s->condominio_id, 'esercizio_id' => $s->esercizio_id, 'gestione_id' => $s->gestione_id,
-                'data_registrazione' => DateHelper::oggiUtente(), 'data_competenza' => $s->data_competenza->format('Y-m-d'), 'causale' => 'Storno ' . $s->numero_protocollo . ' — ' . $s->causale,
+                'data_registrazione' => DateHelper::oggiUtente(), 'data_competenza' => $s->data_competenza->format('Y-m-d'), 'causale' => mb_substr('Storno ' . $s->numero_protocollo . ' — ' . $s->causale, 0, 255),
                 'tipo_movimento' => TipoMovimentoContabile::RETTIFICA->value, 'stato' => 'registrata', 'scrittura_padre_id' => $s->id, 'chiusura_id' => $chiusura->id]);
             self::righe($storno, $s->righe->map(fn (RigaScrittura $r) => ['conto_contabile_id' => $r->conto_contabile_id, 'anagrafica_id' => $r->anagrafica_id,
                 'immobile_id' => $r->immobile_id, 'riferimento_type' => $r->riferimento_type, 'riferimento_id' => $r->riferimento_id,

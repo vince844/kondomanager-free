@@ -48,6 +48,30 @@ final class PropostaInteressi
 
     public function __construct(private readonly AddebitiIndividuali $addebiti) {}
 
+    /** @var array<string, array{registrati:int, darebbero:int, al:string}> le cifre dell'ultimo riallineo, per chiave (Coda 1092) */
+    private array $cifreDelRiallineo = [];
+
+    /**
+     * Gli interessi di mora già addebitati alla persona (la somma delle righe registrate) e quanto darebbero con il giornale di oggi, dal primo all'ultimo giorno
+     * di ogni registrazione: la cifra del riallineo. Lo chiede «Rimetti in ordine» (Coda 1092, decisione 1380 (4)) prima e dopo aver provato a rimettere in
+     * ordine i versamenti, in una transazione che si annulla: la finestra dice «gli interessi già addebitati, € 2,07, con l'ordine giusto sarebbero € 0,74».
+     * Null se la persona non ha interessi registrati.
+     *
+     * @return array{al: string, registrati: int, darebbero: int}|null
+     */
+    public function cifreRegistrate(Condominio $condominio, int $persona): ?array
+    {
+        $this->cifreDelRiallineo = [];
+        $this->proponi($condominio, \App\Helpers\DateHelper::oggiUtente(), [$persona]);
+        $suoi = array_filter($this->cifreDelRiallineo, fn ($k) => str_starts_with((string) $k, $persona . '|'), ARRAY_FILTER_USE_KEY);
+        if ($suoi === []) {
+            return null;
+        }
+
+        return ['al' => (string) max(array_column($suoi, 'al')), 'registrati' => (int) array_sum(array_column($suoi, 'registrati')),
+            'darebbero' => (int) array_sum(array_column($suoi, 'darebbero'))];
+    }
+
     /**
      * La lettura del debito ereditato di questa proposta: una per chiamata (P1 della lente P della beta.12), o quella di chi chiama nella stessa pagina
      * («Rate scadute», {@see \App\Services\Gestionale\Debiti\ElencoRateScadute::debitoEreditato()}). Mai tenuta fra due chiamate: la registrazione rifà la
@@ -511,16 +535,31 @@ final class PropostaInteressi
     private function leggiGiornale(int $condominioId, string $alla, array $persone): array
     {
         $dopo = CarbonImmutable::parse($alla, 'UTC')->addDay()->format('Y-m-d');
+        // Coda 1092, decisione 1382 (2), scelta delegata: un incasso si legge alla data del versamento, non alla competenza della scrittura. Le due sono diverse
+        // quando il versamento ha una data in un esercizio approvato o bloccato: la registrazione va nell'esercizio in corso dal suo primo giorno, e gli interessi
+        // contavano i giorni fra il versamento e quel giorno (il versamento del 28/12/2026 letto al 01/01/2027: quattro giorni in più). La rettifica del suo
+        // storno che ha la sua stessa competenza (una registrazione sbagliata) si legge nello stesso giorno, e i due si annullano come prima.
+        $incasso = \App\Enums\TipoMovimentoContabile::INCASSO_RATA->value;
+        $rettifica = \App\Enums\TipoMovimentoContabile::RETTIFICA->value;
+        $versamenti = DB::table('quota_scrittura as qs')->join('scritture_contabili as sv', 'sv.id', '=', 'qs.scrittura_contabile_id')
+            ->where('sv.condominio_id', $condominioId)->where('sv.tipo_movimento', $incasso)->where('qs.importo_pagato', '>', 0)
+            ->groupBy('qs.scrittura_contabile_id')->select('qs.scrittura_contabile_id')->selectRaw('DATE(MIN(qs.data_pagamento)) as giorno');
+        $giorno = "CASE WHEN sc.tipo_movimento = '{$incasso}' AND vq.giorno IS NOT NULL THEN vq.giorno"
+            . " WHEN sc.tipo_movimento = '{$rettifica}' AND sp.tipo_movimento = '{$incasso}' AND vp.giorno IS NOT NULL AND DATE(sc.data_competenza) = DATE(sp.data_competenza) THEN vp.giorno"
+            . ' ELSE sc.data_competenza END';
         $righe = DB::table('righe_scritture as rs')
             ->join('scritture_contabili as sc', 'sc.id', '=', 'rs.scrittura_id')
+            ->leftJoinSub($versamenti, 'vq', 'vq.scrittura_contabile_id', '=', 'sc.id')
+            ->leftJoin('scritture_contabili as sp', 'sp.id', '=', 'sc.scrittura_padre_id')
+            ->leftJoinSub($versamenti, 'vp', 'vp.scrittura_contabile_id', '=', 'sc.scrittura_padre_id')
             ->join('conti_contabili as cc', 'cc.id', '=', 'rs.conto_contabile_id')
-            ->whereNull('sc.deleted_at')->where('sc.condominio_id', $condominioId)->where('sc.data_competenza', '<', $dopo)
+            ->whereNull('sc.deleted_at')->where('sc.condominio_id', $condominioId)->whereRaw("({$giorno}) < ?", [$dopo])
             ->whereIn('cc.ruolo', ['crediti_condomini', 'anticipi_condomini'])->whereIn('rs.anagrafica_id', $persone ?: [0])
             // Le scritture di chiusura non portano interessi: il conguaglio è nel saldo del nuovo esercizio, e matura con la sua rata. Il conto degli anticipi è un acconto
             // della persona anche quando lo porta una chiusura (Coda 1078).
             ->where(fn ($q) => $q->whereNull('sc.chiusura_id')->orWhere('cc.ruolo', 'anticipi_condomini'))
-            ->groupBy('rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.data_competenza', 'sc.tipo_movimento')
-            ->select(['rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.data_competenza', 'sc.tipo_movimento'])
+            ->groupBy('rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.tipo_movimento')->groupByRaw($giorno)
+            ->select(['rs.anagrafica_id', 'rs.rata_id', 'rs.immobile_id', 'cc.ruolo', 'sc.tipo_movimento'])->selectRaw("{$giorno} as data_competenza")
             ->selectRaw("SUM(CASE WHEN rs.tipo_riga = 'dare' THEN rs.importo ELSE -rs.importo END) as netto")
             ->get();
 
@@ -971,7 +1010,7 @@ final class PropostaInteressi
         foreach ($successioni as $s) {
             $padre = $s->subentro_padre_id === null ? $s : ($padri[(int) $s->subentro_padre_id] ?? $s);
             // Il giorno del decesso: nella successione registrata dopo l'approvazione dell'anno della morte è la data dell'atto, e la decorrenza è il primo
-            // giorno dell'in corso (decisione 1143).
+            // giorno del primo esercizio non chiuso dopo (decisioni 1143 e 1407).
             $decesso = $s->dataDellAtto()->format('Y-m-d');
             $ultimo = CarbonImmutable::parse($decesso, 'UTC')->subDay()->format('Y-m-d');
             $agliEredi = $padre->arretratoAgliEredi();
@@ -1047,6 +1086,8 @@ final class PropostaInteressi
         foreach ($diQui as $k => $lista) {
             $proposti = (int) array_sum(array_column($lista, 'proposti'));
             $registrati = (int) array_sum(array_column($lista, 'interessi'));
+            // Coda 1092: le cifre di ogni riga registrata, anche quando non cambiano, per la finestra di «Rimetti in ordine» ({@see cifreRegistrate()}).
+            $this->cifreDelRiallineo[$k] = ['registrati' => $registrati, 'darebbero' => (int) $darebbero[$k], 'al' => (string) max(array_column($lista, 'registrata'))];
             if (isset($fermi[$k]) || $darebbero[$k] === $proposti) {
                 continue;
             }

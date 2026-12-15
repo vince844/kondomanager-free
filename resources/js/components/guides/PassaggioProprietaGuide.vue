@@ -410,7 +410,8 @@ function vaiA(s: Scheda, p?: Parte) {
                       <li><strong>Le spese concentrate:</strong> una riparazione fatta in un giorno solo si mette «Alla data» e va tutta a chi era proprietario quel giorno. Ascensorino (20/05, prima dell'atto) resta a Paola Galli, Cancello (20/09, dopo) va a Luca Neri: la cifra scende da € 752,88 a € 732,33.</li>
                       <li><strong>Solo l'ordinaria:</strong> le straordinarie seguono la delibera. Si chiedono con la prossima rata o si vedono nel conguaglio del 2026.</li>
                       <li><strong>Il perché:</strong> «Perché (facoltativa)» resta nel registro delle modifiche con la scelta.</li>
-                      <li><strong>Più anni chiusi:</strong> se fra l'atto e il primo giorno dell'esercizio in corso ci sono più anni approvati, una coppia per anno: quello dell'atto dai suoi giorni, gli anni dopo interi.</li>
+                      <li><strong>Più anni chiusi:</strong> se fra l'atto e il primo esercizio non ancora approvato ci sono più anni approvati, una coppia per anno: quello dell'atto dai suoi giorni, gli anni dopo interi.</li>
+                      <li><strong>Un anno terminato in mezzo:</strong> con il 2025 approvato, il 2026 terminato e il 2027 in corso, Luca Neri entra dal 01/01/2026. Il 2026 non ha un rendiconto approvato e si ricalcola con lui; il riquadro prende solo il 2025, e le due righe vanno nei saldi del 2027, l'esercizio in corso.</li>
                       <li><strong>Annullare:</strong> annullare il passaggio toglie anche le due righe.</li>
                     </ul>
                     <p>
@@ -1724,13 +1725,14 @@ function vaiA(s: Scheda, p?: Parte) {
                       Rossi muore il 10/09/2026, il 2026 è approvato, la successione si registra il 15/03/2027.
                     </p>
                     <ul class="list-disc space-y-1.5 pl-5">
-                      <li>Si registra con le scelte di sempre. Nei conti gli eredi entrano dal 01/01/2027, il primo giorno dell'esercizio in corso.</li>
+                      <li>Si registra con le scelte di sempre. Nei conti gli eredi entrano dal 01/01/2027, il primo giorno del primo esercizio non ancora approvato: qui l'esercizio in corso.</li>
+                      <li>Con il 2027 terminato e il 2028 in corso gli eredi entrano lo stesso dal 01/01/2027: il 2027 si ricalcola con loro, e il riquadro prende solo il 2026.</li>
                       <li>Il giorno del decesso resta scritto: lo leggono gli interessi del defunto, il debito ereditato e il piano del defunto.</li>
                       <li>Il riquadro «Le spese del 2026 dopo il decesso» dice la cifra dal 10/09/2026 al 31/12/2026, la stessa che il conguaglio di una successione registrata in tempo darebbe agli eredi.</li>
                       <li>«Restano a Rossi» è la proposta e non scrive niente: il 2026 non cambia. Se Rossi non le ha pagate, vanno agli eredi con l'arretrato.</li>
                       <li>«Passano agli eredi nel 2027» scrive un conguaglio nei saldi del 2027: la cifra in meno a Rossi, in più a ogni erede per la sua quota. Si toglie annullando il passaggio.</li>
                       <li>Con l'arretrato agli eredi le due scelte danno a ogni erede la stessa cifra.</li>
-                      <li>Senza un esercizio in corso la successione non si registra: prima apri il nuovo esercizio.</li>
+                      <li>Senza un esercizio in corso «Passano agli eredi» è spenta: il conguaglio non ha dove andare. Senza nessun esercizio dopo il 2026 la successione non si registra. In tutti e due i casi prima apri il nuovo esercizio.</li>
                     </ul>
                     <p>
                       Con il 2026 terminato la successione vale dal giorno del decesso, come sempre, e il riquadro non c'è.

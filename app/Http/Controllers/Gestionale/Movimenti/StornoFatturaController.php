@@ -208,7 +208,8 @@ class StornoFatturaController extends Controller
                 // Il segno lo mette il moltiplicatore −1 del servizio, che riceve queste righe
                 // come le riceverebbe da un modulo: naturali.
                 'righe' => $fattura->righe->map(fn($r) => [
-                    'descrizione'        => '[STORNO] ' . $r->descrizione,
+                    // Nei 1000 caratteri della colonna (Coda 1093): una riga lunga con «[STORNO] » davanti perde la fine, non fa fallire lo storno.
+                    'descrizione'        => mb_substr('[STORNO] ' . $r->descrizione, 0, 1000),
                     'importo_imponibile' => (float) $r->importo_imponibile / 100,
                     'aliquota_iva'       => (float) $r->aliquota_iva,
                     'importo_iva'        => (float) $r->importo_iva / 100,

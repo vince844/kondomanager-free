@@ -19,6 +19,9 @@ class RiquadroChiuso extends Model
     /** Il riquadro «Crediti da riallineare» della pagina degli incassi. */
     public const CREDITI_DA_RIALLINEARE = 'crediti_da_riallineare';
 
+    /** Il riquadro «Versamenti fuori dall'ordine delle date» della stessa pagina (Coda 1092, decisione 1377 (2)). */
+    public const VERSAMENTI_FUORI_ORDINE = 'versamenti_fuori_ordine';
+
     protected $table = 'riquadri_chiusi';
 
     protected $fillable = ['user_id', 'condominio_id', 'riquadro', 'impronta', 'chiuso_il'];

@@ -194,6 +194,9 @@ class RicevuteIncassiController extends Controller
             'sopra_soglia'     => $contenuto['sopra_soglia'],
             'annullato'        => $contenuto['annullato'],
             'storno'           => $contenuto['storno'],
+            // Coda 1092: la ricevuta che questa sostituisce, e quella che sostituisce questa (registrata di nuovo nell'ordine delle date).
+            'sostituisce'      => $contenuto['sostituisce'] ?? null,
+            'sostituita_da'    => $contenuto['sostituita_da'] ?? null,
             'posizione'        => $contenuto['posizione'] ? ['id' => $contenuto['posizione']['id'], 'nome' => $contenuto['posizione']['nome']] : null,
             'versato_da'       => $contenuto['versato_da'],
             'persone_dell_incasso' => $contenuto['piu_persone'] ?? [],
@@ -507,6 +510,12 @@ class RicevuteIncassiController extends Controller
             ->where('tipo_movimento', TipoMovimentoContabile::INCASSO_RATA->value)
             ->whereRaw(\App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('scritture_contabili.id', 'scritture_contabili.stato'))
             ->whereExists(fn ($q) => $uscite($q, [RegistroInvio::TIPO_RICEVUTA, RegistroInvio::TIPO_AVVISO_COMPENSAZIONE]))
+            // Coda 1092 (decisione 1380 (3)): l'incasso annullato per essere registrato di nuovo nell'ordine delle date non ha niente da comunicare, è cambiata
+            // solo la rata pagata; la ricevuta nuova lo dice. Finché la nuova vale: se è stornata a sua volta (un versamento tornato indietro) l'annullamento si
+            // comunica come sempre, a meno che anche lei sia stata rimessa in ordine (ha una sostituta).
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('scritture_contabili as nuova')->whereColumn('nuova.sostituisce_id', 'scritture_contabili.id')
+                ->where(fn ($vale) => $vale->whereRaw('NOT ' . \App\Actions\Gestionale\Movimenti\StornoIncassoRateAction::stornataSql('nuova.id', 'nuova.stato'))
+                    ->orWhereExists(fn ($dopo) => $dopo->selectRaw('1')->from('scritture_contabili as ancora')->whereColumn('ancora.sostituisce_id', 'nuova.id'))))
             ->addSelect(['ricevuta_uscita' => fn ($q) => $uscite($q, [RegistroInvio::TIPO_RICEVUTA])->limit(1)])
             ->get(['id', 'numero_protocollo', 'data_competenza', 'updated_at']);
 

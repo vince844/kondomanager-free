@@ -638,6 +638,20 @@ class IncassoRateTest extends TestCase
             $this->assertSame(0, $quotaStraordinaria->refresh()->importo_pagato);
         }
 
+        // Coda 1088: con «Solo sulla sua gestione» il credito dell'ordinaria non paga la straordinaria e il versamento è di € 0,00: l'incasso non
+        // pagherebbe niente. Prima passava la quadratura e lasciava due scritture vuote; adesso si rifiuta e non scrive niente.
+        $scritturePrima = \App\Models\Gestionale\ScritturaContabile::count();
+        try {
+            app(StoreIncassoRateAction::class)->execute($dati + ['credito_fra_gestioni' => false], $data->condominio, $data->esercizio);
+            $this->fail('Con «Solo sulla sua gestione» e € 0,00 l\'incasso doveva fermarsi.');
+        } catch (\App\Exceptions\Gestionale\IncassoAVuotoException $e) {
+            $this->assertSame('credito_fra_gestioni', $e->campo());
+            $this->assertSame('Con «Solo sulla sua gestione» il credito della gestione Ordinaria non paga le rate della gestione Straordinaria, e il versamento '
+                . 'è di € 0,00: l\'incasso non pagherebbe niente. Scrivi la cifra versata, oppure scegli «Anche sulle altre gestioni».', $e->getMessage());
+            $this->assertSame(0, $quotaStraordinaria->refresh()->importo_pagato);
+            $this->assertSame($scritturePrima, \App\Models\Gestionale\ScritturaContabile::count());
+        }
+
         app(StoreIncassoRateAction::class)->execute($dati + ['credito_fra_gestioni' => true], $data->condominio, $data->esercizio);
 
         $quotaStraordinaria->refresh();

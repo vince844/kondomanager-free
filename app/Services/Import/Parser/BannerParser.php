@@ -201,14 +201,16 @@ final class BannerParser
         $etichetta = null;
         $tipo = null;
 
-        if ($this->primaCheCombacia($testo, '/esercizio\s+(?<tipo>\w+)?\s*"(?<etichetta>[^"]+)"/iu', $me) !== null) {
-            $etichetta = trim($me['etichetta']);
+        // Coda 1103: anche con le virgolette vuote («Esercizio straordinario ""»). Prima la regola voleva almeno un carattere, il tipo si perdeva e lo
+        // straordinario entrava come un ordinario. Un'etichetta vuota dell'ordinario la fanno le date, come senza virgolette; quella dello straordinario
+        // resta vuota, e il nome della gestione lo fanno le date (`CanonicalEsercizio::nome`).
+        if ($this->primaCheCombacia($testo, '/esercizio\s+(?<tipo>\w+)?\s*"(?<etichetta>[^"]*)"/iu', $me) !== null) {
             $tipo = isset($me['tipo']) && $me['tipo'] !== '' ? mb_strtolower($me['tipo']) : null;
+            $scritta = trim($me['etichetta']);
+            $etichetta = $scritta !== '' || ($tipo !== null && str_starts_with($tipo, 'straordinar')) ? $scritta : null;
         }
 
-        $etichetta ??= $inizio->year === $fine->year
-            ? (string) $inizio->year
-            : $inizio->year.'/'.$fine->year;
+        $etichetta ??= CanonicalEsercizio::etichettaDalleDate($inizio, $fine);
 
         return [new CanonicalEsercizio($etichetta, $inizio, $fine, $tipo), []];
     }

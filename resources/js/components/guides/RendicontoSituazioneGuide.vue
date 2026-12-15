@@ -39,7 +39,8 @@ defineEmits(['update:open']);
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Ogni saldo è quanto c'era sul conto a quella data, con dentro tutto ciò che è successo prima, anche negli esercizi precedenti. Per l'esercizio aperto la data è oggi; per uno finito, la sua data di fine.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per un esercizio non ancora cominciato la situazione è quella di oggi, e la pagina lo dice.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per un esercizio approvato comprende la chiusura: i conguagli sono già fra i crediti e fra i riporti. Una riga dice quanto erano i crediti nel rendiconto votato.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Per un esercizio approvato comprende la chiusura: i conguagli sono già fra i crediti e fra i riporti.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Una riga dice quanto erano i crediti nel rendiconto votato, con il numero della versione; se la versione non ha la cifra, quanto sarebbero senza la chiusura.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Un clic su un conto apre il suo mastrino: tutti i movimenti di quel conto, nello stesso esercizio.</span></li>
                             </ul>
                         </div>
@@ -62,7 +63,8 @@ defineEmits(['update:open']);
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Scale class="w-4 h-4" /> Attività e passività</h3>
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Due colonne con i saldi dei conti. I costi non ancora conguagliati stanno fra le attività: sono spese sostenute per conto dei condòmini. Le quote emesse ai condòmini stanno fra le passività, come debito della gestione.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Due colonne con i saldi dei conti. I costi stanno fra le attività: sono spese sostenute per conto dei condòmini. Le quote emesse ai condòmini stanno fra le passività, come debito della gestione.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>I costi ci restano anche dopo la chiusura dell'esercizio: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del gruppo, che dice con quale chiusura.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>«Quadratura»</strong>: le attività più i costi sono uguali alle passività, più i ricavi se ce ne sono. È la regola dare uguale avere, applicata ai saldi dei conti; il totale dei movimenti è nel controllo «Partita doppia».</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>«Saldi di apertura non ancora registrati a giornale»: una riga loro, in giallo, fra le attività.</span></li>
                             </ul>

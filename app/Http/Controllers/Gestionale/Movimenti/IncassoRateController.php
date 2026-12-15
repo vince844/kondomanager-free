@@ -116,6 +116,8 @@ class IncassoRateController extends Controller
 
         $listaPalazzi = CondominioResource::collection($this->getCondomini())->resolve();
         $riallineamento = $this->riallineamentoCrediti($condominio);
+        // Coda 1092 (decisione 1377 (2)): le persone con versamenti fuori dall'ordine delle date, e se chi guarda ha chiuso il riquadro con questi casi.
+        $fuoriOrdine = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->daControllare((int) $condominio->id);
 
         // Nessuna persona della rubrica: la pagina dell'elenco non ne legge (Coda 408).
         $esercizio = $this->getEsercizioCorrente($condominio);
@@ -161,6 +163,13 @@ class IncassoRateController extends Controller
             'riallineamento_crediti' => $riallineamento,
             // Se il riquadro si può chiudere e se chi guarda l'ha chiuso (Coda 285).
             'riquadro_crediti' => $riallineamento === null ? null : $this->chiusuraDelRiquadro($request, $condominio, $riallineamento),
+            // Il riquadro «Versamenti fuori dall'ordine delle date»: legge e non scrive; si rimette in ordine una persona alla volta, con la finestra.
+            'fuori_ordine' => $fuoriOrdine === [] ? null : [
+                'casi' => $fuoriOrdine,
+                'impronta' => $improntaOrdine = hash('sha256', implode("\n", array_map(fn (array $p) => $p['persona']['id'] . ':' . $p['impronta'], $fuoriOrdine))),
+                'chiuso' => RiquadroChiuso::query()->where('user_id', $request->user()->id)->where('condominio_id', $condominio->id)
+                    ->where('riquadro', RiquadroChiuso::VERSAMENTI_FUORI_ORDINE)->value('impronta') === $improntaOrdine,
+            ],
             // Accanto al pulsante «Ricevute»: quante ricevute mancano, contate come la pagina che si apre (i versamenti dal primo del mese
             // scorso), con il giorno da cui conta (decisione 201).
             'ricevute_mancanti' => app(\App\Services\Gestionale\Ricevute\ElencoRicevute::class)->senzaRicevuta($condominio),
@@ -376,8 +385,29 @@ class IncassoRateController extends Controller
             return $this->registraUnAcconto($request, $condominio);
         }
 
+        // Coda 1092 (decisione 1377): il versamento con una data prima di versamenti già registrati. Con «Rimetti in ordine» si registra lui e quelli dopo
+        // che cambiano rata si annullano e si registrano di nuovo, tutto insieme e solo se la proposta è quella che la finestra ha mostrato. Senza, se la
+        // sua distribuzione mette su una quota più di quanto oggi resta (pagherebbe una rata che oggi risulta pagata da uno dopo), il modulo chiede la scelta;
+        // sulle rate di oggi si registra come sempre, anche se la persona ha altri versamenti fuori dall'ordine delle date.
+        $validated = $request->validated();
+        $ordineDate = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class);
+        $rimesso = null;
         try {
-            $scrittura = $action->execute($request->validated(), $condominio);
+            if ($request->boolean('rimetti_in_ordine')) {
+                $rimesso = $ordineDate->esegui($condominio, (int) $validated['pagante_id'], $validated, null, $validated['impronta_ordine'] ?? null);
+                $scrittura = $rimesso['incasso'];
+            } else {
+                if (\App\Services\Gestionale\Debiti\Scadenza::giorno((string) $validated['data_pagamento']) < DateHelper::oggiUtente() && $ordineDate->oltreIlResiduoDiOggi($validated)) {
+                    $proposta = $ordineDate->proposta((int) $condominio->id, (int) $validated['pagante_id'], $ordineDate->nuovoDallaRichiesta($validated));
+                    if ($proposta['spostati'] !== []) {
+                        return back()->withInput()->withErrors(['rimetti_in_ordine' => \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDellaScelta($proposta)]);
+                    }
+                }
+                $scrittura = $action->execute($validated, $condominio);
+            }
+        } catch (\DomainException $e) {
+            // La proposta è cambiata fra la finestra e il clic (un altro incasso della persona nel frattempo): niente è scritto.
+            return back()->withInput()->withErrors(['rimetti_in_ordine' => $e->getMessage()]);
         } catch (IncassoNonRegistrabileException $e) {
             // Conflitto di dominio, non guasto: l'incasso **non si poteva registrare**, e niente è
             // stato scritto. Si torna al modulo compilato con il motivo, invece della pagina 500
@@ -457,8 +487,11 @@ class IncassoRateController extends Controller
         $spostamento = \App\Services\Gestionale\Esercizi\EsercizioDellaData::per((int) $condominio->id, (string) $request->validated()['data_pagamento'])
             ->fraseDelloSpostamento('l\'incasso è andato');
 
+        $rimessi = $rimesso === null ? null : \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDelRimesso($rimesso);
+        $frasi = array_filter([$spostamento, $rimessi]);
+
         return to_route('admin.gestionale.movimenti-rate.index', $condominio)
-            ->with($this->flashSuccess($spostamento ? 'Incasso registrato. ' . $spostamento : 'Incasso registrato con successo.'));
+            ->with($this->flashSuccess($frasi !== [] ? 'Incasso registrato. ' . implode(' ', $frasi) : 'Incasso registrato con successo.'));
     }
 
     /**

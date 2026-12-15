@@ -30,7 +30,9 @@ import 'vue-select/dist/vue-select.css';
 import type { Rata } from '@/types/gestionale/rata';
 import { pianificaCoperture } from '@/lib/gestionale/incassi/pianoCreditoIncasso';
 import { FRASE_VERSAMENTO_ACCORDO, firmaOrdine, fraseFuoriOrdine, imputazioneMancante, schedaFuoriOrdine, SCELTE_IMPUTAZIONE, testoAccordoIncasso, type RispostaOrdine, type SceltaImputazione } from '@/lib/gestionale/incassi/imputazione';
-import { oggiDiRoma } from '@/lib/giorno';
+import { giornoItaliano, oggiDiRoma } from '@/lib/giorno';
+import FinestraRimettiInOrdine from '@/components/gestionale/incassi/FinestraRimettiInOrdine.vue';
+import { daA, fraseDellOrdine, SCELTE_ORDINE_DATE, SPIEGAZIONE_SULLE_RATE_DI_OGGI, spiegazioneRimetti, titoloDellOrdine, type PropostaOrdine, type SceltaOrdineDate } from '@/lib/gestionale/incassi/ordineDelleDate';
 import { centesimiAlDebitoEreditato, centesimiDelleRighe, chiaveEreditato, debitoEreditatoDaMandare, fraseDelDebitoPassato, intestatariDellaRicevuta, perchéNonVaIlDebitoEreditato, scelteAgliEredi,
     spaccatoDellAllocato, tuttoNellaRiga, type DebitoEreditatoDellIncasso, type IntestatarioDellaRicevuta, type SuccessioneDelDefunto } from '@/lib/gestionale/addebiti/debitoEreditatoNellIncasso';
 import { avvisoRataNonEmessa } from '@/lib/gestionale/incassi/rataNonEmessa';
@@ -186,6 +188,12 @@ const form = useForm({
      */
     imputazione_scelta: null as SceltaImputazione | null,
     imputazione_nota: '',
+    /**
+     * Coda 1092 (decisione 1377): «Rimetti in ordine», quando il versamento ha una data prima di versamenti già registrati che cambierebbero rata. Parte
+     * solo dalla finestra, con l'impronta della proposta che la finestra ha mostrato.
+     */
+    rimetti_in_ordine: false,
+    impronta_ordine: null as string | null,
     /**
      * «Versamento dell'accordo»: con un accordo di rientro in corso il versamento va alle rate che l'accordo copre (prima gli interessi e le spese,
      * poi il capitale più vecchio); senza, alle rate fuori dall'accordo. Non è già scelto.
@@ -639,6 +647,25 @@ const opzioniParteInPiu = computed(() => rateDiChiHaVersato.value.map(q => ({
 })));
 
 /**
+ * I versamenti nell'ordine delle date (1.13.0-beta.4, Coda 1092, decisione 1377, bozza del 13/12/2026). Con una data prima di versamenti della persona già
+ * registrati le righe sono quelle di quel giorno (la situazione debitoria con `data`), e la rotta dell'ordine dice quali versamenti dopo cambierebbero rata
+ * (`ordine`). Il riquadro chiede che cosa fare: «Rimetti in ordine» (la finestra dice che cosa scrive, poi si registra tutto insieme), oppure «Indicata da
+ * chi ha versato» o «Scelta da te», e allora le righe tornano quelle di oggi e niente si sposta. Niente è già scelto.
+ */
+const sceltaOrdineDate = ref<SceltaOrdineDate | null>(null);
+/** La proposta che il riquadro mostra: resta anche quando, con «Indicata» o «Scelta da te», le righe sono quelle di oggi e la rotta non la manda più. */
+const ordineMostrato = ref<PropostaOrdine | null>(null);
+const sulleRateDiOggi = computed(() => sceltaOrdineDate.value === 'indicata_dal_versante' || sceltaOrdineDate.value === 'scelta_amministratore');
+const FRASE_SCELTA_ORDINE_DATE = 'Scegli che cosa fare dei versamenti registrati dopo: rimetterli in ordine, o dire chi ha scelto a che cosa va questo.';
+const dimenticaOrdineDate = () => {
+    if (sulleRateDiOggi.value) form.imputazione_scelta = null;
+    sceltaOrdineDate.value = null;
+    ordineMostrato.value = null;
+    form.rimetti_in_ordine = false;
+    form.impronta_ordine = null;
+};
+
+/**
  * Perché «Conferma incasso» è spento, quando lo è per una scelta che manca. `null` se non manca niente. Il server
  * rifiuterebbe comunque: qui si evita il giro, e si dice cosa fare.
  */
@@ -661,6 +688,9 @@ const sceltaMancante = computed<string | null>(() => {
     if (mostraParteInPiu.value && !form.quota_parte_in_piu_id) {
         return `Scegli su quale rata di ${versatoDa.value?.nome ?? ''} va la parte in più.`;
     }
+    if (ordineMostrato.value && sceltaOrdineDate.value === null) {
+        return FRASE_SCELTA_ORDINE_DATE;
+    }
     return imputazioneMancante(esitoOrdine.value, form.imputazione_scelta, form.imputazione_nota);
 });
 
@@ -679,6 +709,7 @@ const datiOrdine = () => ({
     credito_fra_gestioni: form.credito_fra_gestioni,
     dettaglio_pagamenti: form.dettaglio_pagamenti,
     versamento_accordo: form.versamento_accordo,
+    data_pagamento: form.data_pagamento,
 });
 const firmaCorrente = computed(() => firmaOrdine(datiOrdine()));
 const rispostaOrdine = ref<{ firma: string; risposta: RispostaOrdine | null; fallita: boolean } | null>(null);
@@ -692,14 +723,16 @@ const esitoOrdine = computed<RispostaOrdine | null>(() => ordineCorrente.value?.
 const verificaOrdineFallita = computed(() => ordineCorrente.value?.fallita === true);
 // Con la verifica fallita la scelta si mostra lo stesso, facoltativa: chi sa a che cosa va il versamento lo può dire, e il server la usa se
 // la distribuzione si discosta.
-const mostraSceltaImputazione = computed(() => esitoOrdine.value?.esito === 'fuori_ordine' || verificaOrdineFallita.value);
+// Coda 1092: con «Indicata» o «Scelta da te» già detta nel riquadro dell'ordine delle date la domanda non si ripete.
+const mostraSceltaImputazione = computed(() => (esitoOrdine.value?.esito === 'fuori_ordine' || verificaOrdineFallita.value) && !(ordineMostrato.value && sulleRateDiOggi.value));
 // La D della 1230: lo schema della rata più vecchia lasciata aperta; con un accordo di rientro resta la frase.
 const schedaOrdine = computed(() => schedaFuoriOrdine(esitoOrdine.value, euroDaCentesimi, (rataId) => rateList.value.some((r) => r.rata_padre_id === rataId), versatoDa.value?.nome ?? null));
 /** «Mostrala nell'elenco»: toglie il filtro della gestione, e la rata torna fra le righe. */
 const mostraLaRataAperta = () => { form.gestione_id = null; };
 /** Il motivo del pulsante spento detto una volta: quando è la domanda dell'ordine, lo dice già il riquadro sopra (1230 (2)). */
 const sceltaMancanteDaDire = computed(() => (mostraSceltaImputazione.value && sceltaMancante.value !== null
-    && sceltaMancante.value === imputazioneMancante(esitoOrdine.value, form.imputazione_scelta, form.imputazione_nota) ? null : sceltaMancante.value));
+    && sceltaMancante.value === imputazioneMancante(esitoOrdine.value, form.imputazione_scelta, form.imputazione_nota)
+    || sceltaMancante.value === FRASE_SCELTA_ORDINE_DATE ? null : sceltaMancante.value));
 const testoFuoriOrdine = computed(() => fraseFuoriOrdine(esitoOrdine.value, euroDaCentesimi, (rataId) => rateList.value.some((r) => r.rata_padre_id === rataId), versatoDa.value?.nome ?? null,
     !!accordoDellaPersona.value));
 
@@ -730,6 +763,49 @@ watch(firmaCorrente, () => {
     if (attesaOrdine) clearTimeout(attesaOrdine);
     attesaOrdine = setTimeout(() => { attesaOrdine = null; verificaOrdine(); }, 400);
 });
+
+// Coda 1092: la proposta arriva con la risposta dell'ordine. Senza, il riquadro si spegne, salvo con «Indicata» o «Scelta da te», dove le righe sono quelle
+// di oggi e la rotta, giustamente, non la manda più.
+watch(esitoOrdine, (r) => {
+    if (r?.ordine) {
+        ordineMostrato.value = r.ordine;
+    } else if (r && !sulleRateDiOggi.value) {
+        ordineMostrato.value = null;
+        if (sceltaOrdineDate.value === 'rimetti') {
+            sceltaOrdineDate.value = null;
+            form.rimetti_in_ordine = false;
+        }
+    }
+});
+
+/** La scelta del riquadro: con «Rimetti in ordine» le righe del giorno del versamento, con le altre due quelle di oggi. */
+const scegliOrdineDate = (s: SceltaOrdineDate) => {
+    const primaOggi = sulleRateDiOggi.value;
+    sceltaOrdineDate.value = s;
+    form.rimetti_in_ordine = s === 'rimetti';
+    form.imputazione_scelta = s === 'rimetti' ? null : s;
+    if (s === 'rimetti') form.imputazione_nota = '';
+    if (primaOggi !== sulleRateDiOggi.value && searchMode.value === 'persona' && form.pagante_id) fetchDebiti({ anagrafica_id: form.pagante_id });
+};
+
+// Cambiando la data le righe si rileggono a quel giorno e la scelta si rifà.
+let attesaData: ReturnType<typeof setTimeout> | null = null;
+watch(() => form.data_pagamento, () => {
+    if (attesaData) clearTimeout(attesaData);
+    attesaData = setTimeout(() => {
+        attesaData = null;
+        dimenticaOrdineDate();
+        if (searchMode.value === 'persona' && form.pagante_id) fetchDebiti({ anagrafica_id: form.pagante_id });
+    }, 400);
+});
+onBeforeUnmount(() => { if (attesaData) clearTimeout(attesaData); });
+
+/** La finestra «Rimetti in ordine» (bozza, sezione 2): la proposta con la cifra degli interessi, letta quando si apre. */
+const finestraOrdine = ref(false);
+const propostaDellaFinestra = ref<PropostaOrdine | null>(null);
+const finestraInLettura = ref(false);
+const erroreDellaFinestra = ref<string | null>(null);
+let corpoInAttesa: Record<string, unknown> | null = null;
 onBeforeUnmount(() => { if (attesaOrdine) clearTimeout(attesaOrdine); });
 
 const totalAllocato = computed(() => {
@@ -927,11 +1003,14 @@ let ricercaCorrente = 0;
 const fetchDebiti = async (params: { anagrafica_id?: number | null; immobile_id?: number | null }) => {
     const mia = ++ricercaCorrente;
     loadingRate.value = true;
+    // Coda 1092: cercando la persona, con una data prima di oggi le righe sono quelle di quel giorno; con «Indicata» o «Scelta da te» quelle di oggi.
+    const conLaData = params.anagrafica_id && !sulleRateDiOggi.value && form.data_pagamento && form.data_pagamento < oggiDiRoma()
+        ? { ...params, data: form.data_pagamento } : params;
     try {
         const result = await fetchDebitiAPI(
             (name: string, params: any) => route(generateRoute(name), params),
             props.condominio.id,
-            params,
+            conLaData,
         );
 
         // Una ricerca più recente ha già vinto: questa risposta descrive una persona o un'unità
@@ -1405,10 +1484,47 @@ const submit = async () => {
     // rimasta indietro non deve arrivare al server.
     const dichiarare = esitoOrdine.value?.esito === 'fuori_ordine' || verificaOrdineFallita.value;
 
+    // Coda 1092: con «Rimetti in ordine» prima la finestra, che dice che cosa si scrive; l'incasso parte dalla finestra, con l'impronta.
+    if (form.rimetti_in_ordine && ordineMostrato.value) {
+        corpoInAttesa = corpoDellIncasso(form.data(), dichiarare);
+        void apriLaFinestraDellOrdine();
+        return;
+    }
+    inviaIncasso(dichiarare);
+};
+
+/** La finestra si apre e legge la proposta con il corpo che si registrerebbe (la rotta valida come il salvataggio). */
+const apriLaFinestraDellOrdine = async () => {
+    finestraOrdine.value = true;
+    propostaDellaFinestra.value = null;
+    erroreDellaFinestra.value = null;
+    finestraInLettura.value = true;
+    try {
+        const r = await axios.post(route(generateRoute('gestionale.movimenti-rate.rimetti-in-ordine.anteprima-incasso'), props.condominio.id), corpoInAttesa, { timeout: 30000 });
+        propostaDellaFinestra.value = r.data as PropostaOrdine;
+    } catch (e: any) {
+        const errori = e?.response?.data?.errors as Record<string, string[]> | undefined;
+        erroreDellaFinestra.value = errori ? (Object.values(errori)[0]?.[0] ?? null) : 'Non riesco a leggere che cosa si rimette in ordine: chiudi la finestra e riprova.';
+    } finally {
+        finestraInLettura.value = false;
+    }
+};
+
+/** «Rimetti in ordine» nella finestra: l'incasso parte con l'impronta della proposta mostrata; un rifiuto resta nella finestra. */
+const confermaLaFinestraDellOrdine = () => {
+    form.impronta_ordine = propostaDellaFinestra.value?.impronta ?? null;
+    const dichiarare = esitoOrdine.value?.esito === 'fuori_ordine' || verificaOrdineFallita.value;
+    inviaIncasso(dichiarare, () => { finestraOrdine.value = false; }, (errori) => {
+        erroreDellaFinestra.value = errori.rimetti_in_ordine ?? Object.values(errori)[0] ?? 'L\'incasso non è stato registrato.';
+    });
+};
+
+/** Il corpo dell'incasso come parte al server. */
+const corpoDellIncasso = (data: any, dichiarare: boolean) => {
     // 🟢 FIX: Clean total prima dell'invio
     const cleanTotal = parseFloat(Number(importoNumerico.value).toFixed(2));
 
-    const payload = form.transform((data) => ({
+    return {
         ...data,
         // Decisione 529: l'importo versato è intero; il debito ereditato ne è una parte, e parte a parte.
         importo_totale: parseFloat((cleanTotal + centesimiEreditato.value / 100).toFixed(2)),
@@ -1420,11 +1536,21 @@ const submit = async () => {
         gestione_parte_in_piu_id: gestioneParteInPiuDaMandare.value,
         imputazione_scelta: dichiarare ? data.imputazione_scelta : null,
         imputazione_nota: dichiarare && data.imputazione_scelta ? (data.imputazione_nota.trim() || null) : null,
-    }));
+        // Coda 1092: «Rimetti in ordine» parte solo con la proposta mostrata.
+        rimetti_in_ordine: data.rimetti_in_ordine && ordineMostrato.value !== null,
+        impronta_ordine: data.rimetti_in_ordine ? data.impronta_ordine : null,
+    };
+};
+
+const inviaIncasso = (dichiarare: boolean, dopo?: () => void, rifiuto?: (errori: Record<string, string>) => void) => {
+    const payload = form.transform((data) => corpoDellIncasso(data, dichiarare));
 
     payload.post(route(generateRoute('gestionale.movimenti-rate.store'), props.condominio.id), {
         preserveScroll: true,
+        onError: (errori) => { rifiuto?.(errori as Record<string, string>); },
         onSuccess: () => {
+            dopo?.();
+            dimenticaOrdineDate();
             // `svuotaRicerca()` anche qui: i crediti rifiutati del condòmino appena incassato
             // restavano validi per il successivo, se gli id delle righe coincidevano.
             svuotaRicerca();
@@ -1478,6 +1604,8 @@ watch(() => form.pagante_id, (newVal) => {
     // scelto dopo veniva trattato come il primo della schermata — quello che arriva dal link
     // precompilato — e saltava del tutto il reset dell'allocazione.
     if (newVal !== null && newVal !== undefined) paganteIniziale = newVal;
+    // Coda 1092: la scelta sull'ordine delle date era per la persona di prima.
+    dimenticaOrdineDate();
 
     if (searchMode.value !== 'persona') return;
 
@@ -2073,6 +2201,33 @@ onMounted(async () => {
                                 </li>
                             </ul>
                         </div>
+                        <!-- Coda 1092 (bozza del 13/12/2026, sezione 1): la persona ha versamenti registrati con una data dopo questa, e con questa distribuzione
+                             cambierebbero rata. Che cosa fai? Niente è già scelto. -->
+                        <div v-if="ordineMostrato" data-testid="scelta-ordine-date" class="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+                            <p class="text-xs font-semibold text-amber-900 dark:text-amber-100" data-testid="titolo-ordine-date">{{ titoloDellOrdine(ordineMostrato, form.data_pagamento) }}</p>
+                            <p class="mt-0.5 text-xs text-amber-900 dark:text-amber-100">{{ fraseDellOrdine(ordineMostrato) }}</p>
+                            <div v-for="v in ordineMostrato.spostati" :key="v.scrittura_id" class="mt-1.5 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-white px-2.5 py-1.5 dark:border-amber-800 dark:bg-slate-900" data-testid="ordine-date-versamento">
+                                <span class="min-w-0 text-xs">
+                                    <span class="block font-medium text-slate-900 dark:text-slate-100">{{ giornoItaliano(v.data) }} · {{ v.protocollo }}</span>
+                                    <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ daA(v, euroDaCentesimi).da }} <span class="px-0.5">→</span> {{ daA(v, euroDaCentesimi).a }}</span>
+                                </span>
+                                <span class="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">{{ euroDaCentesimi(v.importo) }}</span>
+                            </div>
+                            <p class="mt-2 text-xs font-semibold text-amber-900 dark:text-amber-100">Che cosa fai?</p>
+                            <div class="mt-1 space-y-1.5" role="radiogroup" aria-label="Che cosa fare dei versamenti registrati dopo">
+                                <label v-for="s in SCELTE_ORDINE_DATE" :key="s.valore" class="flex cursor-pointer items-start gap-2 text-xs text-slate-800 dark:text-slate-100" :data-testid="`ordine-date-${s.valore}`">
+                                    <input type="radio" name="scelta_ordine_date" class="mt-0.5" :value="s.valore" :checked="sceltaOrdineDate === s.valore" @change="scegliOrdineDate(s.valore)" />
+                                    <span>
+                                        <span class="font-semibold">{{ s.titolo }}</span>
+                                        <span class="block text-[11px] text-slate-600 dark:text-slate-300">{{ s.valore === 'rimetti' ? spiegazioneRimetti(ordineMostrato) : (s.valore === 'indicata_dal_versante' ? SPIEGAZIONE_SULLE_RATE_DI_OGGI : 'Come sopra; il perché, se vuoi, in una riga.') }}</span>
+                                    </span>
+                                </label>
+                            </div>
+                            <Input v-if="sulleRateDiOggi" v-model="form.imputazione_nota" data-testid="nota-ordine-date" maxlength="255" class="mt-2 h-8 bg-white text-xs dark:bg-slate-900"
+                                :placeholder="SCELTE_IMPUTAZIONE.find(s => s.valore === form.imputazione_scelta)?.invito" />
+                            <p v-if="sulleRateDiOggi" class="mt-1 text-[11px] leading-snug text-amber-800 dark:text-amber-200">{{ SCELTE_IMPUTAZIONE.find(s => s.valore === form.imputazione_scelta)?.dove }}</p>
+                            <InputError :message="(form.errors as Record<string, string | undefined>).rimetti_in_ordine" class="mt-1" />
+                        </div>
                         <!-- L'imputazione (decisioni 217 e 218): la distribuzione non segue l'ordine delle scadenze, e chi ha scelto lo dice
                              l'amministratore. Niente è già scelto, salvo il pagamento segnalato dal portale. -->
                         <div v-if="mostraSceltaImputazione" data-testid="scelta-imputazione" class="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
@@ -2132,7 +2287,7 @@ onMounted(async () => {
                             class="w-full h-11 text-white font-bold shadow-md transition-all text-sm"
                             :class="inAcconto ? 'bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200' : 'bg-emerald-600 hover:bg-emerald-500'"
                         >
-                            <CheckCircle2 class="w-4 h-4 mr-2" /> {{ inAcconto ? `Registra l'acconto di ${euro(importoNumerico)}` : 'Conferma incasso' }}
+                            <CheckCircle2 class="w-4 h-4 mr-2" /> {{ inAcconto ? `Registra l'acconto di ${euro(importoNumerico)}` : (form.rimetti_in_ordine && ordineMostrato ? 'Conferma e rimetti in ordine' : 'Conferma incasso') }}
                         </Button>
                         <p v-if="senzaRighe" data-testid="motivo-senza-righe" class="mt-2 px-1 text-center text-xs leading-snug text-amber-700 dark:text-amber-300">
                             {{ inAcconto ? 'Scrivi quanto ha versato.' : 'Scegli almeno una rata da pagare, o il debito ereditato da coprire.' }}
@@ -2396,6 +2551,10 @@ onMounted(async () => {
                                         </td>
                                         <td class="p-3 align-top">
                                             <div class="text-xs font-bold text-gray-800 dark:text-slate-100 mb-0.5">{{ r.descrizione }}</div>
+                                            <!-- Coda 1092: con la data del versamento, la rata che oggi risulta pagata da un versamento con una data dopo. -->
+                                            <div v-if="r.pagata_dopo && r.pagata_dopo.length" class="text-[10px] font-medium text-amber-700 dark:text-amber-300" data-testid="pagata-dopo">
+                                                oggi {{ parseResiduoQuota(r.residuo_oggi ?? 0) > 0 ? 'in parte pagata' : 'pagata' }} dal versamento del {{ r.pagata_dopo.map((v) => giornoItaliano(v.data)).join(', ') }}
+                                            </div>
                                             <PercheNonEmessa v-if="avvisoNonEmessa && nonEmessaScelta(r)" :punti="avvisoNonEmessa.punti" />
                                             <div v-if="(r.in_accordo ?? 0) > 0" class="text-[10px] text-sky-700 dark:text-sky-300 font-medium" data-testid="parte-nell-accordo">nell'accordo di rientro: {{ euro(r.in_accordo ?? 0) }}</div>
 
@@ -2649,6 +2808,8 @@ onMounted(async () => {
                 </div>
             </div>
         </div>
+        <FinestraRimettiInOrdine v-model:open="finestraOrdine" :proposta="propostaDellaFinestra" :in-lettura="finestraInLettura" :errore="erroreDellaFinestra"
+            :inviando="form.processing" pulsante="Rimetti in ordine" @conferma="confermaLaFinestraDellOrdine" />
     </GestionaleLayout>
 </template>
 

@@ -7,6 +7,21 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.4] - I versamenti seguono l'ordine delle date con «Rimetti in ordine»; alla chiusura le unità della stessa persona si compensano
+
+**Tocca il database.** L'aggiornamento esegue da solo le due migrazioni nuove: una colonna vuota sulle registrazioni, che lega un versamento registrato di nuovo da «Rimetti in ordine» a quello che sostituisce, e la causale delle righe di fattura che arriva a 1000 caratteri. Nessuna riga che c'è cambia e nessuna cifra registrata cambia. Nessun permesso e nessuna impostazione nuova; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.**
+- **I versamenti nell'ordine delle loro date**: un versamento registrato con una data prima di altri della stessa persona vede le rate come erano quel giorno. Se cambierebbe la rata pagata dai versamenti dopo, il modulo chiede di scegliere fra «Rimetti in ordine», che annulla e registra di nuovo i versamenti dopo con la stessa data e la stessa cifra, e le rate di oggi. Lo stesso dallo storno, da «Sposta l'acconto» e dal riquadro «Versamenti fuori dall'ordine delle date» in «Incassi rate». La ricevuta nuova dice quale sostituisce.
+- **Le unità della stessa persona si compensano in «Approva il …»**: una carta facoltativa per chi ha un credito su un'unità e un debito su un'altra, «Per unità» di serie, «Compensa» nella stessa gestione e, con una casella spenta di serie, anche fra gestioni. Il totale della persona non cambia.
+- **Un passaggio con un anno terminato in mezzo** vale nei conti dal primo anno dopo l'atto che non è approvato né bloccato: il rendiconto dell'anno terminato si fa con chi compra. I passaggi registrati prima di questo aggiornamento restano come sono, e per la regola nuova si annullano e si registrano di nuovo.
+- **Una rata con i saldi di una chiusura** non si emette con una data prima del riporto, e l'errore dice il giorno. Le rate già emesse con una data prima del riporto restano, e si annullano e si riemettono, se non hanno incassi.
+- **I saldi iniziali di più gestioni** stanno in un riquadro solo, con il cassetto «Vedi le … gestioni».
+- **La situazione patrimoniale dopo «Approva il …»**: i controlli stampati sono quelli della scheda «Controlli», e la cifra del rendiconto votato viene dalla versione approvata.
+- **Corretto**: gli interessi di mora leggono un versamento dell'anno prima al suo giorno; «Pareggia i giorni» con più venditori e con chi vende entrato a metà anno; «Approva il …», «Blocca» e i passaggi dicono la strada giusta; un versamento di € 0,00 si rifiuta; «Scarica il foglio» per una persona dà il PDF; il prospetto chiusura e apertura con una sola unità a credito; dall'importazione di Danea uno straordinario con il nome vuoto resta uno straordinario; la causale di una riga di fattura più lunga di 255 caratteri, anche dall'XML, non fa più fallire il salvataggio e arriva fino a 1000 caratteri; «Sposta l'acconto» con una data prima di altri versamenti chiede sempre la scelta, anche al server; un passaggio si ferma se nel frattempo è cambiato il giorno da cui vale nei conti; lo storno e «Annulla l'approvazione» non si fermano più con una causale lunga; la causale di un addebito arriva a 245 caratteri.
+
+---
+
 ## [1.13.0-beta.3] - L'esercizio si chiude con «Approva il …» e il conguaglio passa nel nuovo anno; l'acconto, i millesimi di ogni anno e le opere che durano più anni
 
 **Tocca il database.** L'aggiornamento esegue da solo le quattro migrazioni nuove.

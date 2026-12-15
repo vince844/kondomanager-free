@@ -46,6 +46,9 @@ export interface Rata {
     ordine_accordo?: number | null;
     /** La posizione nell'ordine che il programma propone, fra le righe a debito; null per una riga solo a credito. */
     ordine?: number | null;
+    /** Coda 1092, con la data del versamento: quanto resta oggi della rata (in euro come `residuo`), e i versamenti con una data dopo che oggi la pagano. */
+    residuo_oggi?: number;
+    pagata_dopo?: Array<{ scrittura_id: number; protocollo: string; data: string; importo: number }>;
     /** Data di scadenza della rata */
     data_scadenza: string | null;
     /** ID della gestione a cui appartiene la rata */

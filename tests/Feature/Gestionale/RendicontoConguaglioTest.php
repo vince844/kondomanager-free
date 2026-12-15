@@ -294,6 +294,33 @@ it('i fogli in un archivio: le persone scelte, un PDF a testa e l\'elenco degli 
     expect(rcgProps($this, $s)['fogli'])->toBe(['tutto' => 4, 'pagina' => 4, 'tetto' => 200]);
 });
 
+it('con una persona sola «Scarica il foglio» dà il suo PDF e non un archivio, come dice la scheda; con due torna l\'archivio (Coda 1094)', function () {
+    $s = rcgViaVerdi($this);
+    $this->travelTo('2027-01-10 10:00:00');
+    $rossi = $s['persone']['Rossi']->id;
+    $url = route('admin.gestionale.esercizi.rendiconto.conguaglio.fogli', [$s['c'], $s['e']]);
+
+    // La scheda con il filtro su Rossi: un foglio, ed è quello che il menu promette «in PDF».
+    expect(rcgProps($this, $s, ['solo' => 'p'.$rossi])['fogli'])->toBe(['tutto' => 1, 'pagina' => 1, 'tetto' => 200]);
+    $r = $this->actingAs($this->user)->get($url.'?solo=p'.$rossi)->assertOk();
+    expect($r->headers->get('Content-Type'))->toBe('application/pdf')
+        ->and(substr((string) $r->getContent(), 0, 5))->toBe('%PDF-');
+    // Si scarica come l'archivio, con il nome del foglio della persona (lo stesso della rotta del suo foglio, che invece si apre).
+    $foglio = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.rendiconto.conguaglio.foglio', [$s['c'], $s['e'], $rossi]))->assertOk();
+    $nome = fn ($risposta) => preg_replace('/^(inline|attachment); /', '', (string) $risposta->headers->get('Content-Disposition'));
+    expect($r->headers->get('Content-Disposition'))->toStartWith('attachment; filename="conguaglio')
+        ->and($nome($r))->toBe($nome($foglio));
+
+    // Una persona sola anche quando la sceglie «con l'email»: il PDF.
+    DB::table('anagrafiche')->whereIn('id', [$s['persone']['Bianchi']->id, $s['persone']['Neri']->id, $s['persone']['Verdi']->id])->update(['email' => null]);
+    $r = $this->actingAs($this->user)->get($url.'?chi=con_email')->assertOk();
+    expect($r->headers->get('Content-Type'))->toBe('application/pdf');
+
+    // Due persone: l'archivio di sempre.
+    $r = $this->actingAs($this->user)->get($url.'?solo=p'.$rossi.',p'.$s['persone']['Neri']->id)->assertOk();
+    expect($r->headers->get('Content-Type'))->toBe('application/zip');
+});
+
 it('il fascicolo ha la parte «Riparto del consuntivo e conguaglio» dopo i condòmini, con le due tabelle, dalla stessa lettura dei controlli', function () {
     $s = rcgViaVerdi($this);
     $this->travelTo('2027-01-10 10:00:00');

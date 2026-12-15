@@ -166,7 +166,32 @@ test('Coda 275 — il rifiuto non manda a cercare nella sezione «Saldi Iniziali
     expect($pagina->viewData('page')['props']['esercizio']['id'])->toBe($ctx['aperto']->id)
         ->and($saldiVisti)->not->toContain($saldo->id)
         ->and($messaggio)->not->toContain('(sezione «Saldi»)')
-        ->and($messaggio)->toContain("1 saldo iniziale di un condòmino (la sezione «Saldi Iniziali» mostra solo quelli dell'esercizio aperto)");
+        ->and($messaggio)->toContain("1 saldo iniziale di un condòmino (la sezione «Saldi Iniziali» mostra quelli dell'esercizio in corso e, a scelta, di un terminato)");
+});
+
+test('Coda 1097 — con l\'esercizio terminato il rifiuto dice dove i suoi saldi si vedono: scegliendolo nella sezione «Saldi Iniziali»', function () {
+    $ctx = esercizioChiusoDaEliminare();
+    $ctx['chiuso']->update(['stato' => Esercizio::TERMINATO]);
+    $saldo = saldoDelCondomino($ctx, $ctx['chiuso'], 35552);
+
+    [, $messaggio] = eliminaEsercizio($this, $ctx);
+
+    // Il fatto su cui poggia la frase: scelto il terminato, la sezione mostra il suo saldo.
+    $pagina = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$ctx['condominio'], 'esercizio' => $ctx['chiuso']->id]))->assertOk();
+    expect(collect($pagina->viewData('page')['props']['immobili'])->flatMap(fn ($i) => collect($i['saldi'])->pluck('id'))->all())->toContain($saldo->id)
+        ->and($messaggio)->toContain('1 saldo iniziale di un condòmino (nella sezione «Saldi Iniziali» si vede scegliendo «Esercizio 2025, terminato»)');
+});
+
+test('Coda 1097 — senza un esercizio aperto il rifiuto non manda a scegliere il terminato: la sezione «Saldi Iniziali» non si apre', function () {
+    $ctx = esercizioChiusoDaEliminare();
+    $ctx['chiuso']->update(['stato' => Esercizio::TERMINATO]);
+    $ctx['aperto']->update(['stato' => Esercizio::TERMINATO]);
+    saldoDelCondomino($ctx, $ctx['chiuso'], 35552);
+
+    [, $messaggio] = eliminaEsercizio($this, $ctx);
+
+    expect($messaggio)->toContain('1 saldo iniziale di un condòmino (la sezione «Saldi Iniziali» si apre quando c\'è un esercizio aperto)')
+        ->and($messaggio)->not->toContain('scegliendo');
 });
 
 // ─── I piani rate, i crediti residui, le gestioni ───────────────────────────

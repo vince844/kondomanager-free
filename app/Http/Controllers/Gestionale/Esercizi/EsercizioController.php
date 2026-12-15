@@ -357,9 +357,14 @@ class EsercizioController extends Controller
         $saldiCondomini = DB::table('saldi')->where('esercizio_id', $esercizio->id)->whereNull('fornitore_id')->count();
         if ($saldiCondomini > 0) {
             $frasi[] = ($saldiCondomini === 1 ? '1 saldo iniziale di un condòmino' : "{$saldiCondomini} saldi iniziali dei condòmini")
-                // La sezione «Saldi Iniziali» mostra i saldi del solo esercizio aperto (`SaldoInizialeController::index`), e qui
-                // l'esercizio non è aperto: lì questi saldi non compaiono, e la frase non deve mandarci a cercarli.
-                .' (la sezione «Saldi Iniziali» mostra solo quelli dell\'esercizio aperto)';
+                // La sezione «Saldi Iniziali» mostra i saldi dell'esercizio aperto e, scelto con il suo pulsante, di un terminato (`SaldoInizialeController::index`,
+                // decisione 1105): la frase dice dove si vedono, e non manda a cercare i saldi di un esercizio che lì non compare (Coda 1097).
+                // Senza un esercizio aperto la sezione non si apre (`SaldoInizialeController::index`), e la frase lo dice.
+                .match (true) {
+                    self::esercizioApertoPiuRecente((int) $esercizio->condominio_id) === null => ' (la sezione «Saldi Iniziali» si apre quando c\'è un esercizio aperto)',
+                    $esercizio->terminato() => ' (nella sezione «Saldi Iniziali» ' . ($saldiCondomini === 1 ? 'si vede' : 'si vedono') . ' scegliendo «' . $esercizio->nome . ', terminato»)',
+                    default => ' (la sezione «Saldi Iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)',
+                };
         }
 
         $debitiFornitori = DB::table('saldi')->where('esercizio_id', $esercizio->id)->whereNotNull('fornitore_id')->count();

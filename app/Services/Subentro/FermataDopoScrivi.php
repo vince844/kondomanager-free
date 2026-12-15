@@ -2616,8 +2616,9 @@ final class FermataDopoScrivi
      *   si dice con la cifra del gruppo. Una parte che il programma non sa di chi sia (decisione 81.2) si dice con l'alternativa, e non è mai «già la
      *   parte». Se le righe sommano già la parte, la frase lo dice e finisce lì.
      * - Quali righe non si modificano più, e perché: in un piano che non si riscrive più, o in un esercizio approvato o bloccato. Quelle di un
-     *   terminato la pagina dei saldi non le mostra (mostra solo l'in corso, `libera`), e la frase dice questo, con lo stato in parole. Le righe a
-     *   zero non contano, tranne quando si tolgono: ogni riga blocca l'eliminazione della persona.
+     *   terminato la pagina dei saldi le mostra quando lo si sceglie (decisione 1105), e la frase dice di sceglierlo, con lo stato in parole (Coda
+     *   1097); quelle di un esercizio che la pagina non mostra, lo dice. Le righe a zero non contano, tranne quando si tolgono: ogni riga blocca
+     *   l'eliminazione della persona.
      * - Dove si fa il passo dopo, con le regole della pagina: il Wallet corregge le righe che si modificano, e la porta (`SaldoInizialeController::
      *   scriviLegata`) accetta un saldo legato con la differenza da chi non ne ha una che si modifica (il doppione conta solo quelle), non per un
      *   passaggio annullato né su una gestione che non è attiva; senza un esercizio aperto la pagina dei saldi non si apre, e la frase dice di
@@ -2697,10 +2698,15 @@ final class FermataDopoScrivi
             default => sprintf('nei piani «%s», che non si riscrivono più', implode('», «', $piani)),
         };
         // Lo stato in parole (1.13.0-beta.2): «nell'esercizio «Esercizio 2026», terminato». Prima diceva «che non è quello aperto» o «che è
-        // chiuso», e con «Non si modificano più» un terminato sembrava chiuso; una riga del terminato la pagina dei saldi non la mostra, ma l'esercizio
-        // riceve ancora.
+        // chiuso», e con «Non si modificano più» un terminato sembrava chiuso; una riga del terminato la pagina dei saldi la mostra scegliendolo
+        // (Coda 1097), e l'esercizio riceve ancora.
         $nellEsercizio = fn (Collection $g): string => 'nell\'esercizio ' . ($g->first()->esercizio?->nomeEStato() ?? '«?»');
         $esercizi = $altrove->groupBy('esercizio_id')->values();
+        // Coda 1097: la pagina dei saldi mostra un terminato quando lo si sceglie, con il pulsante «Esercizio 2025, terminato» (decisione 1105), se c'è
+        // l'esercizio in corso del suo condominio: senza, la pagina non si apre. Le righe di una persona possono stare in più condomini: si guarda per esercizio.
+        $conLaPagina = fn (Collection $g): bool => self::esercizioAperto((int) $g->first()->condominio_id) !== null;
+        $siSceglie = fn (Collection $g): bool => $conLaPagina($g) && $g->first()->esercizio?->terminato() === true;
+        $sceltaDi = fn (Collection $g): string => '«' . $g->first()->esercizio->nome . ', ' . \App\Models\Esercizio::statoInParole($g->first()->esercizio->stato) . '»';
 
         if ($togli) {
             $libere = $righe->filter($libera);
@@ -2711,9 +2717,26 @@ final class FermataDopoScrivi
                         $libere->map(fn (Saldo $x) => self::rigaInParole($x))->implode(', '), $libere->count() > 1 ? 'servono' : 'serve', $libere->count() > 1 ? 'tolgono' : 'toglie');
             }
             foreach ($esercizi as $g) {
+                // Coda 1097: le righe di un terminato che nessun piano ha preso si tolgono dai saldi dell'unità scegliendolo, come quelle dell'esercizio
+                // aperto (`destroy` le accetta); quelle prese da un piano, e le righe del riporto, no.
+                [$daTogliere, $g] = $siSceglie($g)
+                    ? $g->partition(fn (Saldo $x) => $x->piano_rate_id === null && ! (bool) $x->is_applicato && $x->chiusura_id === null)
+                    : [collect(), $g];
+                if ($daTogliere->isNotEmpty()) {
+                    $frasi[] = sprintf('%s, se non %s più, si %s dai saldi dell\'unità scegliendo %s.', ucfirst($quelli($daTogliere, $nellEsercizio($daTogliere))),
+                        $daTogliere->count() > 1 ? 'servono' : 'serve', $daTogliere->count() > 1 ? 'tolgono' : 'toglie', $sceltaDi($daTogliere));
+                }
+                if ($g->isEmpty()) {
+                    continue;
+                }
+                $g = $g->values();
                 $suoi = $passaggi->whereIn('id', $g->pluck('passaggio_id')->unique()->all())->values();
-                $frasi[] = sprintf('%s i saldi dell\'unità non %s mostrano: se non %s più, si %s annullando %s dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.',
-                    ucfirst($quelli($g, $nellEsercizio($g))) . ',', $g->count() > 1 ? 'li' : 'lo', $g->count() > 1 ? 'servono' : 'serve', $g->count() > 1 ? 'tolgono' : 'toglie',
+                // Coda 1097: le righe di un terminato i saldi dell'unità le mostrano scegliendolo.
+                $dove = $siSceglie($g)
+                    ? sprintf('si %s nei saldi dell\'unità scegliendo %s', $g->count() > 1 ? 'vedono' : 'vede', $sceltaDi($g))
+                    : sprintf('i saldi dell\'unità non %s mostrano', $g->count() > 1 ? 'li' : 'lo');
+                $frasi[] = sprintf('%s %s: se non %s più, si %s annullando %s dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.',
+                    ucfirst($quelli($g, $nellEsercizio($g))) . ',', $dove, $g->count() > 1 ? 'servono' : 'serve', $g->count() > 1 ? 'tolgono' : 'toglie',
                     self::elenco($suoi->map(fn (Subentro $p) => self::passaggioInParole($p))->all()));
             }
             if ($neiPiani->isNotEmpty()) {
@@ -2724,16 +2747,27 @@ final class FermataDopoScrivi
         }
 
         // Non si modificano più le righe nei piani che non si riscrivono e quelle di un esercizio approvato o bloccato; quelle di un terminato la pagina
-        // dei saldi non le mostra, e la frase dice solo questo.
-        [$chiusi, $nonMostrati] = $esercizi->partition(fn (Collection $g) => $g->first()->esercizio?->chiusoAllaScrittura() === true);
+        // dei saldi le mostra scegliendolo (Coda 1097), e la frase dice di sceglierlo; quelle di un altro esercizio non le mostra, e la frase dice solo questo.
+        [$chiusi, $nonChiusi] = $esercizi->partition(fn (Collection $g) => $g->first()->esercizio?->chiusoAllaScrittura() === true);
+        [$daScegliere, $nonMostrati] = $nonChiusi->partition($siSceglie);
         $ferme = array_values(array_filter([$neiPiani->isEmpty() ? null : $quelli($neiPiani, $nelPiano), ...$chiusi->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all()]));
         if ($ferme !== []) {
             $frasi[] = sprintf('Non si %s più %s.', $neiPiani->count() + $chiusi->sum(fn (Collection $g) => $g->count()) > 1 ? 'modificano' : 'modifica', self::elenco($ferme));
         }
-        if ($nonMostrati->isNotEmpty()) {
-            $quanti = $nonMostrati->sum(fn (Collection $g) => $g->count());
-            $frasi[] = sprintf('%s la pagina dei saldi non %s mostra: mostra solo l\'esercizio in corso.',
-                ucfirst(self::elenco($nonMostrati->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'li' : 'lo');
+        if ($daScegliere->isNotEmpty()) {
+            $quanti = $daScegliere->sum(fn (Collection $g) => $g->count());
+            $frasi[] = sprintf('%s si %s nella pagina dei saldi scegliendo %s.',
+                ucfirst(self::elenco($daScegliere->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'vedono' : 'vede',
+                implode(' o ', $daScegliere->map($sceltaDi)->all()));
+        }
+        // Senza un esercizio aperto la pagina non si apre: la frase lo dice, e quella dopo dice di aprirne uno.
+        foreach ($nonMostrati->partition($conLaPagina) as $i => $gruppi) {
+            if ($gruppi->isEmpty()) {
+                continue;
+            }
+            $quanti = $gruppi->sum(fn (Collection $g) => $g->count());
+            $frasi[] = sprintf($i === 0 ? '%s la pagina dei saldi non %s mostra: mostra l\'esercizio in corso e, a scelta, i terminati.' : '%s la pagina dei saldi non %s mostra finché non c\'è un esercizio aperto.',
+                ucfirst(self::elenco($gruppi->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'li' : 'lo');
         }
 
         // Il passo dopo, con le regole della pagina dei saldi e della porta.
@@ -2837,8 +2871,9 @@ final class FermataDopoScrivi
     }
 
     /**
-     * La riga che la pagina dei saldi corregge, e che la porta conta come doppione: non ferma in un piano che non si riscrive più, e nell'esercizio
-     * aperto del suo condominio.
+     * La riga che la porta conta come doppione, e che la pagina dei saldi corregge senza sceglierne l'esercizio: non ferma in un piano che non si
+     * riscrive più, e nell'esercizio aperto del suo condominio. Anche le righe libere di un terminato si correggono, scegliendolo (Coda 1097): la
+     * frase le dice a parte.
      *
      * @param Collection<int, Saldo> $saldi le righe da leggere, per i loro condomini
      * @return \Closure(Saldo): bool
@@ -3576,14 +3611,34 @@ final class FermataDopoScrivi
     }
 
     /**
-     * Le righe che la pagina dei saldi non mostra: stanno in un esercizio che non è quello aperto del loro condominio. La pagina legge solo
-     * quello, con la regola di `HasEsercizio::getEsercizioCorrente` (l'esercizio aperto del condominio, il più recente se sono più d'uno): lì una riga di
-     * un altro esercizio non si modifica né si toglie, e la porta ne accetta una nuova nell'esercizio aperto (`fattiDeiLegati`).
+     * Le righe che la pagina dei saldi non mostra. La pagina mostra l'esercizio aperto del condominio, con la regola di
+     * `HasEsercizio::getEsercizioCorrente` (il più recente se sono più d'uno), e, quando lo si sceglie, un esercizio terminato (decisione 1105, Coda
+     * 1097); senza un esercizio aperto non si apre. Le righe di un esercizio approvato o bloccato, o di un altro esercizio aperto, non le mostra.
+     * Dove conta dove scrive la porta, e il doppione che conta, c'è `fuoriDallEsercizioInCorso`.
      *
      * @param Collection<int, Saldo> $saldi con `condominio_id` ed `esercizio_id`
      * @return Collection<int, Saldo>
      */
     public static function fuoriDalWallet(Collection $saldi): Collection
+    {
+        $aperti = $saldi->pluck('condominio_id')->unique()
+            ->mapWithKeys(fn ($id) => [(int) $id => self::esercizioAperto((int) $id)]);
+        $terminati = \App\Models\Esercizio::whereIn('id', $saldi->pluck('esercizio_id')->filter()->unique()->values()->all() ?: [0])
+            ->where('stato', \App\Models\Esercizio::TERMINATO)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return $saldi->filter(fn (Saldo $x) => ($aperti[(int) $x->condominio_id] ?? null) === null
+            || ((int) $x->esercizio_id !== (int) $aperti[(int) $x->condominio_id] && ! in_array((int) $x->esercizio_id, $terminati, true)))->values();
+    }
+
+    /**
+     * Le righe che non stanno nell'esercizio aperto del loro condominio (la regola di `HasEsercizio::getEsercizioCorrente`): dove la porta del saldo
+     * legato scrive (`SaldoInizialeController::scriviLegata`), e dove conta il doppione, che guarda solo le righe di quell'esercizio. Per ciò che la
+     * pagina mostra c'è `fuoriDalWallet`.
+     *
+     * @param Collection<int, Saldo> $saldi con `condominio_id` ed `esercizio_id`
+     * @return Collection<int, Saldo>
+     */
+    public static function fuoriDallEsercizioInCorso(Collection $saldi): Collection
     {
         $aperti = $saldi->pluck('condominio_id')->unique()
             ->mapWithKeys(fn ($id) => [(int) $id => self::esercizioAperto((int) $id)]);

@@ -58,7 +58,7 @@ final class DebitoEreditato
     public function successioni(int $condominioId): Collection
     {
         // Il giorno del decesso di ogni successione è `dataDellAtto()`: nella successione registrata dopo l'approvazione dell'anno della morte la decorrenza è
-        // il primo giorno dell'in corso e il decesso sta in `data_atto` (decisione 1143). Ogni lettura di questa classe che dice «decesso» legge quella.
+        // il primo giorno del primo esercizio non chiuso dopo (1407) e il decesso sta in `data_atto` (decisione 1143). Ogni lettura di questa classe che dice «decesso» legge quella.
         return $this->successioni[$condominioId] ??= Subentro::query()->where('condominio_id', $condominioId)->where('tipo_passaggio', 'successione')
             ->whereNull('subentro_padre_id')->orderBy('id')->get()->filter(fn (Subentro $s) => $s->arretratoAgliEredi())->values();
     }

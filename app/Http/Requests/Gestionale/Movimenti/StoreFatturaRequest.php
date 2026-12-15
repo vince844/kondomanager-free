@@ -195,7 +195,8 @@ class StoreFatturaRequest extends FormRequest
         } else {
             // Se è CORRENTE: Controlliamo le righe e il preventivo
             $rules['righe']                      = 'required|array|min:1';
-            $rules['righe.*.descrizione']        = 'required|string';
+            // Fino a 1000 caratteri, come la riga della fattura elettronica (Coda 1093).
+            $rules['righe.*.descrizione']        = 'required|string|max:1000';
             $rules['righe.*.importo_imponibile'] = 'required|numeric';
             $rules['righe.*.aliquota_iva']       = 'required|numeric|min:0|max:100';
             // Scopati per condominio: FatturaPassivaService risolve il capitolo con
@@ -263,6 +264,7 @@ class StoreFatturaRequest extends FormRequest
             'competenza_al.required_with' => 'La competenza vuole entrambe le date: manca la fine.',
             'competenza_al.after_or_equal' => 'La fine della competenza non può precedere l\'inizio.',
             'righe.*.descrizione.required_with' => 'La causale della riga è obbligatoria.',
+            'righe.*.descrizione.max' => 'La causale della riga può avere al massimo 1.000 caratteri.',
             'righe.*.conto_id.required_with' => 'Il capitolo di spesa è obbligatorio.',
             'righe.*.importo_imponibile.required_with' => 'L\'importo è obbligatorio.',
             'righe.*.importo_imponibile.min'          => "Su una nota di credito l'importo di riga non può essere negativo: "

@@ -381,7 +381,7 @@ class GestioneController extends Controller
             // Si gestiscono dalla situazione debitoria del fornitore, che ha la sua rotta di
             // eliminazione. Il divieto resta: a cambiare è che ora dice dove andare.
             //
-            // Coda 464: la sezione «Saldi Iniziali» mostra i saldi del solo esercizio aperto (`SaldoInizialeController::index`), mentre qui si
+            // Coda 464: la sezione «Saldi Iniziali» mostra i saldi dell'esercizio aperto e, a scelta, di un terminato (Coda 1097), mentre qui si
             // contano quelli di ogni esercizio: la frase dice quanti sono e che cosa la sezione mostra, e non manda a eliminare da lì saldi
             // che lì possono non comparire (come il rifiuto dell'eliminazione di un esercizio, `EsercizioController::datiCheTrattengonoLEsercizio`).
             $saldiCondomini = Saldo::where('gestione_id', $gestione->id)->whereNull('fornitore_id')->count();
@@ -391,7 +391,7 @@ class GestioneController extends Controller
                 $dove = [];
                 if ($saldiCondomini > 0) {
                     $dove[] = ($saldiCondomini === 1 ? '1 saldo di un condòmino' : "{$saldiCondomini} saldi dei condòmini")
-                        . ' (la sezione «Saldi Iniziali» mostra solo quelli dell\'esercizio aperto)';
+                        . ' (la sezione «Saldi Iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)';
                 }
                 if ($saldiFornitori > 0) {
                     $dove[] = ($saldiFornitori === 1 ? '1 debito verso un fornitore' : "{$saldiFornitori} debiti verso fornitori")

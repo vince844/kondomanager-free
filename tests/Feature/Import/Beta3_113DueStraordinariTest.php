@@ -297,8 +297,14 @@ it('la gestione di prima della correzione, «Gestione straordinaria», si ricono
 });
 
 it('una testata con le virgolette vuote dà alla gestione il nome delle date', function () {
+    // Coda 1103: l'etichetta è quella che la testata vera dà con `""` (prima la prova passava due spazi, e la testata non la leggeva).
+    $letta = (new BannerParser)->estrai(new \App\Services\Import\Foglio('Foglio1', [
+        ['Consuntivo'], [], ['Condominio Prova - C. Fisc. 00321760282', null, 'Esercizio straordinario ""'], ['Via Roma 1', null, 'Periodo: 01/05/2025 - 30/09/2025'],
+    ]))['esercizio'];
+    expect($letta->tipo)->toBe('straordinario');
+
     b3sImporta();
-    [$ctx] = b3sImporta(['  ', B3S_TETTO[1], B3S_TETTO[2]]);
+    [$ctx] = b3sImporta([$letta->etichetta, B3S_TETTO[1], B3S_TETTO[2]]);
 
     expect($ctx->risolto(LivelloEsercizi::GESTIONE)->nome)->toBe('Straordinario dal 01/05/2025 al 30/09/2025');
 });

@@ -17,7 +17,8 @@ import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const axiosGet = vi.fn();
-vi.mock('axios', () => ({ default: { get: (...a: unknown[]) => axiosGet(...a) } }));
+const axiosPost = vi.fn();
+vi.mock('axios', () => ({ default: { get: (...a: unknown[]) => axiosGet(...a), post: (...a: unknown[]) => axiosPost(...a) } }));
 vi.mock('@/composables/permissions', () => ({ usePermission: () => ({ generateRoute: (nome: string) => nome }) }));
 let modulo: any = null;
 vi.mock('@inertiajs/vue3', () => ({
@@ -54,7 +55,7 @@ const monta = async (risposta: unknown) => {
     w = mount(Finestra, { attachTo: document.body, props: { open: true, condominioId: 302, anagraficaId: 2019, gestioneId: 1292 } });
     await flushPromises();
 };
-afterEach(() => { w?.unmount(); w = null; axiosGet.mockReset(); document.body.innerHTML = ''; });
+afterEach(() => { w?.unmount(); w = null; axiosGet.mockReset(); axiosPost.mockReset(); document.body.innerHTML = ''; });
 const pulito = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 const uno = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const testo = (id: string) => pulito(uno(id)?.textContent);
@@ -196,5 +197,68 @@ describe('la forma', () => {
         expect(document.body.querySelector('[class*="dark:"]')).not.toBeNull();
         expect(uno('sposta-data')!.closest('.grid')!.className).toContain('grid-cols-1');
         expect(uno('sposta-data')!.closest('.grid')!.className).toContain('sm:grid-cols-2');
+    });
+});
+
+// Lente «decide l'amministratore» della chiusura della 1.13.0-beta.4, R1: «Sulle rate di oggi» arriva al server come una scelta detta, e dopo un rifiuto
+// la finestra rilegge la proposta che non era riuscita a leggere.
+describe('la scelta fra «Rimetti in ordine» e «Sulle rate di oggi» detta al server', () => {
+    const rataOrdine = (numero: number) => ({ rata_id: numero, numero, descrizione: `Rata n.${numero}`, scadenza: '2026-11-20', gestione_id: 1291, gestione: 'Contabilità generale', importo: 9000 });
+    const proposta = {
+        persona: { id: 2019, nome: 'Anna Bianchi' }, nuovo: null, rate: [], impronta: 'c'.repeat(64), gestioni: ['Contabilità generale'], restano: [], interessi: null,
+        spostati: [{ scrittura_id: 44, protocollo: 'INC-2026-0044', data: '2026-12-01', importo: 9000, prima: [rataOrdine(1)], dopo: [rataOrdine(2)],
+            parte_in_piu_prima: 0, parte_in_piu_dopo: 0, gestioni_prima: ['Contabilità generale'], gestioni_dopo: ['Contabilità generale'], cambia_gestione: false }],
+    };
+    const conLaData = async (giorno: string) => {
+        modulo.giorno = giorno;
+        await nextTick();
+        await new Promise((r) => setTimeout(r, 450));
+        await flushPromises();
+    };
+
+    test('con «Sulle rate di oggi» scelta, «Sposta» manda sulle_rate_di_oggi e non «Rimetti in ordine»', async () => {
+        await monta(dati());
+        axiosPost.mockResolvedValue({ data: { ordine: proposta } });
+        await conLaData('2026-11-25');
+        expect(uno('sposta-ordine-date')).not.toBeNull();
+        expect(conferma().disabled).toBe(true);
+
+        (uno('sposta-ordine-oggi')!.querySelector('input') as HTMLInputElement).dispatchEvent(new Event('change'));
+        await flushPromises();
+        conferma().click();
+        await flushPromises();
+
+        expect(modulo.post).toHaveBeenCalledTimes(1);
+        expect(modulo.sulle_rate_di_oggi).toBe(true);
+        expect(modulo.rimetti_in_ordine).toBe(false);
+    });
+
+    test('una proposta nuova (un\'altra data) chiede la scelta di nuovo', async () => {
+        await monta(dati());
+        axiosPost.mockResolvedValue({ data: { ordine: proposta } });
+        await conLaData('2026-11-25');
+        (uno('sposta-ordine-oggi')!.querySelector('input') as HTMLInputElement).dispatchEvent(new Event('change'));
+        await flushPromises();
+        expect(conferma().disabled).toBe(false);
+
+        axiosPost.mockResolvedValue({ data: { ordine: { ...proposta, impronta: 'd'.repeat(64) } } });
+        await conLaData('2026-11-24');
+        expect(conferma().disabled).toBe(true);
+    });
+
+    test('se la proposta non si era potuta leggere e il server rifiuta, la finestra la rilegge e mostra le due scelte', async () => {
+        await monta(dati());
+        axiosPost.mockRejectedValue(new Error('timeout'));
+        await conLaData('2026-11-25');
+        expect(uno('sposta-ordine-date')).toBeNull();
+        conferma().click();
+        await flushPromises();
+        expect(modulo.post).toHaveBeenCalledTimes(1);
+        expect(modulo.sulle_rate_di_oggi).toBe(false);
+
+        axiosPost.mockResolvedValue({ data: { ordine: proposta } });
+        modulo.post.mock.calls[0][1].onError({ acconto: 'Anna Bianchi ha un versamento registrato con una data dopo il 25/11/2026: …' });
+        await flushPromises();
+        expect(uno('sposta-ordine-date')).not.toBeNull();
     });
 });

@@ -27,6 +27,14 @@ describe('PianoRateDettaglioGuide — la scheda «Emissione»', () => {
         expect(t).toContain('Premi «Emetti» e scegli la data di registrazione, la causale (facoltativa: senza, il programma usa una dicitura standard) e se mostrarle subito ai condòmini.');
     });
 
+    test('la data dell\'emissione: nell\'esercizio in corso, e dal giorno del riporto per una rata con i saldi della chiusura (Coda 1106)', () => {
+        const blocco = guida().find('[data-testid="guida-data-dell-emissione"]').text().replace(/\s+/g, ' ');
+
+        expect(blocco).toContain('La data di registrazione sta nell\'esercizio in corso.');
+        expect(blocco).toContain('Una rata con i saldi portati dalla chiusura dell\'anno prima si emette con una data dal giorno del riporto: prima di quel giorno quei saldi erano '
+            + 'ancora nell\'anno chiuso, e una data di prima li conterebbe in tutti e due gli anni. La data di oggi, quella che la finestra propone, va sempre bene.');
+    });
+
     test('che cosa va a giornale e che cosa no; fuori dal giornale i casi con «No», anche la quota riportata dalla chiusura, e l\'esito dice perché', () => {
         const t = testo();
 

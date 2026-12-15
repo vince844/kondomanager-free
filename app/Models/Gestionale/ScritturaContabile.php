@@ -76,6 +76,8 @@ class ScritturaContabile extends Model
         'chiusura_id',
         // 1.13.0-beta.3, tappa 7 (decisione 1352 (2)): l'acconto versato per le rate dell'esercizio dopo (`RegistraAccontoAction`).
         'acconto_anno_dopo',
+        // 1.13.0-beta.4, Coda 1092 (decisione 1380 (3)): l'incasso che questo sostituisce, registrato di nuovo da «Rimetti in ordine» (`OrdineDelleDate`).
+        'sostituisce_id',
     ];
 
     protected $casts = [

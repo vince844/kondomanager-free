@@ -83,6 +83,23 @@ final class GiorniDellAnnoChiuso
             $totaleGiorni = (int) CarbonImmutable::parse($inizio)->diffInDays(CarbonImmutable::parse($fine)->addDay());
             $dal = $atto->toDateString() > $inizio ? $atto->toDateString() : $inizio;
             $giorni = (int) CarbonImmutable::parse($dal)->diffInDays(CarbonImmutable::parse($fine)->addDay());
+            // Coda 1100: la riga approvata di chi vende dice i giorni che la sua spesa copre (`ConguaglioDelRendiconto::giorniDellaRiga`, contati dal
+            // consuntivo): null è l'anno intero. Chi è entrato dopo l'inizio dell'anno ha nella riga solo i suoi giorni, e la frazione sta su quelli.
+            // Con più ruoli sull'unità, o con una versione che non li porta, resta l'anno intero, come prima.
+            // I giorni stanno nelle cifre della versione: il contratto della chiusura (`VersioniDelRendiconto::conguaglioPerLaChiusura`) non li porta.
+            $giorniDellaVersione = collect((array) (\App\Models\Gestionale\RendicontoVersione::find($versione['versione_id'])?->cifre['conguaglio']['righe'] ?? []))
+                ->filter(fn ($r) => (int) ($r['anagrafica_id'] ?? 0) === $uscenteId)
+                ->mapWithKeys(fn ($r) => [(int) ($r['gestione_id'] ?? 0) . ':' . (int) ($r['immobile_id'] ?? 0) => $r['giorni'] ?? null]);
+            $suoiGiorni = [];
+            foreach ($righe as $r) {
+                $n = $giorniDellaVersione[(int) $r['gestione_id'] . ':' . (int) $r['immobile_id']] ?? null;
+                $n = is_numeric($n) ? (int) $n : null;
+                $suoiGiorni[(int) $r['immobile_id']] = $n !== null && $n >= $giorni && $n < $totaleGiorni ? $n : $totaleGiorni;
+            }
+            $giorniDi = fn (int $immobileId): int => $suoiGiorni[$immobileId] ?? $totaleGiorni;
+            // I giorni di chi vende arrivano alla fine dell'anno (l'atto non era registrato): il primo è questo.
+            $chiVendeDal = fn (int $immobileId): string => CarbonImmutable::parse($fine)->subDays($giorniDi($immobileId) - 1)->toDateString();
+            $giorniDiChiVende = count(array_unique($suoiGiorni)) === 1 ? (int) reset($suoiGiorni) : null;
             $spese = (int) $righe->sum(fn (array $r) => (int) $r['a']);
             $dellAnnoDellAtto = $atto->toDateString() >= $inizio;
 
@@ -99,7 +116,7 @@ final class GiorniDellAnnoChiuso
                 $allaDataValide = [...$allaDataValide, ...array_values(array_intersect($allaData, $valide))];
                 foreach ($dettaglio as &$x) {
                     $alla = in_array($x['id'], $allaData, true);
-                    $frazione = $alla ? ($x['data'] >= $atto->toDateString() ? '1' : '0') : self::frazioneAGiorni($x, $atto, $inizio, $fine, $totaleGiorni);
+                    $frazione = $alla ? ($x['data'] >= $atto->toDateString() ? '1' : '0') : self::frazioneAGiorni($x, $atto, $inizio, $fine, $chiVendeDal((int) $x['immobile_id']));
                     $x['modo'] = $alla ? 'alla_data' : 'giorni';
                     $x['parte'] = bcmul($x['quota_esatta'], $frazione, 8);
                     $x['di_chi_compra'] = self::arrotonda($x['parte']);
@@ -148,7 +165,7 @@ final class GiorniDellAnnoChiuso
                 }
                 foreach ($righe as $r) {
                     $parti[$r['gestione_id'] . ':' . $r['immobile_id']] = ['gestione_id' => (int) $r['gestione_id'], 'immobile_id' => (int) $r['immobile_id'],
-                        'somma' => bcdiv(bcmul((string) (int) $r['a'], (string) $giorni, 8), (string) $totaleGiorni, 8)];
+                        'somma' => bcdiv(bcmul((string) (int) $r['a'], (string) $giorni, 8), (string) $giorniDi((int) $r['immobile_id']), 8)];
                 }
             }
             $importo = 0;
@@ -160,7 +177,9 @@ final class GiorniDellAnnoChiuso
                         'esercizio_id' => (int) $e->id, 'anagrafica_entrante_id' => $entranteId, 'importo' => $riga];
                 }
             }
-            $anni[] = ['esercizio' => $e, 'dal' => $dal, 'giorni' => $giorni, 'totale_giorni' => $totaleGiorni, 'spese' => $spese, 'importo' => $importo];
+            // `totale_giorni` è il divisore, i giorni di chi vende in quell'anno (l'anno intero se era titolare da prima); `giorni_dell_anno` quelli dell'anno.
+            // Con più unità e giorni diversi per unità il divisore è di ogni unità, e `totale_giorni` è null (Coda 1100).
+            $anni[] = ['esercizio' => $e, 'dal' => $dal, 'giorni' => $giorni, 'totale_giorni' => $giorniDiChiVende, 'giorni_dell_anno' => $totaleGiorni, 'spese' => $spese, 'importo' => $importo];
         }
         $totale = (int) array_sum(array_column($anni, 'importo'));
         if ($anni === [] || $totale === 0) {
@@ -188,12 +207,20 @@ final class GiorniDellAnnoChiuso
         $conIlGiorno = fn (array $x): string => $x['dal'] === $x['esercizio']->data_inizio->toDateString()
             ? 'l\'anno intero'
             : sprintf('dal %s al %s', CarbonImmutable::parse($x['dal'])->format('d/m'), $x['esercizio']->data_fine->format('d/m'));
+        // «200 giorni su 365»; con chi vende entrato in quell'anno «92 dei 275 giorni di Galli», i giorni della sua riga; con giorni diversi per unità
+        // «92 giorni, sui giorni di Galli in ogni unità» (Coda 1100).
+        $quantiGiorni = fn (array $x): string => match (true) {
+            $x['totale_giorni'] === null => sprintf('%d giorni, sui giorni di %s in ogni unità', $x['giorni'], $nomeUscente),
+            $x['totale_giorni'] < $x['giorni_dell_anno'] => sprintf('%d dei %d giorni di %s', $x['giorni'], $x['totale_giorni'], $nomeUscente),
+            default => sprintf('%d giorni su %d', $x['giorni'], $x['totale_giorni']),
+        };
+        $sulleSue = fn (array $x): bool => $x['totale_giorni'] !== $x['giorni_dell_anno'];
         if ($deiUno) {
             $x = $anni[0];
-            $frasePareggia = sprintf('%s sono %d giorni su %d: %s di %s.', ucfirst($conIlGiorno($x)), $x['giorni'], $x['totale_giorni'], MoneyHelper::format($totale), $nomeEntrante);
+            $frasePareggia = sprintf('%s sono %s: %s di %s.', ucfirst($conIlGiorno($x)), $quantiGiorni($x), MoneyHelper::format($totale), $nomeEntrante);
         } else {
-            $frasePareggia = sprintf('%s: in tutto %s di %s.', ucfirst(self::elenco(array_map(fn (array $x) => sprintf('%s, %s, %d giorni su %d (%s)', SuccessioneTardiva::detto($x['esercizio'], 'nel'),
-                $conIlGiorno($x), $x['giorni'], $x['totale_giorni'], MoneyHelper::format($x['importo'])), $anni))), MoneyHelper::format($totale), $nomeEntrante);
+            $frasePareggia = sprintf('%s: in tutto %s di %s.', ucfirst(self::elenco(array_map(fn (array $x) => sprintf('%s, %s, %s (%s)', SuccessioneTardiva::detto($x['esercizio'], 'nel'),
+                $conIlGiorno($x), $quantiGiorni($x), MoneyHelper::format($x['importo'])), $anni))), MoneyHelper::format($totale), $nomeEntrante);
         }
         $nAllaData = count($allaDataValide);
         if ($nAllaData > 0) {
@@ -206,7 +233,9 @@ final class GiorniDellAnnoChiuso
         $giorniDelCosaCambia = $nAllaData > 0
             ? sprintf('Le spese approvate %s %s (%s) sono divise a giorni, tranne %d %s alla loro data.', $dei, $dellUnita, MoneyHelper::format($speseTotali), $nAllaData, $nAllaData === 1 ? 'spesa' : 'spese')
             : ($deiUno
-            ? sprintf('Sono %d giorni su %d delle spese approvate %s %s (%s).', $anni[0]['giorni'], $anni[0]['totale_giorni'], $dei, $dellUnita, MoneyHelper::format($speseTotali))
+            ? ($sulleSue($anni[0])
+                ? sprintf('Sono %s, sulle sue spese approvate %s %s (%s).', $quantiGiorni($anni[0]), $dei, $dellUnita, MoneyHelper::format($speseTotali))
+                : sprintf('Sono %s delle spese approvate %s %s (%s).', $quantiGiorni($anni[0]), $dei, $dellUnita, MoneyHelper::format($speseTotali)))
             : sprintf('Sono i giorni dopo l\'atto delle spese approvate %s %s (%s).', $dei, $dellUnita, MoneyHelper::format($speseTotali)));
 
         return [
@@ -239,8 +268,8 @@ final class GiorniDellAnnoChiuso
             'nota' => $nota,
             'spese_ripiego' => $ripiego,
             'spese_titolo' => $righeSpese === [] ? null : sprintf('Le spese %s %s (%d)', $dei, $dellUnita, count($righeSpese)),
-            'spese_frase' => 'Di partenza ogni spesa si divide a giorni' . ($deiUno && $righeSpese !== [] ? sprintf(': dal %s al %s sono %d giorni su %d', CarbonImmutable::parse($anni[0]['dal'])->format('d/m'),
-                $anni[0]['esercizio']->data_fine->format('d/m'), $anni[0]['giorni'], $anni[0]['totale_giorni']) : '') . '. Una spesa fatta in un giorno solo, come una riparazione, mettila «alla data»: va tutta a chi era proprietario quel giorno.',
+            'spese_frase' => 'Di partenza ogni spesa si divide a giorni' . ($deiUno && $righeSpese !== [] ? sprintf(': dal %s al %s sono %s', CarbonImmutable::parse($anni[0]['dal'])->format('d/m'),
+                $anni[0]['esercizio']->data_fine->format('d/m'), $quantiGiorni($anni[0])) : '') . '. Una spesa fatta in un giorno solo, come una riparazione, mettila «alla data»: va tutta a chi era proprietario quel giorno.',
             'spese_totale' => (int) array_sum(array_column($righeSpese, 'quota')),
             'spese_totale_formattato' => MoneyHelper::format((int) array_sum(array_column($righeSpese, 'quota'))),
             'righe_spese' => array_map(fn (array $x) => $x + ['quota_formattata' => MoneyHelper::format($x['quota']), 'di_chi_compra_formattato' => MoneyHelper::format($x['di_chi_compra']),
@@ -336,20 +365,27 @@ final class GiorniDellAnnoChiuso
     }
 
     /** La parte di una spesa «a giorni» che spetta a chi compra, come frazione: dal giorno dell'atto al 31/12 sull'anno, o sui giorni del periodo di competenza. */
-    private static function frazioneAGiorni(array $x, CarbonImmutable $atto, string $inizio, string $fine, int $totaleGiorni): string
+    private static function frazioneAGiorni(array $x, CarbonImmutable $atto, string $inizio, string $fine, string $chiVendeDal): string
     {
         if ($x['periodo_dal'] !== null && $x['periodo_al'] !== null && $x['periodo_dal'] <= $x['periodo_al']) {
             $dal = CarbonImmutable::parse($x['periodo_dal']);
             $al = CarbonImmutable::parse($x['periodo_al'])->addDay();
-            $totale = (int) $dal->diffInDays($al);
+            // Coda 1100: chi vende entrato dopo l'inizio dell'anno ha nella spesa solo i giorni del periodo da quando è titolare. Con chi vende
+            // titolare tutto l'anno il conto è quello di prima.
+            $suo = $chiVendeDal > $inizio && $chiVendeDal > $x['periodo_dal'] ? CarbonImmutable::parse($chiVendeDal) : $dal;
+            $totale = $suo->lt($al) ? (int) $suo->diffInDays($al) : 0;
+            if ($totale === 0) {
+                return '0';
+            }
             $da = $atto->toDateString() > $x['periodo_dal'] ? $atto : $dal;
             $dopo = $da->lt($al) ? (int) $da->diffInDays($al) : 0;
 
             return bcdiv((string) $dopo, (string) $totale, 12);
         }
         $da = $atto->toDateString() > $inizio ? $atto->toDateString() : $inizio;
+        $suoi = (int) CarbonImmutable::parse($chiVendeDal)->diffInDays(CarbonImmutable::parse($fine)->addDay());
 
-        return bcdiv((string) (int) CarbonImmutable::parse($da)->diffInDays(CarbonImmutable::parse($fine)->addDay()), (string) $totaleGiorni, 12);
+        return bcdiv((string) (int) CarbonImmutable::parse($da)->diffInDays(CarbonImmutable::parse($fine)->addDay()), (string) $suoi, 12);
     }
 
     /** Un solo arrotondamento, al centesimo (mezzo in su), da una frazione esatta in centesimi. */

@@ -90,10 +90,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $l['saltati'] }}</td>
                     <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0;">
                         {{-- Gli stessi stati della schermata dell'esito (`ImportEsito.vue`): un livello
-                             non fornito non è «fermato», e uno che nei file non c'era non è «a posto». --}}
+                             non fornito non è «fermato», e uno che nei file non c'era non è «a posto». I saldi con una
+                             posizione che aveva già un'altra cifra sono «cifre diverse, da controllare» (Coda 1040 nella pagina,
+                             Coda 1103 qui): «era già a posto» o «completo» direbbero che è tutto dentro. --}}
                         @if(! empty($l['per_scelta'])) non importati, per tua scelta
                         @elseif(! empty($l['saltato'])) non fornito
                         @elseif(! $l['riuscito']) fermato
+                        @elseif(collect($l['avvisi'] ?? [])->contains(fn ($a) => in_array($a['codice'] ?? null, ['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso'], true))) cifre diverse, da controllare
                         @elseif($l['gia_a_posto'] && ! $l['creati'] && ! $l['uniti'] && ! $l['saltati']) non nei tuoi file
                         @elseif($l['gia_a_posto']) era già a posto
                         @else completo

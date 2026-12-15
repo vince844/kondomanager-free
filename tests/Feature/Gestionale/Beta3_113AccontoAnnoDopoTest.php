@@ -90,6 +90,9 @@ it('con una rata del 2026 da pagare il versamento senza il segno si rifiuta, con
         // Bianchi ha la quarta rata del 2026: l'acconto di sempre non nasce.
         $prima = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->count();
         aadVersa($this, $s, 'bianchi', '120.00', false)->assertSessionHasErrors('acconto');
+        // La frase dice il gesto, e sull'ordinaria anche «In anticipo» con l'anno della pagina (Coda 1088).
+        expect(session('errors')->first('acconto'))->toBe('Bianchi ha delle rate nella gestione «Ordinaria 2026»: il versamento va sulle sue rate. Ricarica la pagina e registra l\'incasso sulle sue '
+            . 'rate. Se è per le rate del 2027, accendi «In anticipo, per le rate del 2027».');
         expect(DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->count())->toBe($prima);
 
         aadVersa($this, $s, 'bianchi', '120.00', true)->assertSessionHasNoErrors();

@@ -150,7 +150,7 @@ final class RimborsaCreditoAction
                 throw ValidationException::withMessages(['rata_quote_id' => ContoPassateGestioniMancanteException::MESSAGGIO]);
             }
             if ($suCrediti > 0 && $contoCrediti === null) {
-                throw ValidationException::withMessages(['rata_quote_id' => 'Manca il conto «Crediti verso condomini» del condominio.']);
+                throw ValidationException::withMessages(['rata_quote_id' => \App\Services\Gestionale\AccontiDellePersone::FRASE_SENZA_CREDITI]);
             }
             ['riporto' => $riporto, 'spesa' => $spesa] = $quota->componenti();
             $aGiornale = $quota->scrittura_contabile_id !== null;

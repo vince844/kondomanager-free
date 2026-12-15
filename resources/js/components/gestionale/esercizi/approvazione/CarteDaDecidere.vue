@@ -11,8 +11,12 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *   carta), la riga del caso con le cifre, e le scelte come schede con il radio nero e la frase di ciò che fanno, scritta con i nomi e le cifre veri.
  * - **«Due importi»** ha due campi: la parte dell'inquilino, che si scrive con la virgola («50,00»), e quella del proprietario, che si calcola e non si scrive.
  * - **«Rate mai emesse»:** «Nel conguaglio» è una scheda con il radio; «Emettile adesso» una scheda con il pulsante «Emetti le rate…», che chiede alla pagina di aprire la finestra.
+ * - **Le unità della stessa persona** (Coda 1057, decisioni 1383 e 1385): una riga per persona con «Per unità» e «Compensa», la casella «Usa il credito … per …» fra
+ *   gestioni, le cifre della divisione quando il credito si divide fra più debiti, e la frase di che cosa succede nel nuovo anno. La carta è «Facoltativa»: ferma
+ *   «Avanti» solo se le cifre scritte a mano non tornano.
  * - Le scelte stanno nella pagina (`scelte`): qui si cambiano e basta; il pulsante «Avanti» resta spento finché non sono tutte fatte.
  */
+import { ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Check, Send } from 'lucide-vue-next';
 import MoneyInput from '@/components/MoneyInput.vue';
@@ -20,8 +24,10 @@ import SchedaDellaScelta from '@/components/gestionale/esercizi/approvazione/Sch
 import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import {
-    chiaveDellAcconto, chiaveDellInquilino, dueImporti, fraseDelleRate, haLaScelta, paroleDellInquilino, proprietariDi, type Carta, type RataMaiEmessa, type Scelte, type SceltaDellAcconto, type SceltaDellInquilino,
+    chiaveDellAcconto, chiaveDellInquilino, cifreDelCompenso, dueImporti, fraseDelleRate, gruppiDelCompenso, haLaScelta, modoDelCompenso, paroleDellInquilino, proprietariDi, scegliIlCompenso, scrittoAMano,
+    type Carta, type PersonaDaCompensare, type RataMaiEmessa, type Scelte, type SceltaDellAcconto, type SceltaDellInquilino,
 } from '@/lib/gestionale/esercizi/approvazione';
+import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 
 const props = defineProps<{
     carte: Carta[];
@@ -41,6 +47,8 @@ const euro = (c: number) => euroConMeno(c, euroIntero);
 const BADGE = 'inline-flex items-center whitespace-nowrap rounded-md px-1.5 py-px text-xs font-medium';
 const AMBRA = 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300';
 const VERDE = 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300';
+const GRIGIO = 'bg-muted text-muted-foreground';
+const VIOLA = 'bg-violet-50 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300';
 const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 const COLLEGAMENTO = 'text-xs font-medium whitespace-nowrap text-foreground underline underline-offset-2 hover:text-muted-foreground';
 const AVVISO = 'flex items-start gap-1.5 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs leading-snug text-foreground';
@@ -73,6 +81,57 @@ const scegliInquilino = (c: Extract<Carta, { chiave: 'inquilino' }>, valore: Sce
     const k = chiaveDellInquilino(c);
     props.scelte.inquilini[k] = { ...(props.scelte.inquilini[k] ?? { importo: '', nota: '' }), scelta: valore };
 };
+
+/* Le unità della stessa persona (Coda 1057) */
+type CartaDelCompenso = Extract<Carta, { chiave: 'compensa' }>;
+const modo = (p: PersonaDaCompensare) => modoDelCompenso(p, props.scelte);
+/** «Compensa tutti» accende «Compensa» per chi si compensa nella stessa gestione; chi ha già la casella la tiene. La casella non si accende mai da qui (1385). */
+const dopoTutti = ref(false);
+const compensaTutti = (c: CartaDelCompenso) => {
+    for (const p of c.persone) if (p.ha_stessa && modo(p) === 'unita') scegliIlCompenso(props.scelte, p, 'compensa');
+    dopoTutti.value = true;
+};
+const tuttiPerUnita = (c: CartaDelCompenso) => { for (const p of c.persone) scegliIlCompenso(props.scelte, p, 'unita'); };
+/** La casella sceglie anche «Compensa»; spenta, resta «Compensa» se la persona ha unità nella stessa gestione. */
+const casella = (p: PersonaDaCompensare, accesa: boolean) => scegliIlCompenso(props.scelte, p, accesa ? 'anche_fra_gestioni' : p.ha_stessa ? 'compensa' : 'unita');
+const BADGE_DEL_MODO = (p: PersonaDaCompensare): Array<{ testo: string; classi: string }> => {
+    const m = modo(p);
+    if (m === 'unita') return [{ testo: 'Per unità', classi: GRIGIO }];
+    if (m === 'compensa') return [{ testo: 'Compensa', classi: VERDE }];
+
+    return [...(p.ha_stessa ? [{ testo: 'Compensa', classi: VERDE }] : []), { testo: 'Fra gestioni', classi: VIOLA }];
+};
+
+/** Le cifre della divisione: «50,00» nel campo; la prima che si cambia copia la proposta, e poi si cambia quella. */
+const inEuro = (centesimi: number) => (centesimi / 100).toFixed(2).replace('.', ',');
+const cifraDelCampo = (p: PersonaDaCompensare, chiaveRiga: string): string => {
+    const scritte = props.scelte.compensa[p.anagrafica_id]?.importi;
+
+    return scritte?.[chiaveRiga] ?? inEuro(p.proposte.compensa?.importi[chiaveRiga] ?? 0);
+};
+function scriviLaCifra(p: PersonaDaCompensare, chiaveRiga: string, valore: string | number) {
+    const testo = String(valore ?? '');
+    // Il campo riscrive la cifra quando si apre: se non cambia, la proposta resta la proposta.
+    if (centesimiDaImporto(testo) === centesimiDaImporto(cifraDelCampo(p, chiaveRiga)) && testo !== '') return;
+    const proposta = p.proposte.compensa?.importi ?? {};
+    const x = props.scelte.compensa[p.anagrafica_id] ?? { scelta: 'compensa' as const, importi: null };
+    const importi = x.importi ?? Object.fromEntries(Object.entries(proposta).map(([k, v]) => [k, inEuro(v)]));
+    props.scelte.compensa[p.anagrafica_id] = { scelta: 'compensa', importi: { ...importi, [chiaveRiga]: testo } };
+}
+const rigaDelCampo = (p: PersonaDaCompensare, chiaveRiga: string) => p.righe.find((r) => r.chiave === chiaveRiga);
+/** La frase sotto la scelta: quella del server per la proposta; con le cifre scritte a mano, quella che il server rimanda dopo averle lette. */
+function testoDelCompenso(p: PersonaDaCompensare): { testo: string; errore: boolean; attesa: boolean } {
+    const m = modo(p);
+    if (m === 'unita') return { testo: p.proposte.unita.testo, errore: false, attesa: false };
+    const sbagliato = gruppiDelCompenso(p, props.scelte).find((g) => !g.torna);
+    if (sbagliato) return { testo: `${sbagliato.frase} Nessuna unità può prendere più del suo debito.`, errore: true, attesa: false };
+    if (!scrittoAMano(p, props.scelte)) return { testo: p.proposte[m]?.testo ?? p.testo, errore: false, attesa: false };
+    const cifre = cifreDelCompenso(p, props.scelte);
+    const letto = p.scelta === m && p.come_scritto && !!p.importi && Object.entries(p.importi).every(([k, v]) => cifre[k] === v);
+
+    return { testo: p.testo, errore: false, attesa: !letto };
+}
+const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro(somma - totale)} di troppo` : `mancano ${euro(totale - somma)}`);
 </script>
 
 <template>
@@ -83,7 +142,8 @@ const scegliInquilino = (c: Extract<Carta, { chiave: 'inquilino' }>, valore: Sce
                 <h3 class="min-w-0 flex-1 basis-56 text-[13px] leading-snug font-semibold break-words text-foreground" data-testid="frase-della-carta">{{ titolo(c) }}</h3>
                 <span class="flex shrink-0 items-center gap-2">
                     <button type="button" :class="COLLEGAMENTO" class="text-muted-foreground" data-azione="come-funziona" @click="emit('guida', c.chiave)">Come funziona</button>
-                    <span :class="[BADGE, haLaScelta(c, scelte) ? VERDE : AMBRA]" data-testid="badge-della-carta">
+                    <span v-if="c.chiave === 'compensa'" :class="[BADGE, GRIGIO]" data-testid="badge-della-carta">Facoltativa</span>
+                    <span v-else :class="[BADGE, haLaScelta(c, scelte) ? VERDE : AMBRA]" data-testid="badge-della-carta">
                         <Check v-if="haLaScelta(c, scelte)" class="mr-0.5 size-3" aria-hidden="true" />{{ haLaScelta(c, scelte) ? 'Scelto' : 'Da scegliere' }}
                     </span>
                 </span>
@@ -206,6 +266,68 @@ const scegliInquilino = (c: Extract<Carta, { chiave: 'inquilino' }>, valore: Sce
                         </span>
                     </li>
                 </ul>
+            </template>
+
+            <!-- Le unità della stessa persona (Coda 1057): una riga per persona, «Per unità» di serie -->
+            <template v-else-if="c.chiave === 'compensa'">
+                <div class="grid gap-0.5 text-[13px] leading-snug break-words text-foreground" data-testid="compensa-le-scelte">
+                    <p><span class="font-semibold">Per unità:</span> ogni unità tiene il suo saldo. Il credito si usa nelle rate di quell'unità, o all'incasso.</p>
+                    <p v-if="c.persone.some((p) => p.ha_stessa)"><span class="font-semibold">Compensa:</span> il credito paga l'altra unità della stessa persona, nella stessa gestione. Resta scritto nel saldo, nella stampa del riporto e nel giornale.</p>
+                    <p v-if="c.persone.some((p) => p.ha_fra)"><span class="font-semibold">Fra gestioni:</span> una casella in più, spenta, persona per persona: il credito di una gestione paga il debito di un'altra. Prima si paga il debito della stessa gestione.</p>
+                </div>
+                <div v-if="c.con_tutti" class="flex flex-wrap items-center gap-2" data-testid="compensa-per-tutti">
+                    <button type="button" :class="PULSANTE_CHIARO" data-azione="compensa-tutti" @click="compensaTutti(c)">Compensa tutti</button>
+                    <button type="button" :class="PULSANTE_CHIARO" data-azione="tutti-per-unita" @click="tuttiPerUnita(c)">Tutti per unità</button>
+                    <span v-if="c.tutti" class="text-xs text-muted-foreground">{{ c.tutti }}</span>
+                </div>
+                <ul class="divide-y divide-border rounded-lg border border-neutral-300 dark:border-border" data-testid="compensa-persone">
+                    <li v-for="p in c.persone" :key="p.anagrafica_id" class="flex flex-wrap items-start justify-between gap-x-3.5 gap-y-2 px-3 py-2.5" :data-persona="p.anagrafica_id" :data-modo="modo(p)">
+                        <span class="min-w-0 flex-[1_1_260px] text-[13px] leading-snug">
+                            <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span class="font-semibold break-words text-foreground">{{ p.nome }}</span>
+                                <span v-for="b in BADGE_DEL_MODO(p)" :key="b.testo" :class="[BADGE, b.classi]" data-testid="badge-del-compenso">{{ b.testo }}</span>
+                            </span>
+                            <span class="mt-0.5 block text-xs break-words text-muted-foreground" data-testid="riassunto-del-compenso">{{ p.riassunto }}</span>
+                        </span>
+                        <span v-if="p.ha_stessa" class="flex shrink-0 flex-wrap gap-1.5" role="radiogroup" :aria-label="`Le unità di ${p.nome}`">
+                            <label v-for="x in [{ valore: 'unita', nome: 'Per unità' }, { valore: 'compensa', nome: 'Compensa' }]" :key="x.valore"
+                                class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 has-[:checked]:border-neutral-950 dark:border-border dark:has-[:checked]:border-white"
+                                :data-scelta="x.valore">
+                                <input type="radio" :name="`compensa-${p.anagrafica_id}`" :value="x.valore" :checked="x.valore === 'unita' ? modo(p) === 'unita' : modo(p) !== 'unita'"
+                                    class="shrink-0 accent-neutral-950 dark:accent-white" @change="scegliIlCompenso(scelte, p, x.valore === 'unita' ? 'unita' : 'compensa')" />
+                                {{ x.nome }}
+                            </label>
+                        </span>
+                        <label v-if="p.ha_fra && p.casella" class="flex basis-full cursor-pointer items-start gap-2 text-xs font-semibold text-foreground" data-testid="casella-fra-gestioni">
+                            <input type="checkbox" :checked="modo(p) === 'anche_fra_gestioni'" class="mt-0.5 size-3.5 shrink-0 accent-neutral-950 dark:accent-white"
+                                @change="casella(p, ($event.target as HTMLInputElement).checked)" />
+                            <span>{{ p.casella }}<span class="block font-normal text-muted-foreground">{{ modo(p) === 'anche_fra_gestioni' ? 'Fra gestioni.' : dopoTutti && c.con_tutti ? 'Fra gestioni. «Compensa tutti» non la accende.' : 'Fra gestioni. Spenta di serie.' }}</span></span>
+                        </label>
+                        <p v-if="p.frase_1135 && p.ha_fra" class="basis-full rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs leading-snug text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="frase-1135">{{ p.frase_1135 }}</p>
+                        <template v-for="(g, gi) in gruppiDelCompenso(p, scelte)" :key="gi">
+                            <div v-if="g.campi" class="basis-full overflow-hidden rounded-md border border-border" data-testid="divisione-del-credito">
+                                <div v-for="k in g.chiavi" :key="k" class="flex items-center justify-between gap-2.5 border-b border-border px-2.5 py-1.5 text-xs" :data-riga="k">
+                                    <span class="min-w-0 break-words text-foreground">{{ rigaDelCampo(p, k)?.unita }}<template v-if="!p.una_gestione"> · {{ rigaDelCampo(p, k)?.gestione }}</template>
+                                        <span class="text-muted-foreground"> · debito {{ euro(rigaDelCampo(p, k)?.importo ?? 0) }}<template v-if="g.torna"> · nel {{ nuovo }} {{ euro((rigaDelCampo(p, k)?.importo ?? 0) - (cifreDelCompenso(p, scelte)[k] ?? 0)) }}</template></span>
+                                    </span>
+                                    <MoneyInput :model-value="cifraDelCampo(p, k)" :money-options="OPZIONI_DEL_CAMPO" placeholder="0,00" data-testid="cifra-del-compenso"
+                                        :class="[CAMPO, 'w-28 shrink-0 text-right', !g.torna ? 'border-rose-400 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40' : '']"
+                                        @update:model-value="(v: string | number) => scriviLaCifra(p, k, v)" />
+                                </div>
+                                <div class="flex items-center justify-between gap-2.5 bg-muted/50 px-2.5 py-1.5 text-xs font-semibold" data-testid="totale-della-divisione">
+                                    <span :class="g.torna ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'">Totale {{ euro(g.somma) }} su {{ euro(g.totale) }}</span>
+                                    <span v-if="g.somma !== g.totale" class="font-normal text-rose-700 dark:text-rose-300">{{ minimoAMano(g.somma, g.totale) }}</span>
+                                    <span v-else-if="!g.torna" class="font-normal text-rose-700 dark:text-rose-300">più del debito</span>
+                                    <span v-else class="font-normal text-muted-foreground">{{ scrittoAMano(p, scelte) ? 'come hai scritto tu' : 'in proporzione ai debiti' }}</span>
+                                </div>
+                            </div>
+                        </template>
+                        <p class="basis-full rounded-md border border-border bg-muted/50 px-2.5 py-1.5 text-xs leading-snug break-words"
+                            :class="[testoDelCompenso(p).errore ? 'text-rose-800 dark:text-rose-200' : 'text-foreground', testoDelCompenso(p).attesa ? 'opacity-60' : '']"
+                            :aria-busy="testoDelCompenso(p).attesa" data-testid="dopo-del-compenso">{{ testoDelCompenso(p).testo }}</p>
+                    </li>
+                </ul>
+                <p v-if="c.non_compaiono" class="text-xs text-muted-foreground" data-testid="non-compaiono">{{ c.non_compaiono }}</p>
             </template>
 
             <!-- Un saldo scritto a mano (1262) -->

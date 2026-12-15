@@ -57,6 +57,9 @@ defineEmits(['update:open']);
               <ul class="space-y-2 list-disc pl-5">
                 <li><strong>Lettura automatica</strong>: numero, data, importi, scadenza, IBAN, righe di dettaglio
                     e ritenuta d'acconto arrivano dal file così come il fornitore li ha dichiarati.</li>
+                <li><strong>Righe lunghe</strong>: la causale di una riga può avere fino a 1.000 caratteri, come nella fattura
+                    elettronica, e arriva intera. Oltre i 1.000, scritta a mano o dal file, sotto il campo una frase dice quanti
+                    caratteri ha, e la fattura non si registra finché non la accorci.</li>
                 <li><strong>Fornitore riconosciuto</strong>: agganciato per partita IVA o codice fiscale. Se non
                     è ancora in anagrafica lo crei da lì, senza lasciare la pagina e senza ricaricare il file.</li>
                 <li><strong>Capitolo proposto</strong>: suggerito dall'ultima fattura registrata per quello stesso
@@ -358,6 +361,9 @@ defineEmits(['update:open']);
                 <li><strong>La data documento conta</strong>: anteriore all'inizio della gestione, la fattura diventa
                     pregressa da sola, e la pagina lo dice sotto la spunta. Con l'anno a cavallo (gestione dal 01/11)
                     la fattura di novembre è una spesa della gestione, non un debito di prima.</li>
+                <li><strong>Una data prima dell'esercizio</strong>: la fattura si registra nell'esercizio scelto, al suo primo giorno, e il
+                    documento tiene la sua data. La pagina lo dice sotto la data, con la spunta e senza: con l'ordinaria che continua dall'anno
+                    prima la spunta non si mette.</li>
                 <li><strong>La gestione proposta</strong>: con due gestioni ordinarie nello stesso esercizio il programma propone quella che contiene la data del documento; se la contengono tutte e due, la scegli tu.</li>
                 <li><strong>L'esercizio della fattura</strong>: con l'esercizio in corso e quello terminato aperti, la riga sotto la data dice dove va la fattura.
                     <ul class="mt-1 space-y-1 list-[circle] pl-5">

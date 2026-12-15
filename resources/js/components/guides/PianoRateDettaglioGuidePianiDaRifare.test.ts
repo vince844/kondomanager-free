@@ -90,7 +90,7 @@ describe('PianoRateDettaglioGuide — i piani nati con le versioni più vecchie 
         expect(t).toContain('se su una sua quota c\'è un incasso, un credito usato o un rimborso, anche su una rata in bozza;');
         expect(t).toContain('se un passaggio di titolarità ha preso il piano nel suo conguaglio o lo tiene fermo');
         // prova: app/Models/Gestionale/PianoRate.php «public function fraseDelRiporto»
-        expect(t).toContain('se la chiusura dell\'esercizio ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l\'approvazione» o «Rifai le scelte»;');
+        expect(t).toContain('se la chiusura dell\'esercizio ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l\'approvazione» o «Rifai le scelte», finché l\'esercizio non è bloccato;');
         expect(t).toContain('se il piano è nel conguaglio di un\'opera già portato nel nuovo esercizio: le sue quote non cambiano più, ma il piano si emette e si incassa.');
     });
 });

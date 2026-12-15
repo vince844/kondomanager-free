@@ -19,7 +19,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { nextTick, ref, watch } from 'vue';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { FileText, Scale, Landmark, UserRound, CalendarOff, Layers, Handshake, PencilLine, PiggyBank, Printer, ReceiptText } from 'lucide-vue-next';
+import { ArrowLeftRight, FileText, Scale, Landmark, UserRound, CalendarOff, Layers, Handshake, PencilLine, PiggyBank, Printer, ReceiptText } from 'lucide-vue-next';
 
 type SchedaDellaGuida = 'passi' | 'scelte' | 'strada' | 'gesti';
 
@@ -162,6 +162,18 @@ const SEZIONI: Sezione[] = [
                 altre: [{ etichetta: 'Attenzione', testo: 'se l\'acconto passato è già stato scalato, spostato o rimborsato, «Annulla» e «Rifai le scelte» non vanno: annulla prima lo scalo, lo spostamento o il rimborso.' }] },
         ],
         nota: 'Con due o più righe, «Tutti nel conguaglio» e «Tutti come acconto» scelgono per tutte. Senza una ordinaria nel nuovo anno, «Resta un acconto» non c\'è.' },
+    { chiave: 'compensa', titolo: 'Le persone con un credito e un debito', icona: ArrowLeftRight,
+        caso: 'Una persona ha due unità: una a credito, l\'altra a debito. Di serie ogni unità tiene il suo saldo; puoi usare il credito per pagare il debito. La carta è facoltativa: non ferma «Avanti». Se il debito sono rate non pagate, compare dopo «Vanno nel saldo»; la conferma ricorda chi resta per unità.',
+        scelte: [
+            { nome: 'Per unità', fa: 'ogni unità tiene il suo saldo. Il credito si usa nelle rate di quell\'unità, o all\'incasso.', quando: 'la persona vuole il credito restituito, o tieni separati i conti delle unità.' },
+            { nome: 'Compensa', fa: 'il credito paga l\'altra unità della stessa persona, nella stessa gestione. Con più unità a debito si divide in proporzione ai debiti.', quando: 'la persona vuole pagare meno con le rate del nuovo anno.',
+                altre: [{ etichetta: 'Dove la ritrovi', testo: 'nei saldi iniziali: l\'unità a debito dice «credito del Box 3 − € 50,00», l\'unità a credito non ha un saldo. La stampa del riporto ha una riga sua, e il giornale una scrittura «unità della stessa persona compensate».' },
+                    { etichetta: 'Attenzione', testo: '«Compensa tutti» accende solo «Compensa»: la casella fra gestioni si accende persona per persona.' }] },
+            { nome: 'Fra gestioni', fa: 'una casella, persona per persona: il credito di una gestione paga il debito di un\'altra. Prima si paga il debito della stessa gestione, poi gli altri, in proporzione.', quando: 'la persona lo chiede. I soldi sono sullo stesso conto del condominio: non serve un giroconto.',
+                altre: [{ etichetta: 'Attenzione', testo: 'se il credito viene da una straordinaria finita, usalo per un\'altra gestione solo se l\'assemblea non ne ha deciso un altro uso (art. 1135 n. 3 c.c.). La carta lo scrive accanto alla casella.' }] },
+        ],
+        esempio: 'Esempio: Rossi ha il Box 3 a credito di € 60,00, l\'Appartamento 2 a debito di € 200,00 e la Cantina 5 di € 100,00. Con «Compensa» il credito si divide € 40,00 e € 20,00. Se Rossi ha detto quale debito pagare, scrivi le cifre: la somma resta € 60,00, e nessuna unità prende più del suo debito.',
+        nota: 'Non compaiono: chi ha il credito da proprietario e il debito da inquilino, o il contrario. Il debito dell\'unità in affitto è del proprietario (art. 63 disp. att. c.c.): si registra all\'incasso, con «Versato da». E le opere in corso, che non passano nel nuovo anno con il riporto.' },
     { chiave: 'saldo', titolo: 'Il saldo scritto a mano', icona: PencilLine,
         caso: 'Sul nuovo esercizio c\'è già un saldo iniziale scritto a mano per quella persona, per esempio per emettere le prime rate prima di approvare.',
         scelte: [

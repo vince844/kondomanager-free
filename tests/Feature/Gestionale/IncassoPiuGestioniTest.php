@@ -248,6 +248,20 @@ test('€ 220,00 verso una gestione non pagata, o di un altro condominio: errore
     expect($errore)->not->toBeNull()->and($errore->campo())->toBe('gestione_parte_in_piu_id')
         ->and(ScritturaContabile::count())->toBe(0)
         ->and($s->qOrdinaria->refresh()->importo_pagato)->toBe(0);
+    // La frase dice la gestione scelta e la causa (Coda 1088): con una gestione pagata, dove resterà la parte in più.
+    expect($errore->getMessage())->toBe('La parte in più non può andare su Scale: questo incasso non paga rate di Scale, forse cambiate dopo che hai aperto la pagina. '
+        . 'Ricaricala: la parte in più resterà a credito su Ordinaria.');
+
+    // Con due gestioni pagate (Ordinaria e Tetto) e Scale scelta: la frase le elenca.
+    $errore = null;
+    try {
+        pgIncassa($s, [$s->qOrdinaria->id => 120.00, $s->qTetto->id => 80.00], 220.00, ['gestione_parte_in_piu_id' => $scale->gestione->id]);
+    } catch (GestioneParteInPiuNonValidaException $e) {
+        $errore = $e;
+    }
+    expect($errore?->getMessage())->toBe('La parte in più non può andare su Scale: questo incasso paga rate di Ordinaria e Tetto, non di Scale. Ricarica la pagina e '
+        . 'scegli fra Ordinaria e Tetto.')
+        ->and(ScritturaContabile::count())->toBe(0);
 
     // Di un altro condominio la rifiuta già la richiesta, sullo stesso campo.
     $regole = (new \App\Http\Requests\Gestionale\Movimenti\StoreIncassoRateRequest())->setRouteResolver(fn () => new class($s->condominio) {
@@ -262,7 +276,8 @@ test('la gestione del filtro deve ancora essere una di quelle pagate', function 
     $s = pgScenario();
 
     expect(fn () => pgIncassa($s, [$s->qOrdinaria->id => 120.00], null, ['gestione_id' => $s->tetto->gestione->id]))
-        ->toThrow(GestioneIncassoDaScegliereException::class, 'non è fra');
+        ->toThrow(GestioneIncassoDaScegliereException::class, 'L\'incasso non può essere intestato a Tetto: paga rate di Ordinaria, non di Tetto, forse cambiate dopo '
+            . 'che hai aperto la pagina. Ricaricala: l\'incasso sarà intestato a Ordinaria.');
     expect(ScritturaContabile::count())->toBe(0);
 });
 

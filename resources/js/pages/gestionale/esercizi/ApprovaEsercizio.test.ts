@@ -504,3 +504,93 @@ describe('Conferma e clic', () => {
         expect(w!.get('[data-testid="senza-piano"]').text()).toContain('Rendi incassabili questi saldi');
     });
 });
+
+describe('le unità della stessa persona (Coda 1057)', () => {
+    const PASSI_CON_CARTE = [PASSI[0], PASSI[1], { chiave: 'decidere', nome: 'Da decidere', sotto: 'sotto decidere' }, PASSI[2], PASSI[3]];
+    const ROSSI = {
+        anagrafica_id: 21, nome: 'Mario Rossi', ruolo: 'proprietario', riassunto: 'Ordinaria · Box 3 − € 60,00 · Appartamento 2 € 200,00 · Cantina 5 € 100,00',
+        righe: [
+            { chiave: '1|3|1', immobile_id: 3, unita: 'Box 3', gestione_id: 1, gestione: 'Ordinaria', importo: -6000, finita: false },
+            { chiave: '1|2|1', immobile_id: 2, unita: 'Appartamento 2', gestione_id: 1, gestione: 'Ordinaria', importo: 20000, finita: false },
+            { chiave: '1|5|1', immobile_id: 5, unita: 'Cantina 5', gestione_id: 1, gestione: 'Ordinaria', importo: 10000, finita: false },
+        ],
+        una_gestione: true, ha_stessa: true, ha_fra: false, casella: null, frase_1135: null,
+        proposte: {
+            unita: { testo: 'Nel 2027: … Come oggi.' },
+            compensa: { importi: { '1|2|1': 4000, '1|5|1': 2000 }, dopo: {}, campi: true, gruppi: [{ chiavi: ['1|2|1', '1|5|1'], totale: 6000, campi: true, frase: 'Le cifre devono fare € 60,00, il credito del Box 3.' }], testo: 'in proporzione' },
+            anche_fra_gestioni: null,
+        },
+        scelta: 'compensa', importi: { '1|2|1': 5000, '1|5|1': 2000 }, come_scritto: false, testo: 'La divisione del credito di Mario Rossi non torna: € 70,00 su € 60,00. Correggi le cifre nella carta.',
+        errore: 'La divisione del credito di Mario Rossi non torna: € 70,00 su € 60,00. Correggi le cifre nella carta.', conferma: null,
+    };
+    const CARTA = { chiave: 'compensa', da_scegliere: true, facoltativa: true, titolo: 'Persone con un credito e un debito', frase: 'x', caso: 'Mario Rossi ha un credito e un debito.', tutti: null, con_tutti: false, persone: [ROSSI], non_compaiono: null };
+    const conLaCarta = () => monta({ passi: PASSI_CON_CARTE, decidere: { carte: [CARTA], da_scegliere: 1, indirizzo_emissione: '/piani' } });
+
+    test('una divisione che non torna spegne «Avanti», e la frase in fondo dice di chi', async () => {
+        conLaCarta();
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+
+        expect(w!.get('[data-testid="passo-decidere"]').exists()).toBe(true);
+        expect((avanti().element as HTMLButtonElement).disabled).toBe(true);
+        expect(frase()).toBe('«Avanti» è spento: la divisione del credito di Mario Rossi non torna');
+
+        await w!.get('[data-persona="21"] [data-scelta="unita"] input').trigger('change');
+        expect((avanti().element as HTMLButtonElement).disabled).toBe(false);
+        expect(frase()).toBe('sotto decidere');
+    });
+
+    test('cambiare la scelta rilegge il passo «Da decidere» dopo un attimo, con le scelte di adesso', async () => {
+        vi.useFakeTimers();
+        try {
+            conLaCarta();
+            await avanti().trigger('click');
+            await avanti().trigger('click');
+            chiamate.get = [];
+            await w!.get('[data-persona="21"] [data-scelta="unita"] input').trigger('change');
+            expect(chiamate.get).toHaveLength(0);
+
+            vi.advanceTimersByTime(400);
+            expect(chiamate.get).toHaveLength(1);
+            expect(chiamate.get[0].opzioni).toMatchObject({ only: ['decidere', 'passi'], preserveState: true, preserveScroll: true });
+            expect(JSON.parse((chiamate.get[0].dati as { scelte: string }).scelte)).not.toHaveProperty('compensa');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test('chi resta «Per unità» ha una riga in «E poi», con «Vai» che torna a «Da decidere»', async () => {
+        const PER_UNITA = { ...ROSSI, scelta: 'unita', importi: null, testo: 'Nel 2027: … Come oggi.', errore: null };
+        monta({ passi: [PASSI_CON_CARTE[2], PASSI[3]], rate_non_pagate: null, decidere: { carte: [{ ...CARTA, da_scegliere: false, persone: [PER_UNITA] }], da_scegliere: 0, indirizzo_emissione: '/piani' },
+            conferma: { ...CONFERMA, rate_non_pagate: undefined, compensa_per_unita: 'Mario Rossi ha un credito e un debito: ogni unità tiene il suo saldo. Il credito può pagare il debito, con una scelta in «Da decidere».' } });
+        await avanti().trigger('click');
+        const riga = w!.get('[data-testid="compensa-per-unita"]');
+
+        expect(riga.text()).toBe('Credito e debitoMario Rossi ha un credito e un debito: ogni unità tiene il suo saldo. Il credito può pagare il debito, con una scelta in «Da decidere». Vai');
+        await riga.get('[data-azione="vai"]').trigger('click');
+        expect(w!.find('[data-testid="passo-decidere"]').exists()).toBe(true);
+    });
+
+    test('le cifre scritte per righe che non ci sono più (la gestione di arrivo cambiata) tornano la proposta, come sul server', async () => {
+        conLaCarta();
+        const stato = () => JSON.parse(JSON.stringify((w!.vm as unknown as { $: { setupState: { scelte: { compensa: unknown } } } }).$.setupState.scelte.compensa));
+        expect(stato()).toEqual({ 21: { scelta: 'compensa', importi: { '1|2|1': '50,00', '1|5|1': '20,00' } } });
+
+        // La rilettura con le stesse righe non tocca le cifre; con le righe nella gestione 2 sì.
+        await w!.setProps({ decidere: { carte: [{ ...CARTA, persone: [{ ...ROSSI }] }], da_scegliere: 1, indirizzo_emissione: '/piani' } });
+        expect(stato()[21].importi).toEqual({ '1|2|1': '50,00', '1|5|1': '20,00' });
+        const altrove = { ...ROSSI, righe: ROSSI.righe.map((r) => ({ ...r, chiave: r.chiave.replace(/^1\|/, '2|'), gestione_id: 2 })), scelta: 'compensa', importi: null, errore: null, come_scritto: false,
+            proposte: { ...ROSSI.proposte, compensa: { ...ROSSI.proposte.compensa, importi: { '2|2|1': 4000, '2|5|1': 2000 }, gruppi: [{ ...ROSSI.proposte.compensa.gruppi[0], chiavi: ['2|2|1', '2|5|1'] }] } } };
+        await w!.setProps({ decidere: { carte: [{ ...CARTA, da_scegliere: false, persone: [altrove] }], da_scegliere: 0, indirizzo_emissione: '/piani' } });
+        expect(stato()).toEqual({ 21: { scelta: 'compensa', importi: null } });
+    });
+
+    test('il clic manda le cifre scritte in euro, come si scrivono', async () => {
+        conLaCarta();
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+        expect((avanti().element as HTMLButtonElement).disabled).toBe(true);
+        // Le cifre lette dal server tornano nei campi in euro: «50,00» e «20,00».
+        expect(JSON.parse(JSON.stringify((w!.vm as unknown as { $: { setupState: { scelte: { compensa: unknown } } } }).$.setupState.scelte.compensa))).toEqual({ 21: { scelta: 'compensa', importi: { '1|2|1': '50,00', '1|5|1': '20,00' } } });
+    });
+});

@@ -228,12 +228,14 @@ it('il GET della finestra ha la forma del contratto: persona, acconto, destinazi
         'destinazioni' => [[
             'gestione_id' => $s['g']->id, 'nome' => 'Riscaldamento', 'esercizio' => 'Esercizio 2026', 'rate_non_emesse' => true, 'rifiuto' => null, 'da_pagare' => 18000,
             'rate' => [
-                ['rata_id' => $r1, 'rata_quote_id' => lcdQuota($s, 'bianchi', 1), 'numero' => 1, 'piano' => 'Riscaldamento', 'scadenza' => '2026-02-15', 'importo' => 9000, 'residuo' => 9000],
-                ['rata_id' => $r2, 'rata_quote_id' => lcdQuota($s, 'bianchi', 2), 'numero' => 2, 'piano' => 'Riscaldamento', 'scadenza' => '2026-03-15', 'importo' => 9000, 'residuo' => 9000],
+                ['rata_id' => $r1, 'rata_quote_id' => lcdQuota($s, 'bianchi', 1), 'numero' => 1, 'piano' => 'Riscaldamento', 'scadenza' => '2026-02-15', 'importo' => 9000, 'residuo' => 9000, 'pagata_dopo' => false],
+                ['rata_id' => $r2, 'rata_quote_id' => lcdQuota($s, 'bianchi', 2), 'numero' => 2, 'piano' => 'Riscaldamento', 'scadenza' => '2026-03-15', 'importo' => 9000, 'residuo' => 9000, 'pagata_dopo' => false],
             ],
         ]],
         'casse'        => [['id' => $s['cassa']->id, 'nome' => 'Banca principale', 'tipo' => 'banca', 'saldo' => 15000]],
         'oggi'         => '2026-12-12',
+        // Coda 1092: il giorno delle rate quando la finestra è letta con una data prima di oggi; senza, le rate di oggi.
+        'alla'         => null,
         'rifiuto_sposta' => null,
     ]);
 });
@@ -343,13 +345,34 @@ it('le altre regole dello spostamento: oltre l\'acconto, una gestione senza quot
     asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['g']->id, '151,00')
         ->assertSessionHasErrors(['acconto' => 'Puoi spostare al massimo € 150,00: è quanto resta dell\'acconto di Bianchi nella Facciata 2025.']);
     // Rossi ha quote nel Cortile, Bianchi pure: ma verso la gestione di partenza stessa non si va, e verso una gestione senza quote nemmeno.
-    asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['facciata']->id, '10,00')->assertSessionHasErrors('acconto');
+    // Una causa per frase (Coda 1088).
+    asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['facciata']->id, '10,00')
+        ->assertSessionHasErrors(['acconto' => 'L\'acconto è già nella Facciata 2025: scegli un\'altra gestione.']);
     $senza = asqGestione($s, 'Garage', 'straordinaria', ['A' => 300]);
     asqSposta($this, $s, 'bianchi', $s['facciata']->id, $senza->id, '10,00')
-        ->assertSessionHasErrors(['acconto' => 'Bianchi non ha quote in Garage, o la gestione non è aperta: scegli una delle gestioni dove ha quote.']);
+        ->assertSessionHasErrors(['acconto' => 'Bianchi non ha quote in Garage: l\'acconto si sposta solo dove ha delle rate. Scegli una delle gestioni che la finestra propone.']);
+    // Il Cortile spento dopo che la finestra si è aperta: Bianchi ci ha quote, ma la gestione non riceve più niente.
+    $s['cortile']->update(['attiva' => false]);
+    asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['cortile']->id, '10,00')
+        ->assertSessionHasErrors(['acconto' => 'Cortile non riceve più niente: è spenta. Ricarica la finestra «Sposta l\'acconto» e scegli una delle gestioni che propone.']);
+    $s['cortile']->update(['attiva' => true]);
     asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['cortile']->id, '10,00', ['data' => '2027-01-05'])->assertSessionHasErrors('data');
     asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['cortile']->id, '0,00')->assertSessionHasErrors('importo');
     expect(asqScritture('spostamento_acconto'))->toHaveCount(0);
+});
+
+it('senza il conto di sistema «Anticipi da Condomini» «Sposta» e «Rimborsa» lo dicono, con chi lo ripristina, e non scrivono niente (Coda 1088)', function () {
+    $s = asqCaso($this, ['cortile' => true]);
+    $prima = DB::table('scritture_contabili')->count();
+    DB::table('conti_contabili')->where('condominio_id', $s['c']->id)->where('ruolo', \App\Services\Gestionale\AccontiDellePersone::RUOLO)->update(['deleted_at' => now()]);
+    $frase = 'Manca il conto di sistema «Anticipi da Condomini» (2101): senza, l\'acconto non ha il conto da cui uscire. Dalle pagine del programma non si ricrea: '
+        . 'va ripristinato da chi gestisce l\'installazione.';
+
+    asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['cortile']->id, '10,00')->assertSessionHasErrors(['acconto' => $frase]);
+    asqRimborsa($this, $s, 'bianchi', $s['facciata']->id, '10,00')->assertSessionHasErrors(['acconto' => $frase]);
+    expect(DB::table('scritture_contabili')->count())->toBe($prima)
+        ->and(\App\Services\Gestionale\AccontiDellePersone::FRASE_SENZA_CREDITI)->toBe('Manca il conto di sistema «Crediti verso Condomini» (1101): senza, la rata non ha il conto da cui prendere il credito. Il programma lo ricrea '
+            . 'quando si apre una pagina del gestionale, e qui non c\'è riuscito: va ripristinato da chi gestisce l\'installazione.');
 });
 
 // ───────────────────────────── «Sposta» e resta acconto (2b) ─────────────────────────────
@@ -717,4 +740,38 @@ it('l\'acconto portato dalla chiusura («Resta un acconto») si legge: frase con
     $righe = asqEstratto($s);
     expect($righe->where('scrittura_id', $s1))->toHaveCount(1)->and($righe->where('scrittura_id', $s2))->toHaveCount(1)
         ->and(asqTesti($righe->firstWhere('scrittura_id', $s2)))->toBe('Acconto portato con la chiusura dell\'esercizio');
+});
+
+// ─────────────── Coda 1092 (1.13.0-beta.4, decisione 1381): lo spostamento con una data prima di un versamento già registrato ───────────────
+
+it('Coda 1092: lo spostamento del 25/11 con «Rimetti in ordine» paga la rata 1, e il versamento del 01/12 passa alla rata 2; senza, paga la rata 2', function () {
+    $s = asqCaso($this);
+    // Bianchi ha pagato la rata 1 del riscaldamento con un versamento del 01/12/2026, registrato il 12/12.
+    $this->actingAs($this->user)->from('/x')->post(route('admin.gestionale.movimenti-rate.store', [$s['c']]), [
+        'pagante_id' => $s['persone']['bianchi']->id, 'cassa_id' => $s['cassa']->id, 'data_pagamento' => '2026-12-01', 'importo_totale' => '90.00', 'descrizione' => 'Bonifico',
+        'eccedenza' => '0.00', 'dettaglio_pagamenti' => [['rata_id' => lcdQuota($s, 'bianchi', 1), 'importo' => '90.00']],
+    ])->assertSessionHasNoErrors();
+    $versamento = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'incasso_rata')->orderByDesc('id')->first();
+    $corpo = ['gestione_id' => $s['g']->id, 'importo' => '90,00', 'data' => '2026-11-25', 'nota' => null];
+
+    // La finestra letta al 25/11: la rata 1 c'è, da pagare quel giorno, e oggi la paga un versamento con una data dopo.
+    $finestra = $this->actingAs($this->user)->getJson(route('admin.gestionale.anagrafiche.acconti.finestra', [$s['c'], $s['persone']['bianchi']->id, $s['facciata']->id, 'data' => '2026-11-25']))->json();
+    $ordine = $this->actingAs($this->user)->postJson(route('admin.gestionale.anagrafiche.acconti.ordine', [$s['c'], $s['persone']['bianchi']->id, $s['facciata']->id]), $corpo)->assertOk()->json('ordine');
+    expect($finestra['alla'])->toBe('2026-11-25')
+        ->and($finestra['destinazioni'][0]['rate'][0])->toMatchArray(['numero' => 1, 'residuo' => 9000, 'pagata_dopo' => true])
+        ->and(collect($ordine['spostati'])->map(fn ($v) => [$v['data'], array_column($v['prima'], 'numero'), array_column($v['dopo'], 'numero')])->all())->toBe([['2026-12-01', [1], [2]]]);
+
+    asqSposta($this, $s, 'bianchi', $s['facciata']->id, $s['g']->id, '90,00', ['data' => '2026-11-25', 'rimetti_in_ordine' => true, 'impronta_ordine' => $ordine['impronta']])
+        ->assertSessionHasNoErrors();
+
+    $rate = fn (int $id) => DB::table('quota_scrittura as qs')->join('rate_quote as q', 'q.id', '=', 'qs.rate_quota_id')->join('rate as r', 'r.id', '=', 'q.rata_id')
+        ->where('qs.scrittura_contabile_id', $id)->pluck('r.numero_rata')->map(fn ($n) => (int) $n)->all();
+    $diNuovo = DB::table('scritture_contabili')->where('sostituisce_id', $versamento->id)->first();
+    $spostamento = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'spostamento_acconto')->orderByDesc('id')->first();
+    expect(DB::table('scritture_contabili')->where('id', $versamento->id)->value('stato'))->toBe('annullata')
+        ->and(substr((string) $diNuovo->data_competenza, 0, 10))->toBe('2026-12-01')
+        ->and(session('message')['message'])->toBe('Acconto spostato (' . $spostamento->numero_protocollo . '): € 90,00 di Bianchi. Il versamento del 01/12/2026 è stato annullato e '
+            . 'registrato di nuovo nell\'ordine delle date: ' . $versamento->numero_protocollo . ' diventa ' . $diNuovo->numero_protocollo . '.')
+        ->and($rate((int) $diNuovo->id))->toBe([2])
+        ->and($rate((int) $spostamento->id))->toBe([1]);
 });

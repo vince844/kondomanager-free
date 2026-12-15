@@ -81,31 +81,64 @@ final class OrdineImputazione
      * su cui si misura il denaro applicato; `aperto` è quanto la rata tiene aperta, `min(lordo, netto)`, e su quello si misura «resta».
      * Il netto è della persona: il credito di un'altra persona sulla stessa unità (la ricerca per unità) non lo tocca.
      *
-     * `in_accordo`: la parte della rata (tutte le sue unità) che un accordo di rientro in corso oggi copre, in centesimi; zero senza accordo.
+     * `in_accordo`: la parte della rata (tutte le sue unità) che un accordo di rientro in corso quel giorno copre, in centesimi; zero senza accordo.
+     *
+     * **Alla data di un versamento** (Coda 1092, decisione 1377): con `$alla` le rate sono quelle di quel giorno, cioè quelle di oggi più ciò che hanno
+     * pagato i versamenti della persona con una data dopo che si possono rimettere in ordine ({@see OrdineDelleDate::pagatoDopo()}); gli accessori in
+     * testa e gli accordi di rientro si prendono a quel giorno. Senza, o con la data di oggi e nessun versamento dopo, le rate di oggi come sempre.
      *
      * @return list<array{rata_id:int, numero_rata:int, descrizione:string, scadenza:string, emessa:bool, residuo:int, aperto:int, gestione_id:?int, gestione:?string, unita:string, accessorio:bool, in_accordo:int}>
      */
-    public function rateAperte(int $condominioId, int $anagraficaId): array
+    public function rateAperte(int $condominioId, int $anagraficaId, ?string $alla = null): array
     {
-        $inAccordo = [];
-        foreach ($this->accordi->partiInCorso($condominioId, [$anagraficaId], DateHelper::oggiUtente())[$anagraficaId] ?? [] as $chiave => $centesimi) {
-            $rata = (int) explode('|', $chiave)[0];
-            $inAccordo[$rata] = ($inAccordo[$rata] ?? 0) + $centesimi;
-        }
+        $giorno = $alla === null ? DateHelper::oggiUtente() : Scadenza::giorno($alla);
         $tutte = RataQuote::query()
             ->where('anagrafica_id', $anagraficaId)
             ->whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominioId))
             ->with(['rata.pianoRate.gestione:id,nome', 'immobile'])
             ->get();
-        $netto = $tutte->groupBy('rata_id')->map(fn ($g) => (int) $g->sum(fn (RataQuote $q) => (int) $q->importo - (int) $q->importo_pagato));
-        $quote = $tutte->filter(fn (RataQuote $q) => (int) $q->importo > 0 && (int) $q->importo > (int) $q->importo_pagato && ($netto[$q->rata_id] ?? 0) > 0);
+        $dopo = $alla === null ? [] : app(OrdineDelleDate::class)->pagatoDopo($condominioId, $anagraficaId, $giorno);
 
-        $oggi = DateHelper::oggiUtente();
-        $rate = $quote->groupBy('rata_id')->map(function ($gruppo) use ($netto, $oggi, $inAccordo) {
+        return self::rateDalleQuote($tutte, $dopo, $this->inAccordo($condominioId, $anagraficaId, $giorno), $giorno);
+    }
+
+    /**
+     * La parte di ogni rata della persona che un accordo di rientro in corso quel giorno copre, in centesimi.
+     *
+     * @return array<int, int> per rata
+     */
+    public function inAccordo(int $condominioId, int $anagraficaId, string $giorno): array
+    {
+        $inAccordo = [];
+        foreach ($this->accordi->partiInCorso($condominioId, [$anagraficaId], $giorno)[$anagraficaId] ?? [] as $chiave => $centesimi) {
+            $rata = (int) explode('|', $chiave)[0];
+            $inAccordo[$rata] = ($inAccordo[$rata] ?? 0) + $centesimi;
+        }
+
+        return $inAccordo;
+    }
+
+    /**
+     * Le rate aperte fatte dalle quote date, senza leggere il database: la regola di {@see rateAperte()}. `$menoPagato` toglie dal pagato di una quota
+     * (centesimi, per id della quota) ciò che un versamento dopo il giorno ha pagato, o ciò che un calcolo dell'ordine delle date mette e toglie
+     * ({@see OrdineDelleDate}); con un valore negativo lo aggiunge.
+     *
+     * @param  \Illuminate\Support\Collection<int, RataQuote>  $tutte  le quote della persona, con la rata, il piano e la gestione
+     * @param  array<int, int>  $menoPagato
+     * @param  array<int, int>  $inAccordo  per rata
+     * @return list<array<string, mixed>>
+     */
+    public static function rateDalleQuote(\Illuminate\Support\Collection $tutte, array $menoPagato, array $inAccordo, string $giorno): array
+    {
+        $pagato = fn (RataQuote $q) => (int) $q->importo_pagato - (int) ($menoPagato[(int) $q->id] ?? 0);
+        $netto = $tutte->groupBy('rata_id')->map(fn ($g) => (int) $g->sum(fn (RataQuote $q) => (int) $q->importo - $pagato($q)));
+        $quote = $tutte->filter(fn (RataQuote $q) => (int) $q->importo > 0 && (int) $q->importo > $pagato($q) && ($netto[$q->rata_id] ?? 0) > 0);
+
+        $rate = $quote->groupBy('rata_id')->map(function ($gruppo) use ($netto, $giorno, $inAccordo, $pagato) {
             $rata = $gruppo->first()->rata;
             $scadenza = Scadenza::giorno($rata->data_scadenza);
             $emessa = $gruppo->contains(fn (RataQuote $q) => $q->scrittura_contabile_id !== null);
-            $lordo = (int) $gruppo->sum(fn (RataQuote $q) => (int) $q->importo - (int) $q->importo_pagato);
+            $lordo = (int) $gruppo->sum(fn (RataQuote $q) => (int) $q->importo - $pagato($q));
             $accessorio = $gruppo->contains(fn (RataQuote $q) => $q->tipo === RataQuote::TIPO_ACCESSORIO);
 
             return [
@@ -121,7 +154,7 @@ final class OrdineImputazione
                 'unita'       => $gruppo->map(fn (RataQuote $q) => $q->immobile?->etichetta)->filter()->unique()->implode(', '),
                 'accessorio'  => $accessorio,
                 'in_accordo'  => min($inAccordo[(int) $rata->id] ?? 0, min($lordo, (int) $netto[$rata->id])),
-                'chiave'      => self::chiave($scadenza, (int) $rata->numero_rata, $emessa, (int) $rata->id, $accessorio, $oggi),
+                'chiave'      => self::chiave($scadenza, (int) $rata->numero_rata, $emessa, (int) $rata->id, $accessorio, $giorno),
             ];
         })->sortBy('chiave')->values();
 
@@ -157,7 +190,7 @@ final class OrdineImputazione
      * @return array{esito:string, rata_aperta:?array, parte_in_piu:bool, nell_accordo:bool, fuori_dall_accordo:bool}
      */
     public function esito(int $condominioId, int $paganteId, array $pagamentiOrdinari, array $contantePerRiga, int $contanteCents, bool $versamentoAccordo = false,
-        int $ereditatoCents = 0): array
+        int $ereditatoCents = 0, ?string $alla = null): array
     {
         $quoteFaro = RataQuote::whereIn('id', collect($pagamentiOrdinari)->pluck('rata_id')->map(fn ($id) => (int) $id)->all())->pluck('rata_id', 'id');
 
@@ -173,7 +206,23 @@ final class OrdineImputazione
             $denaro[$rataId] = ($denaro[$rataId] ?? 0) + ($contantePerRiga[$k] ?? $importo);
         }
 
-        $aperte = $this->rateAperte($condominioId, $paganteId);
+        // Coda 1092: con la data del versamento, le rate di quel giorno (gli accessori in testa e gli accordi di quel giorno); senza, quelle di oggi.
+        $giorno = $alla === null ? DateHelper::oggiUtente() : Scadenza::giorno($alla);
+
+        return self::esitoSu($this->rateAperte($condominioId, $paganteId, $alla), $coperto, $denaro, $contanteCents, $versamentoAccordo, $ereditatoCents, $giorno);
+    }
+
+    /**
+     * L'esito di {@see esito()} sulle rate aperte date, senza leggere il database: per rata (id) quanto l'incasso copre e quanto ne paga il denaro.
+     * Lo usa anche il calcolo dell'ordine delle date ({@see OrdineDelleDate}), che rifà in ordine i versamenti su rate che non sono quelle di oggi.
+     *
+     * @param  list<array<string, mixed>>  $aperte  come le dà {@see rateAperte()}
+     * @param  array<int, int>  $coperto
+     * @param  array<int, int>  $denaro
+     * @return array{esito:string, rata_aperta:?array, parte_in_piu:bool, nell_accordo:bool, fuori_dall_accordo:bool}
+     */
+    public static function esitoSu(array $aperte, array $coperto, array $denaro, int $contanteCents, bool $versamentoAccordo, int $ereditatoCents, string $giorno): array
+    {
         $applicato = 0;
         foreach ($aperte as $r) {
             $applicato += min($denaro[$r['rata_id']] ?? 0, $r['residuo']);
@@ -201,7 +250,7 @@ final class OrdineImputazione
                     // Il gruppo: le rate che l'ordine mette alla pari, cioè la stessa fase, la stessa scadenza e lo stesso posto a pari scadenza (la rata 0, le
                     // emesse, le bozze; gli accessori già scaduti stanno a parte, in testa a tutto). Dividere un versamento in proporzione fra loro non è uno scostamento dall'ordine: l'art. 1193, secondo comma, c.c. dice che
                     // quando i debiti sono uguali sotto ogni aspetto l'imputazione si fa proporzionalmente a ciascuno.
-                    $gruppo = $fase . '|' . (self::inTesta($r['accessorio'], $r['scadenza']) ? 'testa' : 'rate') . '|' . $r['scadenza'] . '|' . ($r['numero_rata'] === 0 ? 0 : ($r['emessa'] ? 1 : 2));
+                    $gruppo = $fase . '|' . (self::inTesta($r['accessorio'], $r['scadenza'], $giorno) ? 'testa' : 'rate') . '|' . $r['scadenza'] . '|' . ($r['numero_rata'] === 0 ? 0 : ($r['emessa'] ? 1 : 2));
                     $fila[$fase === 'dentro' ? 0 : 1][] = ['rata' => $r, 'fase' => $fase, 'perimetro' => $perimetro, 'coperto' => $sopra,
                         'denaro' => $sopra > 0 && ($denaro[$r['rata_id']] ?? 0) > 0, 'gruppo' => $gruppo];
                 }
@@ -287,6 +336,9 @@ final class OrdineImputazione
             $piano['contante'],
             MoneyHelper::toCents($validated['importo_totale']),
             filter_var($validated['versamento_accordo'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            0,
+            // Coda 1092: la data del versamento, se il modulo la manda; senza, le rate di oggi come prima.
+            empty($validated['data_pagamento']) ? null : (string) $validated['data_pagamento'],
         );
     }
 

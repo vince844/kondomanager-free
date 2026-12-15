@@ -390,7 +390,7 @@ class AnteprimaPassaggio
                 'uscente_fino_al' => $uscente ? $giornoPrima->toDateString() : null,
                 'entrante_dal' => $decorrenza->toDateString(),
                 'frase' => $this->fraseRiferimento($tipo, $dati, $nomeUscente, $nomeEntrante, $giornoPrima, $decorrenza, $proprietari, $nudoProprietario),
-                // Decisione 1113: l'atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno dell'in corso; la sua data resta.
+                // Decisione 1113: l'atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno del primo esercizio dopo che non lo è, in corso o terminato (1407); la sua data resta.
                 'data_atto' => ($dati['data_atto'] ?? null)?->toDateString(),
                 'frase_atto' => TitolaritaNellAnnoChiuso::fraseDellAtto((int) $condominio->id, $dati['data_atto'] ?? null, $decorrenza, $tipo,
                     $tipo === 'successione' ? $this->elenco(array_map(fn ($e) => (string) $e['anagrafica']->nome, $this->eredi)) : null),
@@ -3241,7 +3241,7 @@ class AnteprimaPassaggio
                 ? sprintf('%s risulterà usufruttuario fino al %s compreso. Dal %s %s %s.', $uscente, $finoA, $dalA, $this->elencoNudi($nudo), $this->tornaPieno())
                 : sprintf('%s risulterà proprietario pieno fino al %s compreso; dal %s nudo proprietario. %s usufruttuario dal %s.', $uscente, $finoA, $dalA, $entrante ?? 'Chi entra', $dalA)),
             // Decisione 65 (1): il defunto fino al giorno prima del decesso, gli eredi dal giorno del decesso. Nella successione tardiva (decisione 1143) gli
-            // eredi entrano dal primo giorno dell'in corso, e il giorno prima non è quello del decesso: lo dice la frase dell'atto.
+            // eredi entrano dal primo giorno del primo esercizio non approvato dopo il decesso (1407), e il giorno prima non è quello del decesso: lo dice la frase dell'atto.
             'successione' => ($dati['data_atto'] ?? null) !== null
                 ? sprintf('%s risulterà titolare fino al %s compreso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA)
                 : sprintf('%s risulterà titolare fino al %s compreso, il giorno prima del decesso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA),

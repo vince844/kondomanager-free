@@ -48,7 +48,7 @@ final class DestinazioniDellAcconto
      *
      * @return list<array{gestione_id:int, nome:string, esercizio:?string, rate_non_emesse:bool, rifiuto:?string, da_pagare:int, rate:list<array<string, mixed>>}>
      */
-    public function per(int $condominioId, int $anagraficaId, string $nomePersona, int $gestioneDellAcconto): array
+    public function per(int $condominioId, int $anagraficaId, string $nomePersona, int $gestioneDellAcconto, ?string $alla = null): array
     {
         $conQuote = $this->acconti->gestioniConQuote($condominioId, [$anagraficaId])[$anagraficaId] ?? [];
         $righe = [];
@@ -56,7 +56,7 @@ final class DestinazioniDellAcconto
             if ($g['id'] === $gestioneDellAcconto || ! in_array($g['id'], $conQuote, true)) {
                 continue;
             }
-            $rate = $this->rateDaPagare($condominioId, $anagraficaId, $g['id']);
+            $rate = $this->rateDaPagare($condominioId, $anagraficaId, $g['id'], $alla);
             $nonEmesse = $this->haRateNonEmesse($condominioId, $anagraficaId, $g['id']);
             $righe[] = [
                 'gestione_id' => $g['id'], 'nome' => $g['nome'], 'esercizio' => $g['esercizio'],
@@ -80,17 +80,22 @@ final class DestinazioniDellAcconto
      * Le quote emesse della persona nella gestione con ancora qualcosa da pagare, nell'ordine in cui l'acconto le paga: quello delle rate di «Nuovo
      * incasso» (per scadenza), e dentro una rata per id della quota. Niente quote di una rata che una chiusura ha portato nel nuovo (`chiusura_id`).
      *
-     * @return list<array{rata_id:int, rata_quote_id:int, numero:int, piano:string, scadenza:string, importo:int, residuo:int}>
+     * Con `$alla` (decisione 1381, Coda 1092) le rate sono quelle del giorno dello spostamento: anche quelle che oggi risultano pagate da un versamento con una
+     * data dopo, che si può rimettere in ordine; la riga lo dice con `pagata_dopo`.
+     *
+     * @return list<array{rata_id:int, rata_quote_id:int, numero:int, piano:string, scadenza:string, importo:int, residuo:int, pagata_dopo:bool}>
      */
-    public function rateDaPagare(int $condominioId, int $anagraficaId, int $gestioneId): array
+    public function rateDaPagare(int $condominioId, int $anagraficaId, int $gestioneId, ?string $alla = null): array
     {
-        $rate = collect($this->ordine->rateAperte($condominioId, $anagraficaId))
+        $rate = collect($this->ordine->rateAperte($condominioId, $anagraficaId, $alla))
             ->filter(fn (array $r) => $r['emessa'] && (int) $r['gestione_id'] === $gestioneId)->values();
         if ($rate->isEmpty()) {
             return [];
         }
+        $dopo = $alla === null ? [] : app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->pagatoDopo($condominioId, $anagraficaId, $alla);
         $quote = RataQuote::query()->with('rata.pianoRate:id,nome')->where('anagrafica_id', $anagraficaId)->whereIn('rata_id', $rate->pluck('rata_id')->all())
-            ->whereNotNull('scrittura_contabile_id')->whereNull('chiusura_id')->where('importo', '>', 0)->whereRaw('importo - importo_pagato > 0')
+            ->whereNotNull('scrittura_contabile_id')->whereNull('chiusura_id')->where('importo', '>', 0)
+            ->where(fn ($q) => $q->whereRaw('importo - importo_pagato > 0')->when($dopo !== [], fn ($q) => $q->orWhereIn('id', array_keys($dopo))))
             ->orderBy('id')->get()->groupBy('rata_id');
 
         // Una rata si paga fino a quanto resta davvero da pagare (`aperto` di `rateAperte`, il netto con le quote a credito della stessa rata), non fino
@@ -99,19 +104,46 @@ final class DestinazioniDellAcconto
         foreach ($rate as $r) {
             $resta = (int) $r['aperto'];
             foreach ($quote->get($r['rata_id'], collect()) as $q) {
-                $residuo = min((int) $q->importo - (int) $q->importo_pagato, $resta);
+                $residuo = min((int) $q->importo - ((int) $q->importo_pagato - (int) ($dopo[(int) $q->id] ?? 0)), $resta);
                 if ($residuo <= 0) {
                     break;
                 }
                 $righe[] = [
                     'rata_id' => (int) $q->rata_id, 'rata_quote_id' => (int) $q->id, 'numero' => (int) $r['numero_rata'], 'piano' => (string) ($q->rata?->pianoRate?->nome ?? ''),
                     'scadenza' => (string) $r['scadenza'], 'importo' => (int) $q->importo, 'residuo' => $residuo,
+                    'pagata_dopo' => (int) ($dopo[(int) $q->id] ?? 0) > 0,
                 ];
                 $resta -= $residuo;
             }
         }
 
         return $righe;
+    }
+
+    /**
+     * Quanto lo spostamento paga su ogni rata, come lo scrive {@see \App\Actions\Gestionale\Movimenti\SpostaAccontoAction}: le quote nell'ordine della
+     * finestra, ognuna fino al suo residuo.
+     *
+     * @param  list<array{rata_id:int, residuo:int}>  $rate  le righe di {@see rateDaPagare()}
+     * @return array<int, int> centesimi per rata
+     */
+    public static function distribuzione(array $rate, int $importoCents): array
+    {
+        $esito = [];
+        $resto = $importoCents;
+        foreach ($rate as $r) {
+            if ($resto <= 0) {
+                break;
+            }
+            $x = min($resto, (int) $r['residuo']);
+            if ($x > 0) {
+                $esito[(int) $r['rata_id']] = ($esito[(int) $r['rata_id']] ?? 0) + $x;
+                $resto -= $x;
+            }
+        }
+        ksort($esito);
+
+        return $esito;
     }
 
     /** Se la persona ha nella gestione una quota di un piano approvato ancora da emettere (con qualcosa da chiedere): la rata non esiste ancora sul giornale. */

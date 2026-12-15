@@ -256,8 +256,8 @@ const ETICHETTE_ERRORI: Record<string, string> = {
   giorni_dell_anno_chiuso: 'i giorni dell\'anno chiuso', giorni_dell_anno_chiuso_nota: 'il perché dei giorni dell\'anno chiuso', giorni_alla_data: 'le spese alla data',
   interessi_eredi: 'gli interessi degli eredi',
 };
-// `ordinaria_impronta` ha il suo riquadro nella scheda dell'ordinaria, che sopravvive al ricalcolo del pannello.
-const erroriSenzaRiquadro = computed(() => Object.fromEntries(Object.entries(form.errors as Record<string, string>).filter(([k]) => k !== 'passaggio' && k !== 'ordinaria_impronta' && !k.startsWith('righe_uscenti'))));
+// `ordinaria_impronta` ha il suo riquadro nella scheda dell'ordinaria, che sopravvive al ricalcolo del pannello; `decorrenza_vista` il suo, sopra il pulsante.
+const erroriSenzaRiquadro = computed(() => Object.fromEntries(Object.entries(form.errors as Record<string, string>).filter(([k]) => k !== 'passaggio' && k !== 'ordinaria_impronta' && k !== 'decorrenza_vista' && !k.startsWith('righe_uscenti'))));
 
 const candidatiUscente = computed(() => {
   const ruoli = props.tipo === 'usufrutto'
@@ -653,7 +653,8 @@ function corpoAnteprima() {
     nudi_per_quota: estinzione.value && !form.accrescimento ? form.nudi_per_quota : false,
     accrescimento: estinzione.value ? form.accrescimento : false,
     // Coda 1008: il server la legge solo nella vendita con l'atto in un esercizio che non cambia più; altrimenti non c'è il riquadro.
-    ...(eVendita.value ? { giorni_dell_anno_chiuso: form.giorni_dell_anno_chiuso, giorni_alla_data: giorniAllaDataValidi() } : {}),
+    // Coda 1099: con più venditori il riquadro non c'è, e la scelta rimasta da prima non parte.
+    ...(eVendita.value && !insieme.value ? { giorni_dell_anno_chiuso: form.giorni_dell_anno_chiuso, giorni_alla_data: giorniAllaDataValidi() } : {}),
     // Decisione 77 (1.11.0-beta.50): la scelta sul conguaglio, dove si chiede, entra anche nell'anteprima: nella successione la fermata
     // dopo «Scrivi» di una fine locazione di prima vale solo se il conguaglio si scrive, e finché la scelta manca il server la dice
     // «se scrivi il conguaglio». Dove la scelta non si chiede non parte: il server la rifiuterebbe.
@@ -823,9 +824,11 @@ function corpoRegistrazione() {
     // Rilievo S1: l'elenco delle voci che il pannello ha mostrato; se sul server è cambiato, la registrazione si ferma.
     ordinaria_impronta: ordinaria.value?.impronta ?? null,
     // Coda 1008: il perché, solo con «Pareggia i giorni» e il riquadro che c'è.
-    ...(eVendita.value ? { giorni_dell_anno_chiuso_nota: form.giorni_dell_anno_chiuso === 'pareggia' && anteprima.value?.rate.giorni_dell_anno_chiuso && form.giorni_dell_anno_chiuso_nota.trim() !== '' ? form.giorni_dell_anno_chiuso_nota.trim() : null } : {}),
+    ...(eVendita.value && !insieme.value ? { giorni_dell_anno_chiuso_nota: form.giorni_dell_anno_chiuso === 'pareggia' && anteprima.value?.rate.giorni_dell_anno_chiuso && form.giorni_dell_anno_chiuso_nota.trim() !== '' ? form.giorni_dell_anno_chiuso_nota.trim() : null } : {}),
     togli_dal_condominio: qualcunoEsce.value ? form.togli_dal_condominio : [],
     ...(insieme.value ? { impronta_del_gruppo: gruppo.value?.impronta ?? null } : {}),
+    // Il giorno da cui il pannello dice che il passaggio vale nei conti: se nel frattempo è cambiato, il server si ferma (R2 della lente «decide»).
+    ...(insieme.value ? {} : { decorrenza_vista: anteprima.value?.riferimento.entrante_dal || null }),
   };
 }
 
@@ -837,6 +840,11 @@ function corpoRegistrazione() {
 function dopoErroreDiRegistrazione(errori: Record<string, string>) {
   if (errori.ordinaria_impronta) {
     vociCambiate.value = errori.ordinaria_impronta;
+    calcolaAnteprima();
+    return;
+  }
+  if (errori.decorrenza_vista) {
+    passaggioCambiato.value = errori.decorrenza_vista;
     calcolaAnteprima();
     return;
   }
@@ -1185,7 +1193,7 @@ function urlTipo(t: TipoPassaggio) {
                   <CalendarDays class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>{{ pannelloDati.riferimento.frase }}</span>
                 </p>
-                <!-- Decisione 1113: l'atto in un esercizio che non cambia più vale nei conti dal primo giorno dell'in corso -->
+                <!-- Decisione 1113: l'atto in un esercizio che non cambia più vale nei conti dal primo giorno del primo esercizio non chiuso dopo l'atto (1407) -->
                 <p v-if="pannelloDati?.riferimento.frase_atto" class="rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-4 py-3 text-sm text-slate-800 dark:text-slate-200 flex items-start gap-2">
                   <CalendarDays class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>

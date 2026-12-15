@@ -274,7 +274,8 @@ it('la stagione in corso: chi ha solo la cifra a oggi si conta, ha il suo foglio
 
     expect(array_column($p['conguaglio']['righe'], 'nome'))->toBe(['Verdi'])->and($p['fogli']['tutto'])->toBe(1)
         ->and(fdcProps($this, $s)['fogli']['tutto'])->toBe(3)
-        ->and(fdcZip($this->actingAs($this->user)->get(fdcRotta($s, '.fogli', $solo))->assertOk()))->toContain('Verdi.pdf')
+        // Una persona sola: il suo foglio in PDF, non un archivio (Coda 1094).
+        ->and($this->actingAs($this->user)->get(fdcRotta($s, '.fogli', $solo))->assertOk()->assertHeader('Content-Type', 'application/pdf')->headers->get('Content-Disposition'))->toContain('-verdi.pdf')
         ->and($this->actingAs($this->user)->postJson(fdcRotta($s, '.invio.anteprima'), $solo + ['indirizzi' => ['email']])->assertOk()->json('persone.0.nome'))->toBe('Verdi');
 
     $testo = fdcStampa($this, $s, $solo);
@@ -296,7 +297,9 @@ it('una pagina che non esiste non dà errore, l\'archivio filtrato ha il suo nom
     expect(fdcProps($this, $s, ['pagina' => $enorme])['conguaglio']['righe'])->not->toBe([]);
 
     $nome = fn (array $query) => (string) $this->actingAs($this->user)->get(fdcRotta($s, '.fogli', $query))->assertOk()->headers->get('Content-Disposition');
-    expect($nome($solo))->toContain('-scelte')->and($nome([]))->not->toContain('-scelte');
+    // L'archivio di più persone scelte ha «-scelte» nel nome; una persona sola ha il suo foglio, con il suo nome (Coda 1094).
+    expect($nome(['solo' => 'p'.$s['persone']['Neri']->id.',p'.$s['persone']['Rossi']->id]))->toContain('-scelte')->and($nome([]))->not->toContain('-scelte')
+        ->and($nome($solo))->toEndWith('-neri.pdf"')->and($nome($solo + ['pagina' => '1']))->toEndWith('-neri.pdf"');
 
     $metodo = new ReflectionMethod(\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class, 'troppe');
     $risposta = $metodo->invoke(app(\App\Http\Controllers\Gestionale\Movimenti\RendicontoConguaglioController::class), $s['c'], $s['e'], 99999, null, $solo);

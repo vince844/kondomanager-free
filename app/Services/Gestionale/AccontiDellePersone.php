@@ -29,6 +29,18 @@ final class AccontiDellePersone
 {
     public const RUOLO = 'anticipi_condomini';
 
+    /**
+     * Le frasi del conto di sistema che manca (Coda 1088), nella forma del «Fondo Passate Gestioni» (`ContoPassateGestioniMancanteException::MESSAGGIO`): il
+     * conto, il codice, che cosa non si può fare senza e chi lo ripristina. `CondominioService::ensureDefaultConti` esce se trova già «Crediti verso
+     * Condomini», quindi un «Anticipi» che manca non si ricrea da solo; il «Crediti» invece lo ricrea all'apertura di ogni pagina del gestionale
+     * (`EnsureCondominioHasPianoConti`), e se l'azione non lo trova lo stesso la ricreazione non è riuscita.
+     */
+    public const FRASE_SENZA_ANTICIPI = 'Manca il conto di sistema «Anticipi da Condomini» (2101): senza, l\'acconto non ha il conto da cui uscire. Dalle pagine del '
+        . 'programma non si ricrea: va ripristinato da chi gestisce l\'installazione.';
+
+    public const FRASE_SENZA_CREDITI = 'Manca il conto di sistema «Crediti verso Condomini» (1101): senza, la rata non ha il conto da cui prendere il credito. Il '
+        . 'programma lo ricrea quando si apre una pagina del gestionale, e qui non c\'è riuscito: va ripristinato da chi gestisce l\'installazione.';
+
     /** @var array<string, true> le letture di {@see gestioniConQuote()} tenute nel contenitore, per {@see dimentica()} */
     private static array $chiaviLette = [];
 

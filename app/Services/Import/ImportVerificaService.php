@@ -273,7 +273,7 @@ final class ImportVerificaService
             $esiti[LivelloCondominio::CHIAVE] = ($esiti[LivelloCondominio::CHIAVE] ?? new EsitoVerifica(1))
                 ->con(Rilievo::avviso(
                     'esercizio.straordinario_in_gestione_dedicata',
-                    sprintf('Il file è di un esercizio straordinario: «%s».', $esercizio->etichetta),
+                    sprintf('Il file è di un esercizio straordinario: «%s».', $esercizio->nome()),
                     'Da noi ordinario e straordinario sono due gestioni dentro lo stesso esercizio, '
                     .'mentre nel tuo gestionale sono due esercizi distinti: lo metterò in una '
                     .'gestione straordinaria sua, con il nome e le date del file, senza aprire un secondo esercizio; '

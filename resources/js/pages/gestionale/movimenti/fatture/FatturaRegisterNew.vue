@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
+import { fraseCausaleTroppoLunga } from '@/lib/causaleRiga';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
 import { FileText, Plus, Trash2, AlertTriangle, User, ShieldAlert, Save, AlertOctagon, TriangleAlert, TrendingDown, Zap, ArrowRightLeft, Briefcase, History, ChevronDown, ChevronRight, CheckCircle, LoaderCircle, HelpCircle, UploadCloud, ShieldCheck, CalendarRange } from 'lucide-vue-next';
@@ -42,7 +43,7 @@ import MoneyInput from '@/components/MoneyInput.vue';
 import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget, sforoLordoDellaVoceCents } from '@/lib/gestionale/fatture/budget';
 import { erroreDelPeriodoPregressa } from '@/lib/gestionale/fatture/periodoPregressa';
 import { fraseSceltaGestione, gestioneProposta, inizioPerLaPregressa } from '@/lib/gestionale/fatture/gestioneProposta';
-import { dataCheDecide, esercizioDellaData } from '@/lib/gestionale/fatture/esercizioDellaFattura';
+import { dataCheDecide, esercizioDellaData, rigaDellEsercizio } from '@/lib/gestionale/fatture/esercizioDellaFattura';
 import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { giustificazioneDelloSforo, imprevistoUrgente, type StrategiaDelloSforo } from '@/lib/gestionale/fatture/sforoDellaFattura';
@@ -1795,14 +1796,21 @@ const dataIt = (iso: string) => iso.substring(0, 10).split('-').reverse().join('
 
 /**
  * Dove va la scrittura di un documento datato prima dell'esercizio scelto (decisione 1111; la (a) della prova insieme della 1.13.0-beta.2): nell'esercizio
- * del modulo, al suo primo giorno, come fa il server (`FatturaPassivaService::giornoNelGiornale`); il documento tiene la sua data.
+ * del modulo, al suo primo giorno, come fa il server (`FatturaPassivaService::giornoNelGiornale`); il documento tiene la sua data. Si legge sotto la data,
+ * con la spunta «Debito esercizio precedente» e senza (Coda 1103): la regola della spunta resta quella della decisione 788.
  */
 const fraseDelGiornale = computed(() => {
     const data = form.data_documento ? String(form.data_documento).substring(0, 10) : null;
     const inizio = esercizioDelModulo.value?.data_inizio ? String(esercizioDelModulo.value.data_inizio).substring(0, 10) : null;
     if (!data || !inizio || data >= inizio) return null;
 
-    return `Si registra ${nominato(esercizioDelModulo.value!.nome, 'nel')} al ${dataIt(inizio)}; il documento tiene il ${dataIt(data)}.`;
+    // Con la riga dell'esercizio a video (due esercizi in cui si scrive), quella dice già in quale va: qui solo il giorno (scettico della Coda 1103).
+    const conLaRiga = rigaDellEsercizio({ esercizi: props.esercizi, esercizioId: form.esercizio_id, dataDocumento: form.data_documento,
+        competenzaDal: form.competenza_dal, competenzaAl: form.competenza_al, notaDiCredito: isNotaCredito.value, spostabile: true }) !== null;
+
+    return conLaRiga
+        ? `Si registra al ${dataIt(inizio)}, il suo primo giorno; il documento tiene il ${dataIt(data)}.`
+        : `Si registra ${nominato(esercizioDelModulo.value!.nome, 'nel')} al ${dataIt(inizio)}; il documento tiene il ${dataIt(data)}.`;
 });
 
 watch([() => form.data_documento, () => form.gestione_id], ([data, gestione], vecchi) => {
@@ -2800,6 +2808,12 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                             :competenza-al="form.competenza_al"
                             :nota-di-credito="isNotaCredito"
                             @sposta="scegliEsercizio" />
+                        <!-- Coda 1103: dove va la scrittura di un documento datato prima dell'esercizio scelto, sotto la data e la riga dell'esercizio, con la
+                             spunta e senza. Prima stava solo nel riquadro della spunta, e con l'ordinaria che continua dall'anno prima la spunta non si mette:
+                             il modulo non diceva niente. -->
+                        <p v-if="fraseDelGiornale" data-testid="pregressa-nel-giornale" class="-mt-2 text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                            {{ fraseDelGiornale }}
+                        </p>
 
                         <!-- Competenza (B2, S6): due estremi sulla testata, letti dal riparto straordinario -->
                         <CompetenzaFattura
@@ -2850,9 +2864,6 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                 </p>
                                 <p v-if="form.is_pregresso && pregressaDalProgramma && gestioneDellaSpunta && inizioDellaGestione" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
                                     La data è prima dell'inizio della gestione «{{ gestioneDellaSpunta.nome }}» ({{ dataIt(inizioDellaGestione) }}): la spesa va fra i debiti del periodo precedente, non sul preventivo. Se è una spesa di questa gestione, togli la spunta.
-                                </p>
-                                <p v-if="form.is_pregresso && fraseDelGiornale" data-testid="pregressa-nel-giornale" class="text-xs text-amber-700 dark:text-amber-400 mt-1 leading-snug">
-                                    {{ fraseDelGiornale }}
                                 </p>
                             </div>
                         </div>
@@ -3387,6 +3398,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                                 @input="form.clearErrors(`righe.${idx}.descrizione`)" />
                                             <p v-if="form.errors[`righe.${idx}.descrizione`]" class="text-[11px] text-red-600 font-medium mt-1">
                                                 {{ form.errors[`righe.${idx}.descrizione`] }}
+                                            </p>
+                                            <p v-else-if="fraseCausaleTroppoLunga(riga.descrizione)" data-testid="causale-troppo-lunga" class="text-[11px] text-red-600 font-medium mt-1">
+                                                {{ fraseCausaleTroppoLunga(riga.descrizione) }}
                                             </p>
                                         </div>
 

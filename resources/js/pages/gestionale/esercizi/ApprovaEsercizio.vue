@@ -17,7 +17,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *
  * Il denaro arriva in centesimi e si scrive con `euro()`.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { Deferred, Head, Link, router, usePage, useRemember } from '@inertiajs/vue3';
 import { ArrowRight, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-vue-next';
 import { PULSANTE_DELLA_RIGA } from '@/components/gestionale/esercizi/approvazione/pulsanteDellaRiga';
@@ -34,7 +34,7 @@ import ApprovaEsercizioGuide from '@/components/guides/ApprovaEsercizioGuide.vue
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import {
-  daScegliere, eDellaPagina, passoDopo, rigaDelleRate, scelteDaMandare, scelteIniziali, type Carta, type Cassetto, type Conferma, type RataMaiEmessa, type FattureAttese, type Delibera, type Passo, type RateNonPagate, type RigaDelControllo, type Livello, type VoceDellaPila,
+  daScegliere, divisioneCheNonTorna, eDellaPagina, passoDopo, rigaDelleRate, scelteDaMandare, scelteIniziali, type Carta, type Cassetto, type Conferma, type RataMaiEmessa, type FattureAttese, type Delibera, type Passo, type RateNonPagate, type RigaDelControllo, type Livello, type VoceDellaPila,
 } from '@/lib/gestionale/esercizi/approvazione';
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
@@ -189,14 +189,35 @@ watch(() => scelte.riparto, () => rileggi(['decidere', 'passi', 'rate_non_pagate
 /** Scegliere «Vanno nel saldo» fa nascere la carta dell'accordo di rientro (e «Restano» la toglie): si rilegge, perché la carta, i passi e la conferma sono quelli di adesso. */
 watch(() => scelte.rate_non_pagate, () => rileggi(['decidere', 'passi', 'rate_non_pagate', 'conferma']));
 /** Le schede che arrivano dopo una rilettura portano le loro scelte già fatte (quelle rifatte con «Rifai le scelte»): si aggiungono senza toccare le altre. */
+/**
+ * La carta delle unità della stessa persona (Coda 1057) dipende da dove vanno le gestioni finite, dagli acconti e dagli inquilini, e le sue parole dalle cifre scritte:
+ * cambiando una di queste scelte, fuori dalla conferma, si rilegge il passo «Da decidere», dopo un attimo (le cifre si scrivono una lettera alla volta).
+ */
+let attesaDecidere: ReturnType<typeof setTimeout> | null = null;
+watch(() => JSON.stringify([scelte.gestioni, scelte.acconti, scelte.inquilini, scelte.compensa]), () => {
+  if (attesaDecidere) clearTimeout(attesaDecidere);
+  attesaDecidere = setTimeout(() => { attesaDecidere = null; if (passo.value?.chiave !== 'conferma') rileggi(['decidere', 'passi']); }, 400);
+});
+onBeforeUnmount(() => { if (attesaDecidere) clearTimeout(attesaDecidere); });
 watch(carte, (nuove) => {
   const iniziali = scelteIniziali(props.scelte, nuove);
+  // Le unità compensate no: la carta rimanda la scelta che ha letto, e una rilettura arrivata tardi rimetterebbe una scelta appena cambiata.
   for (const k of ['gestioni', 'accordi', 'saldi', 'acconti', 'inquilini'] as const) {
     for (const [chiaveScelta, valore] of Object.entries(iniziali[k])) {
       if ((scelte[k] as Record<string, unknown>)[chiaveScelta] === undefined || (k === 'inquilini' && (scelte.inquilini[chiaveScelta]?.scelta ?? null) === null)) (scelte[k] as Record<string, unknown>)[chiaveScelta] = valore;
     }
   }
   if (scelte.rate_mai_emesse === null) scelte.rate_mai_emesse = iniziali.rate_mai_emesse;
+  // Le cifre scritte per righe che non ci sono più (è cambiata la gestione di arrivo, o è entrato un debito), o senza più un gruppo con i campi: tornano
+  // la proposta, come fa il server.
+  for (const p of nuove.flatMap((c) => (c.chiave === 'compensa' ? c.persone : []))) {
+    const scritta = scelte.compensa[p.anagrafica_id];
+    if (!scritta?.importi) continue;
+    const adesso = Object.keys(p.proposte.compensa?.importi ?? {}).sort();
+    const lette = Object.keys(scritta.importi).sort();
+    const conCampi = (p.proposte.compensa?.gruppi ?? []).some((g) => g.campi);
+    if (!conCampi || adesso.length !== lette.length || adesso.some((k, i) => k !== lette[i])) scritta.importi = null;
+  }
 });
 
 /* -------------------------------------------------
@@ -214,6 +235,9 @@ const fraseDeiControlli = computed(() => (daGuardare.value === 0 ? 'Niente da gu
 const fraseDelPasso = computed(() => {
   // Al passo «Rate non pagate» le scelte che mancano sono quelle delle carte nate da «Vanno nel saldo»: la frase dice dove sono, perché la scelta delle rate è già fatta.
   if (mancanoLeScelte.value > 0 && passo.value?.chiave === 'rate') return mancanoLeScelte.value === 1 ? 'Manca 1 scelta: l\'accordo di rientro qui sotto' : `Mancano ${mancanoLeScelte.value} scelte: gli accordi di rientro qui sotto`;
+  // La carta delle unità compensate è facoltativa: se ferma «Avanti», è perché le cifre scritte a mano non tornano, e la frase lo dice.
+  const nonTorna = passo.value?.chiave === 'decidere' && mancanoLeScelte.value === 1 ? divisioneCheNonTorna(carteDaDecidere.value, scelte) : null;
+  if (nonTorna) return `«Avanti» è spento: ${nonTorna.charAt(0).toLowerCase()}${nonTorna.slice(1)}`;
   if (mancanoLeScelte.value > 0) return mancanoLeScelte.value === 1 ? 'Manca 1 scelta' : `Mancano ${mancanoLeScelte.value} scelte`;
   if (rateDaScegliere.value) return 'Scegli che cosa fare delle rate non pagate';
   if (confermaSpenta.value) return props.conferma?.mancano[0]?.frase ?? 'Manca ancora una scelta';

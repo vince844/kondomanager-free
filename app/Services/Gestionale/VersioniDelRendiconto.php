@@ -537,6 +537,7 @@ final class VersioniDelRendiconto
 
     /**
      * La frase del rifiuto di un'altra approvazione quando il riporto è già scritto: «Il conguaglio del 2026 è già nel 2027: prima «Annulla l'approvazione».».
+     * Con l'esercizio bloccato l'approvazione non si annulla più, e la frase lo dice invece di indicare un gesto che si rifiuta (Coda 1096).
      * Null: nessuna chiusura valida con il riporto scritto (una `riporto_rinviato` non lo ha scritto).
      */
     public static function fraseDelRiportoGiaScritto(int $esercizioId): ?string
@@ -550,8 +551,12 @@ final class VersioniDelRendiconto
         $a = Esercizio::find($chiusura->nuovo_esercizio_id);
         $apertura = \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::class;
 
-        return 'Il conguaglio '.($da === null ? 'dell\'esercizio' : $apertura::detto($da, 'del')).' è già '.($a === null ? 'nel nuovo esercizio' : $apertura::detto($a, 'nel'))
-            .': prima «Annulla l\'approvazione».';
+        $gia = 'Il conguaglio '.($da === null ? 'dell\'esercizio' : $apertura::detto($da, 'del')).' è già '.($a === null ? 'nel nuovo esercizio' : $apertura::detto($a, 'nel'));
+        if ($da?->stato === Esercizio::BLOCCATO) {
+            return $gia.', e '.$apertura::detto($da, 'il').' è bloccato: un\'altra approvazione non si registra più. Una correzione si registra nell\'esercizio in corso.';
+        }
+
+        return $gia.': prima «Annulla l\'approvazione».';
     }
 
     /**

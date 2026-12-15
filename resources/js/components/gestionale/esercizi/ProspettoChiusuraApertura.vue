@@ -68,7 +68,6 @@ const righe = computed(() => {
     return tutti.value ? c.righe : c.righe.filter((r) => !r.torna);
 });
 const vociConFrase = computed(() => props.prospetto.voci.filter((v) => v.frase));
-const stringa = (n: number, uno: string, molti: string) => `${n} ${n === 1 ? uno : molti}`;
 </script>
 
 <template>
@@ -125,7 +124,8 @@ const stringa = (n: number, uno: string, molti: string) => `${n} ${n === 1 ? uno
                 <p v-if="conCondomini.frase" class="text-xs text-slate-600 dark:text-slate-400" data-test="prospetto-frase-condomini">{{ conCondomini.frase }}</p>
                 <p class="text-xs font-semibold text-slate-800 dark:text-slate-200" data-test="prospetto-conteggio">
                     <template v-if="conCondomini.non_tornano > 0">I condòmini che non tornano: {{ conCondomini.non_tornano }} su {{ conCondomini.totale }}</template>
-                    <template v-else>Tutti i {{ stringa(conCondomini.totale, 'condòmino torna', 'condòmini tornano') }}</template>
+                    <template v-else-if="conCondomini.totale === 1">Il condòmino torna</template>
+                    <template v-else>Tutti i {{ conCondomini.totale }} condòmini tornano</template>
                 </p>
 
                 <div v-if="righe.length" class="overflow-x-auto">
@@ -143,14 +143,17 @@ const stringa = (n: number, uno: string, molti: string) => `${n} ${n === 1 ? uno
                         </template>
                     </div>
                 </div>
+                <!-- Coda 1102: la nota parla della colonna «Nel …», che c'è solo nella tabella dei condòmini: sta sotto quella, e solo quando si vede.
+                     Non con la frase del server (riporto rinviato, anteprima che non si fa, rifiuto): lì la colonna è fatta di trattini, e la frase dice
+                     già perché (scettico della tappa; il PDF fa lo stesso, `_prospetto_chiusura_apertura.blade.php`). -->
+                <p v-if="righe.length && !conCondomini.frase" class="text-xs text-slate-500 dark:text-slate-400" data-test="prospetto-nota-colonna">
+                    {{ prospetto.portato ? `La colonna «Nel ${prospetto.a.anno}» è ciò che il riporto ha scritto.` : `Prima del clic la colonna «Nel ${prospetto.a.anno}» è ciò che il riporto scriverà.` }}
+                </p>
                 <button v-if="conCondomini.totale > conCondomini.non_tornano" type="button" class="text-xs font-semibold underline underline-offset-2 text-slate-700 dark:text-slate-300" data-test="prospetto-mostra-tutti" @click="tutti = !tutti">
                     {{ tutti ? 'Mostra solo quelli che non tornano' : `Mostra tutti i ${conCondomini.totale} condòmini` }}
                 </button>
             </template>
 
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-                {{ prospetto.portato ? `La colonna «Nel ${prospetto.a.anno}» è ciò che il riporto ha scritto.` : `Prima del clic la colonna «Nel ${prospetto.a.anno}» è ciò che il riporto scriverà.` }}
-            </p>
         </div>
     </section>
 </template>

@@ -76,6 +76,7 @@ return [
     'app/Services/Gestionale/FatturaPassivaService.php::aggiornaFattura' => [6, 2, 'cancella le righe della scrittura della fattura modificata e rovescia dare e avere di quelle nuove di una nota di credito', 'controlla'],
     'app/Services/Gestionale/FatturaPassivaService.php::registraFattura' => [10, 1, 'rovescia dare e avere delle righe appena scritte di una nota di credito (la scrittura è nata nello stesso metodo)', 'non serve: rovescia le righe della scrittura nata nello stesso metodo, che è passata dagli eventi'],
     'app/Services/Gestionale/FattureToccateDallaModifica.php::correggi' => [0, 1, 'corregge la gestione delle scritture di competenza delle fatture toccate (anche dal comando `--correggi`)', 'controlla'],
+    'app/Services/Gestionale/Incassi/OrdineDelleDate.php::riscrivi' => [1, 0],
     'app/Services/Gestionale/PagamentoFornitoreService.php::aggiornaPagamento' => [4, 1, 'cancella le righe della scrittura del pagamento modificato, che poi le riscrive', 'controlla'],
     'app/Services/Gestionale/PagamentoFornitoreService.php::registraPagamento' => [5, 0],
     'app/Services/Gestionale/PagamentoFornitoreService.php::stornaPagamento' => [2, 0],

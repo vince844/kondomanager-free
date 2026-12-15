@@ -99,10 +99,32 @@ describe('il prospetto «chiusura e apertura»', () => {
         await rinviato.find('[data-test="prospetto-mostra-tutti"]').trigger('click');
         expect(testo(rinviato.find('[data-test="prospetto-condomini"]'))).toContain('Rossi, Interno 3 € 1,00 — € 1,00');
         expect(rinviato.find('[data-test="prospetto-frase-condomini"]').text()).toBe('Il conguaglio non è riportato: il riparto aspetta.');
-        expect(rinviato.text()).toContain('Prima del clic la colonna «Nel 2027» è ciò che il riporto scriverà.');
+        // Con la frase del server la colonna è fatta di trattini: la nota non dice che cosa il riporto scriverà (scettico della Coda 1102).
+        expect(rinviato.find('[data-test="prospetto-nota-colonna"]').exists()).toBe(false);
+        expect(rinviato.text()).not.toContain('Prima del clic');
+        expect(rinviato.find('[data-test="prospetto-conteggio"]').text()).toBe('Il condòmino torna');
 
         const dopo = monta(prospetto({ portato: true }));
-        expect(dopo.text()).toContain('La colonna «Nel 2027» è ciò che il riporto ha scritto.');
+        expect(dopo.find('[data-test="prospetto-nota-colonna"]').text()).toBe('La colonna «Nel 2027» è ciò che il riporto ha scritto.');
+    });
+
+    test('Coda 1102: la nota sulla colonna «Nel 2027» sta sotto la tabella dei condòmini, e solo quando la tabella si vede', async () => {
+        const nota = 'Prima del clic la colonna «Nel 2027» è ciò che il riporto scriverà.';
+
+        // Tutti tornano e nessuno ha aperto «Mostra tutti»: la tabella non c'è, e la nota nemmeno.
+        const tornano = monta(prospetto({ condomini: { totale: 2, non_tornano: 0, frase: null, righe: [persona(3, 'Rossi', 100, 100, 100), persona(5, 'Galli', 0, 0, 0)] } }));
+        expect(tornano.find('[data-test="prospetto-condomini"]').exists()).toBe(false);
+        expect(tornano.text()).not.toContain('«Nel 2027»');
+        await tornano.find('[data-test="prospetto-mostra-tutti"]').trigger('click');
+        expect(tornano.find('[data-test="prospetto-nota-colonna"]').text()).toBe(nota);
+
+        // Con la tabella, la nota viene subito dopo, prima di «Mostra tutti».
+        const conTabella = monta();
+        const blocco = conTabella.find('[data-test="prospetto-condomini"]').element.parentElement!;
+        expect(blocco.nextElementSibling?.getAttribute('data-test')).toBe('prospetto-nota-colonna');
+
+        // Senza i condòmini (nessuna versione approvata) la colonna non c'è, e la nota nemmeno.
+        expect(monta(prospetto({ condomini: null })).text()).not.toContain('«Nel 2027»');
     });
 
     test('senza una versione approvata non ci sono i condòmini; la fascia si chiude e si riapre', async () => {

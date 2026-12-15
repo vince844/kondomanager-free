@@ -18,6 +18,8 @@ export interface RataDellaDestinazione {
     importo: number;
     /** Quanto resta da pagare di questa quota. */
     residuo: number;
+    /** Coda 1092, con la data dello spostamento: la quota che a quel giorno era da pagare e oggi la paga un versamento con una data dopo. */
+    pagata_dopo?: boolean;
 }
 
 export interface DestinazioneDellAcconto {
@@ -64,6 +66,8 @@ export interface DatiDellAcconto {
     oggi: string;
     /** La frase di chi non può spostare niente, o nulla. */
     rifiuto_sposta: string | null;
+    /** Coda 1092: il giorno delle rate, se la finestra è stata letta con una data prima di oggi; nullo per le rate di oggi. */
+    alla?: string | null;
 }
 
 export interface RigaCheCosaPaga extends RataDellaDestinazione {

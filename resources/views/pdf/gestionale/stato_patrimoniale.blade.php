@@ -192,7 +192,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     e i costi di questo esercizio — l'avanzo o il disavanzo; che cosa farne lo decide l'assemblea. <b>Le quote emesse stanno
     fra le passività</b>, come debito della gestione verso i condòmini, non fra i ricavi: per questo
     attività e passività non sono uguali, e la quadratura è «attività + costi = passività» — in mezzo
-    ci sono i costi non ancora conguagliati, elencati uno per uno.
+    ci sono i costi, elencati uno per uno.
     @if($riporti) «{{ $riporti['nome'] }}» è quanto riportato dagli esercizi prima, non un fondo accantonato. @endif
     I fondi sono parte dello stesso conto corrente e si contano nella liquidità una volta sola.
     @if($parte === null) Le entrate e uscite per cassa sono le scritture dell'esercizio. I controlli in fondo sono uguaglianze con i numeri veri, e quando non
@@ -236,7 +236,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 <h2><span class="sec">§ 1</span> Situazione patrimoniale al {{ $dataIt($pagina['data']) }}</h2>
 @if($pagina['prima_della_chiusura'] ?? null)
-<p class="eq">La situazione comprende la chiusura dell'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. Nel rendiconto votato i crediti verso i condòmini erano <b>{{ $fmt($pagina['prima_della_chiusura']['crediti_condomini']) }}</b>.</p>
+<p class="eq">La situazione comprende la chiusura dell'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti. @if($pagina['prima_della_chiusura']['versione'] ?? null)Nel rendiconto votato, versione {{ $pagina['prima_della_chiusura']['versione'] }}, i crediti verso i condòmini @if($pagina['prima_della_chiusura']['al'] ?? null)al {{ $dataIt($pagina['prima_della_chiusura']['al']) }} @endif erano @else Senza la chiusura i crediti verso i condòmini sarebbero @endif<b>{{ $fmt($pagina['prima_della_chiusura']['crediti_condomini']) }}</b>.</p>
 @endif
 @foreach(['attivo' => 'Attività', 'passivo' => 'Passività'] as $lato => $titolo)
 <table class="p blocco">
@@ -279,7 +279,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 </table>
 @endforeach
 
-<p class="eq"><b>Quadratura: {{ $s['quadra'] ? 'torna' : 'non torna' }}.</b> Attività <b>{{ $fmt($s['attivo']['totale']) }}</b> + Costi <b>{{ $fmt($s['costi']) }}</b> = Passività <b class="{{ $s['quadra'] ? '' : 'neg' }}">{{ $fmt($s['passivo']['totale']) }}</b>@if($s['ricavi'] !== 0) + Ricavi <b>{{ $fmt($s['ricavi']) }}</b>@endif @if(! $s['quadra']) <span class="neg">— sbilancio {{ $fmt($s['sbilancio']) }}</span> @endif · I costi stanno fra le attività finché non sono conguagliati: sono spese sostenute per conto dei condòmini; le quote emesse stanno fra le passività come debito della gestione. Quote e costi si accumulano dal primo esercizio, e la loro differenza è il cumulato da conguagliare, {{ $fmt($rg['cumulato']) }}; il risultato di questo esercizio è nel riquadro del risultato di gestione, qui sopra.</p>
+<p class="eq"><b>Quadratura: {{ $s['quadra'] ? 'torna' : 'non torna' }}.</b> Attività <b>{{ $fmt($s['attivo']['totale']) }}</b> + Costi <b>{{ $fmt($s['costi']) }}</b> = Passività <b class="{{ $s['quadra'] ? '' : 'neg' }}">{{ $fmt($s['passivo']['totale']) }}</b>@if($s['ricavi'] !== 0) + Ricavi <b>{{ $fmt($s['ricavi']) }}</b>@endif @if(! $s['quadra']) <span class="neg">— sbilancio {{ $fmt($s['sbilancio']) }}</span> @endif · I costi stanno fra le attività: sono spese sostenute per conto dei condòmini, e ci restano anche dopo «Approva il …»: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del loro gruppo; le quote emesse stanno fra le passività come debito della gestione. Quote e costi si accumulano dal primo esercizio, e la loro differenza è il cumulato da conguagliare, {{ $fmt($rg['cumulato']) }}; il risultato di questo esercizio è nel riquadro del risultato di gestione, qui sopra.</p>
 
 <h2><span class="sec">§ 2</span> Fatture aperte al {{ $dataIt($db['alla']) }}</h2>
 <p class="intro">Le fatture di ogni esercizio con la data entro il {{ $dataIt($db['alla']) }} e non ancora pagate a quella data, con il residuo verso il fornitore (al netto della ritenuta). In ordine di scadenza.</p>
@@ -331,7 +331,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     <tbody>
     @foreach($pg['righe'] as $r)
         <tr>
-            <td>{{ $r['gestione']['nome'] }}@if(! str_contains(mb_strtolower($r['gestione']['nome']), mb_strtolower($r['gestione']['tipo']))) <span class="d">· {{ $r['gestione']['tipo'] }}</span>@endif @if($r['cumulato_opera'])<br><span class="d">cumulato dell'opera dal {{ $giornoIt($r['cumulato_opera']['dal']) }}: {{ $fmt($r['cumulato_opera']['consuntivo']) }}</span>@endif</td>
+            <td>{{ $r['gestione']['nome'] }}@if(! str_contains(mb_strtolower($r['gestione']['nome']), mb_strtolower($r['gestione']['tipo']))) <span class="d">· {{ $r['gestione']['tipo'] }}</span>@endif @if($r['cumulato_opera'])<br><span class="d">cumulato {{ ($r['cumulato_opera']['di'] ?? null) === 'stagione' ? 'della stagione' : "dell'opera" }}@if($r['cumulato_opera']['dal'] ?? null) dal {{ $giornoIt($r['cumulato_opera']['dal']) }}@endif: {{ $fmt($r['cumulato_opera']['consuntivo']) }}</span>@endif</td>
             <td class="n">{{ $fmt($r['costi']) }}</td><td class="n">{{ $fmt($r['quote_emesse']) }}</td>@if($conRettifica)<td class="n">{{ $fmt($r['rettifica_esercizi_precedenti'] ?? 0) }}</td>@endif<td class="n">{{ $fmt($r['crediti']) }}</td><td class="n">{{ $fmt($r['debiti']) }}</td>
         </tr>
     @endforeach
@@ -492,6 +492,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
 @if($mostra('controlli'))
 <h2><span class="sec">§ 7</span> I controlli</h2>
+@if($pagina['prima_della_chiusura'] ?? null)
+{{-- Coda 1105, scettico: i controlli leggono la situazione senza la chiusura, come la scheda «Controlli»; nella stampa intera il § 1 la mostra con. --}}
+<p class="eq">I controlli leggono la situazione senza la chiusura dell'esercizio, com'era quando l'assemblea l'ha votata, come la scheda «Controlli»@if($mostra('situazione')): per questo le cifre della quadratura non sono quelle del § 1.@else.@endif</p>
+@endif
 <table class="p">
     {{-- La verifica come si legge: «€ 2.000,00 = € 2.000,00», non «primo membro / secondo membro»
          (gergo matematico, incomprensibile a video — Vincenzo). Il segno è quello vero del controllo. --}}

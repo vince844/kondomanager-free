@@ -82,8 +82,14 @@ it('«Approva» si rifiuta senza un esercizio in corso dopo, con un anno prima a
     chgRifiuta($s, fn () => chiApprova($this, $s), 'anno_prima', 'Il 2025 è ancora terminato: gli esercizi si approvano in ordine, prima il 2025.');
     $e25->delete();
 
-    $s['versione']->update(['stato' => RendicontoVersione::PRESENTATA]);
-    chgRifiuta($s, fn () => chiApprova($this, $s), 'senza_versione', 'Il rendiconto del 2026 non ha una versione approvata dall\'assemblea: fermane una e registra l\'approvazione.');
+    // Coda 1091: la frase dice la causa vera. Fermata e non approvata: il numero e il giorno in cui è stata fermata.
+    $s['versione']->update(['stato' => RendicontoVersione::PRESENTATA, 'calcolato_il' => '2027-03-10 09:00:00']);
+    chgRifiuta($s, fn () => chiApprova($this, $s), 'senza_versione', 'La versione ' . $s['versione']->numero . ' del rendiconto del 2026 è fermata dal 10/03/2027, ma la sua '
+        . 'approvazione non è registrata. Registrala nella Sintesi del rendiconto, con «Registra l\'approvazione» sulla versione ' . $s['versione']->numero . '.');
+    // Nessuna versione fermata.
+    $s['versione']->delete();
+    chgRifiuta($s, fn () => chiApprova($this, $s), 'senza_versione', 'Il rendiconto del 2026 non è ancora fermato per l\'assemblea. Fermalo nella Sintesi del rendiconto con '
+        . '«Ferma per l\'assemblea»; dopo l\'assemblea, registra l\'approvazione con «Registra l\'approvazione».');
 });
 
 it('«Approva» si rifiuta con i fondi da riallineare, anche con il riparto «no»', function (bool $riparto) {
@@ -130,7 +136,10 @@ it('«Annulla» vuole uno dei tre motivi, un esercizio approvato e nessun anno d
     foreach ([Esercizio::APPROVATO, Esercizio::BLOCCATO] as $stato) {
         DB::table('esercizi')->where('id', $s['e27']->id)->update(['stato' => $stato]);
         foreach ([$annulla(), $rifai] as $gesto) {
-            chgRifiuta($s, $gesto, 'anno_dopo', 'Il 2027 è già ' . $stato . ': il suo rendiconto parte da questo riporto. Annulla prima l\'approvazione del 2027.');
+            // Con il 2027 bloccato la sua approvazione non si annulla più: la frase dice la strada che resta (Coda 1096).
+            chgRifiuta($s, $gesto, 'anno_dopo', $stato === Esercizio::BLOCCATO
+                ? 'Il 2027 è già bloccato: il suo rendiconto parte da questo riporto, e la sua approvazione non si annulla più. Una correzione si registra nell\'esercizio in corso.'
+                : 'Il 2027 è già approvato: il suo rendiconto parte da questo riporto. Annulla prima l\'approvazione del 2027.');
         }
     }
     $e28->delete();
@@ -157,8 +166,10 @@ it('«Annulla» scrive il motivo e la nota sulla chiusura e sulla versione; «Ri
         ->and([$versione->stato, $versione->motivo_annullamento, $versione->nota_annullamento])->toBe([RendicontoVersione::ANNULLATA, ChiusuraEsercizio::FATTO_SOPRAVVENUTO, 'La fattura dell\'acqua era doppia'])
         ->and($s['e26']->fresh()->stato)->toBe(Esercizio::TERMINATO);
 
-    // Senza una versione approvata non si riapprova: serve la versione nuova.
-    chgRifiuta($s, fn () => chiApprova($this, $s), 'senza_versione', 'Il rendiconto del 2026 non ha una versione approvata dall\'assemblea: fermane una e registra l\'approvazione.');
+    // Senza una versione approvata non si riapprova: serve la versione nuova, e la frase dice che l'approvazione è annullata (Coda 1091).
+    $versione->update(['annullata_il' => '2027-04-20 08:00:00']);
+    chgRifiuta($s, fn () => chiApprova($this, $s), 'senza_versione', 'L\'approvazione del rendiconto del 2026 è stata annullata il 20/04/2027. Ferma una versione nuova nella '
+        . 'Sintesi del rendiconto, con «Ferma per l\'assemblea», e registra la sua approvazione.');
     cdpVersione($s['e26']->fresh());
     expect((int) chiApprova($this, $s)->versione_id)->not->toBe((int) $versione->id)->and(chiSaldi($s, 'bianchi'))->toBe([30000]);
 });
@@ -276,7 +287,8 @@ it('gli altri rifiuti di «Riporta il conguaglio» e del riparto approvato dopo'
     $s = chiCaso($this, ['versione' => false]);
     $riporta = fn () => ChiusuraDellEsercizio::riporta($s['c'], $s['e26']->fresh(), chiScelte(), $this->user);
     $riparto = fn (string $giorno) => fn () => ChiusuraDellEsercizio::approvaIlRiparto($s['c'], $s['e26']->fresh(), ['data_delibera' => $giorno], $this->user);
-    chgRifiuta($s, $riparto('2027-02-10'), 'senza_versione', 'Il rendiconto del 2026 non ha una versione approvata dall\'assemblea.');
+    chgRifiuta($s, $riparto('2027-02-10'), 'senza_versione', 'Il rendiconto del 2026 non è ancora fermato per l\'assemblea. Fermalo nella Sintesi del rendiconto con '
+        . '«Ferma per l\'assemblea»; dopo l\'assemblea, registra l\'approvazione con «Registra l\'approvazione».');
     cdpVersione($s['e26']->fresh(), ['riparto_approvato' => false]);
     chgRifiuta($s, $riporta, 'non_approvato', 'Il 2026 è terminato: il conguaglio si riporta con l\'esercizio approvato.');
     chiApprova($this, $s);

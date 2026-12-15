@@ -417,20 +417,33 @@ final class FogliDelConguaglio
 
     /**
      * L'archivio .zip con i fogli delle persone scelte (di tutto l'elenco, o di una pagina) e l'elenco degli indirizzi. Oltre il tetto non parte, e
-     * dice di scegliere le persone di una pagina dell'elenco.
+     * dice di scegliere le persone di una pagina dell'elenco. Con una persona sola non c'è archivio: torna il suo foglio in PDF (`pdf` al posto di
+     * `zip`), lo stesso della rotta del foglio, perché la scheda in quel caso dice «in PDF» (Coda 1094).
      *
-     * @return array{zip: string, nome: string, persone: int}
+     * @return array{zip?: string, pdf?: string, nome: string, persone: int}
      */
     public function archivio(Condominio $condominio, Esercizio $esercizio, string $chi, ?int $pagina, ?FiltriDelConguaglio $filtri = null): array
     {
-        if (! class_exists(\ZipArchive::class)) {
-            throw new ConguaglioNonStampabileException('Su questo server PHP non ha l\'estensione zip: l\'archivio non si può fare. Scarica i fogli uno per uno, '
-                .'o chiedi a chi gestisce l\'installazione di attivare l\'estensione.');
-        }
         $letto = $this->conguaglio->leggi($esercizio, [], true);
         $ids = $this->scelte($condominio, $esercizio, $letto, $chi, $pagina, $filtri);
         if ($ids === []) {
             throw new ConguaglioNonStampabileException('Nessuna persona fra quelle scelte: l\'archivio sarebbe vuoto.');
+        }
+        if (count($ids) === 1) {
+            $dati = $this->datiDelFoglio($condominio, $esercizio, $letto, (int) $ids[0]);
+            if ($dati === null) {
+                throw new ConguaglioNonStampabileException('Per la persona scelta non c\'è un foglio da stampare.');
+            }
+
+            return [
+                'pdf' => $this->pdf($condominio, $esercizio, $dati),
+                'nome' => PdfService::nomeFile('conguaglio', $condominio->nome, $esercizio->data_inizio->format('Y'), Str::slug($dati['persona']['nome'])),
+                'persone' => 1,
+            ];
+        }
+        if (! class_exists(\ZipArchive::class)) {
+            throw new ConguaglioNonStampabileException('Su questo server PHP non ha l\'estensione zip: l\'archivio non si può fare. Scarica i fogli uno per uno, '
+                .'o chiedi a chi gestisce l\'installazione di attivare l\'estensione.');
         }
         if (count($ids) > ConguaglioDelRendiconto::FOGLI_PER_RICHIESTA) {
             throw new ConguaglioNonStampabileException('Le persone scelte sono '.count($ids).': in un archivio ne stanno al massimo '.ConguaglioDelRendiconto::FOGLI_PER_RICHIESTA

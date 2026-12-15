@@ -25,7 +25,7 @@ export function useDebitiLoader() {
     const fetchDebiti = async (
         routeFn: any,
         condominioId: number,
-        params: { anagrafica_id?: number | null; immobile_id?: number | null },
+        params: { anagrafica_id?: number | null; immobile_id?: number | null; data?: string | null },
     ): Promise<Rata[]> => {
         
         if (!params.anagrafica_id && !params.immobile_id) {
@@ -35,9 +35,10 @@ export function useDebitiLoader() {
         }
 
         try {
+            // Coda 1092: con `data` (la data del versamento, per una persona) le rate sono quelle di quel giorno. I parametri vuoti non partono.
             const url = routeFn('gestionale.situazione-debitoria', {
                 condominio: condominioId,
-                ...params
+                ...Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== '')),
             });
             
             const res = await axios.get(url);

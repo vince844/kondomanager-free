@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { FileText, Plus, Trash2, AlertTriangle, User, ShieldAlert, Save, AlertOctagon, TriangleAlert, TrendingDown, Zap, ArrowRightLeft, Briefcase, History, ChevronDown, CheckCircle, Lock, Info, CalendarRange } from 'lucide-vue-next';
 import { descriviTratti } from '@/lib/gestionale/pianiRate/competenzaCapitolo';
+import { fraseCausaleTroppoLunga } from '@/lib/causaleRiga';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
@@ -1484,6 +1485,9 @@ const pageGuides = [
                                                 @input="form.clearErrors(`righe.${idx}.descrizione` as any)" />
                                             <p v-if="(form.errors as any)[`righe.${idx}.descrizione`]" class="text-[11px] text-red-600 font-medium mt-1">
                                                 {{ (form.errors as any)[`righe.${idx}.descrizione`] }}
+                                            </p>
+                                            <p v-else-if="fraseCausaleTroppoLunga(riga.descrizione)" data-testid="causale-troppo-lunga" class="text-[11px] text-red-600 font-medium mt-1">
+                                                {{ fraseCausaleTroppoLunga(riga.descrizione) }}
                                             </p>
                                         </div>
 

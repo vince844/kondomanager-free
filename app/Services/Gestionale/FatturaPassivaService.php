@@ -746,7 +746,7 @@ class FatturaPassivaService
                 'data_competenza' => $data['giorno_nel_giornale']
                     ?? self::giornoNelGiornale($condominioId, (int) $data['esercizio_id'], $fattura->data_documento, $data['competenza_al'] ?? null),
                 'numero_protocollo' => $fattura->numero_protocollo,
-                'causale' => ($isPregresso ? '[PREGRESSO] ' : '')."Ft. {$data['numero_documento']} - {$fornitore->ragione_sociale}",
+                'causale' => self::causaleDellaFattura(($isPregresso ? '[PREGRESSO] ' : '')."Ft. {$data['numero_documento']} - ", (string) $fornitore->ragione_sociale),
                 'tipo_movimento' => 'fattura_acquisto',
                 'stato' => 'registrata',
             ]);
@@ -1754,7 +1754,7 @@ class FatturaPassivaService
                 'data_competenza' => self::giornoNelGiornale((int) $fattura->condominio_id, (int) $fattura->esercizio_id, $fattura->data_documento,
                     $fattura->competenza_al?->toDateString()),
                 'numero_protocollo' => $fattura->numero_protocollo, // immutabile
-                'causale' => "Ft. {$fattura->numero_documento} - {$fornitore->ragione_sociale} [modifica]",
+                'causale' => self::causaleDellaFattura("Ft. {$fattura->numero_documento} - ", (string) $fornitore->ragione_sociale, ' [modifica]'),
                 'tipo_movimento' => 'fattura_acquisto',
                 'stato' => 'registrata',
             ]);
@@ -2166,6 +2166,18 @@ class FatturaPassivaService
         }
 
         return $nuovoConto->id;
+    }
+
+    /**
+     * La causale della registrazione della fattura, «Ft. {numero} - {ragione sociale}», dentro i 255 caratteri di `scritture_contabili.causale`
+     * (Coda 1093): il numero arriva a 50 caratteri e la ragione sociale a 255, e una causale più lunga faceva fallire il salvataggio con un errore del
+     * database. Si accorcia la ragione sociale; l'inizio e la fine restano interi.
+     */
+    public static function causaleDellaFattura(string $inizio, string $ragioneSociale, string $fine = ''): string
+    {
+        $spazio = 255 - mb_strlen($inizio) - mb_strlen($fine);
+
+        return $inizio . mb_substr($ragioneSociale, 0, max(0, $spazio)) . $fine;
     }
 
     /**

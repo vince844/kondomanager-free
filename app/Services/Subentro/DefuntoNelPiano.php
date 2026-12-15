@@ -62,7 +62,7 @@ use Carbon\CarbonImmutable;
  * quelle già in un altro piano, nell'esercizio aperto, dove la porta del Wallet guarda il doppione. Chi occupa il posto del Wallet
  * (`FermataDopoScrivi::conUnSaldo`) resta per esercizio; chi resta senza la sua parte e ha saldi non legati che la generazione assorbe da un altro
  * esercizio è incerto (V5) come chi occupa quel posto (decisione 164.3). Quando i saldi che il piano assorbe di chi ha già la sua parte, o degli
- * incerti, stanno in un esercizio che non è quello aperto, la frase lo dice: il Wallet mostra un solo esercizio aperto.
+ * incerti, stanno in un esercizio che il Wallet non mostra, la frase lo dice; in un terminato, dice di sceglierlo nel Wallet (Coda 1097).
  *
  * La parte due volte (decisione 164.1): chi ha le righe legate alla successione e, accanto, saldi non legati della stessa cifra della sua parte (la
  * strada a mano di prima della 1.11.0-beta.53, o un saldo importato) la vede entrare due volte, perché la generazione le assorbe tutte e due. Il
@@ -482,7 +482,7 @@ final class DefuntoNelPiano
 
     /**
      * I giorni dei decessi delle successioni, senza ripetizioni, nell'ordine delle successioni. Il giorno del decesso è `dataDellAtto()`: nella successione
-     * registrata dopo l'approvazione dell'anno della morte la decorrenza è il primo giorno dell'in corso (decisione 1143).
+     * registrata dopo l'approvazione dell'anno della morte la decorrenza è il primo giorno del primo esercizio non approvato dopo (decisioni 1143 e 1407).
      *
      * @param list<Subentro> $successioni
      * @return list<string>
@@ -621,12 +621,12 @@ final class DefuntoNelPiano
         $serie = ['immobile_id' => $immobileId, 'doppie' => $strada['doppie'], 'parte_non_legata' => $strada['parte_non_legata'],
             'incerti' => $divisa === null ? [] : $strada['incerti'], 'parti' => self::attesi($defuntoId, $cifra, $erediLetti)];
         // Gli esercizi dei saldi che questa generazione assorbe di chi ha già la sua parte, e quelli non legati di chi è incerto (decisione 164.3),
-        // quando non sono quello aperto: il Wallet non li mostra, e la frase lo dice. Solo con il piano che applica i saldi: senza, questo piano non
+        // quando non sono quello aperto: il Wallet non li mostra, o li mostra scegliendo il terminato, e la frase lo dice. Solo con il piano che applica i saldi: senza, questo piano non
         // li assorbe. Senza nessuno con la sua parte né incerti (anche quando la cifra non si divide) non c'è nessuna riga da cercare. Le due serie di
         // chi ha la parte due volte le dice `dueSerie`: la frase con i nomi e la strada, la tabella con ogni serie e il suo esercizio.
         $fuoriDalWallet = $pianoApplicaSaldi
             ? self::fuoriDalWallet($strada['ok_legati'], array_values(array_unique(array_merge(array_diff($strada['ok'], $strada['ok_legati']), $strada['incerti']))), $piano, $immobileId, $passaggiIds)
-            : ['righe' => 0, 'esercizi' => []];
+            : ['righe' => 0, 'esercizi' => [], 'righe_terminati' => 0, 'terminati' => []];
         $dueSerie = self::dueSerie($strada['doppie'], [$defuntoId => $defunto] + array_column($eredi, 'nome', 'id'), $piano, $immobileId, $passaggiIds);
         // Coda 481: le frasi della parte da erede che passa agli eredi dell'erede defunto, e i saldi legati alla successione rimasti a nome dell'erede sostituito.
         $eredeDefunto = self::frasiDellErediDefunti($defunto, $sostituzione, $nomiPersone);
@@ -824,42 +824,66 @@ final class DefuntoNelPiano
 
     /**
      * Coda 332: i saldi di chi ha già la sua parte — le righe legate di chi le ha, i saldi non legati che questa generazione assorbe degli altri — che
-     * stanno in un esercizio diverso da quello aperto. La pagina del Wallet mostra un solo esercizio aperto, il primo del condominio (`FermataDopoScrivi::fuoriDalWallet`),
-     * mentre la generazione li assorbe per gestione: la frase lo dice, con il nome degli esercizi in ordine di data.
+     * stanno in un esercizio diverso da quello aperto, mentre la generazione li assorbe per gestione: la frase lo dice, con il nome degli esercizi in
+     * ordine di data. Quelli di un terminato il Wallet li mostra scegliendolo (decisione 1105, Coda 1097), gli altri non li mostra
+     * (`FermataDopoScrivi::fuoriDalWallet`).
      *
      * @param list<int> $conLegate chi ha la parte nelle righe legate alla successione
      * @param list<int> $conNonLegati chi ha la parte nei saldi non legati
      * @param list<int> $passaggiIds le successioni padre
-     * @return array{righe: int, esercizi: list<string>}
+     * @return array{righe: int, esercizi: list<string>, righe_terminati: int, terminati: list<string>}
      */
     private static function fuoriDalWallet(array $conLegate, array $conNonLegati, PianoRate $piano, int $immobileId, array $passaggiIds): array
     {
         $righe = self::righeLegate($conLegate, $piano, $immobileId, $passaggiIds)->merge(self::righeCheEntrano($conNonLegati, $piano, $immobileId));
         $fuori = FermataDopoScrivi::fuoriDalWallet($righe)->load('esercizio:id,nome,data_inizio');
+        $nonInCorso = FermataDopoScrivi::fuoriDallEsercizioInCorso($righe)->load('esercizio:id,nome,data_inizio');
+        $terminati = $nonInCorso->reject(fn ($x) => $fuori->contains('id', $x->id))->values();
+        $nomi = fn ($righe): array => $righe->pluck('esercizio')->filter()->unique('id')->sortBy(fn ($e) => (string) $e->data_inizio)->pluck('nome')->map(fn ($n) => (string) $n)->values()->all();
 
-        return [
-            'righe' => $fuori->count(),
-            'esercizi' => $fuori->pluck('esercizio')->filter()->unique('id')->sortBy(fn ($e) => (string) $e->data_inizio)->pluck('nome')->map(fn ($n) => (string) $n)->values()->all(),
-        ];
+        return ['righe' => $fuori->count(), 'esercizi' => $nomi($fuori), 'righe_terminati' => $terminati->count(), 'terminati' => $nomi($terminati)];
     }
 
     /**
      * La frase che chiude la voce quando i saldi di chi ha già la sua parte stanno in un esercizio che non è quello aperto: «I saldi dell'esercizio «Esercizio 2026»
-     * non compaiono nel Wallet, che mostra un solo esercizio aperto: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni
-     * esercizio.» Vuota se sono tutti nell'esercizio che il Wallet mostra.
+     * non compaiono nel Wallet, che mostra l'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione
+     * di ogni esercizio.» Per un terminato (Coda 1097): «I saldi dell'esercizio «Esercizio 2026» si vedono nel Wallet scegliendo «Esercizio 2026, terminato»:
+     * il piano li assorbe, …». Vuota se sono tutti nell'esercizio in corso.
      *
-     * @param array{righe: int, esercizi: list<string>} $fuori
+     * @param array{righe: int, esercizi: list<string>, righe_terminati?: int, terminati?: list<string>} $fuori
      */
     private static function nonNelWallet(array $fuori): string
     {
-        if ($fuori['esercizi'] === []) {
-            return '';
+        $quali = fn (array $esercizi): string => sprintf('%s %s', count($esercizi) > 1 ? 'degli esercizi' : 'dell\'esercizio', self::elenco(array_map(fn (string $n) => '«' . $n . '»', $esercizi)));
+        $frasi = [];
+        if (($fuori['terminati'] ?? []) !== []) {
+            $una = ($fuori['righe_terminati'] ?? 0) === 1;
+            $frasi[] = sprintf('%s %s si %s nel Wallet scegliendo %s: il piano %s assorbe, perché prende i saldi della gestione di ogni esercizio.', $una ? 'Il saldo' : 'I saldi',
+                $quali($fuori['terminati']), $una ? 'vede' : 'vedono', implode(' o ', array_map(fn (string $n) => '«' . $n . ', terminato»', $fuori['terminati'])), $una ? 'lo' : 'li');
         }
-        $quali = sprintf('%s %s', count($fuori['esercizi']) > 1 ? 'degli esercizi' : 'dell\'esercizio', self::elenco(array_map(fn (string $n) => '«' . $n . '»', $fuori['esercizi'])));
+        if ($fuori['esercizi'] !== []) {
+            $frasi[] = $fuori['righe'] === 1
+                ? sprintf('Il saldo %s non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']))
+                : sprintf('I saldi %s non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']));
+        }
 
-        return $fuori['righe'] === 1
-            ? sprintf('Il saldo %s non compare nel Wallet, che mostra un solo esercizio aperto: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali)
-            : sprintf('I saldi %s non compaiono nel Wallet, che mostra un solo esercizio aperto: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali);
+        return implode(' ', $frasi);
+    }
+
+    /**
+     * Se una serie si toglie dal Wallet: tutte le sue righe nell'esercizio in corso, o in un terminato che il Wallet mostra scegliendolo, senza un piano
+     * che le abbia prese, perché lì un saldo preso da un piano si corregge dal piano (`Saldo::fraseDellEsercizio`, decisione 1105, Coda 1097).
+     *
+     * @param \Illuminate\Support\Collection<int, Saldo> $righe
+     */
+    private static function siTolgonoDalWallet(\Illuminate\Support\Collection $righe): bool
+    {
+        $nonInCorso = FermataDopoScrivi::fuoriDallEsercizioInCorso($righe);
+        $nonMostrate = FermataDopoScrivi::fuoriDalWallet($nonInCorso)->pluck('id')->all();
+
+        // Una riga del riporto non si toglie da nessun esercizio: si toglie con «Annulla l'approvazione» (`Saldo::fraseDelRiporto`).
+        return $righe->every(fn (Saldo $x) => $x->chiusura_id === null)
+            && $nonInCorso->every(fn (Saldo $x) => ! in_array($x->id, $nonMostrate, true) && $x->piano_rate_id === null && ! (bool) $x->is_applicato);
     }
 
     /**
@@ -869,8 +893,9 @@ final class DefuntoNelPiano
      * La tabella (`righe`, la chiave `due_serie` della voce), una riga per persona: la serie legata e quella non legata, ognuna con la cifra già detta
      * con il verso (la somma delle sue righe, con il segno del Wallet: positivo = debito; la pagina legge il testo), gli esercizi in ordine di data
      * (ogni saldo ha il suo) e se il Wallet la mostra; `esercizio` quando le due stanno in un solo esercizio, lo stesso, altrimenti null. Una serie è nel
-     * Wallet, e si toglie da lì, solo se tutte le sue righe stanno nell'esercizio che la pagina mostra, un solo esercizio aperto
-     * (`FermataDopoScrivi::fuoriDalWallet`), e la porta accetta l'eliminazione di una riga libera o di un piano che si riscrive ancora.
+     * Wallet, e si toglie da lì, solo se tutte le sue righe stanno nell'esercizio in corso, dove la porta accetta l'eliminazione di una riga libera o di un
+     * piano che si riscrive ancora, o in un terminato, che il Wallet mostra scegliendolo, senza un piano: lì un saldo preso da un piano si corregge dal piano
+     * (decisione 1105, Coda 1097).
      *
      * La frase dice i nomi e la strada. A chi ne ha almeno una nel Wallet: «togline una», e il piano assorbe quella che resta; quale togliere lo decide
      * l'amministratore, e la frase non sceglie fra due serie che stanno tutte e due nel Wallet. Se il Wallet non le mostra tutte, la frase lo dice: per
@@ -895,7 +920,7 @@ final class DefuntoNelPiano
         $serie = fn ($righe): array => [
             'cifra_formattata' => self::inVerso((int) collect($righe)->sum('saldo_iniziale')),
             'esercizi'         => $esercizi($righe)->map(fn ($e) => (string) $e->nome)->all(),
-            'nel_wallet'       => FermataDopoScrivi::fuoriDalWallet(collect($righe))->isEmpty(),
+            'nel_wallet'       => self::siTolgonoDalWallet(collect($righe)),
         ];
 
         $righe = [];
@@ -929,7 +954,7 @@ final class DefuntoNelPiano
             $nessuna === [] ? '' : sprintf('per %s non ce n\'è nessuna', $nomi($nessuna)),
         ], fn (string $x) => $x !== '');
         if ($nelWallet !== []) {
-            $frasi[] = 'Il Wallet mostra un solo esercizio aperto: ' . implode('; ', $nelWallet) . '.';
+            $frasi[] = 'Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: ' . implode('; ', $nelWallet) . '.';
         }
 
         return ['frase' => implode(' ', $frasi), 'righe' => $righe];
@@ -939,7 +964,7 @@ final class DefuntoNelPiano
      * Le righe del Wallet legate alle successioni della voce già assorbite da un altro piano della stessa gestione che si riscrive ancora (in bozza,
      * o approvato senza emissioni né incassi), per persona: questo piano non le assorbe, e la porta del Wallet (`SaldoInizialeController::scriviLegata`)
      * rifiuta una seconda riga per la stessa persona finché sono lì, perché il doppione conta le righe che si possono ancora modificare. Solo le
-     * righe dell'esercizio aperto, dove la porta scrive (`FermataDopoScrivi::fuoriDalWallet`): per una riga di un altro esercizio la porta ne
+     * righe dell'esercizio aperto, dove la porta scrive (`FermataDopoScrivi::fuoriDallEsercizioInCorso`): per una riga di un altro esercizio la porta ne
      * accetta una nuova. Una riga in un piano che non si riscrive più è di quel piano, e qui non conta.
      *
      * @param list<int> $persone
@@ -952,7 +977,7 @@ final class DefuntoNelPiano
         $righe = VersamentoDegliEredi::senzaLeCoppie(Saldo::with('pianoRate')->whereIn('anagrafica_id', $persone ?: [0])->whereIn('passaggio_id', $passaggiIds ?: [0]))->where('gestione_id', $piano->gestione_id)
             ->where('immobile_id', $immobileId)->where('saldo_iniziale', '!=', 0)->where('is_applicato', true)->whereNotNull('piano_rate_id')->where('piano_rate_id', '!=', $piano->id)
             ->orderBy('id')->get()->filter(fn (Saldo $x) => $x->pianoRate !== null && ! $x->pianoRate->eImmutabile())->values();
-        $fuori = FermataDopoScrivi::fuoriDalWallet($righe)->pluck('id')->all();
+        $fuori = FermataDopoScrivi::fuoriDallEsercizioInCorso($righe)->pluck('id')->all();
 
         return $righe->reject(fn (Saldo $x) => in_array($x->id, $fuori, true))->groupBy('anagrafica_id')
             ->mapWithKeys(fn ($g, $id) => [(int) $id => ['cents' => (int) $g->sum('saldo_iniziale'), 'righe' => $g->count(), 'piani' => $g->pluck('pianoRate')->unique('id')->values()->all()]])->all();
@@ -1210,7 +1235,7 @@ final class DefuntoNelPiano
         $quando = count($giorni) === 1 ? 'Il decesso è del ' . $giorni[0] : 'I decessi sono del ' . implode(' e del ', $giorni);
         $registrata = $una ? 'la successione è registrata su ' . $dove : 'le successioni sono registrate su ' . $dove;
         // Rilievo 3 dello scettico della tappa 2: la riga del defunto su quest'unità ancora aperta dopo il decesso. Il primo decesso: i giorni dopo non sono suoi.
-        // Le righe e il piano leggono il giorno dei conti, la decorrenza: nella successione tardiva è il primo giorno dell'in corso, e il decesso, per la frase,
+        // Le righe e il piano leggono il giorno dei conti, la decorrenza: nella successione tardiva è il primo giorno del primo esercizio non approvato dopo (1407), e il decesso, per la frase,
         // è la data dell'atto (decisione 1143).
         $decesso = min(array_map(fn (Subentro $x) => $x->decorrenza->toDateString(), $successioni));
         $aperta = \Illuminate\Support\Facades\DB::table('anagrafica_immobile')->where('anagrafica_id', $defuntoId)->where('immobile_id', $immobileId)->where('attivo', true)
@@ -1333,7 +1358,7 @@ final class DefuntoNelPiano
      * @param list<array{id: int, nome: string, cifra: int}> $eredi
      * @param list<string> $decessi
      * @param array{parte_passata: bool, defunto_id: int, ok: list<int>, ok_legati: list<int>, incerti: list<int>, mancanti: list<int>, da_correggere: array<int, array{cents: int, righe: int, atteso: int}>, successione: string} $strada
-     * @param array{righe: int, esercizi: list<string>} $fuoriDalWallet i saldi di chi ha già la sua parte, e degli incerti, che il Wallet non mostra (`fuoriDalWallet`)
+     * @param array{righe: int, esercizi: list<string>, righe_terminati?: int, terminati?: list<string>} $fuoriDalWallet i saldi di chi ha già la sua parte, e degli incerti, fuori dall'esercizio in corso (`fuoriDalWallet`)
      * @param string $dueSerie la frase delle due serie di chi ha la parte due volte (`dueSerie`: i nomi e la strada; le serie sono nella tabella), vuota se nessuno
      * @param string $parteAltrove perché la voce chiede la riga legata di chi ha saldi non legati che sono la sua parte per un altro defunto (`parteInUnAltraVoce`), vuota se nessuno
      * @param string $stessiSaldi che i saldi non legati di chi qui è incerto sono gli stessi delle voci di altri defunti (`stessiSaldi`), vuota se nessuno
@@ -1466,7 +1491,7 @@ final class DefuntoNelPiano
         };
 
         // Le due serie di chi ha la parte due volte, dopo la variante che chiede ciò che manca. Poi, Coda 332: i saldi di chi ha già la sua parte stanno
-        // in un esercizio che non è quello aperto. Il Wallet non li mostra e la frase lo dice, in ogni variante: chi li cerca nel Wallet e non li trova li
+        // in un esercizio che non è quello aperto. Il Wallet non li mostra, o li mostra scegliendo il terminato, e la frase lo dice, in ogni variante: chi li cerca nel Wallet e non li trova li
         // registrerebbe di nuovo. `voce()` li cerca solo con il piano che applica i saldi.
         // Coda 440: la voce chiede la riga legata di chi ha già saldi non legati della cifra della sua parte; la frase dice di quale voce sono la parte.
         // Coda 463: anche di chi qui era incerto; e di chi è incerto anche in altre voci, che sono gli stessi saldi.

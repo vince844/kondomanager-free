@@ -51,18 +51,19 @@ final class SpostaAccontoAction
 
     /**
      * @param int $importoCents già in centesimi (la conversione avviene al confine, nella Request)
+     * @param string|null $alla con «Rimetti in ordine» (decisione 1381), il giorno delle rate: quelle della data dello spostamento; senza, quelle di oggi
      * @return ScritturaContabile la scrittura dello spostamento (per 2b, S_out: S_in è la sua figlia)
      *
      * @throws ValidationException con la chiave `acconto` e la frase del rifiuto
      */
     public function execute(Condominio $condominio, Anagrafica $persona, int $gestioneId, int $destinazioneId, int $importoCents, CarbonImmutable $data,
-        ?string $nota, ?int $utenteId = null): ScritturaContabile
+        ?string $nota, ?int $utenteId = null, ?string $alla = null): ScritturaContabile
     {
         // L'esercizio e il giorno del giornale li dice la data dello spostamento, come per ogni registrazione (1.13.0-beta.2): un esercizio da aprire si rifiuta
         // con la sua frase (decisione 1125), che arriva alla pagina come errore del modulo.
         $dove = EsercizioDellaData::per((int) $condominio->id, $data->toDateString());
 
-        return DB::transaction(function () use ($condominio, $persona, $gestioneId, $destinazioneId, $importoCents, $nota, $utenteId, $dove) {
+        return DB::transaction(function () use ($condominio, $persona, $gestioneId, $destinazioneId, $importoCents, $nota, $utenteId, $dove, $alla) {
             // L'anagrafica bloccata prima di ogni lettura, e le sue quote: due spostamenti (o uno spostamento e un'emissione) della stessa persona si mettono in fila.
             Anagrafica::whereKey($persona->id)->lockForUpdate()->first();
             RataQuote::where('anagrafica_id', $persona->id)->orderBy('id')->lockForUpdate()->pluck('id');
@@ -90,14 +91,14 @@ final class SpostaAccontoAction
                 throw self::rifiuto(sprintf('Puoi spostare al massimo %s: è quanto resta dell\'acconto di %s nella %s.', MoneyHelper::format((int) $lettura['utile']), $nome, $origine->nome));
             }
 
-            $destinazione = collect($this->destinazioni->per($c, (int) $persona->id, $nome, $gestioneId))->firstWhere('gestione_id', $destinazioneId);
+            $destinazione = collect($this->destinazioni->per($c, (int) $persona->id, $nome, $gestioneId, $alla))->firstWhere('gestione_id', $destinazioneId);
             if ($destinazione === null) {
-                throw self::rifiuto("{$nome} non ha quote in {$arrivo->nome}, o la gestione non è aperta: scegli una delle gestioni dove ha quote.");
+                throw self::rifiuto($this->perche($c, $nome, $gestioneId, $destinazioneId, (string) $origine->nome, (string) $arrivo->nome));
             }
 
             $contoAnticipi = ContoContabile::where('condominio_id', $c)->where('ruolo', AccontiDellePersone::RUOLO)->whereNull('deleted_at')->first();
             if ($contoAnticipi === null) {
-                throw self::rifiuto('Manca il conto «Anticipi da condomini» del condominio.');
+                throw self::rifiuto(AccontiDellePersone::FRASE_SENZA_ANTICIPI);
             }
             $unita = $this->acconti->unicaUnita($c, (int) $persona->id);
 
@@ -112,6 +113,31 @@ final class SpostaAccontoAction
         }, 3);
     }
 
+    /**
+     * Perché la destinazione non è fra quelle della finestra, una causa per frase (Coda 1088): la gestione dell'acconto stessa, una gestione che non riceve
+     * più niente (spenta, finita, fuori dall'esercizio in corso: `DestinazioniDellAcconto::gestioniAperte`), o una gestione dove la persona non ha quote.
+     * Dalla finestra ci si arriva solo se qualcosa è cambiato dopo che si è aperta.
+     */
+    private function perche(int $c, string $nome, int $gestioneId, int $destinazioneId, string $origine, string $arrivo): string
+    {
+        if ($destinazioneId === $gestioneId) {
+            return "L'acconto è già nella {$origine}: scegli un'altra gestione.";
+        }
+        if (! $this->destinazioni->gestioniAperte($c)->has($destinazioneId)) {
+            $g = \App\Models\Gestione::find($destinazioneId);
+            $perche = match (true) {
+                $g !== null && ! $g->attiva => 'è spenta',
+                $g !== null && $g->tipo !== 'ordinaria' && $g->data_fine !== null && $g->data_fine->toDateString() < \App\Helpers\DateHelper::oggiUtente()
+                    => 'i suoi lavori sono finiti il ' . $g->data_fine->format('d/m/Y'),
+                default => 'non è nell\'esercizio in corso',
+            };
+
+            return "{$arrivo} non riceve più niente: {$perche}. Ricarica la finestra «Sposta l'acconto» e scegli una delle gestioni che propone.";
+        }
+
+        return "{$nome} non ha quote in {$arrivo}: l'acconto si sposta solo dove ha delle rate. Scegli una delle gestioni che la finestra propone.";
+    }
+
     /** 2a: l'acconto paga le rate emesse della destinazione, una scrittura nella gestione dell'acconto. */
     private function suLeRate(Condominio $condominio, Anagrafica $persona, object $origine, object $arrivo, array $destinazione, ContoContabile $contoAnticipi,
         ?int $unita, int $importoCents, ?string $nota, ?int $utenteId, $dove): ScritturaContabile
@@ -122,7 +148,7 @@ final class SpostaAccontoAction
         }
         $contoCrediti = ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', 'crediti_condomini')->whereNull('deleted_at')->first();
         if ($contoCrediti === null) {
-            throw self::rifiuto('Manca il conto «Crediti verso condomini» del condominio.');
+            throw self::rifiuto(AccontiDellePersone::FRASE_SENZA_CREDITI);
         }
 
         // Quanto va su ogni quota, nell'ordine in cui la finestra le ha mostrate; un piano da ricalcolare ferma lo spostamento come ferma un incasso.

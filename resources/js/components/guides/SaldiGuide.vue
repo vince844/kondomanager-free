@@ -199,11 +199,15 @@ defineEmits(['update:open']);
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                <span><strong>Altri esercizi</strong>: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.</span>
+                <span><strong>Altri esercizi</strong>: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice, o, con più gestioni, la riga nel cassetto. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.</span>
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                 <span><strong>Stato patrimoniale</strong>: i saldi entrano quando la rata si emette.</span>
+              </li>
+              <li class="flex gap-2" data-testid="guida-saldi-cassetto">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>Con più gestioni</strong>: da due in su la pagina mostra un riquadro solo, che somma. Il suo pulsante apre il cassetto: una riga per gestione, con il suo «Rendi incassabili questi saldi» se ha un debito; i saldi col lucchetto a parte, in fondo.</span>
               </li>
             </ul>
           </section>
@@ -309,7 +313,7 @@ defineEmits(['update:open']);
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                <span><strong>Come si riaprono</strong>: il nome dell'unità nel riquadro la apre; poi il lucchetto della riga.</span>
+                <span><strong>Come si riaprono</strong>: il nome dell'unità nel riquadro la apre, o nel cassetto con più gestioni; poi il lucchetto della riga.</span>
               </li>
             </ul>
             <p class="mb-3">
@@ -514,7 +518,7 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span>Hanno il lucchetto e non si modificano, non si sbloccano e non si eliminano da qui: si tolgono con «Annulla l'approvazione» o «Rifai le scelte».</span>
+                  <span>Hanno il lucchetto e non si modificano, non si sbloccano e non si eliminano da qui: si tolgono con «Annulla l'approvazione» o «Rifai le scelte». Dopo «Blocca» non si tolgono più: una correzione si fa con un saldo scritto a mano nell'esercizio in corso.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />

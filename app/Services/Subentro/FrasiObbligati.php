@@ -73,7 +73,7 @@ final class FrasiObbligati
         switch ($tipo) {
             case 'vendita':
                 // Decisione 1113: la solidarietà dell'art. 63 guarda l'anno dell'atto; con l'atto in un esercizio che non cambia più la decorrenza è
-                // il primo giorno dell'in corso, e la data dell'atto sta in `data_atto`.
+                // il primo giorno del primo esercizio dopo che non è chiuso (1407), e la data dell'atto sta in `data_atto`.
                 [$corrente, $precedente] = $this->esercizi($condominio, ($dati['data_atto'] ?? null) instanceof CarbonImmutable ? $dati['data_atto'] : $dal);
                 $chiEntra = $entrante ?? 'Chi entra';
                 $chiEsce = $uscente ?? 'chi esce';

@@ -238,7 +238,7 @@ final class ApprovazioneDellEsercizio
                 'versione' => ['numero' => $delibera['versione']['numero'], 'data' => $delibera['versione']['data'], 'verbale' => $delibera['versione']['verbale']],
                 'rendiconto' => $delibera['rendiconto'], 'riparto' => $delibera['riparto'], 'confronto' => $delibera['confronto'], 'fuori' => $delibera['fuori'],
             ],
-            'conferma' => $conferma === null ? null : array_intersect_key($conferma, array_flip(['rinviato', 'riporto', 'inquilini', 'accordi_e_saldi', 'gestioni_finite', 'fuori', 'blocco'])),
+            'conferma' => $conferma === null ? null : array_intersect_key($conferma, array_flip(['rinviato', 'riporto', 'inquilini', 'accordi_e_saldi', 'compensa', 'compensa_per_unita', 'gestioni_finite', 'fuori', 'blocco'])),
             'rate_non_pagate' => $leggi('rate non pagate', fn () => $this->riporto()->elencoNonPagate, []),
             'rate_mai_emesse' => $leggi('rate mai emesse', fn () => $this->rateMaiEmesse(), []),
         ];
@@ -328,7 +328,7 @@ final class ApprovazioneDellEsercizio
     private function versione(): array
     {
         return $this->versione ??= VersioniDelRendiconto::perLaChiusura($this->esercizio)
-            ?? throw new ChiusuraRifiutataException('senza_versione', 'Il rendiconto ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . ' non ha una versione approvata dall\'assemblea.');
+            ?? throw ChiusuraDellEsercizio::senzaVersione($this->esercizio);
     }
 
     /** @return array<string,mixed> */
@@ -671,6 +671,10 @@ final class ApprovazioneDellEsercizio
                 'caso' => 'Il suo conguaglio è ' . self::euroConMeno((int) $g['importo']) . ' per ' . ($g['persone'] === 1 ? '1 persona' : $g['persone'] . ' persone') . '. Dove va '
                     . AperturaDellEsercizio::detto($this->nuovo(), 'nel') . '?'];
         }
+        // Coda 1057: dopo le gestioni finite, perché si calcola sulla gestione di arrivo.
+        if ($r->compensazione !== null && $r->compensazione->persone !== []) {
+            $carte[] = $this->cartaDelleUnitaCompensate($r->compensazione);
+        }
         foreach ($r->accordi as $a) {
             $carte[] = ['chiave' => 'accordo', 'da_scegliere' => $a['scelta'] === null, 'accordo_id' => $a['accordo_id'], 'nome' => $a['nome'], 'data_accordo' => $a['data_accordo'], 'fino_al' => $a['fino_al'],
                 'importo' => $a['in_accordo'], 'scelta' => $a['scelta'],
@@ -731,6 +735,62 @@ final class ApprovazioneDellEsercizio
             'ordinaria' => $ordinaria, 'persone' => $righe];
     }
 
+    /**
+     * La carta «Persone con un credito e un debito» (Coda 1057, decisioni 1383, 1385, 1387): una riga per persona, con le sue unità e le gestioni, «Per unità» già
+     * scelto e la casella fra gestioni spenta. Facoltativa: non ferma «Avanti», tranne con una divisione scritta che non torna.
+     *
+     * @return array<string,mixed>
+     */
+    private function cartaDelleUnitaCompensate(CompensazioneDelleUnita $c): array
+    {
+        $n = count($c->persone);
+        $stessa = (bool) array_filter($c->persone, fn (array $p) => $p['ha_stessa']);
+        $soloStessa = ! array_filter($c->persone, fn (array $p) => ! $p['una_gestione']);
+        $soloFra = ! $stessa;
+        $dove = match (true) {
+            $soloStessa => ', nella stessa gestione',
+            $soloFra => ', in due gestioni diverse',
+            default => ', nella stessa gestione o in due gestioni diverse',
+        };
+        $chi = $n === 1 ? $c->persone[0]['nome'] . ' ha' : self::numeroInLettere($n) . ' persone hanno';
+        $nonCompaiono = $c->nonCompaiono === [] ? null
+            : 'Non compaiono: ' . self::elencoDiNomi(array_map(fn (array $x) => $x['nome'] . ' (' . $x['perche'] . ')', $c->nonCompaiono)) . '. Perché, in «Come funziona».';
+
+        return ['chiave' => 'compensa', 'da_scegliere' => $c->errori !== [], 'facoltativa' => true, 'titolo' => 'Persone con un credito e un debito',
+            'caso' => $chi . ' un credito e un debito' . $dove . '. Di serie ogni unità tiene il suo saldo' . ($soloStessa ? '' : ', in ogni gestione') . '; puoi usare il credito per pagare il debito.',
+            'frase' => 'Scegli se il credito di una persona paga il debito di un\'altra sua unità.',
+            'tutti' => $stessa ? 'Compensa solo nella stessa gestione. Fra gestioni scegli persona per persona.' : null,
+            'con_tutti' => count(array_filter($c->persone, fn (array $p) => $p['ha_stessa'])) >= 2,
+            'persone' => $c->persone, 'non_compaiono' => $nonCompaiono];
+    }
+
+    /**
+     * Le persone con le unità compensate, in parole, per «E poi» del passo «Conferma»: «Il credito del Box 3, € 50,00, paga l'Appartamento 2: nel 2027 € 0,00 e € 150,00.»
+     *
+     * @return list<array{chi:string, frase:string}>
+     */
+    private function compensateDellaConferma(RiportoDellaChiusura $r): array
+    {
+        return array_values(array_map(fn (array $p) => ['chi' => (string) $p['nome'], 'frase' => (string) $p['conferma']],
+            array_filter($r->compensazione?->persone ?? [], fn (array $p) => $p['conferma'] !== null)));
+    }
+
+    /**
+     * Le persone della carta «Persone con un credito e un debito» rimaste «Per unità», in una frase per «E poi»: «Mario Rossi e Paola Gialli hanno un credito e
+     * un debito: …». Chi ha una divisione che non torna è fra le scelte che mancano, non qui.
+     */
+    private function perUnitaDellaConferma(RiportoDellaChiusura $r): ?string
+    {
+        $nomi = array_values(array_map(fn (array $p) => (string) $p['nome'],
+            array_filter($r->compensazione?->persone ?? [], fn (array $p) => $p['conferma'] === null && $p['errore'] === null)));
+        if ($nomi === []) {
+            return null;
+        }
+        $chi = count($nomi) === 1 ? $nomi[0] . ' ha' : (count($nomi) <= 3 ? self::elencoDiNomi($nomi) . ' hanno' : self::numeroInLettere(count($nomi)) . ' persone hanno');
+
+        return $chi . ' un credito e un debito: ogni unità tiene il suo saldo. Il credito può pagare il debito, con una scelta in «Da decidere».';
+    }
+
     /** «Due», «Tre», …: fino a dieci in parole, poi il numero. */
     private static function numeroInLettere(int $n): string
     {
@@ -760,7 +820,7 @@ final class ApprovazioneDellEsercizio
      * Le parole accanto alle righe di «Come si compone il conguaglio»: chi ha le rate non pagate che entrano nel saldo («Mario Rossi», «Mario Rossi e altri 2»), quali sono le
      * rate mai emesse che vanno nel conguaglio («rata 2», «rate 2 e 3»), e quante persone in più ci sono perché un inquilino senza rate ha un saldo suo.
      *
-     * @return array{chi_non_pagate:?string, rate_mai_emesse:?string, persone_degli_inquilini:int}
+     * @return array{chi_non_pagate:?string, rate_mai_emesse:?string, persone_degli_inquilini:int, persone_compensate:int}
      */
     private function paroleDellaComposizione(RiportoDellaChiusura $r): array
     {
@@ -773,7 +833,16 @@ final class ApprovazioneDellEsercizio
         $inquilini = array_unique(array_map(fn (array $i) => (int) $i['anagrafica_id'], array_filter($r->inquilini, fn (array $i) => in_array($i['vale']['scelta'] ?? null,
             [SceltaInquilinoSenzaRate::AL_CONDOMINIO, SceltaInquilinoSenzaRate::DUE_IMPORTI], true))));
 
-        return ['chi_non_pagate' => $chi, 'rate_mai_emesse' => $rate, 'persone_degli_inquilini' => count(array_filter($inquilini, fn (int $id) => isset($conRighe[$id])))];
+        // Coda 1057: chi ha un credito passato da una gestione d'origine all'altra, per «Compensato con altre gestioni · scelto da te, 1 persona».
+        $compensate = [];
+        foreach ($r->compensazione?->movimenti ?? [] as $m) {
+            if ((int) $r->righe[$m['da']]['gestione_id'] !== (int) $r->righe[$m['a']]['gestione_id']) {
+                $compensate[(int) $m['anagrafica_id']] = true;
+            }
+        }
+
+        return ['chi_non_pagate' => $chi, 'rate_mai_emesse' => $rate, 'persone_degli_inquilini' => count(array_filter($inquilini, fn (int $id) => isset($conRighe[$id]))),
+            'persone_compensate' => count($compensate)];
     }
 
     /**
@@ -960,6 +1029,10 @@ final class ApprovazioneDellEsercizio
             'accordi_e_saldi' => $rinviato ? [] : $this->accordiESaldiDellaConferma($r),
             // Gli acconti rimasti in una gestione che finisce, con la scelta fatta: che cosa ne fa il clic (Coda 1078).
             'acconti' => $rinviato ? [] : $this->accontiDellaConferma($r),
+            // Le unità della stessa persona compensate (Coda 1057).
+            'compensa' => $rinviato ? [] : $this->compensateDellaConferma($r),
+            // Chi resta «Per unità»: la carta è facoltativa e sta in «Da decidere», prima delle rate non pagate che spesso la fanno nascere; qui la si ricorda.
+            'compensa_per_unita' => $rinviato ? null : $this->perUnitaDellaConferma($r),
             'proposta' => $rinviato ? ['totale' => (int) $r->totali['riporto'], 'persone' => count(array_unique(array_map(fn (array $x) => $x['anagrafica_id'], $r->righe)))] : null,
             // Finché la scelta manca la riga non dice dove va il conguaglio: `dove` è null e la pagina scrive «da scegliere».
             'gestioni_finite' => array_map(fn (array $g) => ['nome' => $g['nome'], 'importo' => $g['importo'], 'dove' => $g['scelta'] === null ? null : ($g['scelta'] === 'sua' ? 'su una gestione sua'
@@ -1044,22 +1117,27 @@ final class ApprovazioneDellEsercizio
         $per = [];
         foreach ($r->righe as $x) {
             $g = (int) $x['gestione_id'];
-            $per[$g] ??= ['gestione_id' => $g, 'nome' => (string) $x['gestione'], 'conguaglio' => 0, 'non_pagate' => 0, 'mai_emesse' => 0, 'acconto' => 0];
+            $per[$g] ??= ['gestione_id' => $g, 'nome' => (string) $x['gestione'], 'conguaglio' => 0, 'non_pagate' => 0, 'mai_emesse' => 0, 'acconto' => 0, 'compensato' => 0];
             $per[$g]['acconto'] += (int) $x['acconto'];
+            $per[$g]['compensato'] += (int) ($x['compensato'] ?? 0);
             $per[$g]['conguaglio'] += (int) $x['conguaglio'] - (int) $x['chiesto_dopo'] - (int) $x['gia_portate'];
             $per[$g]['non_pagate'] += (int) $x['non_pagate'];
             $per[$g]['mai_emesse'] += (int) $x['mai_emesse'];
         }
         ksort($per);
+        // Coda 1057: le unità compensate fra due gestioni d'origine diverse spostano una cifra da una colonna all'altra; nella stessa si annullano. La riga c'è
+        // solo dove una colonna cambia, e in «Insieme» fa zero.
+        $conCompensato = (bool) array_filter($per, fn (array $g) => $g['compensato'] !== 0);
 
-        return array_values(array_map(function (array $g) use ($finite, $nonPagateDaScegliere, $maiEmesseDaScegliere) {
+        return array_values(array_map(function (array $g) use ($finite, $nonPagateDaScegliere, $maiEmesseDaScegliere, $conCompensato) {
             $f = $finite[$g['gestione_id']] ?? null;
             $dove = $f === null || $f['scelta'] === null ? null : ($f['scelta'] === 'sua' ? 'su una gestione sua' : ($f['ordinaria'] === null ? null : 'sull\'ordinaria «' . $f['ordinaria']['nome'] . '»'));
 
             // La colonna «acconto» c'è solo dove un acconto passa nel saldo (Coda 1078): senza, la colonna ha la forma di sempre.
             return ['gestione_id' => $g['gestione_id'], 'nome' => $g['nome'], 'dove' => $dove, 'conguaglio' => $g['conguaglio'], 'non_pagate' => $nonPagateDaScegliere ? null : $g['non_pagate'],
                 'mai_emesse' => $maiEmesseDaScegliere ? null : $g['mai_emesse']] + ($g['acconto'] !== 0 ? ['acconto' => $g['acconto']] : [])
-                + ['totale' => $g['conguaglio'] + ($nonPagateDaScegliere ? 0 : $g['non_pagate']) + ($maiEmesseDaScegliere ? 0 : $g['mai_emesse']) + $g['acconto']];
+                + ($conCompensato ? ['compensato' => $g['compensato']] : [])
+                + ['totale' => $g['conguaglio'] + ($nonPagateDaScegliere ? 0 : $g['non_pagate']) + ($maiEmesseDaScegliere ? 0 : $g['mai_emesse']) + $g['acconto'] + $g['compensato']];
         }, $per));
     }
 
@@ -1175,6 +1253,12 @@ final class ApprovazioneDellEsercizio
                     break;
                 case 'riparto':
                     $aggiungi($m, $m['quali'], 'decidere', 'Il riparto: il verbale non lo dice');
+                    break;
+                case 'compensa':
+                    foreach ($m['quali'] as $aid) {
+                        $nome = collect($r->compensazione?->persone ?? [])->firstWhere('anagrafica_id', (int) $aid)['nome'] ?? 'una persona';
+                        $aggiungi($m, [$aid], 'decidere', 'La divisione del credito di ' . $nome . ': correggi le cifre');
+                    }
                     break;
                 case 'fondi':
                     $aggiungi($m, $m['quali'], 'decidere', 'I fondi da riallineare');

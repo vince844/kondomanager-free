@@ -248,8 +248,11 @@ final class AnnullaPassaggioAction
         $cose = array_map(fn (array $t) => $t[1], array_filter($trovate, fn (array $t) => (int) $t[0]->id === (int) $chiuso->id));
         $cose = array_values(array_unique($cose));
         $elenco = count($cose) > 1 ? implode(', ', array_slice($cose, 0, -1)) . ' e ' . end($cose) : $cose[0];
+        // Decisione 1407: il passaggio giusto vale dal primo giorno del primo esercizio dopo che non è chiuso, in corso o terminato.
+        $dopo = \App\Services\Subentro\TitolaritaNellAnnoChiuso::primoNonChiusoDopo($condominioId, $chiuso->data_fine);
         $rimedio = in_array('la sua data', $cose, true)
-            ? 'Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal primo giorno dell\'esercizio in corso.'
+            ? 'Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal '
+                . ($dopo !== null ? $dopo->data_inizio->format('d/m/Y') . ', il primo giorno ' . \App\Services\Subentro\SuccessioneTardiva::detto($dopo, 'del') : 'primo giorno dell\'esercizio dopo, quando lo apri') . '.'
             : 'Una differenza si registra dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.';
 
         return sprintf('Il passaggio del %s non si annulla: %s %s nell\'esercizio %s, che non cambia più. %s', $padre->decorrenza?->format('d/m/Y') ?? '?',

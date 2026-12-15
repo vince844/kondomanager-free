@@ -223,3 +223,48 @@ describe('l\'acconto già scalato da una rata (decisione 1311)', () => {
         expect(conferma(w).attributes('disabled')).toBeDefined();
     });
 });
+
+describe('Coda 1092: «Rimetti in ordine anche i versamenti dopo»', () => {
+    const ordine = {
+        persona: { id: 4, nome: 'Rossi Mario' }, nuovo: null, gestioni: [], rate: [], impronta: 'b'.repeat(64),
+        spostati: [{ scrittura_id: 31, protocollo: 'INC-2027-0031', data: '2027-01-25', importo: 30000, parte_in_piu_prima: 0, parte_in_piu_dopo: 0, gestioni_prima: [], gestioni_dopo: [], cambia_gestione: false,
+            prima: [{ rata_id: 11, numero: 11, descrizione: 'Rata n.11', scadenza: '2027-01-31', gestione_id: 1, gestione: 'Ordinaria', importo: 30000 }],
+            dopo: [{ rata_id: 10, numero: 10, descrizione: 'Rata n.10', scadenza: '2026-11-30', gestione_id: 1, gestione: 'Ordinaria', importo: 30000 }] }],
+        restano: [],
+    };
+    const conOrdine = () => ({ data: { voci: [], frase: null, ricevuta: null, natura: DATE, ordine } });
+
+    test('la casella c\'è, spuntata, con il versamento che cambia rata (bozza, sezione 5); la richiesta porta la scelta e l\'impronta', async () => {
+        axiosGet.mockResolvedValue(conOrdine());
+        const w = monta();
+        await apri(w);
+
+        const riquadro = w.get('[data-testid="storno-rimetti-in-ordine"]');
+        expect(riquadro.text()).toContain('Rimetti in ordine anche i versamenti dopo');
+        expect(riquadro.text()).toContain('25/01/2027 · INC-2027-0031 · Rata 11 → Rata 10');
+        expect((w.get('[data-testid="casella-rimetti-in-ordine"]').element as HTMLInputElement).checked).toBe(true);
+
+        await scelta(w, 'versamento_tornato').setValue(true);
+        await conferma(w).trigger('click');
+        expect(routerPost.mock.calls[0][1]).toEqual({ natura_storno: 'versamento_tornato', rimetti_in_ordine: true, impronta_ordine: 'b'.repeat(64) });
+    });
+
+    test('tolta la spunta, lo storno lascia i versamenti dopo dove sono', async () => {
+        axiosGet.mockResolvedValue(conOrdine());
+        const w = monta();
+        await apri(w);
+        await w.get('[data-testid="casella-rimetti-in-ordine"]').setValue(false);
+        await scelta(w, 'errore_registrazione').setValue(true);
+        await conferma(w).trigger('click');
+
+        expect(routerPost.mock.calls[0][1]).toEqual({ natura_storno: 'errore_registrazione', rimetti_in_ordine: false, impronta_ordine: null });
+    });
+
+    test('senza versamenti dopo da rimettere in ordine la casella non c\'è', async () => {
+        axiosGet.mockResolvedValue(risposta());
+        const w = monta();
+        await apri(w);
+
+        expect(w.find('[data-testid="storno-rimetti-in-ordine"]').exists()).toBe(false);
+    });
+});

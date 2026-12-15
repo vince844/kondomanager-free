@@ -25,12 +25,14 @@ describe('la guida del passaggio, la successione registrata dopo l\'approvazione
         const riga = w.get('[data-testid="guida-successione-tardiva"]').text().replace(/\s+/g, ' ');
 
         expect(riga).toContain('Il decesso in un anno già approvato');
-        expect(riga).toContain('Nei conti gli eredi entrano dal 01/01/2027, il primo giorno dell\'esercizio in corso.');
+        expect(riga).toContain('Nei conti gli eredi entrano dal 01/01/2027, il primo giorno del primo esercizio non ancora approvato: qui l\'esercizio in corso.');
+        // Decisione 1407: un anno terminato in mezzo non è chiuso.
+        expect(riga).toContain('Con il 2027 terminato e il 2028 in corso gli eredi entrano lo stesso dal 01/01/2027: il 2027 si ricalcola con loro, e il riquadro prende solo il 2026.');
         expect(riga).toContain('Il giorno del decesso resta scritto: lo leggono gli interessi del defunto, il debito ereditato e il piano del defunto.');
         expect(riga).toContain('«Restano a Rossi» è la proposta e non scrive niente: il 2026 non cambia.');
         expect(riga).toContain('«Passano agli eredi nel 2027» scrive un conguaglio nei saldi del 2027');
         expect(riga).toContain('Con l\'arretrato agli eredi le due scelte danno a ogni erede la stessa cifra.');
-        expect(riga).toContain('Senza un esercizio in corso la successione non si registra: prima apri il nuovo esercizio.');
+        expect(riga).toContain('Senza un esercizio in corso «Passano agli eredi» è spenta: il conguaglio non ha dove andare. Senza nessun esercizio dopo il 2026 la successione non si registra. In tutti e due i casi prima apri il nuovo esercizio.');
         expect(riga).toContain('Con il 2026 terminato la successione vale dal giorno del decesso, come sempre, e il riquadro non c\'è.');
     });
 });

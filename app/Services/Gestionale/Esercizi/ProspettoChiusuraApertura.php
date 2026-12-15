@@ -320,6 +320,9 @@ final class ProspettoChiusuraApertura
      * Ciò che il riporto ha scritto, per persona: i saldi della chiusura, meno le rate mai emesse e non pagate che il riporto aggiunge al conguaglio, e meno l'acconto
      * che entra nel saldo (Coda 1078).
      *
+     * L'elenco si fa anche dalle righe della chiusura, non solo dai saldi: chi ha le righe a zero non ha un saldo, ma ha un portato (Coda 1057, prova B). Rossi con
+     * il conguaglio a − € 100,00 e la rata non pagata a € 100,00 «nel saldo» non ha nessun saldo nel nuovo anno, e prima risultava «non torna».
+     *
      * @return array<int, array{portato:int, chiesto_dopo:int, gia_portate:int}>
      */
     private static function portataScritta(ChiusuraEsercizio $chiusura): array
@@ -330,9 +333,10 @@ final class ProspettoChiusuraApertura
         }
         foreach ((array) ($chiusura->righe['persone'] ?? []) as $r) {
             $id = (int) ($r['anagrafica_id'] ?? 0);
-            if (! isset($per[$id])) {
+            if ($id === 0) {
                 continue;
             }
+            $per[$id]['portato'] ??= 0;
             // L'acconto che entra nel saldo (Coda 1078) non è un conguaglio: è un credito di un'altra cosa, e il confronto con la cifra approvata non lo conta.
             $per[$id]['portato'] -= (int) ($r['mai_emesse'] ?? 0) + (int) ($r['non_pagate'] ?? 0) + (int) ($r['acconto'] ?? 0);
             $per[$id]['chiesto_dopo'] = ($per[$id]['chiesto_dopo'] ?? 0) + (int) ($r['chiesto_dopo'] ?? 0);

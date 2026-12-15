@@ -73,7 +73,9 @@ class AddebitiController extends Controller
             'voci.*.anagrafica_id' => ['required', 'integer'],
             'voci.*.immobile_id' => ['required', 'integer'],
             'voci.*.importo' => ['required'],
-            'voci.*.causale' => ['required', 'string', 'max:255'],
+            // 245: la scrittura le mette davanti «Addebito: » e la causale del giornale ne tiene 255 (lente «decide l'amministratore» della chiusura
+            // della 1.13.0-beta.4, R3): niente si taglia in silenzio.
+            'voci.*.causale' => ['required', 'string', 'max:245'],
             'voci.*.scadenza' => ['required', 'date_format:Y-m-d'],
             'voci.*.natura' => ['nullable', 'string', 'in:contributo,accessorio'],
             'voci.*.chiave' => ['nullable', 'string', 'max:255'],
@@ -90,6 +92,7 @@ class AddebitiController extends Controller
             'voci.*.tipo_accessorio.in' => 'Gli interessi di mora si registrano dalla proposta degli interessi, nell\'elenco delle rate scadute: con il calcolo riga per riga.',
             'voci.required' => 'Scegli almeno una persona da addebitare.',
             'voci.*.causale.required' => 'Scrivi la causale: è la riga che la persona legge nell\'estratto conto e nella ricevuta.',
+            'voci.*.causale.max' => 'La causale può avere al massimo 245 caratteri.',
             'voci.*.scadenza.required' => 'Scrivi la scadenza dell\'addebito.',
             'data.date_format' => 'Scrivi la data dell\'addebito.',
         ]);
@@ -247,7 +250,7 @@ class AddebitiController extends Controller
             'persone' => $immobileId === null ? [] : $this->persone->proposte($immobileId, $esercizio->data_inizio?->format('Y-m-d'),
                 $esercizio->data_fine?->format('Y-m-d'), $opera['delibera'], $oggi),
             'nessuna_proposta' => $opera['motivo'],
-            'causale' => 'Spese dei giorni senza titolare, ' . $gestione->nome,
+            'causale' => self::neiLimiti('Spese dei giorni senza titolare, ' . $gestione->nome),
             'origine' => ['gestione_id' => (int) $gestione->id, 'esercizio_id' => (int) $esercizio->id],
             'dove' => $this->dove($condominio, $gestione, $esercizio),
             'scadenza' => $oggi,
@@ -326,10 +329,23 @@ class AddebitiController extends Controller
     private static function causaleDellaQuota(array $v, string $unita): string
     {
         if (($v['motivo'] ?? null) === 'ad_personam_senza_titolare') {
-            return 'Spesa di una sola unità: ' . trim((string) ($v['riga_descrizione'] ?? 'senza descrizione')) . ', ' . $unita;
+            // La riga della fattura arriva a 1000 caratteri (Coda 1093): la proposta resta nei 245 che la registrazione ripete dopo «Addebito: », e la
+            // riga, se è più lunga, finisce con «…».
+            $inizio = 'Spesa di una sola unità: ';
+            $fine = ', ' . $unita;
+            $riga = trim((string) ($v['riga_descrizione'] ?? 'senza descrizione'));
+            $spazio = max(1, 245 - mb_strlen($inizio) - mb_strlen($fine));
+
+            return $inizio . (mb_strlen($riga) > $spazio ? rtrim(mb_substr($riga, 0, $spazio - 1)) . '…' : $riga) . $fine;
         }
         $giorni = (int) ($v['giorni'] ?? 0);
 
-        return 'Quota non assegnata: ' . ($v['conto_nome'] ?? 'voce') . ', ' . $unita . ($giorni > 0 ? ', ' . ($giorni === 1 ? '1 giorno' : $giorni . ' giorni') . ' senza titolare' : '');
+        return self::neiLimiti('Quota non assegnata: ' . ($v['conto_nome'] ?? 'voce') . ', ' . $unita . ($giorni > 0 ? ', ' . ($giorni === 1 ? '1 giorno' : $giorni . ' giorni') . ' senza titolare' : ''));
+    }
+
+    /** Una causale proposta dentro i 245 dell'addebito (la convalida), con «…» se è più lunga: si vede e si cambia (scettico delle correzioni delle lenti). */
+    private static function neiLimiti(string $causale): string
+    {
+        return mb_strlen($causale) > 245 ? rtrim(mb_substr($causale, 0, 244)) . '…' : $causale;
     }
 }

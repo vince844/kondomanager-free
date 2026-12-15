@@ -20,6 +20,8 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue'
 import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue'
 import { RotateCcw, MoreHorizontal, Eye, Printer, AlertTriangle, ArrowLeftRight, Banknote } from 'lucide-vue-next'
+import { CASELLA_DELLO_STORNO, daA } from '@/lib/gestionale/incassi/ordineDelleDate'
+import { giornoItaliano } from '@/lib/giorno'
 
 const props = defineProps<{
   incasso: any,
@@ -43,6 +45,9 @@ const conferma = computed(() => confermaDelloStorno(statoAnteprima.value, antepr
 // la finestra riparte vuota, perché è un fatto di quel versamento. Senza, il server non storna un incasso.
 const natura = ref<NaturaStorno | null>(null)
 const erroreStorno = ref<string | null>(null)
+// Coda 1092 (decisione 1377 (3)): stornato questo, i versamenti dopo vanno nell'ordine delle date; la casella è spuntata, e vale per le due nature.
+const rimettiInOrdine = ref(true)
+const ordineDopo = computed(() => anteprima.value?.ordine ?? null)
 // Il rifiuto «apri il 2027» (decisione 1125), con il riquadro comune e il pulsante al posto della riga rossa.
 const rifiutoDaAprire = ref<string | null>(null)
 // Le parole delle due nature (decisione 219): per un incasso fatto solo di credito parlano della compensazione, non di un versamento.
@@ -63,6 +68,7 @@ function handleStorno() {
   natura.value = null
   erroreStorno.value = null
   rifiutoDaAprire.value = null
+  rimettiInOrdine.value = true
   isAlertOpen.value = true
   // Con un limite di attesa (LT-7): una risposta che non arriva diventa «fallita», e la conferma lo dice.
   axios.get(route(generateRoute('gestionale.movimenti-rate.storno.anteprima'), {
@@ -93,13 +99,17 @@ function confirmStorno() {
   router.post(route(generateRoute('gestionale.movimenti-rate.storno'), { 
       condominio: props.condominioId, 
       scrittura: props.incasso.id 
-  }), { natura_storno: natura.value }, {
+  }), {
+    natura_storno: natura.value,
+    // Solo quando la conferma ha mostrato la casella: senza versamenti dopo da rimettere in ordine, la richiesta resta quella di prima.
+    ...(ordineDopo.value !== null ? { rimetti_in_ordine: rimettiInOrdine.value, impronta_ordine: rimettiInOrdine.value ? ordineDopo.value.impronta : null } : {}),
+  }, {
     preserveScroll: true,
     onSuccess: () => isAlertOpen.value = false,
     // Il rifiuto del server (la natura mancante o non valida) si legge nella finestra, che resta aperta.
     onError: (errori: Record<string, string>) => {
       rifiutoDaAprire.value = fraseDaAprire(errori)
-      erroreStorno.value = rifiutoDaAprire.value ? null : (errori.natura_storno ?? Object.values(errori)[0] ?? 'Lo storno non è stato fatto.')
+      erroreStorno.value = rifiutoDaAprire.value ? null : (errori.natura_storno ?? errori.rimetti_in_ordine ?? Object.values(errori)[0] ?? 'Lo storno non è stato fatto.')
     },
     onFinish: () => isStorning.value = false
   })
@@ -183,6 +193,18 @@ const isRimborsaOpen = ref(false)
           <span v-if="valeDalDellaNatura(anteprima, s.valore)" class="block text-slate-500 dark:text-slate-400">{{ valeDalDellaNatura(anteprima, s.valore) }}</span>
         </span>
       </label>
+    </span>
+    <!-- Coda 1092 (bozza del 13/12/2026, sezione 5): i versamenti dopo questo che, stornato lui, nell'ordine delle date pagano un'altra rata. -->
+    <span v-if="ordineDopo" class="mt-3 block rounded-md border border-slate-200 p-2 text-xs dark:border-slate-700" data-testid="storno-rimetti-in-ordine">
+      <label class="flex cursor-pointer items-start gap-2">
+        <input v-model="rimettiInOrdine" type="checkbox" class="mt-0.5 shrink-0 accent-neutral-950 dark:accent-white" data-testid="casella-rimetti-in-ordine" />
+        <span class="font-medium text-slate-800 dark:text-slate-100">{{ CASELLA_DELLO_STORNO }}</span>
+      </label>
+      <span v-for="v in ordineDopo.spostati" :key="v.scrittura_id" class="mt-1 flex justify-between gap-3 pl-6 text-slate-600 dark:text-slate-300">
+        <span>{{ giornoItaliano(v.data) }} · {{ v.protocollo }} · {{ daA(v, euro).da }} → {{ daA(v, euro).a }}</span>
+        <span class="shrink-0 tabular-nums">{{ euro(v.importo) }}</span>
+      </span>
+      <span v-for="v in ordineDopo.restano" :key="`f-${v.scrittura_id}`" class="mt-1 block pl-6 text-slate-500 dark:text-slate-400">{{ giornoItaliano(v.data) }} · {{ v.protocollo }} · resta dove è: {{ v.perche }}</span>
     </span>
     <span v-if="avvisoFuoriEsercizio" class="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />

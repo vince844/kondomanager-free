@@ -254,7 +254,7 @@ test('i controlli: R6, R7, R2 quadrano; R8 segnala un vincolo non accantonato e 
     // Esercizio aperto, nessun vincolo: tutto quadra.
     $controlli = collect($servizio->costruisci($condominio, $es2026, oggi: '2026-09-12')['controlli']);
     expect($controlli->pluck('esito', 'id')->all())->toBe(['PD' => 'quadra', 'R6' => 'quadra', 'R7' => 'quadra', 'R8' => 'quadra', 'R2' => 'quadra', 'CN' => 'quadra']);
-    // PD è lo stesso totale del Libro Giornale: dare = avere su tutte le scritture fino alla data.
+    // PD: dare = avere su tutte le scritture fino alla data, di tutti gli esercizi, senza la chiusura di questo (il Libro Giornale conta quelle di un esercizio solo).
     $pd = $controlli->firstWhere('id', 'PD');
     expect($pd['sinistra'])->toBe($pd['destra'])->and($pd['sinistra'])->toBeGreaterThan(0);
     // Senza vincoli dichiarati R8 non mostra «0 = 0»: dice che non c'è nulla da coprire.

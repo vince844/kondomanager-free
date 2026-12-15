@@ -1407,7 +1407,7 @@ test('la gestione dell\'incasso deve essere una di quelle delle rate pagate (30.
     $t = gestioneTetto($s);
 
     expect(fn () => incassaPerConto($s, ['gestione_id' => $t->tetto->id]))
-        ->toThrow(\App\Exceptions\Gestionale\GestioneIncassoDaScegliereException::class, 'non è fra');
+        ->toThrow(\App\Exceptions\Gestionale\GestioneIncassoDaScegliereException::class, 'L\'incasso non può essere intestato a');
 });
 
 test('con una gestione sola, senza filtro, la gestione dell\'incasso è quella delle rate (30.12)', function () {
@@ -1538,7 +1538,7 @@ test('gestione, cassa e rate mandate come elenco sono un errore, non la gestione
             'dettaglio_pagamenti' => [['rata_id' => $s->debitoVenditore->id, 'importo' => 100.00], ['rata_id' => $credito->id, 'importo' => -100.00]],
         ]))
         ->assertSessionHasErrors('gestione_id');
-    expect(session('errors')->first('gestione_id'))->not->toContain('non è fra');
+    expect(session('errors')->first('gestione_id'))->not->toContain('non può essere intestato');
 
     $this->actingAs($utente)
         ->post("/admin/gestionale/{$s->condominio->id}/movimenti-rate", datiIncassoPerConto($s, ['cassa_id' => [$s->cassa->id]]))

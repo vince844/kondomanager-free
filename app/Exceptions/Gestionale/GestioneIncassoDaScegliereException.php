@@ -5,6 +5,8 @@
 
 namespace App\Exceptions\Gestionale;
 
+use App\Services\Gestionale\Accessori\RegoleDegliEredi;
+
 /**
  * La gestione scelta con il filtro «Gestione» non è fra quelle delle rate che l'incasso paga, col denaro o coperte dal credito.
  *
@@ -15,15 +17,22 @@ namespace App\Exceptions\Gestionale;
 class GestioneIncassoDaScegliereException extends IncassoNonRegistrabileException
 {
     /**
+     * La frase dice la gestione scelta nel filtro e le gestioni che l'incasso paga (Coda 1088, come la parte in più): le rate sono cambiate dopo che la
+     * pagina si è aperta, o la richiesta non viene dalla pagina.
+     *
      * @param  list<string>  $gestioniDelleRate  le gestioni delle rate che l'incasso paga, col denaro o col credito
+     * @param  string  $scelta  il nome della gestione scelta nel filtro «Gestione»
      */
     public function __construct(
         protected array $gestioniDelleRate,
+        protected string $scelta = 'la gestione scelta',
     ) {
-        parent::__construct(sprintf(
-            'La gestione scelta non è fra quelle delle rate che l\'incasso paga (%s): scegline una di queste.',
-            implode(', ', $this->gestioniDelleRate),
-        ));
+        $g = array_values($this->gestioniDelleRate);
+        parent::__construct(count($g) === 1
+            ? sprintf('L\'incasso non può essere intestato a %s: paga rate di %s, non di %s, forse cambiate dopo che hai aperto la pagina. Ricaricala: l\'incasso '
+                . 'sarà intestato a %s.', $scelta, $g[0], $scelta, $g[0])
+            : sprintf('L\'incasso non può essere intestato a %s: paga rate di %s, non di %s. Ricarica la pagina e scegli fra %s nel filtro «Gestione».',
+                $scelta, RegoleDegliEredi::elenco($g), $scelta, RegoleDegliEredi::elenco($g)));
     }
 
     public function campo(): string

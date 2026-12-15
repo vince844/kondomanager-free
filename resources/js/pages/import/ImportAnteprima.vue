@@ -36,7 +36,7 @@ const props = defineProps<{
   anteprima: {
     condominio: null | {
       nome: string; codice_fiscale: string | null; indirizzo: string;
-      esercizio: null | { etichetta: string; dal: string; al: string; solare: boolean };
+      esercizio: null | { etichetta: string; dal: string; al: string; solare: boolean; straordinario?: boolean; senza_nome?: boolean };
     };
     collisioni: {
       totale: number;
@@ -200,6 +200,10 @@ const sottotitoloConferma = computed(() => {
   if (!c) return 'Controlla che sia tutto giusto prima di scrivere.';
   const e = c.esercizio;
   if (!e) return c.nome;
+  // Uno straordinario non è un anno: «non solare» non vuol dire niente, e senza un nome scritto il nome sono le date (scettico della Coda 1103).
+  if (e.straordinario) {
+    return e.senza_nome ? `${c.nome} · esercizio straordinario dal ${e.dal} al ${e.al}` : `${c.nome} · esercizio straordinario ${e.etichetta} (${e.dal} – ${e.al})`;
+  }
   return `${c.nome} · esercizio ${e.etichetta} (${e.dal} – ${e.al})${e.solare ? '' : ' · non solare'}`;
 });
 

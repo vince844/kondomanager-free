@@ -558,6 +558,12 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // L'acconto versato per le rate dell'esercizio dopo (1.13.0-beta.3, tappa 7, decisione 1352 (2)): `scritture_contabili.acconto_anno_dopo`, una guardia sulla
     // colonna, nessun dato riscritto. Il suo uso lo prova `tests/Feature/Gestionale/Beta3_113AccontoAnnoDopoTest.php`.
     '2026_12_12_100000_add_acconto_anno_dopo_to_scritture_contabili',
+    // L'incasso che un incasso sostituisce (1.13.0-beta.4, Coda 1092, decisione 1380 (3)): `scritture_contabili.sostituisce_id`, guardie separate per la colonna,
+    // l'indice e la chiave esterna; nessun dato riscritto. Il suo uso lo prova `tests/Feature/Gestionale/Beta4_113OrdineDelleDateTest.php`.
+    '2026_12_14_100000_add_sostituisce_id_to_scritture_contabili',
+    // La causale della riga di fattura a 1000 caratteri (1.13.0-beta.4, Coda 1093, decisione 1414): `righe_fattura.descrizione` e
+    // `righe_riparto.riga_descrizione`, una guardia sulla lunghezza per colonna (su SQLite non c'è lunghezza e non fa niente); nessun dato riscritto.
+    '2026_12_14_200000_allunga_la_causale_delle_righe_di_fattura',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {

@@ -87,6 +87,14 @@ class StornoIncassoController extends Controller
             )['natura_storno']);
         }
 
+        // Coda 1092 (decisione 1377 (3)): «Rimetti in ordine anche i versamenti dopo», con l'impronta della proposta che la conferma ha mostrato. Solo per
+        // l'incasso di una persona: quello di più persone si storna come sempre.
+        $ordine = $request->validate([
+            'rimetti_in_ordine' => ['nullable', 'boolean'],
+            'impronta_ordine'   => ['nullable', 'required_if_accepted:rimetti_in_ordine', 'string', 'regex:/^[0-9a-f]{64}$/'],
+        ], ['impronta_ordine.*' => 'Non riesco a rimettere in ordine: chiudi la finestra e riprova.']);
+        $persona = $natura !== null && $request->boolean('rimetti_in_ordine') ? self::personaDellIncasso($scrittura) : null;
+
         // 2. EAGER LOAD COMPLETO: Il controller prepara tutti i dati necessari per la vista e per l'Action
         $scrittura->load(['figlie.righe', 'figlie.quotePagate', 'righe', 'quotePagate']);
 
@@ -100,11 +108,20 @@ class StornoIncassoController extends Controller
 
         // 4. ESEGUIAMO L'AZIONE DI STORNO (Che inverte sia padre che figlie). Con l'incasso in un esercizio approvato o bloccato la rettifica va
         // nell'in corso (decisione 1096): senza l'in corso, o con oggi oltre la sua fine, la frase che lo dice.
+        // Con «Rimetti in ordine» lo storno e i versamenti registrati di nuovo stanno in una transazione: se la proposta è cambiata, niente è scritto.
+        $rimesso = null;
         try {
-            $action->execute($scrittura, $condominio, $natura);
+            \Illuminate\Support\Facades\DB::transaction(function () use ($action, $scrittura, $condominio, $natura, $persona, $ordine, &$rimesso) {
+                $action->execute($scrittura, $condominio, $natura);
+                if ($persona !== null) {
+                    $rimesso = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)
+                        ->esegui($condominio, $persona, null, $scrittura->fresh(), $ordine['impronta_ordine'] ?? null);
+                }
+            });
         } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException|\App\Exceptions\Gestionale\NessunEsercizioInCorsoException $e) {
             throw $e->perLaPagina();
-        } catch (\DomainException $e) {
+        } catch (\DomainException|\App\Exceptions\Gestionale\IncassoNonRegistrabileException $e) {
+            // Niente è scritto: lo storno e i versamenti registrati di nuovo stanno nella stessa transazione.
             return back()->with($this->flashError($e->getMessage()));
         }
 
@@ -152,7 +169,17 @@ class StornoIncassoController extends Controller
             return back()->with($this->flashSuccess('Storno completato. L\'acconto era già scalato: lo scalo è tolto e torna da pagare ' . $dove . '.'));
         }
 
-        return back()->with($this->flashSuccess('Storno completato e scadenziario utenti aggiornato.'));
+        $frase = $rimesso === null ? null : \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDelRimesso($rimesso);
+
+        return back()->with($this->flashSuccess('Storno completato e scadenziario utenti aggiornato.' . ($frase === null ? '' : ' ' . $frase)));
+    }
+
+    /** La persona dell'incasso, per rimettere in ordine i suoi versamenti dopo lo storno: null per l'incasso di più persone o senza una persona. */
+    private static function personaDellIncasso(ScritturaContabile $incasso): ?int
+    {
+        $p = app(\App\Services\Gestionale\Ricevute\PersoneDegliIncassi::class)->di([(int) $incasso->id])[(int) $incasso->id] ?? [];
+
+        return ($p['piu_persone'] ?? []) === [] && ($p['posizione'] ?? null) !== null ? (int) $p['posizione'] : null;
     }
 
     /**
@@ -185,6 +212,9 @@ class StornoIncassoController extends Controller
             'ricevuta' => self::fraseDellaRicevuta($scrittura),
             // Decisione 1311: l'acconto già scalato da una rata, e che cosa farà lo storno (o perché si rifiuta).
             'scalo'    => self::scaloDelloStorno($scrittura),
+            // Coda 1092: i versamenti dopo questo che, stornato lui, cambiano rata; la casella «Rimetti in ordine anche i versamenti dopo» li mostra. Null se
+            // nessuno, se l'incasso è già stornato o è di più persone.
+            'ordine'   => self::ordineDopoLoStorno($condominio, $scrittura),
             // Da quale data vale ognuna delle due nature, nel giorno dell'amministratore: la conferma lo scrive accanto alla scelta, e dice
             // prima di confermare se l'errore, in un esercizio chiuso, vale da oggi (decisione 217, D1).
             'natura'   => self::dateDelloStorno($condominio, $scrittura),
@@ -215,6 +245,17 @@ class StornoIncassoController extends Controller
             . \App\Helpers\MoneyHelper::format($t['importo']) . '.');
 
         return ['frase' => $frasi->implode(' '), 'blocca' => false];
+    }
+
+    /** @return array<string, mixed>|null la proposta di {@see \App\Services\Gestionale\Incassi\OrdineDelleDate::anteprima()} senza l'incasso */
+    private static function ordineDopoLoStorno(Condominio $condominio, ScritturaContabile $incasso): ?array
+    {
+        if (StornoIncassoRateAction::giaStornata((int) $incasso->id) || ($persona = self::personaDellIncasso($incasso)) === null) {
+            return null;
+        }
+        $p = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->anteprima($condominio, $persona, null, $incasso);
+
+        return $p['spostati'] === [] ? null : $p;
     }
 
     /** @return array{errore_registrazione: array{vale_dal: string, esercizio_chiuso: bool}, versamento_tornato: array{vale_dal: string}} */

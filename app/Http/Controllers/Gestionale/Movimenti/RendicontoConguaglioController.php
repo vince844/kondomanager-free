@@ -259,7 +259,7 @@ class RendicontoConguaglioController extends Controller
             ->header('Content-Disposition', 'inline; filename="'.$nome.'"');
     }
 
-    /** I fogli delle persone scelte in un archivio .zip, al massimo 200 per richiesta. */
+    /** I fogli delle persone scelte in un archivio .zip, al massimo 200 per richiesta; con una persona sola, il suo foglio in PDF (Coda 1094). */
     public function fogli(Request $request, Condominio $condominio, Esercizio $esercizio, FogliDelConguaglio $fogli)
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
@@ -271,6 +271,13 @@ class RendicontoConguaglioController extends Controller
         } catch (\App\Exceptions\Gestionale\ConguaglioNonStampabileException $e) {
             return redirect()->route('admin.gestionale.esercizi.rendiconto.conguaglio', [$condominio->id, $esercizio->id] + $filtri->query() + ($pagina ? ['pagina' => $pagina] : []))
                 ->with($this->flashError($e->getMessage()));
+        }
+
+        if (isset($esito['pdf'])) {
+            // Si scarica, come l'archivio: il clic su «Scarica il foglio» non lascia la scheda.
+            return response($esito['pdf'])
+                ->header('Content-Type', 'application/pdf')
+                ->header('Content-Disposition', 'attachment; filename="'.$esito['nome'].'"');
         }
 
         return response()->download($esito['zip'], $esito['nome'], ['Content-Type' => 'application/zip'])->deleteFileAfterSend();

@@ -125,7 +125,9 @@ it('la pagina «Stato patrimoniale» di un anno approvato mostra il dopo: credit
         ->and([$prima['risultato_gestione']['cumulato'], $dopo['risultato_gestione']['cumulato']])->toBe([-23000, 0])
         ->and($leggi(false)['sintesi'])->toEqual($prima['sintesi'])->and($leggi(false)['risultato_gestione'])->toEqual($prima['risultato_gestione'])
         // La pagina dice quanto erano i crediti nel rendiconto votato, che è la cifra della scheda «Condòmini»; il rendiconto non ne ha bisogno.
-        ->and([$prima['prima_della_chiusura'], $dopo['prima_della_chiusura'], $leggi(false)['prima_della_chiusura']])->toBe([null, ['crediti_condomini' => 20000], null])
+        // Coda 1105: la cifra viene dalla versione approvata, con il suo numero.
+        ->and([$prima['prima_della_chiusura'], $dopo['prima_della_chiusura'], $leggi(false)['prima_della_chiusura']])
+        ->toBe([null, ['crediti_condomini' => 20000, 'versione' => (int) RendicontoVersione::where('esercizio_id', $s['e26']->id)->where('stato', 'approvata')->sole()->numero, 'al' => null], null])
         // I crediti per gestione sono la stessa cifra della foto.
         ->and(array_sum(array_column($dopo['per_gestione']['righe'], 'crediti')))->toBe(40000)->and(array_column($dopo['per_gestione']['righe'], 'costi'))->toBe(array_column($prima['per_gestione']['righe'], 'costi'));
 });

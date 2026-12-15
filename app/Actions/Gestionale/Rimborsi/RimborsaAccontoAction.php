@@ -91,7 +91,7 @@ final class RimborsaAccontoAction
             }
             $contoAnticipi = ContoContabile::where('condominio_id', $c)->where('ruolo', AccontiDellePersone::RUOLO)->whereNull('deleted_at')->first();
             if ($contoAnticipi === null) {
-                throw ValidationException::withMessages(['acconto' => 'Manca il conto «Anticipi da condomini» del condominio.']);
+                throw ValidationException::withMessages(['acconto' => \App\Services\Gestionale\AccontiDellePersone::FRASE_SENZA_ANTICIPI]);
             }
 
             // La parte normale, poi quella «per l'esercizio dopo»: due scritture se le tocca tutte e due.

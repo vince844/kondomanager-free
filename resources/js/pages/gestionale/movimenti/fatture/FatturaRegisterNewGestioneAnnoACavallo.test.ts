@@ -107,8 +107,31 @@ describe('una sola gestione ordinaria, a cavallo d\'anno (Coda 192)', () => {
 
     test('la (a): una data dentro l\'esercizio non dice niente del giornale', async () => {
         const w = monta([ORDINARIA_2025_26]);
-        await conData(w, '2025-11-15');
+        await conData(w, '2026-03-10');
         expect(w.find('[data-testid="pregressa-nel-giornale"]').exists()).toBe(false);
+    });
+
+    test('Coda 1103: senza la spunta la frase si vede lo stesso, sotto la data: il 15/11/2025 è della gestione 2025/26, ma va nel 2026 al primo giorno', async () => {
+        const w = monta([ORDINARIA_2025_26]);
+        const vm = await conData(w, '2025-11-15');
+        expect(vm.form.is_pregresso).toBe(false);
+        expect(w.get('[data-testid="pregressa-nel-giornale"]').text()).toBe('Si registra nell\'«Esercizio 2026» al 01/01/2026; il documento tiene il 15/11/2025.');
+        // Sta sotto la data, non nel riquadro della spunta.
+        expect(w.get('#is_pregresso').element.closest('div.p-3')!.querySelector('[data-testid="pregressa-nel-giornale"]')).toBeNull();
+    });
+
+    test('scettico della Coda 1103: con il 2025 terminato e il 2026 in corso la riga dell\'esercizio dice dove va, e la frase sotto dice solo il giorno', async () => {
+        const e2025 = { id: 40, nome: 'Esercizio 2025', stato: 'terminato', data_inizio: '2025-01-01', data_fine: '2025-12-31' };
+        const e2026 = { ...ESERCIZIO_2026, data_fine: '2026-12-31' };
+        const w = monta([{ ...ORDINARIA_2025_26, esercizio_ids: [40, 41] }], e2026, [e2026, e2025]);
+        const vm = await conData(w, '2025-11-15');
+        // La data è del 2025, che si scrive: la pagina propone il 2025, e non c'è niente da dire sul giorno.
+        expect(vm.form.esercizio_id).toBe(40);
+        expect(w.find('[data-testid="pregressa-nel-giornale"]').exists()).toBe(false);
+
+        vm.scegliEsercizio(41); await flushPromises();
+        expect(w.text()).toContain('la fattura va nell\'«Esercizio 2026», in corso');
+        expect(w.get('[data-testid="pregressa-nel-giornale"]').text()).toBe('Si registra al 01/01/2026, il suo primo giorno; il documento tiene il 15/11/2025.');
     });
 
     test('tolta la spunta dall\'amministratore, la frase del programma sparisce', async () => {

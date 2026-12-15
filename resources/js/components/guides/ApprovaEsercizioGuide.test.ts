@@ -47,11 +47,22 @@ describe('le schede', () => {
 });
 
 describe('«Le scelte»', () => {
-    test('le registrazioni dopo l\'approvazione, poi una sezione per carta, nell\'ordine: riparto, fondi, inquilino, rate mai emesse, gestione, accordo, acconti, saldo, rate non pagate', async () => {
+    test('le registrazioni dopo l\'approvazione, poi una sezione per carta, nell\'ordine: riparto, fondi, inquilino, rate mai emesse, gestione, accordo, acconti, unità compensate, saldo, rate non pagate', async () => {
         await apri({ scheda: 'scelte' });
         const sezioni = [...document.body.querySelectorAll('[data-sezione]')].map((s) => s.getAttribute('data-sezione'));
 
-        expect(sezioni).toEqual(['registrazioni_dopo', 'riparto', 'fondi', 'inquilino', 'rate_mai_emesse', 'gestione', 'accordo', 'acconti', 'saldo', 'rate_non_pagate']);
+        expect(sezioni).toEqual(['registrazioni_dopo', 'riparto', 'fondi', 'inquilino', 'rate_mai_emesse', 'gestione', 'accordo', 'acconti', 'compensa', 'saldo', 'rate_non_pagate']);
+    });
+
+    test('le unità della stessa persona (Coda 1057): le tre scelte, l\'esempio delle cifre e chi non compare', async () => {
+        await apri({ scheda: 'scelte' });
+        const s = document.body.querySelector('[data-sezione="compensa"]')!;
+
+        expect([...s.querySelectorAll('[data-scelta]')].map((x) => x.getAttribute('data-scelta'))).toEqual(['Per unità', 'Compensa', 'Fra gestioni']);
+        expect(s.textContent).toContain('Se Rossi ha detto quale debito pagare, scrivi le cifre');
+        expect(s.textContent).toContain('art. 1135 n. 3 c.c.');
+        expect(s.textContent).toContain('Non compaiono: chi ha il credito da proprietario e il debito da inquilino');
+        expect(s.textContent).not.toContain('la legge dice in proporzione');
     });
 
     test('«Gli acconti dove non ci sono quote»: il caso, le due scelte, il «Dove la ritrovi» e l\'attenzione su «Annulla»', async () => {

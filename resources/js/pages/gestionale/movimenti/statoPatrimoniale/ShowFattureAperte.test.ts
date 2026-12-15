@@ -190,7 +190,7 @@ describe('la situazione patrimoniale alla data', () => {
     test('Coda 562, SA1 — la differenza fra le quote e i costi non è detta il risultato di gestione: dal secondo esercizio è il cumulato, e il risultato dell\'esercizio sta nel suo riquadro', () => {
         const quadratura = testo(monta().text());
 
-        expect(quadratura).toContain('I costi stanno fra le attività finché non sono conguagliati: sono spese sostenute per conto dei condòmini. Le quote emesse ai condòmini stanno fra le passività come debito della gestione.');
+        expect(quadratura).toContain('I costi stanno fra le attività: sono spese sostenute per conto dei condòmini, e ci restano anche dopo «Approva il …»: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del loro gruppo. Le quote emesse ai condòmini stanno fra le passività come debito della gestione.');
         expect(quadratura).toContain('Quote e costi si accumulano dal primo esercizio: la loro differenza è il cumulato da conguagliare, in fondo alla pagina; il risultato di questo esercizio è nel riquadro del risultato di gestione, in cima.');
         expect(quadratura).not.toContain('la differenza fra le quote e i costi è il risultato di gestione');
     });

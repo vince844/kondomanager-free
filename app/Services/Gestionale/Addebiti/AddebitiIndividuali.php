@@ -794,7 +794,8 @@ final class AddebitiIndividuali
         // condominio solo quando è versato.
         $contropartita = self::senzaFattura($v) ? $conti->get(AccessoriDaIncassare::RUOLO) : $conti->get('gestione_rate');
         $scrittura = $this->scrittura->scrivi((int) $condominio->id, (int) $esercizio->id, (int) $piano->gestione_id, $rata, collect([$quota]), $data,
-            'Addebito: ' . $v['causale'], $conti->get('crediti_condomini'), $contropartita, $conti->get('passate_gestioni'));
+            // Nei 255 caratteri di `scritture_contabili.causale` (Coda 1093): una causale di 255 con «Addebito: » davanti perde la fine.
+            mb_substr('Addebito: ' . $v['causale'], 0, 255), $conti->get('crediti_condomini'), $contropartita, $conti->get('passate_gestioni'));
         abort_if($scrittura === null, 500);
         $rata->update(['stato' => 'emessa']);
 

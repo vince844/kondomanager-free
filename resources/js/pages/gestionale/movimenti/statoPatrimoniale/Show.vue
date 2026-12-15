@@ -40,7 +40,7 @@ interface Pagina {
     };
     sintesi: { liquidita: number; in_fondi: number; crediti_condomini: number; debiti_fornitori: number; debiti_erario: number; spese_anticipate: number };
     /** Con la chiusura dell'esercizio dentro la situazione: i crediti com'erano nel rendiconto votato. */
-    prima_della_chiusura?: { crediti_condomini: number } | null;
+    prima_della_chiusura?: { crediti_condomini: number; versione: number | null; al?: string | null } | null;
     /** La rettifica di esercizi precedenti: fuori dalle quote registrate in questo esercizio, dentro il risultato. */
     risultato_gestione: { quote_emesse: number; rettifica_esercizi_precedenti?: number; costi: number; risultato: number; cumulato: number };
     riepilogo: {
@@ -252,7 +252,8 @@ const pageGuides = [
 
                         <p v-if="p.prima_della_chiusura" class="mb-2 text-[12px] text-slate-600 dark:text-slate-400" data-test="con-la-chiusura">
                             La situazione comprende la chiusura dell'esercizio: i conguagli approvati sono già fra i crediti e fra i riporti.
-                            Nel rendiconto votato i crediti verso i condòmini erano {{ euro(p.prima_della_chiusura.crediti_condomini) }}.
+                            <template v-if="p.prima_della_chiusura.versione">Nel rendiconto votato, versione {{ p.prima_della_chiusura.versione }}, i crediti verso i condòmini<template v-if="p.prima_della_chiusura.al"> al {{ formatData(p.prima_della_chiusura.al) }}</template> erano {{ euro(p.prima_della_chiusura.crediti_condomini) }}.</template>
+                            <template v-else>Senza la chiusura i crediti verso i condòmini sarebbero {{ euro(p.prima_della_chiusura.crediti_condomini) }}.</template>
                         </p>
                         <!-- I controlli e le entrate e uscite per cassa hanno le loro schede: qui la situazione alla data. -->
                         <p class="mb-6 text-[12px] text-slate-600 dark:text-slate-400" data-test="altre-schede">
@@ -329,7 +330,7 @@ const pageGuides = [
                                     <component :is="p.situazione.quadra ? CheckCircle2 : XCircle" class="w-3.5 h-3.5" /> Quadratura: {{ p.situazione.quadra ? 'quadra' : 'non quadra' }}
                                 </div>
                                 <p class="text-[13px] text-slate-700 dark:text-slate-300">Attività <b class="tabular-nums text-slate-800 dark:text-slate-200">{{ euro(p.situazione.attivo.totale) }}</b> + Costi <b class="tabular-nums text-slate-800 dark:text-slate-200">{{ euro(p.situazione.costi) }}</b> = Passività <b class="tabular-nums" :class="p.situazione.quadra ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'">{{ euro(p.situazione.passivo.totale) }}</b><template v-if="p.situazione.ricavi !== 0"> + Ricavi <b class="tabular-nums text-slate-800 dark:text-slate-200">{{ euro(p.situazione.ricavi) }}</b></template><template v-if="!p.situazione.quadra"> <span class="text-rose-700 dark:text-rose-400">— sbilancio {{ euro(p.situazione.sbilancio) }}</span></template></p>
-                                <p class="mt-1.5 text-[12px] text-slate-600 dark:text-slate-400 leading-relaxed">È la stessa regola del Libro Giornale, dare uguale avere, ma applicata ai saldi dei conti e non ai movimenti: il totale del giornale è più grande, ed è nel controllo «Partita doppia». I costi stanno fra le attività finché non sono conguagliati: sono spese sostenute per conto dei condòmini. Le quote emesse ai condòmini stanno fra le passività come debito della gestione. Quote e costi si accumulano dal primo esercizio: la loro differenza è il cumulato da conguagliare, in fondo alla pagina; il risultato di questo esercizio è nel riquadro del risultato di gestione, in cima.</p>
+                                <p class="mt-1.5 text-[12px] text-slate-600 dark:text-slate-400 leading-relaxed">È la stessa regola del Libro Giornale, dare uguale avere, ma applicata ai saldi dei conti e non ai movimenti: il totale del giornale è più grande, ed è nel controllo «Partita doppia». I costi stanno fra le attività: sono spese sostenute per conto dei condòmini, e ci restano anche dopo «Approva il …»: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del loro gruppo. Le quote emesse ai condòmini stanno fra le passività come debito della gestione. Quote e costi si accumulano dal primo esercizio: la loro differenza è il cumulato da conguagliare, in fondo alla pagina; il risultato di questo esercizio è nel riquadro del risultato di gestione, in cima.</p>
                             </div>
                         </div>
 

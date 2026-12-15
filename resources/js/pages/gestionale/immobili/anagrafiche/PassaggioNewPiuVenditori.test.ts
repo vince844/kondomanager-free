@@ -252,6 +252,28 @@ describe('PassaggioNew — «Chi esce» con le caselle nella vendita (tappa 7)',
     });
 });
 
+describe('PassaggioNew — «Pareggia i giorni» con più venditori (Coda 1099, 1.13.0-beta.4)', () => {
+    test('con una persona la scelta dei giorni parte nel corpo; spuntata la seconda, il riquadro non c\'è e la scelta rimasta non parte, né nell\'anteprima né nella registrazione', async () => {
+        rispondeComeIlServer();
+        const w = monta();
+        await spunta(w, 10);
+        modulo(w).giorni_dell_anno_chiuso = 'pareggia';
+        await completa(w);
+        expect(ultimoCorpo()).toMatchObject({ riga_uscente_id: 10, giorni_dell_anno_chiuso: 'pareggia' });
+
+        await spunta(w, 11);
+        await vi.advanceTimersByTimeAsync(350);
+        await flushPromises();
+        const corpo = (w.vm as unknown as { corpoRegistrazione: () => Record<string, unknown> }).corpoRegistrazione();
+
+        expect(ultimoCorpo()).toMatchObject({ righe_uscenti: [10, 11] });
+        expect(ultimoCorpo()).not.toHaveProperty('giorni_dell_anno_chiuso');
+        expect(ultimoCorpo()).not.toHaveProperty('giorni_alla_data');
+        expect(corpo).not.toHaveProperty('giorni_dell_anno_chiuso');
+        expect(corpo).not.toHaveProperty('giorni_dell_anno_chiuso_nota');
+    });
+});
+
 describe('PassaggioNew — chi entra, i ruoli e gli errori per riga (tappa 7)', () => {
     test('chi entra non può essere fra chi esce: le persone spuntate non sono fra le scelte', async () => {
         const w = monta();

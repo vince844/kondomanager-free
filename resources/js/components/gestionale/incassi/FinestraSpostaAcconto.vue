@@ -15,8 +15,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * - Il rifiuto di una destinazione (rate non ancora emesse) e quello di «Sposta» (niente da spostare, nessuna altra gestione) sono nel riquadro arancio,
  *   e il pulsante resta spento. Anche il rifiuto del server (chiave `acconto`) sta lì; gli altri errori stanno in rosso sotto il loro campo.
  * - Se va bene la finestra si chiude e la pagina si rilegge da sé.
+ * - Con una data prima di versamenti della persona già registrati (Coda 1092, decisione 1381) la finestra chiede che cosa fare, come il modulo dell'incasso:
+ *   «Rimetti in ordine» (lo spostamento paga le rate di quel giorno, e i versamenti dopo che cambiano rata si annullano e si registrano di nuovo: prima la
+ *   finestra «Rimetti in ordine» dice che cosa si scrive) o «Sulle rate di oggi» (niente si sposta). Niente è già scelto.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import axios from 'axios';
 import { useForm } from '@inertiajs/vue3';
 import vSelect from 'vue-select';
@@ -39,6 +42,8 @@ import { gestioneInFrase, nellaGestione } from '@/lib/gestionale/incassi/acconto
 import {
     distribuisci, fraseDelleRate, importoValido, massimoDelloSpostamento, restaNellaGestione, type DatiDellAcconto, type DestinazioneDellAcconto,
 } from '@/lib/gestionale/incassi/spostaAcconto';
+import FinestraRimettiInOrdine from '@/components/gestionale/incassi/FinestraRimettiInOrdine.vue';
+import { fraseDellOrdine, SPIEGAZIONE_SULLE_RATE_DI_OGGI, spiegazioneRimetti, titoloDellOrdine, type PropostaOrdine } from '@/lib/gestionale/incassi/ordineDelleDate';
 
 const props = defineProps<{ open: boolean; condominioId: number; anagraficaId: number; gestioneId: number }>();
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>();
@@ -51,15 +56,20 @@ const erroreDiLettura = ref<string | null>(null);
 const inLettura = ref(false);
 let numeroLettura = 0;
 
-const form = useForm({ gestione_id: null as number | null, importo: '', giorno: '', nota: '' });
+const form = useForm({ gestione_id: null as number | null, importo: '', giorno: '', nota: '', rimetti_in_ordine: false, impronta_ordine: null as string | null, sulle_rate_di_oggi: false });
 // Il server vuole il campo `data`: nel modulo si chiama `giorno`, perché `useForm()` ha già un metodo `data()` che un campo con quel nome coprirebbe.
 form.transform(({ giorno, ...altri }) => ({ ...altri, data: giorno }));
 const moneyOptions = { prefix: '', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: true, masked: true, disableNegative: true };
 
-const percorso = (nome: 'finestra' | 'sposta') => route(generateRoute(`gestionale.anagrafiche.acconti.${nome}`),
+const percorso = (nome: 'finestra' | 'sposta' | 'ordine') => route(generateRoute(`gestionale.anagrafiche.acconti.${nome}`),
     { condominio: props.condominioId, anagrafica: props.anagraficaId, gestione: props.gestioneId });
 
-const destinazione = computed<DestinazioneDellAcconto | null>(() => dati.value?.destinazioni.find((d) => d.gestione_id === form.gestione_id) ?? null);
+// Coda 1092 (decisione 1381): la proposta di «Rimetti in ordine» per la data scelta (null: niente cambierebbe), la scelta, e le destinazioni lette a quel giorno.
+const ordine = ref<PropostaOrdine | null>(null);
+const sceltaOrdine = ref<'rimetti' | 'oggi' | null>(null);
+const datiAllaData = ref<DatiDellAcconto | null>(null);
+const allaData = computed(() => sceltaOrdine.value === 'rimetti' && ordine.value !== null && datiAllaData.value?.alla === form.giorno);
+const destinazione = computed<DestinazioneDellAcconto | null>(() => (allaData.value ? datiAllaData.value : dati.value)?.destinazioni.find((d) => d.gestione_id === form.gestione_id) ?? null);
 const massimo = computed(() => (dati.value ? massimoDelloSpostamento(dati.value.acconto.utile, destinazione.value) : 0));
 const importoInCentesimi = computed(() => centesimiDaImporto(form.importo));
 const importoOk = computed(() => importoValido(importoInCentesimi.value, massimo.value));
@@ -69,7 +79,7 @@ const fraseRate = computed(() => (dati.value ? fraseDelleRate(dati.value.persona
 const senzaRate = computed(() => destinazione.value !== null && !rifiutoDellaDestinazione.value && destinazione.value.rate.length === 0);
 const resta = computed(() => (dati.value ? restaNellaGestione(dati.value.acconto.saldo, importoOk.value ? importoInCentesimi.value : 0) : 0));
 const pronto = computed(() => dati.value !== null && !dati.value.rifiuto_sposta && destinazione.value !== null && !rifiutoDellaDestinazione.value
-    && importoOk.value && form.giorno !== '');
+    && importoOk.value && form.giorno !== '' && !leggendoOrdine.value && (ordine.value === null || (sceltaOrdine.value === 'oggi' || allaData.value)));
 const erroreDellaData = computed(() => (form.errors as Record<string, string | undefined>).data ?? null);
 const rifiutoDelServer = computed(() => (form.errors as Record<string, string | undefined>).acconto ?? null);
 const opzioni = computed(() => (dati.value?.destinazioni ?? []).map((d) => ({ id: d.gestione_id, etichetta: d.esercizio ? `${d.nome} · ${d.esercizio}` : d.nome })));
@@ -83,6 +93,9 @@ const proponi = () => {
 
 async function leggi() {
     const numero = ++numeroLettura;
+    ordine.value = null;
+    sceltaOrdine.value = null;
+    datiAllaData.value = null;
     inLettura.value = true;
     erroreDiLettura.value = null;
     dati.value = null;
@@ -111,6 +124,68 @@ async function leggi() {
 
 watch(() => props.open, (aperta) => { if (aperta) void leggi(); }, { immediate: true });
 
+// Coda 1092: con una data prima di oggi la finestra chiede al server se lo spostamento, sulle rate di quel giorno, farebbe cambiare rata a versamenti dopo.
+const leggendoOrdine = ref(false);
+let numeroOrdine = 0;
+let attesaOrdine: ReturnType<typeof setTimeout> | null = null;
+/** Serve chiedere: una data prima di oggi, una destinazione e un importo. Con la data di oggi le rate sono quelle di oggi e niente si chiede. */
+const daChiedere = () => !!dati.value && form.giorno !== '' && form.giorno < dati.value.oggi && !!form.gestione_id && importoInCentesimi.value > 0;
+async function leggiOrdine() {
+    const numero = ++numeroOrdine;
+    if (!daChiedere()) {
+        ordine.value = null;
+        sceltaOrdine.value = null;
+        leggendoOrdine.value = false;
+        return;
+    }
+    leggendoOrdine.value = true;
+    try {
+        const r = await axios.post(percorso('ordine'), { gestione_id: form.gestione_id, importo: form.importo, data: form.giorno }, { timeout: 30000 });
+        if (numero !== numeroOrdine) return;
+        const prima = ordine.value?.impronta ?? null;
+        ordine.value = (r.data?.ordine ?? null) as PropostaOrdine | null;
+        if (ordine.value === null) sceltaOrdine.value = null;
+        // Una proposta diversa (altra data, importo o gestione) chiede la scelta di nuovo: «Sulle rate di oggi» non passa da una proposta all'altra.
+        if (sceltaOrdine.value === 'oggi' && ordine.value?.impronta !== prima) sceltaOrdine.value = null;
+        if (sceltaOrdine.value === 'rimetti') await leggiAllaData();
+    } catch {
+        // Un rifiuto della richiesta (un importo non valido) lo dirà «Sposta»: qui niente da proporre.
+        if (numero === numeroOrdine) ordine.value = null;
+    } finally {
+        if (numero === numeroOrdine) leggendoOrdine.value = false;
+    }
+}
+watch([() => form.giorno, () => form.gestione_id, importoInCentesimi], () => {
+    if (attesaOrdine) clearTimeout(attesaOrdine);
+    if (!daChiedere()) {
+        void leggiOrdine();
+        return;
+    }
+    leggendoOrdine.value = true;
+    attesaOrdine = setTimeout(() => { attesaOrdine = null; void leggiOrdine(); }, 400);
+});
+onBeforeUnmount(() => { if (attesaOrdine) clearTimeout(attesaOrdine); });
+
+/** Le destinazioni con le rate del giorno dello spostamento, per le righe di «Che cosa paga» con «Rimetti in ordine». */
+async function leggiAllaData() {
+    if (datiAllaData.value?.alla === form.giorno) return;
+    const giorno = form.giorno;
+    try {
+        const r = (await axios.get(percorso('finestra'), { params: { data: giorno } })).data as DatiDellAcconto;
+        if (form.giorno === giorno) datiAllaData.value = r;
+    } catch {
+        datiAllaData.value = null;
+    }
+}
+async function scegliOrdine(s: 'rimetti' | 'oggi') {
+    sceltaOrdine.value = s;
+    form.clearErrors();
+    if (s === 'rimetti') await leggiAllaData();
+}
+
+const finestraOrdine = ref(false);
+const erroreOrdine = ref<string | null>(null);
+
 function scegli(id: number) {
     form.gestione_id = id;
     form.clearErrors();
@@ -121,7 +196,33 @@ function sposta() {
     if (!pronto.value) {
         return;
     }
-    form.post(percorso('sposta'), { preserveScroll: true, onSuccess: () => emit('update:open', false) });
+    // Con «Rimetti in ordine» prima la finestra che dice che cosa si scrive; lo spostamento parte da lì, con l'impronta della proposta.
+    if (ordine.value !== null && sceltaOrdine.value === 'rimetti') {
+        erroreOrdine.value = null;
+        finestraOrdine.value = true;
+        return;
+    }
+    form.rimetti_in_ordine = false;
+    form.impronta_ordine = null;
+    // La scelta detta al server: senza, se lo spostamento cambierebbe rata a versamenti dopo, il server non scrive (R1 della lente «decide»).
+    form.sulle_rate_di_oggi = ordine.value !== null && sceltaOrdine.value === 'oggi';
+    form.post(percorso('sposta'), {
+        preserveScroll: true,
+        onSuccess: () => emit('update:open', false),
+        // Il server ha visto una proposta che la finestra non ha (la sua lettura non era riuscita): la si rilegge, e le due scelte compaiono.
+        onError: (errori) => { if ((errori as Record<string, string>).acconto && ordine.value === null) void leggiOrdine(); },
+    });
+}
+
+function spostaERimetti() {
+    form.rimetti_in_ordine = true;
+    form.impronta_ordine = ordine.value?.impronta ?? null;
+    form.sulle_rate_di_oggi = false;
+    form.post(percorso('sposta'), {
+        preserveScroll: true,
+        onSuccess: () => { finestraOrdine.value = false; emit('update:open', false); },
+        onError: (errori) => { erroreOrdine.value = (errori as Record<string, string>).acconto ?? Object.values(errori)[0] ?? 'Lo spostamento non è stato fatto.'; },
+    });
 }
 
 const etichetta = 'mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300';
@@ -164,9 +265,24 @@ const errore = 'text-xs text-rose-700 dark:text-rose-400';
                             <p v-if="rifiutoDellaDestinazione" :class="ARANCIO" data-testid="rifiuto-destinazione"><AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" />{{ rifiutoDellaDestinazione }}</p>
                             <template v-else-if="destinazione && destinazione.rate.length > 0">
                                 <p class="text-sm text-slate-700 dark:text-slate-200">L'acconto paga le sue rate, dalla più vecchia, come «Nuovo incasso»:</p>
+                                <!-- Coda 1092 (decisione 1381): versamenti dopo questa data che, con lo spostamento sulle rate di quel giorno, cambierebbero rata. -->
+                                <div v-if="ordine" class="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30" data-testid="sposta-ordine-date">
+                                    <p class="text-xs font-semibold text-amber-900 dark:text-amber-100">{{ titoloDellOrdine(ordine, form.giorno) }}</p>
+                                    <p class="mt-0.5 text-xs text-amber-900 dark:text-amber-100">{{ fraseDellOrdine(ordine).replace('questo versamento', 'lo spostamento') }}</p>
+                                    <div class="mt-2 space-y-1.5" role="radiogroup" aria-label="Che cosa fare dei versamenti registrati dopo">
+                                        <label class="flex cursor-pointer items-start gap-2 text-xs text-slate-800 dark:text-slate-100" data-testid="sposta-ordine-rimetti">
+                                            <input type="radio" name="sposta_ordine" class="mt-0.5" :checked="sceltaOrdine === 'rimetti'" @change="scegliOrdine('rimetti')" />
+                                            <span><span class="font-semibold">Rimetti in ordine</span><span class="block text-[11px] text-slate-600 dark:text-slate-300">{{ spiegazioneRimetti(ordine) }}</span></span>
+                                        </label>
+                                        <label class="flex cursor-pointer items-start gap-2 text-xs text-slate-800 dark:text-slate-100" data-testid="sposta-ordine-oggi">
+                                            <input type="radio" name="sposta_ordine" class="mt-0.5" :checked="sceltaOrdine === 'oggi'" @change="scegliOrdine('oggi')" />
+                                            <span><span class="font-semibold">Sulle rate di oggi</span><span class="block text-[11px] text-slate-600 dark:text-slate-300">{{ SPIEGAZIONE_SULLE_RATE_DI_OGGI.replace('Questo versamento', 'Lo spostamento') }}</span></span>
+                                        </label>
+                                    </div>
+                                </div>
                                 <ul class="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700" data-testid="sposta-rate">
                                     <li v-for="r in righe" :key="r.rata_quote_id" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2" data-testid="sposta-rata">
-                                        <span class="text-sm text-slate-800 dark:text-slate-100">Rata {{ r.numero }} · {{ giornoItaliano(r.scadenza) }} · {{ euro(r.importo) }}</span>
+                                        <span class="text-sm text-slate-800 dark:text-slate-100">Rata {{ r.numero }} · {{ giornoItaliano(r.scadenza) }} · {{ euro(r.importo) }}<span v-if="allaData && r.pagata_dopo" class="block text-[11px] text-amber-700 dark:text-amber-300" data-testid="sposta-rata-pagata-dopo">oggi pagata da un versamento con una data dopo</span></span>
                                         <span class="flex items-center gap-2">
                                             <strong class="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{{ euro(r.paga) }}</strong>
                                             <span v-if="r.pagata" class="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" data-testid="sposta-rata-pagata">Pagata</span>
@@ -218,6 +334,8 @@ const errore = 'text-xs text-rose-700 dark:text-rose-400';
                     <Button class="h-[30px] px-3 text-xs" :disabled="!pronto || form.processing" data-testid="sposta-conferma" @click="sposta">{{ testoDelPulsante }}</Button>
                 </div>
             </div>
+            <!-- Dentro la finestra, come una finestra sopra l'altra: il componente resta con una radice sola. -->
+            <FinestraRimettiInOrdine v-model:open="finestraOrdine" :proposta="ordine" :errore="erroreOrdine" :inviando="form.processing" @conferma="spostaERimetti" />
         </DialogContent>
     </Dialog>
 </template>

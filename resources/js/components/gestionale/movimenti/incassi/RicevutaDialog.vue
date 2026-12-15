@@ -63,6 +63,8 @@ interface Opzioni {
     bozza_email?: BozzaEmail;
     copia: { del: string; cambiata: boolean } | null;
     storno: { protocollo: string; data: string } | null;
+    sostituisce?: { numero: string; data: string | null } | null;
+    sostituita_da?: { numero: string } | null;
     posizione: { id: number; nome: string } | null;
     versato_da: { id: number; nome: string } | null;
     destinatari: Destinatario[];
@@ -218,7 +220,7 @@ const stampa = () => apriIlPdf('stampa');
 // ── «Non serve comunicarla» (decisione 206.2): di un incasso annullato la cui ricevuta era uscita, con una conferma breve ──
 const chiediSegna = ref(false);
 const segnando = ref(false);
-const puoSegnare = computed(() => !!opzioni.value?.annullato && haOriginale.value && !opzioni.value.emissioni.some((e) => e.stato === 'non_da_comunicare'));
+const puoSegnare = computed(() => !!opzioni.value?.annullato && !opzioni.value.sostituita_da && haOriginale.value && !opzioni.value.emissioni.some((e) => e.stato === 'non_da_comunicare'));
 async function segnaNonServe() {
     if (!opzioni.value || segnando.value) return;
     const id = opzioni.value.id;
@@ -371,8 +373,16 @@ async function invia() {
 
                 <template v-if="opzioni && opzioni.emettibile">
                     <!-- Gli avvisi della ricevuta: l'incasso annullato, l'originale, le emissioni di prima. -->
-                    <section v-if="opzioni.annullato || !haOriginale || opzioni.emissioni.length" :class="gruppo">
-                        <p v-if="opzioni.annullato" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                    <section v-if="opzioni.annullato || !haOriginale || opzioni.emissioni.length || opzioni.sostituisce" :class="gruppo">
+                        <!-- Coda 1092: la ricevuta di un versamento registrato di nuovo nell'ordine delle date, e quella che sostituisce. -->
+                        <p v-if="opzioni.sostituisce" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                            Sostituisce la ricevuta {{ opzioni.sostituisce.numero }}<template v-if="opzioni.sostituisce.data"> del {{ giorno(opzioni.sostituisce.data) }}</template>: è cambiata solo la rata pagata.
+                        </p>
+                        <p v-if="opzioni.annullato && opzioni.sostituita_da" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                            Versamento registrato di nuovo nell'ordine delle date<template v-if="opzioni.storno"> il {{ giorno(opzioni.storno.data) }}</template>, con la ricevuta {{ opzioni.sostituita_da.numero }}:
+                            è cambiata solo la rata pagata, non c'è niente da comunicare. La ricevuta si stampa con «RICEVUTA SOSTITUITA».
+                        </p>
+                        <p v-else-if="opzioni.annullato" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
                             Incasso annullato<template v-if="opzioni.storno"> il {{ giorno(opzioni.storno.data) }} (storno n. {{ opzioni.storno.protocollo }})</template>.
                             La ricevuta si stampa con «INCASSO ANNULLATO».
                             <template v-if="opzioni.inviabile">Era partita per email: puoi mandarla di nuovo agli stessi indirizzi.</template>

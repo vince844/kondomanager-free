@@ -23,6 +23,9 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import type { Building } from '@/types/buildings';
 import type { Esercizio } from "@/types/gestionale/esercizi";
 import type { Flash } from '@/types/flash';
+import axios from 'axios';
+import FinestraRimettiInOrdine from '@/components/gestionale/incassi/FinestraRimettiInOrdine.vue';
+import { quantePersone, rigaDelControllo, type PropostaOrdine } from '@/lib/gestionale/incassi/ordineDelleDate';
 
 /** Il rilevamento di `RiallineaCreditiService` (decisioni 75.1 e 76.1, 1.11.0-beta.49). Importi in centesimi. */
 interface RiallineamentoCrediti {
@@ -48,6 +51,8 @@ const props = defineProps<{
   riallineamento_crediti?: RiallineamentoCrediti | null;
   /** Se il riquadro si può chiudere (l'impronta delle voci, solo in sola lettura) e se chi guarda l'ha chiuso. */
   riquadro_crediti?: { impronta: string | null; chiuso: boolean } | null;
+  /** Coda 1092: le persone con versamenti fuori dall'ordine delle date, con l'impronta dei casi e se chi guarda ha chiuso il riquadro. */
+  fuori_ordine?: { casi: PropostaOrdine[]; impronta: string; chiuso: boolean } | null;
 }>();
 
 const { generatePath, generateRoute } = usePermission();
@@ -161,6 +166,57 @@ const confermaRiallineamento = () => {
       },
     }
   );
+};
+
+// ── Versamenti fuori dall'ordine delle date (Coda 1092, decisione 1377 (4), bozza del 13/12/2026, sezione 4) ─────────────────────────────
+// Il riquadro legge e non scrive; si rimette in ordine una persona alla volta, con la finestra, che rilegge la proposta quando si apre (con la cifra degli
+// interessi) e la manda con la sua impronta. Chiuso, torna quando i casi cambiano; per questa visita «Mostra» lo riapre.
+const fuoriOrdine = computed(() => props.fuori_ordine ?? null);
+const ordineMostratoDiNuovo = ref(false);
+const ordineChiuso = computed(() => fuoriOrdine.value?.chiuso === true && !ordineMostratoDiNuovo.value);
+const chiudendoOrdine = ref(false);
+const chiudiOrdine = () => {
+  router.post(route(generateRoute('gestionale.movimenti-rate.rimetti-in-ordine.chiudi'), { condominio: props.condominio.id }), { impronta: fuoriOrdine.value?.impronta }, {
+    preserveScroll: true,
+    onStart: () => { chiudendoOrdine.value = true; },
+    onSuccess: () => { ordineMostratoDiNuovo.value = false; },
+    onFinish: () => { chiudendoOrdine.value = false; },
+  });
+};
+const finestraOrdine = ref(false);
+const propostaOrdine = ref<PropostaOrdine | null>(null);
+const ordineInLettura = ref(false);
+const erroreOrdine = ref<string | null>(null);
+const inviandoOrdine = ref(false);
+let letturaOrdine = 0;
+const apriOrdine = async (personaId: number) => {
+  const mia = ++letturaOrdine;
+  finestraOrdine.value = true;
+  propostaOrdine.value = null;
+  erroreOrdine.value = null;
+  ordineInLettura.value = true;
+  try {
+    const r = await axios.get(route(generateRoute('gestionale.movimenti-rate.rimetti-in-ordine.anteprima'), { condominio: props.condominio.id, anagrafica_id: personaId }), { timeout: 30000 });
+    if (mia === letturaOrdine) propostaOrdine.value = r.data as PropostaOrdine;
+  } catch {
+    if (mia === letturaOrdine) erroreOrdine.value = 'Non riesco a leggere che cosa si rimette in ordine: chiudi la finestra e riprova.';
+  } finally {
+    if (mia === letturaOrdine) ordineInLettura.value = false;
+  }
+};
+const confermaOrdine = () => {
+  const p = propostaOrdine.value;
+  if (!p || inviandoOrdine.value) return;
+  router.post(route(generateRoute('gestionale.movimenti-rate.rimetti-in-ordine'), { condominio: props.condominio.id }), { anagrafica_id: p.persona.id, impronta: p.impronta }, {
+    preserveScroll: true,
+    onStart: () => { inviandoOrdine.value = true; erroreOrdine.value = null; },
+    onSuccess: () => {
+      // Il rifiuto (la proposta cambiata nel frattempo) arriva come messaggio della pagina: la finestra si chiude e il messaggio resta sopra l'elenco.
+      finestraOrdine.value = false;
+    },
+    onError: (errori: Record<string, string>) => { erroreOrdine.value = Object.values(errori)[0] ?? 'Niente è stato rimesso in ordine.'; },
+    onFinish: () => { inviandoOrdine.value = false; },
+  });
 };
 
 const headerBreadcrumbs = computed(() => [
@@ -401,6 +457,43 @@ const pageGuides = [
               </CollapsibleContent>
             </Collapsible>
 
+            <!-- Coda 1092: «Versamenti fuori dall'ordine delle date», come «Crediti da riallineare» (bozza del 13/12/2026, sezione 4). -->
+            <div v-if="fuoriOrdine && ordineChiuso" data-testid="riquadro-ordine-date-chiuso"
+              class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+              <p class="flex min-w-0 items-start gap-1.5">
+                <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>Versamenti fuori dall'ordine delle date: {{ quantePersone(fuoriOrdine.casi.length) }}. Chiuso da te.</span>
+              </p>
+              <button type="button" class="font-semibold underline underline-offset-2" @click="ordineMostratoDiNuovo = true">Mostra</button>
+            </div>
+            <div v-else-if="fuoriOrdine" data-testid="riquadro-ordine-date" class="mb-6 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/30">
+              <div class="flex items-start gap-2 p-4">
+                <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div class="min-w-0">
+                  <h3 class="flex flex-wrap items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-100">
+                    Versamenti fuori dall'ordine delle date
+                    <span class="rounded-md border border-amber-300 bg-white px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-700 dark:bg-transparent dark:text-amber-100">{{ quantePersone(fuoriOrdine.casi.length) }}</span>
+                  </h3>
+                  <p class="mt-0.5 text-sm leading-snug text-amber-800 dark:text-amber-200">Versamenti registrati dopo altri con una data più tarda: stanno su rate più nuove di quelle che pagavano il giorno del versamento. Gli interessi di mora li contano così.</p>
+                </div>
+              </div>
+              <div v-for="caso in fuoriOrdine.casi" :key="caso.persona.id" class="flex flex-col gap-2 border-t border-amber-200 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/60" data-testid="ordine-date-persona">
+                <p class="min-w-0 text-xs">
+                  <span class="block font-semibold text-amber-900 dark:text-amber-100">{{ caso.persona.nome }}</span>
+                  <span class="block text-amber-800 dark:text-amber-200">{{ rigaDelControllo(caso, euro) }}</span>
+                </p>
+                <Button type="button" variant="outline" size="sm" class="h-[30px] shrink-0 border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-900/40"
+                  :data-testid="`rimetti-in-ordine-${caso.persona.id}`" @click="apriOrdine(caso.persona.id)">Rimetti in ordine</Button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 border-t border-amber-200 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:text-amber-200">
+                <Button type="button" variant="outline" size="sm" :disabled="chiudendoOrdine" data-testid="chiudi-ordine-date" @click="chiudiOrdine"
+                  class="h-[30px] border-amber-300 bg-white text-xs text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-900/40">
+                  <X class="mr-1 h-3.5 w-3.5" />Chiudi
+                </Button>
+                <span>Torna se i casi cambiano.</span>
+              </div>
+            </div>
+
             <div>
               <DataTable
                 :columns="createColumns(props.condominio.id)"
@@ -444,5 +537,7 @@ const pageGuides = [
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <FinestraRimettiInOrdine v-model:open="finestraOrdine" :proposta="propostaOrdine" :in-lettura="ordineInLettura" :errore="erroreOrdine" :inviando="inviandoOrdine" @conferma="confermaOrdine" />
   </GestionaleLayout>
 </template>

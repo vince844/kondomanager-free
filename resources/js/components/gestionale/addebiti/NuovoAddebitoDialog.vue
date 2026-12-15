@@ -47,6 +47,7 @@ import {
     AIUTO, ARANCIO, CONTENUTO, CORPO, GRUPPO, menuFuoriDallaFinestra, menuLargoQuantoLeVoci, PIEDE, PULSANTI, restaSeNelMenu, RIEPILOGO, TESTA, TITOLO_GRUPPO,
 } from '@/components/assemblee/verbale/finestra';
 import { frasePerErrore } from '@/lib/gestionale/incassi/ricevute';
+import { CAUSALE_ADDEBITO_MASSIMA, causaleDellAddebitoDallaSpesa } from '@/lib/causaleRiga';
 import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
 import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 import { FRASE_CHI, centesimiInEuro, chiaveDove, daChiaveDove, dataDiSerie } from '@/lib/gestionale/addebiti/addebiti';
@@ -173,7 +174,7 @@ watch(() => modulo.value.spesa, (id) => {
     const s = (proposta.value?.spese ?? []).find((x) => x.riga_fattura_id === id);
     if (s) {
         modulo.value.importo = centesimiInEuro(s.resta_cents);
-        modulo.value.causale = `${s.descrizione || 'Spesa'}, ${s.unita ?? ''}`.replace(/, $/, '');
+        modulo.value.causale = causaleDellAddebitoDallaSpesa(s.descrizione, s.unita);
         modulo.value.unita = s.immobile_id;
         if (s.dove) {
             modulo.value.dove = chiaveDove(s.dove);
@@ -352,7 +353,7 @@ const bordoErroreMenu = '[&_[class*=dropdown-toggle]]:border-rose-500!';
                                     Quota non assegnata {{ euroTesto(v.importo_cents) }}<template v-if="v.addebitato_cents">, già addebitati {{ euroTesto(v.addebitato_cents) }}</template>: si addebitano al più {{ euroTesto(v.resta_cents) }}.
                                 </p>
                                 <label class="block pl-6"><span :class="etichetta">Causale</span>
-                                    <Input v-model="v.testo" :disabled="!v.scelta" class="h-8 text-xs" /></label>
+                                    <Input v-model="v.testo" :disabled="!v.scelta" :maxlength="CAUSALE_ADDEBITO_MASSIMA" class="h-8 text-xs" /></label>
                             </div>
                         </div>
 
@@ -448,7 +449,7 @@ const bordoErroreMenu = '[&_[class*=dropdown-toggle]]:border-rose-500!';
                                 </span>
                             </label>
                             <label class="block min-w-0"><span :class="etichetta">Causale</span>
-                                <Input v-model="modulo.causale" maxlength="255" class="h-9 text-sm" :class="errori.causale ? bordoErrore : ''" :aria-invalid="!!errori.causale" data-testid="causale" />
+                                <Input v-model="modulo.causale" :maxlength="CAUSALE_ADDEBITO_MASSIMA" class="h-9 text-sm" :class="errori.causale ? bordoErrore : ''" :aria-invalid="!!errori.causale" data-testid="causale" />
                             </label>
                         </div>
                         <ErroreDelCampo :testo="errori.importo" data-testid="errore-importo" />

@@ -80,3 +80,11 @@ describe('la guida delle ricevute', () => {
         }
     });
 });
+
+describe('la guida delle ricevute e l\'ordine delle date (1.13.0-beta.4, Coda 1092)', () => {
+    test('la ricevuta sostituita non va fra le annullate da comunicare, ed esce con «RICEVUTA SOSTITUITA»', () => {
+        expect(sorgenteGuida).toContain('Non ci va la ricevuta di un versamento rimesso nell\'ordine delle date dalla pagina degli incassi, finché la nuova vale');
+        expect(sorgenteGuida).toContain('la vecchia esce con «RICEVUTA SOSTITUITA»');
+        expect(sorgentiPagina).toContain('RICEVUTA SOSTITUITA');
+    });
+});

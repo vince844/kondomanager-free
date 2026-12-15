@@ -242,7 +242,7 @@ it('le correzioni legate libere in un esercizio che non è quello aperto: l\'avv
     sl53kChiudiIl2026($this, $s);
     expect(array_intersect($ids, sl53kNelWallet($this, $s)))->toBe([]);
 
-    $atteso = SL53K_CORREZIONE . ' Quelli nell\'esercizio «Esercizio 2026», terminato (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo), la pagina dei saldi non li mostra: mostra solo l\'esercizio in corso. L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Quelli nell\'esercizio «Esercizio 2026», terminato (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo), si vedono nella pagina dei saldi scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita)))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $vendita, ['Elsa' => 0, 'Ugo' => 0], $atteso))->toBe([]);
@@ -257,7 +257,7 @@ it('una riga legata nell\'esercizio aperto e una in quello chiuso: l\'avviso dic
     // Nel 2027 la porta accetta un'altra riga legata alla vendita per Elsa: il doppione si guarda nell'esercizio aperto.
     expect(sl53Errori(sl53Posta($this, $s, 'Elsa', -400, (int) $s['vendita']->id)))->toBe([]);
 
-    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Elsa), la pagina dei saldi non lo mostra: mostra solo l\'esercizio in corso. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
+    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Elsa), si vede nella pagina dei saldi scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     // Conto a mano: la riga di Elsa del 2027 −400 + 6016 − 600 = 5016; Ugo −6016 dalla porta.
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Elsa' => 6016, 'Ugo' => -6016], $atteso))->toBe([]);

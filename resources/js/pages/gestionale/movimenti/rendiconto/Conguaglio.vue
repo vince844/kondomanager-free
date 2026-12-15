@@ -145,7 +145,7 @@ const quando = computed(() => {
     return d.finito ? `al ${d.alla.split('-').reverse().join('/')}, calcolato il ${d.calcolato_il}` : `a oggi, ${d.calcolato_il}: cambia a ogni registrazione`;
 });
 
-/* ─── I fogli per le persone che si vedono: in un archivio, anche di una sola pagina dell'elenco, o per email ─── */
+/* ─── I fogli per le persone che si vedono: in un archivio, anche di una sola pagina dell'elenco, o per email. Con una persona il server dà il suo PDF (Coda 1094) ─── */
 const quante = computed(() => props.fogli.tutto);
 const troppe = computed(() => quante.value > props.fogli.tetto);
 const hrefFogli = (pagina: number | null) => `${route(generateRoute('gestionale.esercizi.rendiconto.conguaglio.fogli'), base)}${inCoda({ ...props.filtri.query, ...(pagina !== null ? { pagina: String(pagina) } : {}) })}`;
@@ -238,7 +238,7 @@ const pageGuides = computed(() => [
                                         </DropdownMenuItem>
                                         <DropdownMenuItem v-if="k.pagine.ultima > 1 && props.fogli.pagina > 0" as-child>
                                             <a :href="hrefFogli(k.pagine.corrente)" class="items-start" data-test="scarica-pagina"><FileDown class="mt-0.5" />
-                                                <span>Scarica {{ iFogli(props.fogli.pagina) }} di questa pagina<span class="block text-xs text-slate-500 dark:text-slate-400">{{ troppe ? `in un archivio ne stanno al massimo ${props.fogli.tetto}` : 'un PDF a testa, in un archivio' }}</span></span></a>
+                                                <span>Scarica {{ iFogli(props.fogli.pagina) }} di questa pagina<span class="block text-xs text-slate-500 dark:text-slate-400">{{ props.fogli.pagina === 1 ? 'in PDF' : troppe ? `in un archivio ne stanno al massimo ${props.fogli.tetto}` : 'un PDF a testa, in un archivio' }}</span></span></a>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem class="items-start" data-test="invia-per-email" @select="invio?.apri()">
                                             <Mail class="mt-0.5" />

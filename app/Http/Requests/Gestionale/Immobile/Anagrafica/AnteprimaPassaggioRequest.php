@@ -198,6 +198,10 @@ class AnteprimaPassaggioRequest extends FormRequest
             'voci_da_tenere.*' => ['integer'],
             // Rilievo S1: l'impronta dell'elenco delle voci che il pannello ha mostrato (`VociDaSpostare::impronta()`).
             'ordinaria_impronta' => ['nullable', 'string', 'max:64'],
+            // Il giorno da cui il pannello ha detto che il passaggio vale nei conti (`riferimento.entrante_dal`): se fra l'anteprima e il clic è cambiato lo
+            // stato di un esercizio, il giorno ricalcolato è un altro e la registrazione si ferma (lente «decide l'amministratore» della chiusura della
+            // 1.13.0-beta.4, R2). Senza (chiamate senza pannello) vale il giorno di adesso.
+            'decorrenza_vista' => ['nullable', 'date_format:Y-m-d'],
             // La spesa che l'amministratore ha dato nel piano a chi esce («chi indico io»): come va dopo l'atto, con i due importi se a mano e la nota del
             // perché. Nella vendita, nella donazione e nell'usufrutto; nella successione e nella locazione la scelta non c'è.
             'spese_assegnate' => ['nullable', 'array', Rule::prohibitedIf(fn () => in_array($tipo, ['successione', 'inizio_locazione', 'fine_locazione'], true))],
@@ -230,10 +234,11 @@ class AnteprimaPassaggioRequest extends FormRequest
         if ($this->has('decorrenza') && ! is_scalar($this->input('decorrenza'))) {
             $norm['decorrenza'] = null;
         }
-        // Decisioni 1113 e 1130: un atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno dell'esercizio in corso. Il giorno si
+        // Decisioni 1113 e 1130: un atto datato in un esercizio approvato o bloccato vale nei conti dal primo giorno del primo esercizio dopo che non lo è,
+        // in corso o terminato (decisione 1407: un anno terminato non è chiuso). Il giorno si
         // sposta qui, prima di ogni controllo, così l'anteprima, i controlli delle righe e la registrazione leggono lo stesso giorno; la data dell'atto
         // resta in `data_atto`. Una `data_atto` mandata dal browser non entra: la scrive solo questo passo. Dalla 1.13.0-beta.2 (decisioni 1143 e 1146) vale
-        // anche per la successione: gli eredi entrano nei conti dal primo giorno dell'in corso, e il giorno del decesso resta in `data_atto`, dove lo
+        // anche per la successione: gli eredi entrano nei conti dal primo giorno del primo esercizio non chiuso dopo (1407), e il giorno del decesso resta in `data_atto`, dove lo
         // leggono gli interessi del defunto, il debito ereditato e l'ordine delle successioni a catena.
         $norm['data_atto'] = null;
         $immobile = $this->route('immobile');
@@ -1110,7 +1115,7 @@ class AnteprimaPassaggioRequest extends FormRequest
     private function controllaIDecessi(Validator $v, Immobile $immobile, TitolaritaImmobile $uscente, \Illuminate\Support\Collection $eredi, CarbonImmutable $giorno, string $nome): void
     {
         // Il giorno del decesso di ogni successione è la data dell'atto (`dataDellAtto`): in quella registrata dopo l'approvazione dell'anno della morte la
-        // decorrenza è il primo giorno dell'in corso (decisione 1143), e l'ordine dei decessi la leggerebbe sbagliata.
+        // decorrenza è il primo giorno del primo esercizio non chiuso dopo (1407) (decisione 1143), e l'ordine dei decessi la leggerebbe sbagliata.
         $successioni = Subentro::with(['uscente', 'immobile'])->where('condominio_id', $immobile->condominio_id)->where('tipo_passaggio', 'successione')
             ->whereNull('subentro_padre_id')->orderBy('id')->get()->sortBy(fn (Subentro $s) => $s->dataDellAtto()?->toDateString())->values();
         if ($successioni->isEmpty()) {
@@ -1151,7 +1156,7 @@ class AnteprimaPassaggioRequest extends FormRequest
         /** @var Immobile $immobile */
         $immobile = $this->route('immobile');
         $uscente = $this->rigaUscente();
-        // Il giorno del decesso: nella successione tardiva è la data dell'atto, la decorrenza è il primo giorno dell'in corso (decisione 1143).
+        // Il giorno del decesso: nella successione tardiva è la data dell'atto, la decorrenza è il primo giorno del primo esercizio non chiuso dopo (1407) (decisione 1143).
         $decorrenza = $this->filled('data_atto') ? $this->input('data_atto') : $this->input('decorrenza');
         $eredi = array_values(array_filter(array_map(fn ($e) => is_array($e) && is_numeric($e['anagrafica_id'] ?? null) ? (int) $e['anagrafica_id'] : null, (array) $this->input('eredi', []))));
         if ($this->testo('tipo') !== 'successione' || $immobile === null || $uscente === null || $eredi === [] || ! is_string($decorrenza) || strtotime($decorrenza) === false) {
@@ -1160,7 +1165,7 @@ class AnteprimaPassaggioRequest extends FormRequest
         $il = CarbonImmutable::parse($decorrenza)->toDateString();
         $defunto = (string) ($uscente->anagrafica?->nome ?? 'il defunto');
         $avvisi = [];
-        // Anche l'estinzione si legge alla data dell'atto: in un anno che non cambia più la sua decorrenza è il primo giorno dell'in corso.
+        // Anche l'estinzione si legge alla data dell'atto: in un anno che non cambia più la sua decorrenza è il primo giorno del primo esercizio non chiuso dopo (1407).
         $estinzioni = Subentro::with(['uscente', 'immobile'])->where('condominio_id', $immobile->condominio_id)->where('tipo_passaggio', 'usufrutto')
             ->whereNull('subentro_padre_id')->whereIn('anagrafica_uscente_id', $eredi)->orderBy('id')->get()
             ->filter(fn (Subentro $s) => $s->estinzioneUsufrutto() && (int) $s->anagrafica_uscente_id !== (int) $uscente->anagrafica_id
@@ -1388,6 +1393,7 @@ class AnteprimaPassaggioRequest extends FormRequest
             'ordinaria_dopo_atto' => $d['ordinaria_dopo_atto'] ?? null,
             'voci_da_tenere' => array_map('intval', $d['voci_da_tenere'] ?? []),
             'ordinaria_impronta' => $d['ordinaria_impronta'] ?? null,
+            'decorrenza_vista' => $d['decorrenza_vista'] ?? null,
             // Le scelte sulle spese date nel piano a chi esce, per riga di fattura; gli importi a mano in centesimi, convertiti qui una volta sola.
             'spese_assegnate' => self::speseAssegnate((array) ($d['spese_assegnate'] ?? [])),
             // Decisione 65: gli eredi con la quota che ereditano, il legato, l'arretrato, l'erede di riferimento.
@@ -1396,9 +1402,11 @@ class AnteprimaPassaggioRequest extends FormRequest
             'arretrato' => $d['arretrato'] ?? null,
             'erede_di_riferimento' => ! empty($d['erede_di_riferimento']) ? Anagrafica::find((int) $d['erede_di_riferimento']) : null,
             'spese_dopo_il_decesso' => $d['tipo'] === 'successione' ? ($d['spese_dopo_il_decesso'] ?? null) : null,
-            'giorni_dell_anno_chiuso' => $d['tipo'] === 'vendita' ? ($d['giorni_dell_anno_chiuso'] ?? null) : null,
-            'giorni_alla_data' => $d['tipo'] === 'vendita' ? array_values(array_unique(array_map('intval', (array) ($d['giorni_alla_data'] ?? [])))) : [],
-            'giorni_dell_anno_chiuso_nota' => $d['tipo'] === 'vendita' && isset($d['giorni_dell_anno_chiuso_nota']) && trim((string) $d['giorni_dell_anno_chiuso_nota']) !== ''
+            // Coda 1099: il riquadro dei giorni dell'anno chiuso c'è solo con un venditore; con più persone che escono insieme la scelta rimasta nel modulo
+            // non vale, e il passaggio si registra come «Restano a chi vende».
+            'giorni_dell_anno_chiuso' => $d['tipo'] === 'vendita' && ! $this->insieme() ? ($d['giorni_dell_anno_chiuso'] ?? null) : null,
+            'giorni_alla_data' => $d['tipo'] === 'vendita' && ! $this->insieme() ? array_values(array_unique(array_map('intval', (array) ($d['giorni_alla_data'] ?? [])))) : [],
+            'giorni_dell_anno_chiuso_nota' => $d['tipo'] === 'vendita' && ! $this->insieme() && isset($d['giorni_dell_anno_chiuso_nota']) && trim((string) $d['giorni_dell_anno_chiuso_nota']) !== ''
                 ? trim((string) $d['giorni_dell_anno_chiuso_nota']) : null,
             'accessori_segnalati_agli_eredi' => $d['tipo'] === 'successione' ? array_values(array_unique(array_map('intval', $d['accessori_segnalati_agli_eredi'] ?? []))) : [],
             'accordo_del_defunto' => $d['tipo'] === 'successione' ? ($d['accordo_del_defunto'] ?? \App\Models\Gestionale\AccordoRientro::SUCCESSIONE_IN_REGOLA) : null,

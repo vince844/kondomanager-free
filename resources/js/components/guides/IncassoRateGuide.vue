@@ -296,10 +296,65 @@ defineEmits(['update:open']);
                             <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-500">
                                 <li>Nel modulo il pulsante «Conferma incasso» si accende quando hai scelto.</li>
                                 <li>Dividere i soldi in proporzione fra rate con la stessa scadenza non è un salto nell'ordine: la domanda non compare.</li>
-                                <li>Il programma però non rifiuta l'incasso: se la scelta non arriva (la verifica dell'ordine non è riuscita, o la
-                                richiesta non viene da questo modulo) lo segna «fuori ordine, non dichiarata» nella pagina dell'incasso.</li>
+                                <li>Per l'ordine delle scadenze il programma non rifiuta l'incasso: se la scelta non arriva (la verifica dell'ordine non è riuscita, o la
+                                richiesta non viene da questo modulo) lo segna «fuori ordine, non dichiarata» nella pagina dell'incasso. Per l'ordine delle date, nella
+                                sezione qui sotto, sì.</li>
                                 <li>Una dichiarazione sbagliata si corregge stornando l'incasso (menu della riga, «Storna», «Registrazione
                                 sbagliata») e registrandolo di nuovo.</li>
+                            </ul>
+                        </section>
+
+                        <!-- 1.13.0-beta.4, Coda 1092 (decisioni 1377, 1380): i versamenti nell'ordine delle loro date. -->
+                        <section data-testid="guida-ordine-delle-date">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Un versamento con una data prima di altri già registrati</h3>
+                            <p>
+                                I versamenti di una persona vanno sulle rate nell'ordine delle loro date. Se registri un versamento con una data prima di
+                                altri della stessa persona già registrati, il modulo mostra le rate come erano quel giorno: sotto una rata può comparire
+                                «oggi pagata dal versamento del …».
+                            </p>
+                            <p class="mt-2">
+                                Se questo versamento pagherebbe ciò che oggi risulta pagato da un versamento registrato dopo, un riquadro chiede che cosa
+                                fare. Niente è già scelto:
+                            </p>
+                            <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                                <div class="grid gap-1 border-b border-slate-100 p-3 sm:grid-cols-5 sm:gap-3 dark:border-slate-800">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100"><strong>«Rimetti in ordine»</strong></p>
+                                    <div class="sm:col-span-3">
+                                        <p>Annulla i versamenti dopo e li registra di nuovo nell'ordine delle date: stesse date, stesse cifre, ricevute
+                                            nuove. Il pulsante diventa «Conferma e rimetti in ordine».</p>
+                                        <p class="mt-1">Prima, una finestra dice:</p>
+                                        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                                            <li>che cosa si registra;</li>
+                                            <li>che cosa si annulla e si registra di nuovo;</li>
+                                            <li>che cosa resta dove è;</li>
+                                            <li>per le rate pagate con un ritardo diverso, i giorni di ritardo prima e dopo.</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <div class="grid gap-1 p-3 sm:grid-cols-5 sm:gap-3">
+                                    <p class="font-medium text-slate-900 sm:col-span-2 dark:text-slate-100"><strong>«Indicata da chi ha versato»</strong> o <strong>«Scelta da te»</strong></p>
+                                    <p class="sm:col-span-3">Questo versamento va sulle rate aperte oggi, e niente si sposta.</p>
+                                </div>
+                            </div>
+                            <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-slate-500">
+                                <li>Senza una scelta «Conferma incasso» resta spento. Anche il programma rifiuta il versamento se, con quella data, pagherebbe su
+                                una rata più di quanto oggi le resta: «Indicata da chi ha versato» e «Scelta da te» riportano il modulo alle rate di oggi, dove
+                                non succede.</li>
+                                <li>Il totale di ogni versamento, la data e la cassa non cambiano: cambia quale rata è pagata. Se cambia anche la parte in più di
+                                un versamento, che va a credito, o la sua gestione, la finestra lo scrive.</li>
+                                <li>Restano dove sono, e la finestra dice perché:
+                                    <ul class="mt-1 list-[circle] space-y-0.5 pl-5">
+                                        <li>gli incassi con «Indicata da chi ha versato» o «Scelta da te», quelli dell'accordo di rientro, sul debito
+                                        ereditato o fatti con il credito;</li>
+                                        <li>quelli che usano anche un credito, di più persone, degli eredi o di una successione;</li>
+                                        <li>quelli con una parte in più che è un credito di chi ha versato o è già scalata da una rata;</li>
+                                        <li>quelli su una rata portata nel nuovo anno da una chiusura o con un piano rate da ricalcolare dopo un passaggio;</li>
+                                        <li>quelli di un anno approvato o bloccato.</li>
+                                    </ul>
+                                </li>
+                                <li>Gli interessi di mora già addebitati non cambiano da soli: se la cifra cambierebbe, la finestra dice quella con l'ordine
+                                giusto, e per cambiarla annulli l'addebito e rifai la proposta in «Interessi di mora».</li>
+                                <li>Due versamenti con la stessa data seguono l'ordine in cui sono stati registrati.</li>
                             </ul>
                         </section>
 
@@ -593,6 +648,11 @@ defineEmits(['update:open']);
                                 Il riquadro <strong>«Crediti da riallineare»</strong>, quando non ha niente da scrivere né rate da emettere, si chiude con
                                 <strong>«Chiudi»</strong>: solo per te, e torna da solo quando le voci cambiano. Chiuso, resta la riga con <strong>«Mostra»</strong>.
                             </p>
+                            <p class="mt-2" data-testid="guida-riquadro-ordine-date">
+                                Il riquadro <strong>«Versamenti fuori dall'ordine delle date»</strong> elenca le persone con versamenti registrati dopo altri con
+                                una data più tarda, quando rimetterli in ordine sposta qualcosa. <strong>«Rimetti in ordine»</strong> apre la finestra, una persona
+                                alla volta. Anche questo si chiude con <strong>«Chiudi»</strong>, e torna se i casi cambiano.
+                            </p>
                         </section>
 
                         <section>
@@ -619,6 +679,9 @@ defineEmits(['update:open']);
                             </div>
                             <p class="mt-2">Se l'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è, la registrazione sbagliata va nell'esercizio in corso, dal suo primo giorno; il versamento tornato vale da oggi.</p>
                             <p class="mt-2">Poi scrive lo specchio dell'incasso e della sua compensazione, sugli stessi conti, e le rate tornano da pagare.</p>
+                            <p class="mt-2" data-testid="guida-storno-rimetti-in-ordine">Se è il versamento di una persona sola e, tolto, i suoi versamenti dopo
+                                cambierebbero rata, la finestra ha la casella <strong>«Rimetti in ordine anche i versamenti dopo»</strong>, già spuntata: i versamenti
+                                dopo si registrano di nuovo nell'ordine delle date, con ricevute nuove.</p>
                             <!-- 1.13.0-beta.2: lo stornato con il predicato dello storno, nell'elenco e nel giornale. -->
                             <p class="mt-2" data-testid="guida-stornato-nell-elenco"><!-- prova: app/Services/Gestionale/IncassoRateService.php:65 «stornataSql» -->Nell'elenco l'incasso stornato dice «Stornato» e non offre più «Storna», anche quando è di un esercizio approvato o bloccato e lì resta com'era; il filtro «Stornata», la card degli stornati e il giornale lo contano, e «Fuori ordine, non dichiarata» non lo mostra.</p>
                             <p class="mt-2">Se il credito usato era riportato da una rata ancora in bozza e nel frattempo quella rata è stata emessa, una

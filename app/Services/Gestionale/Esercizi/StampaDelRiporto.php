@@ -411,6 +411,14 @@ final class StampaDelRiporto
             // Un acconto che resta nella gestione che finisce e che la persona ha scelto di portare nel conguaglio: un credito, che il saldo conta con il segno meno.
             $righe[] = ['testo' => '− Acconto versato, passato nel saldo a credito', 'importo' => abs((int) $r['acconto']), 'tipo' => 'riga'];
         }
+        // Coda 1057: le unità della stessa persona compensate. Il conguaglio approvato resta quello votato; la compensazione è una riga sua, con il segno nel testo.
+        foreach ((array) ($r['compensato_con'] ?? []) as $x) {
+            $chi = $x['fra'] ? ' (' . $x['unita'] . ')' : '';
+            $righe[] = ['testo' => (int) $x['importo'] > 0
+                ? '+ Passato ' . ($x['fra'] ? CompensazioneDelleUnita::con('a', (string) $x['gestione'], true) : CompensazioneDelleUnita::con('a', (string) $x['unita'])) . $chi
+                : '− Credito ' . ($x['fra'] ? CompensazioneDelleUnita::con('di', (string) $x['gestione'], true) : CompensazioneDelleUnita::con('di', (string) $x['unita'])) . $chi,
+                'importo' => abs((int) $x['importo']), 'tipo' => 'riga'];
+        }
         $righe[] = ['testo' => '= Passa ' . $nelNuovo, 'importo' => (int) $r['totale'], 'tipo' => 'tot', 'verbo' => true];
 
         return ['titolo' => trim((string) $r['unita'] . ' · ' . (string) $r['gestione'], ' ·'), 'righe' => $righe, 'passa' => (int) $r['totale']];

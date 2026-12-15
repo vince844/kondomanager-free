@@ -59,7 +59,7 @@ const DDT_DOPO = ['anna' => 48329, 'bruno' => 32219];
 const DDT_RIPORTO = 5000;
 
 /** La frase che chiude la voce quando il saldo di chi ha la parte sta nel 2026, che il Wallet non mostra. */
-const DDT_FUORI = ' Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra un solo esercizio aperto: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.';
+const DDT_FUORI = ' Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.';
 
 /**
  * Unità A da 1000 millesimi, Ugo e Ada proprietari al 50 % dal 2019, «Spese generali» € 1.200,00; il 2026 e il 2027 con la gestione ordinaria agganciata a
@@ -194,7 +194,7 @@ function ddtAtteso(string $d, string $codice, string $chi, string $u): string
         'C' => $chiede,
         'C+' => $chiede . sprintf(' Il saldo non legato di %s (%s a debito) è già la sua parte per %s: per quella di %s serve il saldo legato.', $Chi, ddtEuro($chi), $O, $D),
         'D' => "La parte di {$Chi} entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Le parti di {$ok} entrano una volta sola.",
-        'D1' => "La parte di {$Chi} entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Il Wallet mostra un solo esercizio aperto: per {$Chi} ce n'è solo una, ed è quella da togliere. Le parti di {$ok} entrano una volta sola.",
+        'D1' => "La parte di {$Chi} entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Dal Wallet si tolgono i saldi dell'esercizio in corso e quelli di un terminato che nessun piano ha preso: per {$Chi} ce n'è solo una, ed è quella da togliere. Le parti di {$ok} entrano una volta sola.",
         'I' => $v5 . $fuori,
         // Coda 463: le due parti di `$chi` insieme, 2 × € 118,36 = € 236,72 per Anna e 2 × € 78,90 = € 157,80 per Bruno. Con una riga sola la frase è al singolare, con
         // le due righe dello stato «due_righe» al plurale.

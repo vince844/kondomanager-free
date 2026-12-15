@@ -44,12 +44,20 @@ class SpostaAccontoRequest extends FormRequest
             // «Oggi» nel fuso dell'utente (DateHelper), non del server in UTC.
             'data'        => ['required', 'date', 'before_or_equal:' . DateHelper::oggiUtente()],
             'nota'        => ['nullable', 'string', 'max:500'],
+            // Coda 1092 (decisione 1381): con una data prima di versamenti già registrati, lo spostamento paga le rate di quel giorno e quelli dopo si
+            // rimettono in ordine, solo se la proposta è quella che la finestra ha mostrato (l'impronta).
+            'rimetti_in_ordine' => ['nullable', 'boolean'],
+            'impronta_ordine'   => ['nullable', 'required_if_accepted:rimetti_in_ordine', 'string', 'regex:/^[0-9a-f]{64}$/'],
+            // La scelta «Sulle rate di oggi» della finestra, detta: senza nessuna delle due, se lo spostamento farebbe cambiare rata a versamenti dopo, il
+            // server non sceglie al posto dell'amministratore (lente «decide l'amministratore» della chiusura della 1.13.0-beta.4, R1).
+            'sulle_rate_di_oggi' => ['nullable', 'boolean'],
         ];
     }
 
     public function messages(): array
     {
         return [
+            'impronta_ordine.*' => 'Non riesco a rimettere in ordine: chiudi la finestra e riprova.',
             'gestione_id.exists' => 'La gestione scelta non è di questo condominio.',
             'gestione_id.required' => 'Scegli la gestione dove va l\'acconto.',
             'importo.required'     => 'Indica l\'importo da spostare.',

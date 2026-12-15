@@ -95,6 +95,13 @@ class StoreIncassoRateRequest extends FormRequest
             // «Versamento dell'accordo»: la persona ha un accordo di rientro in corso e il versamento va alle rate che l'accordo copre, prima gli
             // interessi e le spese, poi il capitale più vecchio. Senza, un versamento va alle rate correnti: le parti coperte escono dall'ordine.
             'versamento_accordo' => ['nullable', 'boolean'],
+            // Coda 1092 (decisione 1377): «Rimetti in ordine». Il versamento ha una data prima di altri della stessa persona già registrati: con il sì
+            // dell'amministratore il server annulla quelli che cambiano rata e li registra di nuovo, con la stessa data e la stessa cifra, nella stessa
+            // transazione. L'impronta è quella della proposta che la finestra ha mostrato: se nel frattempo è cambiata, il server non scrive e lo dice.
+            'rimetti_in_ordine' => ['nullable', 'boolean'],
+            // Obbligatoria per scrivere; la finestra che la calcola (la stessa richiesta, sulla rotta dell'anteprima) non ce l'ha ancora.
+            'impronta_ordine' => ['nullable', \Illuminate\Validation\Rule::requiredIf(fn () => $this->boolean('rimetti_in_ordine')
+                && ! $this->routeIs('*movimenti-rate.rimetti-in-ordine.anteprima-incasso')), 'string', 'regex:/^[0-9a-f]{64}$/'],
 
             // L'attività della posta in arrivo che l'incasso chiude (arrivo da una segnalazione). Il perimetro del
             // condominio lo applica `IncassoRateController::store()` cercandola fra le attività di questo condominio:
@@ -191,6 +198,7 @@ class StoreIncassoRateRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'impronta_ordine.*' => 'Non riesco a rimettere in ordine: chiudi la finestra e riprova.',
             // La data dopo oggi, con oggi in gg/mm/aaaa e il nome del campo della pagina («Data versamento»), non la frase generica (1.13.0-beta.2).
             'data_pagamento.before_or_equal' => 'La data del versamento non può essere dopo oggi, ' . \Carbon\Carbon::parse(DateHelper::oggiUtente())->format('d/m/Y') . '.',
             'credito_prima.required' => 'Il pagante ha un credito e il versamento è di un\'altra persona: scegli se il credito si usa adesso o resta suo.',

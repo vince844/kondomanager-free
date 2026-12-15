@@ -2,6 +2,8 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
+import type { PropostaOrdine } from '@/lib/gestionale/incassi/ordineDelleDate';
+
 /**
  * La conferma dello storno di un incasso (`resources/js/components/gestionale/movimenti/incassi/DataTableRowActions.vue`),
  * 1.11.0-beta.49, voce P8 del verbale (Coda 209, decisione 75.5).
@@ -36,6 +38,8 @@ export interface AnteprimaStorno {
     natura?: DateDelloStorno;
     /** L'acconto già scalato da una rata (1.13.0-beta.3, decisione 1311): che cosa fa lo storno agli scali, o perché si rifiuta (`blocca`). */
     scalo?: { frase: string | null; blocca: boolean };
+    /** Coda 1092: i versamenti dopo questo che, stornato lui, cambiano rata (la casella «Rimetti in ordine anche i versamenti dopo»), o null. */
+    ordine?: PropostaOrdine | null;
 }
 
 /** Una scelta della natura nella conferma: il valore e la frase che la descrive, con da quando vale. */

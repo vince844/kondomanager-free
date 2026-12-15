@@ -118,6 +118,19 @@ it('(4) il PDF dice «fermato» solo per un livello che si è fermato davvero, e
         ->and($testo)->toContain('completo');
 });
 
+it('Coda 1103 (1): il PDF dice «cifre diverse, da controllare» sui saldi con una posizione che aveva già un\'altra cifra, come la pagina dell\'esito', function (string $codice) {
+    $avviso = ['codice' => $codice, 'messaggio' => 'Mario Rossi ha già € 350,00, il file dice € 380,00.', 'severita' => 'avviso'];
+    $lotto = paroleLottoConcluso([ReportType::RipartoConsuntivo->value], [
+        paroleRigaLivello('saldi', 'Saldi di apertura', ['gia_a_posto' => true, 'creati' => 3, 'avvisi' => [$avviso]]),
+        paroleRigaLivello('unita', 'Unità', ['gia_a_posto' => true, 'uniti' => 4]),
+    ]);
+
+    $testo = paroleTestoDelRapporto($this, $lotto);
+
+    expect($testo)->toContain('Saldi di apertura 3 0 0 cifre diverse, da controllare')
+        ->and($testo)->toContain('Unità 0 4 0 era già a posto');
+})->with(['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso']);
+
 it('(4) il PDF dice l\'origine dal tipo dei file del lotto: il modello di KondoManager non è «danea»', function () {
     $modello = paroleLottoConcluso([ReportType::ModelloManuale->value], [paroleRigaLivello('unita', 'Unità', ['creati' => 1])]);
     $danea = paroleLottoConcluso([ReportType::RipartoConsuntivo->value, ReportType::AnagraficaMillesimi->value], [paroleRigaLivello('unita', 'Unità', ['creati' => 1])]);

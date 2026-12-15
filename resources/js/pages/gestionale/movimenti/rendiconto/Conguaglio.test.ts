@@ -192,6 +192,19 @@ describe('la scheda «Conguaglio»', () => {
         expect(poche.find('[data-test="scarica-pagina"]').exists()).toBe(false);
     });
 
+    test('una persona sola: «Scarica il foglio» dice «in PDF», e anche «Scarica il foglio di questa pagina» quando nella pagina ce n\'è una; il server dà il PDF (Coda 1094)', async () => {
+        const base = props();
+        const una = monta({ fogli: { tutto: 1, pagina: 1, tetto: 200 }, conguaglio: { ...base.conguaglio, pagine: { corrente: 1, ultima: 1, per_pagina: 200, righe: 2, dopo: 0 } } });
+        expect(testo(una.find('[data-test="scarica-fogli"]').html())).toBe('Scarica il foglio in PDF');
+        expect(una.find('[data-test="scarica-fogli"]').attributes('href')).toBe('/gestionale.esercizi.rendiconto.conguaglio.fogli/3/9');
+
+        // L'ultima pagina con una persona sola, oltre il tetto: il foglio di quella pagina è un PDF, non un archivio.
+        const ultima = monta({ fogli: { tutto: 201, pagina: 1, tetto: 200 }, conguaglio: { ...base.conguaglio, pagine: { corrente: 2, ultima: 2, per_pagina: 200, righe: 2, dopo: 0 } } });
+        expect(ultima.find('[data-test="scarica-fogli"]').exists()).toBe(false);
+        expect(testo(ultima.find('[data-test="scarica-pagina"]').html())).toBe('Scarica il foglio di questa pagina in PDF');
+        expect(ultima.find('[data-test="scarica-pagina"]').attributes('href')).toBe('/gestionale.esercizi.rendiconto.conguaglio.fogli/3/9?pagina=2');
+    });
+
     test('«Invia per email», nel menu dei fogli, apre la finestra dell\'invio', async () => {
         const p = monta();
         expect(document.body.textContent).not.toContain('Invia i fogli per email');

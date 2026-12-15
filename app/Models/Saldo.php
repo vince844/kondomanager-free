@@ -111,6 +111,10 @@ class Saldo extends Model
     /**
      * Perché una riga del riporto non si modifica, non si sblocca e non si cancella da qui; null se la riga non è del riporto. La frase sta in
      * un posto solo, con l'anno dell'esercizio d'origine («2026», o «2025/2026» per un esercizio a cavallo).
+     *
+     * Con l'esercizio d'origine bloccato, o con quello della riga bloccato (l'anno dopo, che si annulla prima), «Annulla l'approvazione» e «Rifai le
+     * scelte» si rifiutano (`ChiusuraDellEsercizio::siAnnulla`): la frase dice allora la strada che resta, un saldo scritto a mano nell'esercizio in
+     * corso, dove vanno i saldi nuovi (Coda 1096).
      */
     public function fraseDelRiporto(): ?string
     {
@@ -119,9 +123,20 @@ class Saldo extends Model
         }
         $origine = $this->esercizioOrigine ?? $this->chiusura?->esercizio;
         $anni = $origine !== null ? \App\Services\Gestionale\Esercizi\AggancioDellaGestione::anni($origine) : null;
+        $di = $anni !== null ? ' del ' . $anni : ' dell\'esercizio';
+        // Lo stato si legge anche quando l'esercizio è stato caricato con alcune colonne soltanto.
+        $stato = $origine === null ? null : ($origine->getAttributes()['stato'] ?? Esercizio::whereKey($origine->getKey())->value('stato'));
+        $correzione = ': non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso.';
+        if ($stato === Esercizio::BLOCCATO) {
+            return 'Questa riga viene dalla chiusura' . $di . ', che è bloccato' . $correzione;
+        }
+        // Anche con l'esercizio della riga bloccato: «Annulla l'approvazione» chiede di annullare prima quella dell'anno dopo, che non si annulla più.
+        $dellaRiga = $this->relationLoaded('esercizio') ? $this->esercizio : ($this->esercizio_id === null ? null : Esercizio::find($this->esercizio_id, ['id', 'nome', 'stato', 'data_inizio', 'data_fine']));
+        if ($dellaRiga !== null && $dellaRiga->stato === Esercizio::BLOCCATO) {
+            return 'Questa riga viene dalla chiusura' . $di . ' ed è ' . \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($dellaRiga, 'nel') . ', che è bloccato' . $correzione;
+        }
 
-        return 'Questa riga viene dalla chiusura' . ($anni !== null ? ' del ' . $anni : ' dell\'esercizio')
-            . ': si toglie con «Annulla l\'approvazione» o «Rifai le scelte».';
+        return 'Questa riga viene dalla chiusura' . $di . ': si toglie con «Annulla l\'approvazione» o «Rifai le scelte».';
     }
 
     /**
@@ -168,7 +183,7 @@ class Saldo extends Model
         // Rilievo GC12 del giro sulle correzioni: le righe degli eredi possono essere un credito; la correzione che resta è la differenza;
         // e una fonte che è la riga di un conguaglio si toglie annullando quel conguaglio.
         return sprintf('Questo saldo è fra le cifre da cui è calcolato l\'arretrato di %s, passato agli eredi con la successione del %s: cambiarlo qui lascerebbe sbagliate le righe degli eredi. Per correggerlo annulla la successione dallo storico dell\'unità («Passaggi registrati»), correggi il saldo (se è una riga di conguaglio, annulla quel conguaglio) e registra di nuovo la successione; se la successione non si può più annullare, scrivi agli eredi un saldo manuale per la differenza, ogni erede per la sua quota.',
-            // Il giorno della successione è quello del decesso (`dataDellAtto`: nella successione tardiva la decorrenza è il primo giorno dell'in corso, 1143).
+            // Il giorno della successione è quello del decesso (`dataDellAtto`: nella successione tardiva la decorrenza è il primo giorno del primo esercizio non chiuso dopo (1407), 1143).
             $defunto, \Carbon\CarbonImmutable::parse($successione->dataDellAtto())->locale('it')->translatedFormat('j F Y'));
     }
 

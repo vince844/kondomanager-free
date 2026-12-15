@@ -77,7 +77,7 @@ const casi: Caso[] = [
             'Che cosa la scheda non fa', 'La stampa e i controlli'],
         frasi: [
             'Per l\'esercizio aperto la data è oggi; per uno finito, la sua data di fine.',
-            'I costi non ancora conguagliati stanno fra le attività',
+            'I costi ci restano anche dopo la chiusura dell\'esercizio: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del gruppo',
             'compare qui sotto la riga, fuori dal giornale e dai totali',
             'Non confronta con l\'estratto conto della banca movimento per movimento.',
             'si toglie in questo esercizio: non è una quota chiesta qui, quindi sta in una riga sua, e il risultato la conta.',

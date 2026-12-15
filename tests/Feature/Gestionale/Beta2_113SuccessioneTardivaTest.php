@@ -256,17 +256,34 @@ function b2stNienteScritto(Beta51Scenario $s, array $saldiDiPrima): void
         ->and(b2stSaldiPerPersona($s))->toBe($saldiDiPrima);
 }
 
-it('1146 — senza l\'esercizio in corso la successione del 10/09/2026 nel 2026 approvato si rifiuta con la frase, anche con «Passano agli eredi», e non scrive niente', function () {
+it('1146 e 1407 — senza l\'esercizio in corso, con il 2027 terminato, «Passano agli eredi» si rifiuta: non c\'è dove scrivere le spese del 2026, e non scrive niente', function () {
     $s = b2stScenario($this);
     DB::table('esercizi')->where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2027')->update(['stato' => 'terminato']);
     $prima = b2stSaldiPerPersona($s);
 
     $r = b2stRifiutata($this, $s, b2stModulo($s, SuccessioneTardiva::AGLI_EREDI));
 
-    // La frase del passaggio stesso: non «usa il passaggio», ma che cosa fare.
-    $r->assertStatus(422)->assertJsonPath('errors.decorrenza.0', 'Il 10/09/2026 è nell\'«Esercizio 2026», approvato, e non c\'è un esercizio in corso da cui il passaggio '
-        . 'possa valere nei conti. Apri il nuovo esercizio, poi registra il passaggio: varrà dal suo primo giorno, e la data dell\'atto resterà scritta.');
+    // Decisione 1407: il 2027 terminato non è chiuso, e gli eredi possono entrare dal 01/01/2027 (con «Restano a Rossi» la successione si registra,
+    // `Beta4_113AnnoTerminatoInMezzoTest`). Il conguaglio delle spese del 2026 invece si scrive nell'in corso, che non c'è: la frase dice che cosa fare.
+    $r->assertStatus(422)->assertJsonPath('errors.spese_dopo_il_decesso.0', 'Non c\'è un esercizio in corso su cui scrivere le spese del 2026 dopo il decesso: '
+        . 'la successione non è stata registrata. Apri il nuovo esercizio, o scegli «Restano a Rossi».')
+        ->assertJsonMissingPath('errors.decorrenza');
     b2stNienteScritto($s, $prima);
+});
+
+it('1407 — senza l\'esercizio in corso, con il 2027 terminato e «Restano a Rossi»: la successione si registra, e gli eredi entrano dal 01/01/2027', function () {
+    $s = b2stScenario($this);
+    DB::table('esercizi')->where('condominio_id', $s->c->id)->where('nome', 'Esercizio 2027')->update(['stato' => 'terminato']);
+
+    // Prima della decisione 1407 si rifiutava («non c'è un esercizio in corso»): il 2027 terminato non è chiuso, e la titolarità può cambiare lì.
+    // «Passano agli eredi» invece è spenta, con la frase: il conguaglio si scrive nell'in corso, che non c'è (scettico della Coda 1098).
+    $riquadro = $this->actingAs($s->admin)->postJson(route('admin.gestionale.immobili.passaggi.anteprima', [$s->c, $s->unita['4']]), b2stModulo($s, SuccessioneTardiva::RESTANO))
+        ->assertOk()->json('rate.spese_dopo_il_decesso');
+    expect($riquadro['agli_eredi_possibile'])->toBeFalse()
+        ->and($riquadro['frase_agli_eredi'])->toBe('Si scrive nei saldi dell\'esercizio in corso, che non c\'è: prima apri il nuovo esercizio.');
+    $p = b2stRegistra($this, $s, b2stModulo($s, SuccessioneTardiva::RESTANO));
+
+    expect($p->decorrenza->toDateString())->toBe('2027-01-01')->and($p->data_atto?->toDateString())->toBe('2026-09-10');
 });
 
 it('1146 — se l\'in corso non c\'è più quando si scrive, «Passano agli eredi» rifiuta la successione con la frase, senza un avviso e senza scrivere niente', function () {

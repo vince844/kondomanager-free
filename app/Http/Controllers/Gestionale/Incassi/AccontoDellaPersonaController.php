@@ -38,7 +38,7 @@ class AccontoDellaPersonaController extends Controller
      * I dati delle due finestre, in JSON: l'acconto (con le sue due parti, e l'anno di quella per l'anno dopo), le gestioni dove può andare (con le rate
      * che pagherebbe, nell'ordine di «Nuovo incasso»), le casse da cui può uscire il rimborso, e le frasi dei rifiuti. Sola lettura, centesimi.
      */
-    public function finestra(Condominio $condominio, Anagrafica $anagrafica, string|int $gestione, AccontiDellePersone $acconti, DestinazioniDellAcconto $destinazioni, SaldoCassaService $saldoCassa): JsonResponse
+    public function finestra(\Illuminate\Http\Request $request, Condominio $condominio, Anagrafica $anagrafica, string|int $gestione, AccontiDellePersone $acconti, DestinazioniDellAcconto $destinazioni, SaldoCassaService $saldoCassa): JsonResponse
     {
         $this->assicuraAnagraficaDelCondominio($condominio, $anagrafica);
         $gestioneId = $this->gestioneDelCondominio($condominio, $gestione);
@@ -47,7 +47,9 @@ class AccontoDellaPersonaController extends Controller
         abort_if($lettura === null, 404, 'Questa persona non ha un acconto in questa gestione.');
         $riga = $acconti->conLeParole((int) $condominio->id, [$gestioneId => $lettura])[0];
 
-        $dove = $destinazioni->per((int) $condominio->id, (int) $anagrafica->id, (string) $anagrafica->nome, $gestioneId);
+        // Coda 1092 (decisione 1381): con la data dello spostamento (`?data=`, prima di oggi) le rate sono quelle di quel giorno; senza, quelle di oggi.
+        $alla = self::alla($request->query('data'));
+        $dove = $destinazioni->per((int) $condominio->id, (int) $anagrafica->id, (string) $anagrafica->nome, $gestioneId, $alla);
         $rifiutoSposta = match (true) {
             $riga['utile'] <= 0 => 'È un versamento per le rate dell\'anno dopo: si può solo rimborsare.',
             $dove === [] => "{$anagrafica->nome} non ha quote in nessun'altra gestione aperta: puoi solo rimborsare.",
@@ -68,8 +70,63 @@ class AccontoDellaPersonaController extends Controller
             'destinazioni' => $dove,
             'casse'        => $casse,
             'oggi'         => DateHelper::oggiUtente(),
+            'alla'         => $alla,
             'rifiuto_sposta' => $rifiutoSposta,
         ]);
+    }
+
+    /**
+     * «Sposta l'acconto» con una data prima di versamenti già registrati (decisione 1381): che cosa cambia se lo spostamento paga le rate di quel giorno, con
+     * la cifra degli interessi. Null se niente cambia (le rate di quel giorno sono quelle di oggi). Sola lettura: la prova scrive in una transazione che si annulla.
+     */
+    public function ordine(SpostaAccontoRequest $request, Condominio $condominio, Anagrafica $anagrafica, string|int $gestione, SpostaAccontoAction $action, DestinazioniDellAcconto $destinazioni): JsonResponse
+    {
+        $this->assicuraAnagraficaDelCondominio($condominio, $anagrafica);
+        $gestioneId = $this->gestioneDelCondominio($condominio, $gestione);
+        $alla = self::alla($request->input('data'));
+        if ($alla === null) {
+            return response()->json(['ordine' => null]);
+        }
+        $nuovo = $this->spostamentoComeVersamento($condominio, $anagrafica, $gestioneId, $request->integer('gestione_id'), $request->importoCents(), $alla, $destinazioni);
+        if ($nuovo === null) {
+            return response()->json(['ordine' => null]);
+        }
+        $ordine = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->anteprimaDelloSpostamento($condominio, (int) $anagrafica->id, $nuovo,
+            fn () => $action->execute($condominio, $anagrafica, $gestioneId, $request->integer('gestione_id'), $request->importoCents(), CarbonImmutable::parse($alla), null, Auth::id(), $alla));
+
+        return response()->json(['ordine' => $ordine['spostati'] === [] ? null : $ordine]);
+    }
+
+    /** La data dello spostamento, se è un giorno prima di oggi; altrimenti null (le rate di oggi). */
+    private static function alla(mixed $data): ?string
+    {
+        if (! is_string($data) || $data === '') {
+            return null;
+        }
+        try {
+            $giorno = \App\Services\Gestionale\Debiti\Scadenza::giorno($data);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $giorno < DateHelper::oggiUtente() ? $giorno : null;
+    }
+
+    /**
+     * Lo spostamento come versamento nuovo della proposta di «Rimetti in ordine»: la sua data e quanto paga su ogni rata della destinazione, con le rate di quel
+     * giorno. Null se la destinazione non ha rate da pagare (l'acconto resta acconto: non tocca le rate).
+     *
+     * @return array{data:string, rate:array<int, int>, totale:int}|null
+     */
+    private function spostamentoComeVersamento(Condominio $condominio, Anagrafica $anagrafica, int $gestioneId, int $destinazioneId, int $importoCents, string $alla,
+        DestinazioniDellAcconto $destinazioni): ?array
+    {
+        $dest = collect($destinazioni->per((int) $condominio->id, (int) $anagrafica->id, (string) $anagrafica->nome, $gestioneId, $alla))->firstWhere('gestione_id', $destinazioneId);
+        if ($dest === null || $dest['rate'] === []) {
+            return null;
+        }
+
+        return ['data' => $alla, 'rate' => DestinazioniDellAcconto::distribuzione($dest['rate'], $importoCents), 'totale' => $importoCents];
     }
 
     public function sposta(SpostaAccontoRequest $request, Condominio $condominio, Anagrafica $anagrafica, string|int $gestione, SpostaAccontoAction $action, \App\Services\Gestionale\EventiRataCondomino $eventiRata): RedirectResponse
@@ -77,18 +134,49 @@ class AccontoDellaPersonaController extends Controller
         $this->assicuraAnagraficaDelCondominio($condominio, $anagrafica);
         $gestioneId = $this->gestioneDelCondominio($condominio, $gestione);
 
-        $scrittura = $action->execute(
+        $scrivi = fn (?string $alla) => $action->execute(
             $condominio, $anagrafica, $gestioneId, $request->integer('gestione_id'), $request->importoCents(),
             CarbonImmutable::parse($request->input('data')),
             $request->input('nota') ? trim((string) $request->input('nota')) : null,
             Auth::id(),
+            $alla,
         );
+
+        // Coda 1092 (decisione 1381): con «Rimetti in ordine» lo spostamento paga le rate del suo giorno e i versamenti dopo che cambiano rata si annullano e
+        // si registrano di nuovo, tutto insieme. Senza, le rate di oggi, come prima.
+        $alla = self::alla($request->input('data'));
+        $rimesso = null;
+        $nuovo = $alla !== null && $request->boolean('rimetti_in_ordine')
+            ? $this->spostamentoComeVersamento($condominio, $anagrafica, $gestioneId, $request->integer('gestione_id'), $request->importoCents(), $alla, app(DestinazioniDellAcconto::class))
+            : null;
+        if ($nuovo !== null) {
+            try {
+                $rimesso = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->eseguiConLoSpostamento($condominio, (int) $anagrafica->id, $nuovo,
+                    fn () => $scrivi($alla), $request->input('impronta_ordine'));
+            } catch (\DomainException|\App\Exceptions\Gestionale\IncassoNonRegistrabileException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['acconto' => $e->getMessage()]);
+            }
+            $scrittura = $rimesso['incasso'];
+        } else {
+            // Senza «Rimetti in ordine» e senza «Sulle rate di oggi», con una data che farebbe cambiare rata a versamenti dopo: niente si scrive, la scelta
+            // la fa l'amministratore (lente «decide l'amministratore» della chiusura della 1.13.0-beta.4, R1). È la stessa proposta che la finestra mostra.
+            if ($alla !== null && ! $request->boolean('sulle_rate_di_oggi')) {
+                $comeVersamento = $this->spostamentoComeVersamento($condominio, $anagrafica, $gestioneId, $request->integer('gestione_id'), $request->importoCents(), $alla, app(DestinazioniDellAcconto::class));
+                $proposta = $comeVersamento === null ? null
+                    : app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->proposta((int) $condominio->id, (int) $anagrafica->id, $comeVersamento);
+                if ($proposta !== null && $proposta['spostati'] !== []) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['acconto' => \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDellaSceltaDelloSpostamento($proposta)]);
+                }
+            }
+            $scrittura = $scrivi(null);
+        }
         $eventiRata->allineaPagato($eventiRata->coppieToccate($scrittura));
+        $frase = $rimesso === null ? null : \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDelRimesso($rimesso);
 
         return back()->with($this->flashSuccess(sprintf(
             'Acconto spostato (%s): %s di %s.',
             $scrittura->numero_protocollo, MoneyHelper::format($request->importoCents()), $anagrafica->nome,
-        )));
+        ) . ($frase === null ? '' : ' ' . $frase)));
     }
 
     public function rimborsa(RimborsaAccontoRequest $request, Condominio $condominio, Anagrafica $anagrafica, string|int $gestione, RimborsaAccontoAction $action): RedirectResponse

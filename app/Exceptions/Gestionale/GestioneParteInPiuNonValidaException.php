@@ -5,6 +5,8 @@
 
 namespace App\Exceptions\Gestionale;
 
+use App\Services\Gestionale\Accessori\RegoleDegliEredi;
+
 /**
  * La gestione scelta per la parte in più non è fra quelle delle rate del pagante che l'incasso paga.
  *
@@ -15,15 +17,31 @@ namespace App\Exceptions\Gestionale;
 class GestioneParteInPiuNonValidaException extends IncassoNonRegistrabileException
 {
     /**
+     * La frase dice la gestione scelta e la causa vera (Coda 1088): la pagina manda sempre una gestione delle righe a schermo, quindi se il server non la
+     * trova fra quelle pagate le rate sono cambiate dopo che la pagina si è aperta (un'emissione stornata, una quota tolta).
+     *
      * @param  list<string>  $gestioniDelleRate  le gestioni delle rate del pagante che l'incasso paga, col denaro o col credito
+     * @param  string  $scelta  il nome della gestione scelta per la parte in più
+     * @param  bool  $fraLePagate  la gestione è fra quelle pagate, ma l'incasso non ha toccato una sua quota (il controllo dentro la scrittura)
      */
     public function __construct(
         protected array $gestioniDelleRate,
+        protected string $scelta = 'la gestione scelta',
+        bool $fraLePagate = false,
     ) {
-        parent::__construct(sprintf(
-            'La gestione scelta per la parte in più non è fra quelle delle rate che l\'incasso paga (%s): scegline una di queste.',
-            implode(', ', $this->gestioniDelleRate),
-        ));
+        $g = array_values($this->gestioniDelleRate);
+        $elenco = RegoleDegliEredi::elenco($g);
+        parent::__construct(match (true) {
+            // La gestione è fra quelle pagate, ma l'incasso non ha toccato una sua quota dove far restare il credito.
+            $fraLePagate => sprintf('La parte in più non può restare a credito su %s: l\'incasso non tocca una sua rata di %s, forse cambiata dopo che hai '
+                . 'aperto la pagina. Ricaricala e riprova.', $scelta, $scelta),
+            count($g) === 0 => sprintf('La parte in più non può andare su %s: questo incasso non paga rate di %s, forse cambiate dopo che hai aperto la pagina. '
+                . 'Ricaricala.', $scelta, $scelta),
+            count($g) === 1 => sprintf('La parte in più non può andare su %s: questo incasso non paga rate di %s, forse cambiate dopo che hai aperto la pagina. '
+                . 'Ricaricala: la parte in più resterà a credito su %s.', $scelta, $scelta, $g[0]),
+            default => sprintf('La parte in più non può andare su %s: questo incasso paga rate di %s, non di %s. Ricarica la pagina e scegli fra %s.',
+                $scelta, $elenco, $scelta, $elenco),
+        });
     }
 
     public function campo(): string

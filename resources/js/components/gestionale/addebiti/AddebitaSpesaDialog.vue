@@ -20,6 +20,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * Dopo un addebito riuscito i campi restano pieni: il pulsante si spegne finché non si cambia qualcosa, così un secondo clic non addebita di nuovo, e
  * «Annulla» diventa «Chiudi».
  */
+import { CAUSALE_ADDEBITO_MASSIMA } from '@/lib/causaleRiga';
 import { computed, nextTick, ref, watch } from 'vue';
 import axios from 'axios';
 import { AlertTriangle, Loader2 } from 'lucide-vue-next';
@@ -228,7 +229,7 @@ const bordoErroreMenu = '[&_[class*=dropdown-toggle]]:border-rose-500!';
                                 </span>
                             </label>
                             <label class="block min-w-0"><span :class="etichetta">Causale</span>
-                                <Input v-model="modulo.causale" maxlength="255" class="h-9 text-sm" :class="errori.causale ? bordoErrore : ''" :aria-invalid="!!errori.causale" data-testid="causale" />
+                                <Input v-model="modulo.causale" :maxlength="CAUSALE_ADDEBITO_MASSIMA" class="h-9 text-sm" :class="errori.causale ? bordoErrore : ''" :aria-invalid="!!errori.causale" data-testid="causale" />
                             </label>
                             <div class="min-w-0"><span :class="etichetta">Scadenza</span>
                                 <CampoGiorno v-model="modulo.scadenza" aria-label="Scadenza" class="h-9 text-sm" data-testid="scadenza" />

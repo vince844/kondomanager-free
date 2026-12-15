@@ -14,7 +14,8 @@ use Carbon\CarbonImmutable;
  * La successione registrata dopo l'approvazione dell'anno della morte (1.13.0-beta.2; decisioni 1143 e 1146).
  *
  * Il caso: Rossi muore il 10/09/2026, il 2026 è approvato, la successione si registra il 15/03/2027. Si registra con le scelte di sempre; gli eredi entrano
- * nei conti dal primo giorno dell'esercizio in corso (`TitolaritaNellAnnoChiuso::decorrenzaNeiConti`), e il giorno del decesso resta in
+ * nei conti dal primo giorno del primo esercizio non approvato dopo il decesso, in corso o terminato (`TitolaritaNellAnnoChiuso::decorrenzaNeiConti`,
+ * decisione 1407: con il 2027 terminato in mezzo entrano dal 01/01/2027, e il riquadro prende solo il 2026), e il giorno del decesso resta in
  * `subentri.data_atto`, dove lo leggono gli interessi del defunto, il debito ereditato e il piano del defunto. L'anno chiuso non cambia.
  *
  * Le spese di quell'anno dopo il decesso sono la cifra che il conguaglio della stessa successione registrata in tempo darebbe agli eredi, per gli esercizi
@@ -94,7 +95,12 @@ final class SuccessioneTardiva
             'etichetta_restano' => 'Restano ' . FrasiObbligati::a($defunto),
             'frase_restano' => sprintf('%s non cambia. Se non le ha pagate, vanno agli eredi con l\'arretrato, come scegli sotto.', ucfirst($ilChiuso)),
             'etichetta_agli_eredi' => 'Passano agli eredi ' . $nelInCorso,
-            'frase_agli_eredi' => sprintf('Un conguaglio %s: %s.', $deiSaldi, $conguaglio),
+            // Senza in corso (un terminato dopo il decesso e nessun esercizio aperto, decisione 1407) il conguaglio non ha dove andare: la scelta è spenta,
+            // e la frase dice che cosa fare (scettico della Coda 1098; la registrazione la rifiuterebbe).
+            'agli_eredi_possibile' => $inCorso !== null,
+            'frase_agli_eredi' => $inCorso !== null
+                ? sprintf('Un conguaglio %s: %s.', $deiSaldi, $conguaglio)
+                : 'Si scrive nei saldi dell\'esercizio in corso, che non c\'è: prima apri il nuovo esercizio.',
             'frase_cosa_cambia' => $scelta === self::RESTANO
                 ? sprintf('%s, %s, restano %s: %s non cambia.', $titolo, MoneyHelper::format($totale), FrasiObbligati::a($defunto), $ilChiuso)
                 : sprintf('%s, %s, passano agli eredi con un conguaglio %s: %s.', $titolo, MoneyHelper::format($totale), $deiSaldi, $conguaglio),

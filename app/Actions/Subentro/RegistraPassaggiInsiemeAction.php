@@ -146,6 +146,9 @@ final class RegistraPassaggiInsiemeAction
             'risalgono' => $fermate('fermate_risalgono'),
             'ordinaria' => $a['ordinaria']['impronta'] ?? null,
             'motivi' => count((array) ($a['cancello']['motivi'] ?? [])),
+            // Il giorno da cui il passaggio vale nei conti: un esercizio approvato o riaperto fra il pannello e il clic lo cambia anche senza coppie
+            // né bozze (scettico delle correzioni delle lenti della chiusura della 1.13.0-beta.4, R2).
+            'dal' => $a['riferimento']['entrante_dal'] ?? null,
         ];
     }
 

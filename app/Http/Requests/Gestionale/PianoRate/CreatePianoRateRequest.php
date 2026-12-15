@@ -637,9 +637,8 @@ class CreatePianoRateRequest extends FormRequest
                 function ($attribute, $value, $fail) use ($condominioId) {
                     $saldo = \App\Models\Saldo::where('condominio_id', $condominioId)->whereNotNull('chiusura_id')->find($value);
                     if ($saldo !== null) {
-                        $da = \App\Models\Esercizio::find($saldo->esercizio_origine_id);
-                        $fail('Questa riga viene dalla chiusura ' . ($da === null ? 'dell\'esercizio' : \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($da, 'del'))
-                            . ': il piano la prende com\'è, senza dividerla a mano. Per cambiarla si usa «Annulla l\'approvazione» o «Rifai le scelte».');
+                        // Come la cambia, lo dice la frase del modello: dopo «Blocca» non si annulla più (Coda 1096).
+                        $fail('Il piano prende com\'è la riga del riporto, senza dividerla a mano. ' . $saldo->fraseDelRiporto());
                     }
                 }],
             // Issue 58 (Coda 174, decisione 674 (2)): un saldo dell'unità che tocca un passaggio si dà ai titolari di un altro giorno

@@ -108,7 +108,7 @@ final class AnteprimaImport
                 $voci[] = [
                     'chiave_decisione' => LivelloEsercizi::CHIAVE.':'.$esercizio->etichetta,
                     'cosa' => 'esercizio',
-                    'nome' => $esercizio->etichetta,
+                    'nome' => $esercizio->nome(),
                     'esistente' => $esistente->nome,
                     'motivo' => RicercaEsistenti::PER_PERIODO,
                     // «unisci» non c'è: due esercizi sullo stesso periodo sdoppierebbero i saldi,
@@ -166,7 +166,10 @@ final class AnteprimaImport
             'codice_fiscale' => $c->codiceFiscale,
             'indirizzo' => trim(($c->indirizzo ?? '').' '.($c->cap ?? '').' '.($c->comune ?? '')),
             'esercizio' => $e === null ? null : [
-                'etichetta' => $e->etichetta,
+                'etichetta' => $e->nome(),
+                // Per il sottotitolo: uno straordinario non è un anno («non solare» non dice niente), e senza un nome scritto il nome sono le date.
+                'straordinario' => $e->eStraordinario(),
+                'senza_nome' => trim($e->etichetta) === '',
                 'dal' => $e->dataInizio->format('d/m/Y'),
                 'al' => $e->dataFine->format('d/m/Y'),
                 'solare' => $e->isSolare(),

@@ -112,7 +112,7 @@ test('Coda 464 — il saldo di un condòmino in un esercizio chiuso: il rifiuto 
         ->and($messaggio)->not->toContain('pregressi dei condòmini')
         ->and($messaggio)->toBe(
             'Impossibile eliminare: la gestione contiene saldi iniziali pregressi: '
-            ."1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra solo quelli dell'esercizio aperto)."
+            ."1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra quelli dell'esercizio in corso e, a scelta, di un terminato)."
         )
         // Il rifiuto non cancella niente.
         ->and(Gestione::find($ctx['gestione']->id))->not->toBeNull()
@@ -130,7 +130,7 @@ test('Coda 464 — con più saldi dei condòmini il conteggio è al plurale', fu
     $risposta->assertSessionHas('message.type', 'error');
     expect($messaggio)->toBe(
         'Impossibile eliminare: la gestione contiene saldi iniziali pregressi: '
-        ."3 saldi dei condòmini (la sezione «Saldi Iniziali» mostra solo quelli dell'esercizio aperto)."
+        ."3 saldi dei condòmini (la sezione «Saldi Iniziali» mostra quelli dell'esercizio in corso e, a scelta, di un terminato)."
     );
 });
 
@@ -162,7 +162,7 @@ test('Coda 464 — i debiti verso i fornitori al plurale, insieme ai saldi dei c
     $risposta->assertSessionHas('message.type', 'error');
     expect($messaggio)->toBe(
         'Impossibile eliminare: la gestione contiene saldi iniziali pregressi: '
-        ."1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra solo quelli dell'esercizio aperto) "
+        ."1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra quelli dell'esercizio in corso e, a scelta, di un terminato) "
         .'e 2 debiti verso fornitori (nella situazione debitoria del fornitore, non nella sezione «Saldi Iniziali»).'
     );
 });
@@ -175,7 +175,7 @@ test('Coda 464 — il saldo di un condòmino nell\'esercizio aperto: la sezione 
 
     $risposta->assertSessionHas('message.type', 'error');
     expect(giro3SaldiVistiNellaSezione($this, $ctx))->toContain($saldo->id)
-        ->and($messaggio)->toContain("1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra solo quelli dell'esercizio aperto)")
+        ->and($messaggio)->toContain("1 saldo di un condòmino (la sezione «Saldi Iniziali» mostra quelli dell'esercizio in corso e, a scelta, di un terminato)")
         ->and($messaggio)->not->toContain('si eliminano');
 });
 

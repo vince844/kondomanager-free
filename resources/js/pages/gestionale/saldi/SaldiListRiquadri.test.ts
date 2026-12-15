@@ -28,6 +28,8 @@ vi.mock('@/composables/permissions', () => ({
 }));
 (globalThis as unknown as { route: unknown }).route = (nome: string) => `/${nome}`;
 
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
 const SaldiList = (await import('@/pages/gestionale/saldi/SaldiList.vue')).default;
 
 const IMMOBILI = [
@@ -134,12 +136,15 @@ describe('i saldi col lucchetto che nessun piano rate tiene', () => {
     });
 
     test('più saldi su due unità, al plurale; un credito si dice a credito e non si «chiede»', async () => {
+        // Con due gestioni le righe stanno nel cassetto (Coda 1104): le frasi di ogni gestione sono le stesse.
         await monta({ saldi_col_lucchetto_senza_piano: [
             { gestione_id: 52, gestione: 'Gestione ordinaria 2026', numero: 2, totale: 5000, unita: [{ immobile_id: 5, nome: 'Scala A – Int. 1' }, { immobile_id: 6, nome: 'Scala A – Int. 2' }] },
             { gestione_id: 53, gestione: 'Straordinaria tetto', numero: 1, totale: -1200, unita: [{ immobile_id: 6, nome: 'Scala A – Int. 2' }] },
         ] });
+        (uno('apri-cassetto-saldi') as HTMLButtonElement).click();
+        await flushPromises();
 
-        const riquadri = [...document.body.querySelectorAll('[data-testid="saldi-col-lucchetto"]')].map((r) => normalizza(r.textContent));
+        const riquadri = [...document.body.querySelectorAll('[data-testid="cassetto-gestione-col-lucchetto"]')].map((r) => normalizza(r.textContent));
         expect(riquadri[0]).toContain('2 saldi col lucchetto, € 50,00, che nessun piano rate tiene');
         expect(riquadri[0]).toContain('Nessuna rata li chiede. Si riaprono dalle unità, dal lucchetto: Scala A – Int. 1, Scala A – Int. 2');
         expect(riquadri[1]).toContain('1 saldo col lucchetto, € 12,00 a credito, che nessun piano rate tiene');
@@ -168,7 +173,12 @@ describe('la guida dei saldi', () => {
         expect(await guida()).toContain('La pagina li conta sopra l\'elenco delle unità e dice quali sono.');
     });
 
+    test('Coda 1104: dice che con più gestioni c\'è un riquadro solo e il cassetto', async () => {
+        expect(await guida()).toContain('Con più gestioni: da due in su la pagina mostra un riquadro solo, che somma. Il suo pulsante apre il cassetto: una riga per gestione, con il suo «Rendi incassabili questi saldi» se ha un debito; i saldi col lucchetto a parte, in fondo.');
+        expect(await guida()).toContain('Come si riaprono: il nome dell\'unità nel riquadro la apre, o nel cassetto con più gestioni; poi il lucchetto della riga.');
+    });
+
     test('dice che il totale conta anche gli altri esercizi della gestione', async () => {
-        expect(await guida()).toContain('Altri esercizi: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.');
+        expect(await guida()).toContain('Altri esercizi: il totale conta anche i saldi di altri esercizi della gestione: la riga sotto li dice, o, con più gestioni, la riga nel cassetto. Nella creazione del piano sono a parte, e il piano li prende se restano spuntati.');
     });
 });

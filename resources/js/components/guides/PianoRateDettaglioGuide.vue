@@ -155,7 +155,7 @@ defineEmits(['update:open']);
                                 <li>se un <strong>passaggio di titolarità</strong> ha preso il piano nel suo conguaglio o lo tiene fermo
                                 (una successione o una fine locazione con il conguaglio non scritto), perché ricalcolarlo rifarebbe per
                                 giorni ciò che il conguaglio ha già regolato, o la posizione che il passaggio ha lasciato com'era;</li>
-                                <li>se la <strong>chiusura dell'esercizio</strong> ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l'approvazione» o «Rifai le scelte»;</li>
+                                <li>se la <strong>chiusura dell'esercizio</strong> ha portato una sua quota nel nuovo esercizio: si riapre con «Annulla l'approvazione» o «Rifai le scelte», finché l'esercizio non è bloccato;</li>
                                 <li>se il piano è nel conguaglio di un'<strong>opera</strong> già portato nel nuovo esercizio: le sue quote non cambiano più, ma il piano si emette e si incassa.</li>
                             </ul>
                             <p class="mt-3">Il messaggio dice quale, e la strada. Per un passaggio:</p>
@@ -414,6 +414,11 @@ defineEmits(['update:open']);
                                     <span class="pt-0.5">{{ passo }}</span>
                                 </li>
                             </ol>
+                            <!-- Coda 1106 (decisione 1411): la data dell'emissione ha due limiti, e l'errore li dice sotto la data. -->
+                            <ul class="mt-3 ml-5 list-disc space-y-1" data-testid="guida-data-dell-emissione">
+                                <li>La data di registrazione sta nell'esercizio in corso.</li>
+                                <li>Una rata con i saldi portati dalla chiusura dell'anno prima si emette con una data dal giorno del riporto: prima di quel giorno quei saldi erano ancora nell'anno chiuso, e una data di prima li conterebbe in tutti e due gli anni. La data di oggi, quella che la finestra propone, va sempre bene.</li>
+                            </ul>
                         </section>
 
                         <section>

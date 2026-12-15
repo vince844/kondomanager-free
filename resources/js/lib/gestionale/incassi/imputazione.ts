@@ -13,6 +13,7 @@
  */
 
 import { euroTesto } from '@/lib/gestionale/debiti/rateScadute';
+import type { PropostaOrdine } from '@/lib/gestionale/incassi/ordineDelleDate';
 
 export type EsitoImputazione = 'ordine_scadenze' | 'fuori_ordine' | 'compensazione' | 'accordo_rientro';
 export type SceltaImputazione = 'indicata_dal_versante' | 'scelta_amministratore';
@@ -39,6 +40,8 @@ export interface RispostaOrdine {
     nell_accordo?: boolean;
     /** Con «Versamento dell'accordo», denaro su una parte che l'accordo non copre. */
     fuori_dall_accordo?: boolean;
+    /** Coda 1092, con la data del versamento: i versamenti registrati dopo che cambierebbero rata, o null. */
+    ordine?: PropostaOrdine | null;
 }
 
 /** Sopra la scelta «Versamento dell'accordo»: dove va il versamento con la scelta, e dove senza. */
@@ -121,6 +124,8 @@ export interface DatiOrdine {
     dettaglio_pagamenti: Array<{ rata_id: number; importo: number }>;
     /** «Versamento dell'accordo»: cambia il perimetro dell'ordine. */
     versamento_accordo?: boolean;
+    /** Coda 1092: la data del versamento; le rate sono quelle di quel giorno. */
+    data_pagamento?: string | null;
 }
 
 /**
@@ -129,7 +134,7 @@ export interface DatiOrdine {
  */
 export function firmaOrdine(d: DatiOrdine): string {
     return JSON.stringify([d.pagante_id, d.versato_da_id, d.gestione_id, Number(d.importo_totale) || 0, d.eccedenza, d.credito_prima, d.credito_fra_gestioni,
-        d.dettaglio_pagamenti.map((p) => [p.rata_id, p.importo]), d.versamento_accordo === true]);
+        d.dettaglio_pagamenti.map((p) => [p.rata_id, p.importo]), d.versamento_accordo === true, d.data_pagamento ?? null]);
 }
 
 /** La scheda dell'ordine delle scadenze (1.13.0-beta.2, decisione 1230 (2), bozza D): il titolo, una riga, la rata in una scheda e, se non è a schermo, il pulsante. */

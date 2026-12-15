@@ -57,4 +57,12 @@ describe('il riquadro delle spese dopo il decesso nella successione registrata t
         expect((w.get('[data-testid="scelta-agli-eredi"] input').element as HTMLInputElement).checked).toBe(true);
         expect((w.get('[data-testid="scelta-restano"] input').element as HTMLInputElement).checked).toBe(false);
     });
+
+    test('decisione 1407: senza un esercizio in corso «Passano agli eredi» è spenta, e la frase dice di aprirlo', () => {
+        const frase = 'Si scrive nei saldi dell\'esercizio in corso, che non c\'è: prima apri il nuovo esercizio.';
+        w = mount(SpeseDopoIlDecesso, { props: { riquadro: { ...riquadro, agli_eredi_possibile: false, frase_agli_eredi: frase }, modelValue: 'restano' } });
+        expect((w.get('[data-testid="scelta-agli-eredi"] input').element as HTMLInputElement).disabled).toBe(true);
+        expect(pulito(w.get('[data-testid="scelta-agli-eredi"]').text())).toContain(frase);
+        expect((w.get('[data-testid="scelta-restano"] input').element as HTMLInputElement).disabled).toBe(false);
+    });
 });

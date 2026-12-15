@@ -11,7 +11,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *   non si dicono: cambiano con le scelte, e una scelta che manca non si dà per fatta.
  * - **Con tutto scelto:** tre tessere (il 2025 da terminato ad approvato; il conguaglio nel 2026 con le persone; i «Riporti da esercizi precedenti» se c'è il
  *   risultato), la tabella «Come si compone il conguaglio» con una colonna per gestione e «Insieme», poi «E poi»: gli inquilini, gli accordi di rientro e i
- *   saldi scritti a mano (che cosa ne fa il clic), le righe fuori, le stagioni in
+ *   saldi scritti a mano (che cosa ne fa il clic), le persone con le unità compensate e, in una riga con «Vai», chi resta «Per unità» (Coda 1057), le righe fuori, le stagioni in
  *   corso, i saldi senza piano con il collegamento ↗ e il blocco.
  * - Il riporto rinviato («Aspetta il riparto») ha la sua forma: la tessera dice «resta una proposta» e non promette il riporto.
  */
@@ -57,7 +57,9 @@ const colonne = computed(() => props.conferma.riporto?.per_gestione ?? []);
 /** L'intestazione di una colonna: il nome della gestione, e dove va se non è la sua («Tetto 2025», sull'ordinaria). */
 const intestazione = (c: { nome: string; dove: string | null }) => (c.dove ? `«${c.nome}», ${c.dove.replace(/\s*«[^»]*»\s*$/, '')}` : c.nome);
 const cifra = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? '—' : euro(v));
-const somma = (voce: 'conguaglio' | 'non_pagate' | 'mai_emesse' | 'acconto') => colonne.value.reduce((s, c) => s + (c[voce] ?? 0), 0);
+const somma = (voce: 'conguaglio' | 'non_pagate' | 'mai_emesse' | 'acconto' | 'compensato') => colonne.value.reduce((s, c) => s + (c[voce] ?? 0), 0);
+/** Il credito passato da una gestione all'altra (Coda 1057): più dove si prende, meno dove arriva; «Insieme» fa € 0,00 e lo si scrive. */
+const conCompensato = computed(() => colonne.value.some((c) => c.compensato));
 const conRatePagate = computed(() => colonne.value.some((c) => c.non_pagate));
 const conAcconti = computed(() => colonne.value.some((c) => c.acconto));
 const conRateMaiEmesse = computed(() => colonne.value.some((c) => c.mai_emesse));
@@ -134,6 +136,11 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                                 <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ cifra(c.acconto) }}</td>
                                 <td v-if="colonne.length > 1" class="py-1.5 text-right whitespace-nowrap">{{ cifra(somma('acconto')) }}</td>
                             </tr>
+                            <tr v-if="conCompensato" class="border-t border-border" data-riga="compensato">
+                                <td class="py-1.5 pr-2">Compensato con altre gestioni<span class="text-muted-foreground"> · scelto da te<template v-if="conferma.riporto.persone_compensate">, {{ persone(conferma.riporto.persone_compensate) }}</template></span></td>
+                                <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ cifra(c.compensato) }}</td>
+                                <td v-if="colonne.length > 1" class="py-1.5 text-right whitespace-nowrap">{{ euro(somma('compensato')) }}</td>
+                            </tr>
                         </tbody>
                         <tfoot>
                             <tr class="border-t border-neutral-300 font-semibold dark:border-border" data-riga="totale">
@@ -155,6 +162,14 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                 </div>
                 <div v-for="(x, i) in conferma.acconti ?? []" :key="'c' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="acconto-della-conferma">
                     <span class="text-muted-foreground">{{ x.chi }}</span><span class="break-words">{{ x.frase }}</span>
+                </div>
+                <div v-for="(x, i) in conferma.compensa ?? []" :key="'u' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="compenso-della-conferma">
+                    <span class="text-muted-foreground">{{ x.chi }}</span><span class="break-words">{{ x.frase }}</span>
+                </div>
+                <div v-if="conferma.compensa_per_unita" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="compensa-per-unita">
+                    <span class="text-muted-foreground">Credito e debito</span>
+                    <span class="break-words">{{ conferma.compensa_per_unita }}
+                        <button type="button" :class="PULSANTE_DELLA_RIGA" class="ml-1 align-middle" data-azione="vai" @click="emit('vai', 'decidere')">Vai<ArrowRight class="size-3 shrink-0" aria-hidden="true" /></button></span>
                 </div>
                 <div v-for="(x, i) in conferma.accordi_e_saldi ?? []" :key="'a' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="accordo-o-saldo-della-conferma">
                     <span class="text-muted-foreground">{{ x.chi }}</span><span class="break-words">{{ x.frase }}</span>

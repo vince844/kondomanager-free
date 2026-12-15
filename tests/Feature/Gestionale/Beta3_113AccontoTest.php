@@ -92,7 +92,8 @@ it('con una rata emessa nella gestione l\'acconto si rifiuta, e non si scrive ni
     $prima = DB::table('scritture_contabili')->where('tipo_movimento', 'incasso_rata')->count();
     $r = accVersa($this, $s, 'bianchi', '200.00', $s['g']->id);
     $r->assertSessionHasErrors('acconto');
-    expect(session('errors')->first('acconto'))->toContain('ha delle rate nella gestione')
+    // La frase dice il gesto (Coda 1088); sul riscaldamento, che non è l'ordinaria, senza «In anticipo».
+    expect(session('errors')->first('acconto'))->toBe('Bianchi ha delle rate nella gestione «Riscaldamento»: il versamento va sulle sue rate. Ricarica la pagina e registra l\'incasso sulle sue rate.')
         ->and(DB::table('scritture_contabili')->where('tipo_movimento', 'incasso_rata')->count())->toBe($prima);
 });
 

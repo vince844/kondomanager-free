@@ -31,14 +31,40 @@ class SituazioneDebitoriaController extends Controller
                 $q->whereHas('pianoRate', fn($p) => $p->where('condominio_id', $condominio->id));
             });
 
+        // Coda 1092 (decisione 1377): con la data del versamento, per una persona, le rate sono quelle di quel giorno: le quote di oggi più ciò che hanno
+        // pagato i versamenti con una data dopo, che si possono rimettere in ordine ({@see \App\Services\Gestionale\Incassi\OrdineDelleDate}). La riga dice
+        // anche quanto resta oggi e quali versamenti dopo la pagano. Senza la data, con la data di oggi o con una data che non si legge: le rate di oggi.
+        $oggi = \App\Helpers\DateHelper::oggiUtente();
+        $alla = null;
+        $pagatoDopo = [];
+        $versamentiDopo = [];
+        if ($request->filled('data') && $request->filled('anagrafica_id') && ! $request->filled('immobile_id')) {
+            try {
+                $giorno = Scadenza::giorno((string) $request->input('data'));
+            } catch (\Throwable) {
+                $giorno = null;
+            }
+            if ($giorno !== null && $giorno < $oggi) {
+                $alla = $giorno;
+                $ordineDate = app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class);
+                $pagatoDopo = $ordineDate->pagatoDopo((int) $condominio->id, (int) $request->anagrafica_id, $alla);
+                $versamentiDopo = $ordineDate->versamentiDopo((int) $condominio->id, (int) $request->anagrafica_id, $alla);
+            }
+        }
+        $pagatoAlla = fn (RataQuote $q) => (int) $q->importo_pagato - (int) ($pagatoDopo[(int) $q->id] ?? 0);
+
         // 2. Filtro Logico: Rate non ancora pagate del tutto o a credito.
         // Include anche le quote STRAPAGATE (importo_pagato > importo): sono
         // credito disponibile e devono nettare il residuo della rata, altrimenti
         // la UI mostra un debito inesistente (rischio doppio addebito).
-        $query->where(function($q) {
+        $query->where(function($q) use ($pagatoDopo) {
             $q->whereRaw('importo > importo_pagato')
               ->orWhereRaw('importo_pagato > importo')
               ->orWhere('importo', '<', 0);
+            // Alla data: anche le quote che oggi risultano pagate da un versamento con una data dopo.
+            if ($pagatoDopo !== []) {
+                $q->orWhereIn('id', array_keys($pagatoDopo));
+            }
         });
 
         // 3. Filtri Contestuali
@@ -64,24 +90,25 @@ class SituazioneDebitoriaController extends Controller
 
         // Gli accordi di rientro in corso oggi delle persone delle quote: la parte di ogni (persona, rata, unità) che l'accordo copre esce
         // dall'ordine proposto, e «Versamento dell'accordo» la paga, nel suo ordine.
-        $oggi = \App\Helpers\DateHelper::oggiUtente();
+        // Alla data del versamento, gli accordi in corso quel giorno.
         $accordi = app(\App\Services\Gestionale\Debiti\AccordiRientro::class);
-        $partiInAccordo = $accordi->partiInCorso((int) $condominio->id, $rawQuotes->pluck('anagrafica_id')->filter()->unique()->map(fn ($id) => (int) $id)->values()->all(), $oggi);
+        $partiInAccordo = $accordi->partiInCorso((int) $condominio->id, $rawQuotes->pluck('anagrafica_id')->filter()->unique()->map(fn ($id) => (int) $id)->values()->all(), $alla ?? $oggi);
 
         // 5. AGGREGAZIONE PER RATA PADRE
-        $groupedRate = $rawQuotes->groupBy('rata_id')->map(function ($gruppoQuotes) use ($condominio, $partiInAccordo) {
+        $groupedRate = $rawQuotes->groupBy('rata_id')->map(function ($gruppoQuotes) use ($condominio, $partiInAccordo, $pagatoAlla, $alla, $versamentiDopo) {
             
             $first = $gruppoQuotes->first();
             
             // Calcoli Matematici sui Centesimi (Interi)
             $importoTotale = $gruppoQuotes->sum('importo');
-            $importoPagato = $gruppoQuotes->sum('importo_pagato');
+            $importoPagato = $gruppoQuotes->sum(fn ($q) => $pagatoAlla($q));
             $residuoNetto = ($importoTotale - $importoPagato);
+            $residuoOggi = (int) ($importoTotale - $gruppoQuotes->sum('importo_pagato'));
 
             // Se il residuo netto totale è 0, controlliamo se è una "Compensazione Mista"
             if (abs($residuoNetto) < 1) {
-                $hasDebiti = $gruppoQuotes->contains(fn($q) => ($q->importo - $q->importo_pagato) > 0);
-                $hasCrediti = $gruppoQuotes->contains(fn($q) => ($q->importo - $q->importo_pagato) < 0);
+                $hasDebiti = $gruppoQuotes->contains(fn($q) => ($q->importo - $pagatoAlla($q)) > 0);
+                $hasCrediti = $gruppoQuotes->contains(fn($q) => ($q->importo - $pagatoAlla($q)) < 0);
                 
                 // Se NON contiene sia debiti che crediti (cioè è solo una rata vuota/pagata), allora ignorala
                 if (!($hasDebiti && $hasCrediti)) {
@@ -98,9 +125,9 @@ class SituazioneDebitoriaController extends Controller
             $esercizioId = null;
 
             // --- MAPPATURA DETTAGLIO QUOTE PER IL FRONTEND VUE ---
-            $dettaglioTooltip = $gruppoQuotes->map(function($q) use ($condominio, &$esercizioId, $metodoDist, $numeroRata, $totaleRatePiano, $first) {
+            $dettaglioTooltip = $gruppoQuotes->map(function($q) use ($condominio, &$esercizioId, $metodoDist, $numeroRata, $totaleRatePiano, $first, $pagatoAlla) {
                 
-                $residuoNettoQuota = ($q->importo - $q->importo_pagato); 
+                $residuoNettoQuota = ($q->importo - $pagatoAlla($q)); 
                 // `etichetta`: con l'interno facoltativo questa riga diceva «Int. » e non identificava
             // niente, proprio nella schermata dove si sta per incassare da qualcuno.
             $unita = $q->immobile ? $q->immobile->etichetta : 'Generico';
@@ -191,6 +218,8 @@ class SituazioneDebitoriaController extends Controller
                     'ruolo'             => $ruoloIniziale, // INIETTIAMO IL RUOLO [P, I, U]
                     'residuo'           => MoneyHelper::fromCents($residuoNettoQuota), 
                     'residuo_originale' => MoneyHelper::fromCents($residuoNettoQuota), 
+                    // Coda 1092: quanto resta oggi della quota (uguale a `residuo` senza la data del versamento).
+                    'residuo_oggi'      => MoneyHelper::fromCents($q->importo - $q->importo_pagato),
                     'is_credito'        => $residuoNettoQuota < 0,
                     'componente_saldo'  => MoneyHelper::fromCents($componenteSaldo), 
                     'componente_spesa'  => MoneyHelper::fromCents($componenteSpesa)  
@@ -248,8 +277,8 @@ class SituazioneDebitoriaController extends Controller
             $scadenza = Scadenza::giorno($first->rata->data_scadenza);
             $accessorio = $gruppoQuotes->contains(fn ($q) => $q->tipo === \App\Models\Gestionale\RataQuote::TIPO_ACCESSORIO);
             // La parte della rata in un accordo di rientro in corso, per le quote a debito di chi ha l'accordo; mai più del residuo della riga.
-            $inAccordo = (int) $gruppoQuotes->sum(fn ($q) => ($q->importo - $q->importo_pagato) > 0
-                ? min($q->importo - $q->importo_pagato, $partiInAccordo[(int) $q->anagrafica_id][\App\Services\Gestionale\Debiti\AccordiRientro::chiave($q->rata_id, $q->immobile_id)] ?? 0) : 0);
+            $inAccordo = (int) $gruppoQuotes->sum(fn ($q) => ($q->importo - $pagatoAlla($q)) > 0
+                ? min($q->importo - $pagatoAlla($q), $partiInAccordo[(int) $q->anagrafica_id][\App\Services\Gestionale\Debiti\AccordiRientro::chiave($q->rata_id, $q->immobile_id)] ?? 0) : 0);
             $inAccordo = max(0, min($inAccordo, $residuoNetto));
 
             return [
@@ -272,7 +301,7 @@ class SituazioneDebitoriaController extends Controller
                 'tipologia'       => 'Aggregato',
                 'da_pagare'       => 0,     
                 'selezionata'     => false, 
-                'scaduta'         => Scadenza::scaduta($scadenza),
+                'scaduta'         => Scadenza::scaduta($scadenza, $alla),
                 'is_credito'      => $residuoNetto < 0,
                 'is_emitted'      => $isEmitted,
                 // Il pregresso è la rata 0, non la descrizione né `rate_quote.tipo` (i piani di prima del 19/02/2026 hanno la rata 0
@@ -282,12 +311,18 @@ class SituazioneDebitoriaController extends Controller
                 // Un interesse o una spesa addebitati alla persona, scaduti o del giorno, vengono prima del capitale (art. 1194 c.c.):
                 // `in_testa`, che «Paga scadute» paga con le rate scadute; uno che scade più avanti sta fra le rate.
                 'accessorio'      => $accessorio,
-                'in_testa'        => OrdineImputazione::inTesta($accessorio, $scadenza),
+                'in_testa'        => OrdineImputazione::inTesta($accessorio, $scadenza, $alla),
                 // La parte nell'accordo di rientro, in euro come `residuo`: fuori dall'ordine proposto; «Versamento dell'accordo» paga solo questa.
                 'in_accordo'      => MoneyHelper::fromCents($inAccordo),
                 'in_accordo_cents' => $inAccordo,
-                'chiave_ordine'   => OrdineImputazione::chiave($scadenza, (int) $first->rata->numero_rata, $isEmitted, (int) $first->rata_id, $accessorio),
-                'a_debito'        => $gruppoQuotes->contains(fn ($q) => ($q->importo - $q->importo_pagato) > 0),
+                'chiave_ordine'   => OrdineImputazione::chiave($scadenza, (int) $first->rata->numero_rata, $isEmitted, (int) $first->rata_id, $accessorio, $alla),
+                'a_debito'        => $gruppoQuotes->contains(fn ($q) => ($q->importo - $pagatoAlla($q)) > 0),
+                // Coda 1092, con la data del versamento: quanto resta oggi della rata, e i versamenti con una data dopo che oggi la pagano («oggi pagata dal
+                // versamento del 25/01/2027»), con la cifra di ognuno sulla rata. Senza la data `residuo_oggi` è `residuo` e la lista è vuota.
+                'residuo_oggi'    => MoneyHelper::fromCents($residuoOggi),
+                'pagata_dopo'     => $alla === null ? [] : $gruppoQuotes->flatMap(fn ($q) => $versamentiDopo[(int) $q->id] ?? [])->groupBy('scrittura_id')
+                    ->map(fn ($g) => ['scrittura_id' => (int) $g->first()['scrittura_id'], 'protocollo' => (string) $g->first()['protocollo'], 'data' => (string) $g->first()['data'],
+                        'importo' => (int) $g->sum('importo')])->sortBy(fn ($v) => [$v['data'], $v['scrittura_id']])->values()->all(),
                 'is_published'    => $isPublished,
                 'dettaglio_quote' => $dettaglioTooltip 
             ];
@@ -321,6 +356,7 @@ class SituazioneDebitoriaController extends Controller
             ];
         }
 
-        return response()->json(['rate' => $groupedRate, 'note_solidarieta' => array_map(fn ($n) => $n['testo'], $note), 'accordo' => $accordo]);
+        // `alla`: il giorno delle rate (la data del versamento), o null se sono quelle di oggi.
+        return response()->json(['rate' => $groupedRate, 'note_solidarieta' => array_map(fn ($n) => $n['testo'], $note), 'accordo' => $accordo, 'alla' => $alla]);
     }
 }

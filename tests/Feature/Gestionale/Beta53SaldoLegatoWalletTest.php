@@ -59,7 +59,9 @@ const SL53W_NOMINA = 'Questa anagrafica non si può eliminare, perché i saldi l
 /** Il rifiuto dell'eliminazione di Dora, con la sua riga legata alla vendita (€ 10,00 a debito). */
 const SL53W_DORA = SL53W_NOMINA . ' Il saldo del Wallet legato alla vendita del 1 novembre 2026 è oggi di € 10,00 a debito di Dora.';
 /** Il rifiuto, con la riga di Dora nell'esercizio 2026 chiuso e libera. */
-const SL53W_DORA_CHIUSO = SL53W_DORA . ' Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora), i saldi dell\'unità non lo mostrano: se non serve più, si toglie annullando la vendita del 1 novembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.';
+const SL53W_DORA_CHIUSO = SL53W_DORA . ' Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora), si vede nei saldi dell\'unità scegliendo «Esercizio 2026, terminato»: se non serve più, si toglie annullando la vendita del 1 novembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.';
+/** Coda 1097: la riga libera nel terminato si toglie dai saldi dell'unità scegliendolo; presa da un piano, si toglie annullando la vendita. */
+const SL53W_DORA_CHIUSO_LIBERA = SL53W_DORA . ' Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora), se non serve più, si toglie dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
 
 it('la pagina manda per ogni riga il legame a parole e per l\'unità i passaggi a cui legare, senza il registro', function () {
     $s = sl53Scenario($this);
@@ -194,18 +196,20 @@ it('una persona con un saldo legato in un esercizio che non è quello aperto: il
     expect(sl53Errori(sl53Posta($this, $s, 'Dora', 1000, (int) $s['vendita']->id)))->toBe([]);
     $riga = Saldo::where('anagrafica_id', $dora->id)->firstOrFail();
 
-    // L'esercizio 2026 si chiude e si apre il 2027: i saldi dell'unità mostrano solo l'esercizio aperto.
+    // L'esercizio 2026 si chiude e si apre il 2027: i saldi dell'unità mostrano l'esercizio aperto, e il 2026 terminato quando lo si sceglie (Coda 1097).
     $s['e']->update(['stato' => 'terminato']);
     $nuovo = \App\Models\Esercizio::factory()->create(['condominio_id' => $s['c']->id, 'nome' => 'Esercizio 2027', 'data_inizio' => '2027-01-01', 'data_fine' => '2027-12-31', 'stato' => 'aperto']);
     legaAEsercizio($nuovo, $s['g']->id);
     $props = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
     expect(collect($props['immobili'])->flatMap(fn ($u) => $u['saldi'])->contains(fn ($x) => (int) $x['id'] === (int) $riga->id))->toBeFalse();
+    $props = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c'], 'esercizio' => $s['e']->id]))->assertOk()->viewData('page')['props'];
+    expect(collect($props['immobili'])->flatMap(fn ($u) => $u['saldi'])->contains(fn ($x) => (int) $x['id'] === (int) $riga->id))->toBeTrue();
     $dora->condomini()->detach();
 
     $r = $this->actingAs($this->user)->from('/anagrafiche')->delete(route('admin.anagrafiche.destroy', $dora));
 
     expect(Anagrafica::find($dora->id))->not->toBeNull()
-        ->and(sl53Messaggio($r)['message'])->toEndWith(SL53W_DORA_CHIUSO)
+        ->and(sl53Messaggio($r)['message'])->toEndWith(SL53W_DORA_CHIUSO_LIBERA)
         ->and(sl53Messaggio($r)['message'])->not->toContain('toglilo dai saldi dell\'unità');
 
     // La strada detta: lo storico non dice niente da fare prima; annullato il passaggio, la riga legata non c'è più, e la persona si elimina.
@@ -251,7 +255,7 @@ it('una persona con un saldo legato nell\'esercizio chiuso e un passaggio regist
 
     $r = $this->actingAs($this->user)->from('/anagrafiche')->delete(route('admin.anagrafiche.destroy', $dora));
     expect(Anagrafica::find($dora->id))->not->toBeNull()
-        ->and(sl53Messaggio($r)['message'])->toEndWith(SL53W_DORA_CHIUSO);
+        ->and(sl53Messaggio($r)['message'])->toEndWith(SL53W_DORA_CHIUSO_LIBERA);
 
     // La strada detta, dalle rotte: lo storico della vendita a Elsa dice che dopo c'è un altro passaggio; prima la vendita ad Anna, poi quella a
     // Elsa; la riga di Dora non c'è più, e Dora si elimina.
@@ -352,7 +356,7 @@ it('una persona con il saldo legato libero nell\'esercizio chiuso e il conguagli
     });
     expect(Saldo::where('anagrafica_id', $dora->id)->firstOrFail()->is_applicato)->toBeFalse();
 
-    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_DORA_CHIUSO);
+    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_DORA_CHIUSO_LIBERA);
 
     // Lo storico dice che cosa fare prima: riaprire il piano, riportarlo in bozza ed eliminarlo. Fatto dalle rotte, la vendita si annulla e Dora si elimina.
     expect(fds50Storico($s, $s['vendita']->fresh())['annullabile']['motivo'] ?? '')->toContain('«Conguaglio 2026», che ha già quote a giornale');
@@ -368,6 +372,11 @@ it('una persona con il saldo legato libero nell\'esercizio chiuso e il conguagli
         ->and(\App\Models\Gestionale\PianoRate::find($p->id))->not->toBeNull()
         ->and(sl53Errori(sl53Annulla($this, $s, $s['vendita'])))->not->toBe([])
         ->and(Saldo::where('anagrafica_id', $dora->id)->count())->toBe(1);
+
+    // La strada che la frase dice (Coda 1097): la riga libera del 2026 terminato si toglie dai saldi dell'unità, scelto il 2026.
+    $riga = Saldo::where('anagrafica_id', $dora->id)->sole();
+    $this->actingAs($this->user)->from('/saldi')->delete(route('admin.gestionale.saldi.destroy', [$s['c'], $riga]))->assertSessionHasNoErrors();
+    expect(Saldo::find($riga->id))->toBeNull();
 });
 
 it('una persona con il saldo legato nell\'esercizio chiuso, un passaggio registrato dopo e un piano in bozza che ha assorbito la riga e il conguaglio di quel passaggio: il messaggio rimanda allo storico; seguita, la persona si elimina e i passaggi si registrano di nuovo', function () {
@@ -408,7 +417,7 @@ it('una persona con i saldi legati a due vendite nell\'esercizio chiuso e le rat
         $this->travel(1)->minutes();
     });
 
-    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_NOMINA . ' I saldi del Wallet legati alla vendita del 1 novembre 2026 e alla vendita del 15 dicembre 2026 sommano oggi € 15,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 5,00 a debito di Dora), i saldi dell\'unità non li mostrano: se non servono più, si tolgono annullando la vendita del 1 novembre 2026 e la vendita del 15 dicembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.');
+    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_NOMINA . ' I saldi del Wallet legati alla vendita del 1 novembre 2026 e alla vendita del 15 dicembre 2026 sommano oggi € 15,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 5,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».');
 
     // La strada detta, dalle rotte: la vendita ad Anna, l'ultima registrata; poi lo storico dice di annullare le emissioni delle rate passate con la
     // vendita a Elsa; fatto, la vendita si annulla, e Dora si elimina.
@@ -426,7 +435,7 @@ it('una persona con i saldi legati a due vendite nell\'esercizio chiuso e le rat
 });
 
 /** Il rifiuto, con la riga di Dora portata a zero dal Wallet nell'esercizio 2026 chiuso. */
-const SL53W_DORA_ZERO = SL53W_NOMINA . ' Il saldo del Wallet legato alla vendita del 1 novembre 2026 è oggi di € 0,00 per Dora. Quello nell\'esercizio «Esercizio 2026», terminato (€ 0,00 per Dora), i saldi dell\'unità non lo mostrano: se non serve più, si toglie annullando la vendita del 1 novembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.';
+const SL53W_DORA_ZERO = SL53W_NOMINA . ' Il saldo del Wallet legato alla vendita del 1 novembre 2026 è oggi di € 0,00 per Dora. Quello nell\'esercizio «Esercizio 2026», terminato (€ 0,00 per Dora), se non serve più, si toglie dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
 
 it('una persona con il saldo legato portato a € 0,00 e l\'esercizio chiuso: la riga blocca l\'eliminazione anche a zero, e il messaggio dice dove toglierla; seguito, la vendita si annulla e la persona si elimina', function () {
     $s = sl53Scenario($this);
@@ -450,7 +459,7 @@ it('una persona con il saldo legato portato a € 0,00 e l\'esercizio chiuso: la
 });
 
 /** Il rifiuto, con le righe di Dora legate alla fine di Ines (€ 7,00) e alla vendita (€ 10,00), nell'esercizio 2026 chiuso. */
-const SL53W_DORA_INES = SL53W_NOMINA . ' I saldi del Wallet legati alla fine della locazione di Ines del 1 luglio 2026 e alla vendita del 1 novembre 2026 sommano oggi € 17,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 7,00 a debito di Dora), i saldi dell\'unità non li mostrano: se non servono più, si tolgono annullando la fine della locazione di Ines del 1 luglio 2026 e la vendita del 1 novembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.';
+const SL53W_DORA_INES = SL53W_NOMINA . ' I saldi del Wallet legati alla fine della locazione di Ines del 1 luglio 2026 e alla vendita del 1 novembre 2026 sommano oggi € 17,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 7,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
 
 it('una persona con i saldi legati alla fine di Ines e alla vendita, nell\'esercizio chiuso: il messaggio dice di annullare quei passaggi dallo storico, che dice di annullare prima la vendita; seguito, la persona si elimina', function () {
     $s = sl53Scenario($this);
@@ -534,7 +543,7 @@ it('con il 2026 bloccato la vendita non si annulla più: lo storico e la rotta l
     $s['e']->update(['stato' => 'bloccato']);
     $riga = Saldo::where('anagrafica_id', $dora->id)->firstOrFail();
     $frase = 'Il passaggio del 01/11/2026 non si annulla: la sua data, i saldi del suo conguaglio, i saldi del Wallet legati al passaggio e le quote del '
-        . 'piano «Preventivo 2026» sono nell\'esercizio «Esercizio 2026», bloccato, che non cambia più. Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal primo giorno dell\'esercizio in corso.';
+        . 'piano «Preventivo 2026» sono nell\'esercizio «Esercizio 2026», bloccato, che non cambia più. Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal 01/01/2027, il primo giorno del 2027.';
 
     expect(fds50Storico($s, $s['vendita']->fresh())['annullabile']['motivo'] ?? null)->toBe($frase);
     $r = sl53Annulla($this, $s, $s['vendita']);

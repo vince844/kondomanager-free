@@ -193,18 +193,53 @@ class StatoPatrimonialePaginaService
     }
 
     /**
+     * La situazione per i controlli (Coda 1105, scelta delegata): senza la chiusura dell'esercizio, com'era quando l'assemblea l'ha votata, come la legge
+     * la scheda «Controlli» ({@see ControlliDelRendiconto::perEsercizio()}). La stampa della situazione mostra i § 1–4 con la chiusura, come la pagina, e
+     * prima dava la stessa lettura ai controlli: dopo «Approva il …» «Partita doppia» e «Quadratura patrimoniale» su carta avevano cifre diverse da
+     * quelle a video. Un esercizio senza una chiusura ha le due letture uguali, e la situazione non si rilegge.
+     *
+     * @param  array<string,mixed>  $conLaChiusura  la situazione già letta con la chiusura
+     * @return array<string,mixed>
+     */
+    public function perIControlli(Condominio $condominio, Esercizio $esercizio, array $conLaChiusura): array
+    {
+        return $this->haUnaChiusura($esercizio) ? $this->costruisci($condominio, $esercizio) : $conLaChiusura;
+    }
+
+    /** Se l'esercizio ha una chiusura registrata: allora i controlli leggono una seconda pagina, senza (`perIControlli`), e la stampa la conta nel suo tetto. */
+    public function haUnaChiusura(Esercizio $esercizio): bool
+    {
+        return DB::table('chiusure_degli_esercizi')->where('esercizio_id', $esercizio->id)->exists();
+    }
+
+    /**
      * I crediti verso i condòmini com'erano nel rendiconto votato, se la situazione alla data ha dentro la chiusura dell'esercizio: la pagina lo dice, perché la scheda
      * «Condòmini» mostra quelli. Null senza una chiusura con le sue scritture.
      *
-     * @return array{crediti_condomini:int}|null
+     * Coda 1105: la cifra si legge dalla versione approvata che la chiusura ha preso (`cifre.situazione.crediti_condomini`), non si ricalcola: una
+     * registrazione fatta fra il voto e «Approva il …» cambiava la lettura senza la chiusura, e la frase «nel rendiconto votato» diceva una cifra che
+     * l'assemblea non aveva visto. Se la versione non ha la cifra, la pagina la dice con altre parole: «senza la chiusura» (`versione` null). Una versione
+     * si ferma anche prima della fine dell'esercizio: allora `al` è il giorno della sua situazione, e la pagina lo dice (scettico della Coda 1105).
+     *
+     * @return array{crediti_condomini:int, versione:?int, al:?string}|null
      */
     private function primaDellaChiusura(Condominio $condominio, Esercizio $esercizio, string $al): ?array
     {
-        $scritta = DB::table('scritture_contabili as sc')->join('chiusure_degli_esercizi as ch', 'ch.id', '=', 'sc.chiusura_id')
+        $chiusura = DB::table('scritture_contabili as sc')->join('chiusure_degli_esercizi as ch', 'ch.id', '=', 'sc.chiusura_id')
             ->where('ch.esercizio_id', $esercizio->id)->where('ch.stato', ChiusuraEsercizio::APPROVATA)->whereNull('sc.deleted_at')
-            ->where('sc.data_competenza', '<', Carbon::parse($al)->addDay()->format('Y-m-d'))->exists();
+            ->where('sc.data_competenza', '<', Carbon::parse($al)->addDay()->format('Y-m-d'))->select('ch.versione_id')->first();
 
-        return $scritta ? ['crediti_condomini' => $this->creditiVersoICondomini($condominio, $al, (int) $esercizio->id)] : null;
+        if ($chiusura === null) {
+            return null;
+        }
+
+        $versione = $chiusura->versione_id === null ? null : \App\Models\Gestionale\RendicontoVersione::find($chiusura->versione_id);
+        $votati = $versione?->cifre['situazione']['crediti_condomini'] ?? null;
+        $delVoto = substr((string) ($versione?->cifre['situazione']['data'] ?? ''), 0, 10);
+
+        return $votati !== null
+            ? ['crediti_condomini' => (int) $votati, 'versione' => (int) $versione->numero, 'al' => $delVoto !== '' && $delVoto !== substr($al, 0, 10) ? $delVoto : null]
+            : ['crediti_condomini' => $this->creditiVersoICondomini($condominio, $al, (int) $esercizio->id), 'versione' => null, 'al' => null];
     }
 
     /**
@@ -803,7 +838,7 @@ class StatoPatrimonialePaginaService
                 'destra' => $avere,
                 'esito' => $dare === $avere ? 'quadra' : 'non_quadra',
                 'nota' => $dare === $avere
-                    ? 'Ogni scrittura ha dare uguale ad avere: è la base di tutto il resto, ed è lo stesso totale del Libro Giornale. È la somma dei movimenti, non dei saldi: per questo è più grande della quadratura patrimoniale qui sotto, che somma i saldi dei conti.'
+                    ? 'Ogni scrittura ha dare uguale ad avere: è la base di tutto il resto. Somma le scritture di tutti gli esercizi fino alla data, senza la chiusura di questo esercizio: il Libro Giornale conta le scritture di un esercizio solo, compresa la sua chiusura, e il suo totale è un altro numero. È la somma dei movimenti, non dei saldi: per questo è più grande della quadratura patrimoniale qui sotto, che somma i saldi dei conti.'
                     : 'Almeno una scrittura non è bilanciata al suo interno: differenza '.$fmt(abs($dare - $avere)).'.',
                 'rimedio' => $dare === $avere ? null : 'Nel Libro Giornale la diagnosi dello sbilancio elenca le scritture non bilanciate, con il link a ciascuna.',
                 'azione' => $dare === $avere ? null : 'libro-giornale',

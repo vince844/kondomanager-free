@@ -214,7 +214,8 @@ $anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
      * agganciata a entrambi, con la parola «Straordinario» finita in una descrizione testuale.
      *
      * Se un esercizio che copre quel periodo non c'è — capita importando prima lo straordinario —
-     * si ricade sul percorso normale: senza un esercizio la gestione non ha dove appendersi.
+     * l'importazione si ferma con «esercizi.straordinario_senza_ordinario» e chiede di importare prima
+     * l'ordinario (o di aprirlo a mano): senza un esercizio la gestione non ha dove appendersi.
      */
     private function commitStraordinario(ImportContext $ctx, CanonicalEsercizio $dati, Condominio $condominio): EsitoCommit
     {
@@ -244,7 +245,7 @@ $anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
         // Una gestione per ogni straordinario, riconosciuta dal periodo (Coda 1040, decisione 1324). Prima si prendeva la prima straordinaria del
         // condominio (`gestioneDaAgganciare`): il secondo straordinario finiva nella gestione del primo, con il nome e le date del primo, e i suoi saldi
         // trovavano ogni posto già occupato.
-        $nome = $this->nomeDelloStraordinario($dati);
+        $nome = $dati->nome();
         $gestione = $this->gestioneDelloStraordinario($condominio, $dati, $nome);
         $nuova = $gestione === null;
 
@@ -343,17 +344,6 @@ $anno->rimedioDellaSovrapposizioneInCorso($inCorsoToccato)));
             ->orderByDesc('attiva')
             ->orderBy('id')
             ->first();
-    }
-
-    /**
-     * Il nome della gestione: quello scritto nel file («Esercizio straordinario "TETTO 2026"»). Una testata con le virgolette vuote non ne ha uno, e
-     * allora lo dicono le date, come l'etichetta di un esercizio senza nome (`BannerParser`).
-     */
-    private function nomeDelloStraordinario(CanonicalEsercizio $dati): string
-    {
-        $scritto = trim($dati->etichetta);
-
-        return $scritto !== '' ? $scritto : sprintf('Straordinario dal %s al %s', $dati->dataInizio->format('d/m/Y'), $dati->dataFine->format('d/m/Y'));
     }
 
     /** Il periodo di una gestione in parole, per il conflitto del nome: una data che manca è un confine aperto. */

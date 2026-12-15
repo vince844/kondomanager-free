@@ -207,6 +207,14 @@ class EmissioneRateController extends Controller
             return $this->ritorno($request, $condominio)->with($this->flashError($motivoAdPersonam));
         }
 
+        // Coda 1106 (1.13.0-beta.4, decisione 1411): una rata con i saldi di una chiusura non si emette con una data prima del giorno del riporto, quando
+        // quei soldi stavano ancora nell'anno chiuso: fino a quel giorno la stessa cifra conterebbe due volte. È un errore della data: nelle finestre della
+        // dashboard sta sotto la data, nella pagina del piano arriva come gli altri errori della richiesta e le rate scelte restano spuntate.
+        if (($riporto = \App\Services\Gestionale\Esercizi\EmissioneDopoIlRiporto::rifiuto($rateRichieste, (string) $request->input('data_emissione'), $esercizio)) !== null) {
+            $e = ValidationException::withMessages(['data_emissione' => $riporto]);
+            throw $this->dallaDashboard($request) ? $e->redirectTo($this->indirizzoDellaDashboard($condominio)) : $e;
+        }
+
         // Decisione 34 (1.11.0-beta.42): «emessa» vuol dire a giornale. Le rate che vanno a giornale qui, e quelle che restano
         // fuori, ognuna con il numero per il messaggio: senza niente da portare a giornale (vuote, o con il credito già usato o
         // rimborsato per intero: rilievo LDA-3 della Fase 1-bis), già emesse, segnate «emesse» senza scritture e prese così da un

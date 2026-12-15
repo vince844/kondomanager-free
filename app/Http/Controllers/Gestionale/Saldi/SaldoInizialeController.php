@@ -61,7 +61,7 @@ class SaldoInizialeController extends Controller
                     $q->where('esercizio_id', $esercizioAttivo->id)
                       // pianoRate serve alla UI per dire QUALE piano tiene il lucchetto,
                       // invece di limitarsi a mostrare un'icona muta.
-                      ->with(['gestione:id,nome,tipo', 'anagrafica:id,nome', 'pianoRate:id,nome', 'subentro:id,decorrenza,tipo_passaggio', 'esercizioOrigine:id,nome,data_inizio,data_fine']);
+                      ->with(['gestione:id,nome,tipo', 'anagrafica:id,nome', 'pianoRate:id,nome', 'subentro:id,decorrenza,tipo_passaggio', 'esercizioOrigine:id,nome,data_inizio,data_fine,stato', 'esercizio:id,nome,stato,data_inizio,data_fine']);
                 },
                 'palazzina',
                 'scala',

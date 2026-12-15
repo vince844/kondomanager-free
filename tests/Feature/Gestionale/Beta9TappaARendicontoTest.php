@@ -415,7 +415,7 @@ it('Coda 562, SA2 — la stampa della situazione, che va ai condòmini, non prom
     $testo = vrmTesto(view('pdf.gestionale.stato_patrimoniale', $dati)->render());
 
     expect($testo)->not->toContain('si compenseranno')->not->toContain('resterà il conguaglio')->not->toContain('saranno conguagliati')
-        ->toContain('I costi stanno fra le attività finché non sono conguagliati: sono spese sostenute per conto dei condòmini; le quote emesse stanno fra le passività come debito della gestione.')
+        ->toContain('I costi stanno fra le attività: sono spese sostenute per conto dei condòmini, e ci restano anche dopo «Approva il …»: quando il conguaglio passa nel nuovo esercizio cambia solo il nome del loro gruppo; le quote emesse stanno fra le passività come debito della gestione.')
         ->toMatch('/Quote e costi si accumulano dal primo esercizio, e la loro differenza è il cumulato da conguagliare, € -?[\d.]+,\d\d; il risultato di questo esercizio è nel riquadro del risultato di gestione, qui sopra\./');
     expect(b9aCerca('/si compenseranno|resterà il conguaglio/'))->toBe([]);
 });

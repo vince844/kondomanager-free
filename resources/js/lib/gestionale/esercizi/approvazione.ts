@@ -129,7 +129,38 @@ export type Carta = DellaCarta & (
         possibili: Array<'ordinaria' | 'sua'>; scelta: 'ordinaria' | 'sua' | null; frase: string }
     | { chiave: 'accordo'; da_scegliere: boolean; accordo_id: number; nome: string; data_accordo: string; fino_al: string; importo: number; scelta: 'restano' | 'nel_saldo' | null; frase: string }
     | { chiave: 'acconti'; da_scegliere: boolean; frase: string; nel_conguaglio: string; resta_un_acconto: string; ordinaria: { id: number; nome: string } | null; persone: AccontoDaDecidere[] }
-    | { chiave: 'saldo'; da_scegliere: boolean; saldo_id: number; nome: string; unita: string | null; importo: number; descrizione: string | null; scelta: 'tieni' | 'sostituisci' | null; frase: string });
+    | { chiave: 'saldo'; da_scegliere: boolean; saldo_id: number; nome: string; unita: string | null; importo: number; descrizione: string | null; scelta: 'tieni' | 'sostituisci' | null; frase: string }
+    | { chiave: 'compensa'; da_scegliere: boolean; facoltativa: true; frase: string;
+        /** La riga grigia accanto a «Compensa tutti» e «Tutti per unità»; i due pulsanti ci sono da due persone in su che si compensano nella stessa gestione (`con_tutti`). */
+        tutti: string | null; con_tutti: boolean; persone: PersonaDaCompensare[]; non_compaiono: string | null });
+
+/**
+ * Le unità della stessa persona (Coda 1057): «Per unità» (di serie), «Compensa» (nella stessa gestione) e la casella «anche fra gestioni» (decisione 1385). La casella
+ * sceglie anche «Compensa»: il credito va prima nella sua gestione.
+ */
+export type SceltaDelCompenso = 'unita' | 'compensa' | 'anche_fra_gestioni';
+
+/** Una proposta del server: le cifre che ogni unità a debito prende (per chiave «arrivo|unità|origine»), le cifre dopo, i gruppi dei campi e le parole. */
+export interface PropostaDelCompenso {
+    importi: Record<string, number>; dopo: Record<string, number>; campi: boolean; testo: string;
+    /** Un gruppo per gestione: le unità a debito, la cifra che deve fare la somma, se ha i campi, e la frase quando non torna. */
+    gruppi: Array<{ chiavi: string[]; totale: number; campi: boolean; frase: string }>;
+}
+
+export interface PersonaDaCompensare {
+    anagrafica_id: number; nome: string; ruolo: string;
+    /** «Ordinaria · Box 3 − € 50,00 · Appartamento 2 € 200,00». */
+    riassunto: string;
+    righe: Array<{ chiave: string; immobile_id: number; unita: string; gestione_id: number; gestione: string; importo: number; finita: boolean }>;
+    una_gestione: boolean; ha_stessa: boolean; ha_fra: boolean;
+    /** «Usa il credito dell'Ordinaria per il Riscaldamento», solo se la casella cambia le cifre. */
+    casella: string | null;
+    /** Il credito viene da una straordinaria finita: la frase sull'art. 1135. */
+    frase_1135: string | null;
+    proposte: { unita: { testo: string }; compensa: PropostaDelCompenso | null; anche_fra_gestioni: PropostaDelCompenso | null };
+    /** La scelta che il server ha letto, le cifre scritte (in centesimi) e le parole che ne vengono, o l'errore. */
+    scelta: SceltaDelCompenso; importi: Record<string, number> | null; come_scritto: boolean; testo: string; errore: string | null; conferma: string | null;
+}
 
 /** Che cosa diventa un acconto rimasto in una gestione che finisce (Coda 1078): entra nel saldo a credito, o resta un acconto dell'ordinaria nuova. */
 export type SceltaDellAcconto = 'conguaglio' | 'acconto';
@@ -152,13 +183,19 @@ export interface Conferma {
     rinviato: boolean;
     mancano: Array<{ chiave: string; frase: string; quali: unknown[]; passo?: 'decidere' | 'rate'; breve?: string }>;
     si_puo: boolean;
-    riporto: { totale: number; conguaglio: number; non_pagate: number; mai_emesse: number; acconto?: number; persone: number; per_gestione?: ColonnaDelRiporto[]; chi_non_pagate?: string | null; rate_mai_emesse?: string | null; persone_degli_inquilini?: number } | null;
+    riporto: { totale: number; conguaglio: number; non_pagate: number; mai_emesse: number; acconto?: number; persone: number; per_gestione?: ColonnaDelRiporto[]; chi_non_pagate?: string | null; rate_mai_emesse?: string | null; persone_degli_inquilini?: number;
+        /** Le persone con un credito passato da una gestione all'altra (Coda 1057): la riga «Compensato con altre gestioni». */
+        persone_compensate?: number } | null;
     /** Gli inquilini che hanno un saldo loro o una parte nel saldo di chi se la fa rimborsare. */
     inquilini?: Array<{ nome: string; unita: string | null; frase: string }>;
     /** Gli acconti rimasti in una gestione che finisce, con la scelta fatta: che cosa ne fa il clic. */
     acconti?: Array<{ chi: string; frase: string }>;
     /** Gli accordi di rientro e i saldi scritti a mano, con la scelta fatta: che cosa ne fa il clic. */
     accordi_e_saldi?: Array<{ chi: string; frase: string }>;
+    /** Le persone con le unità compensate (Coda 1057): «Il credito del Box 3, € 50,00, paga l'Appartamento 2: nel 2027 € 0,00 e € 150,00.» */
+    compensa?: Array<{ chi: string; frase: string }>;
+    /** Chi resta «Per unità» nella carta della Coda 1057, in una frase; null se nessuno. */
+    compensa_per_unita?: string | null;
     proposta: { totale: number; persone: number } | null;
     gestioni_finite: Array<{ nome: string; importo: number; dove: string | null }>;
     fuori: Array<{ nome: string; unita: string; spesa: number; frase: string }>;
@@ -175,6 +212,8 @@ export interface ColonnaDelRiporto {
     gestione_id: number; nome: string; dove: string | null; conguaglio: number; non_pagate: number | null; mai_emesse: number | null; totale: number;
     /** L'acconto che passa nel saldo a credito (negativo), con «Nel conguaglio»; assente o zero altrimenti. */
     acconto?: number;
+    /** Il credito passato a un'altra gestione (Coda 1057): più nella colonna che lo dà, meno in quella che lo prende; c'è solo se qualche colonna non è zero. */
+    compensato?: number;
 }
 
 /** «Chi sono» (cassetto del passo «Rate non pagate»): una persona con le sue rate non pagate, per totale dal più alto. */
@@ -212,6 +251,8 @@ export interface Scelte {
     acconti: Record<string, SceltaDellAcconto>;
     /** Per «gestione|immobile|persona»: la scelta, l'importo di «Due importi» in euro come si scrive, la nota. */
     inquilini: Record<string, { scelta: SceltaDellInquilino | null; importo: string; nota: string }>;
+    /** Per persona: la scelta, e le cifre scritte a mano in euro come si scrivono (per «arrivo|unità|origine»), `null` = la proposta in proporzione. */
+    compensa: Record<number, { scelta: SceltaDelCompenso; importi: Record<string, string> | null }>;
 }
 
 export const chiaveDellInquilino = (c: { gestione_id: number; immobile_id: number; anagrafica_id: number }) => `${c.gestione_id}|${c.immobile_id}|${c.anagrafica_id}`;
@@ -219,7 +260,7 @@ export const chiaveDellInquilino = (c: { gestione_id: number; immobile_id: numbe
 /** Le scelte da cui la pagina parte: quelle che il server ha già (le rifatte, le rate non pagate degli anni prima) e quelle delle carte. */
 export function scelteIniziali(date: Record<string, unknown>, carte: Carta[]): Scelte {
     const s: Scelte = { riparto: null, rate_non_pagate: (date.rate_non_pagate as Scelte['rate_non_pagate']) ?? null, rate_mai_emesse: (date.rate_mai_emesse as string) ?? null,
-        gestioni: {}, accordi: {}, saldi: {}, acconti: {}, inquilini: {} };
+        gestioni: {}, accordi: {}, saldi: {}, acconti: {}, inquilini: {}, compensa: {} };
     s.riparto = (date.riparto as Scelte['riparto']) ?? null;
     // Le scelte già fatte che il server rimanda (le rifatte): una lista di {gestione_id, anagrafica_id, scelta}.
     if (Array.isArray(date.acconti)) {
@@ -233,11 +274,94 @@ export function scelteIniziali(date: Record<string, unknown>, carte: Carta[]): S
         if (c.chiave === 'accordo' && c.scelta) s.accordi[c.accordo_id] = c.scelta;
         if (c.chiave === 'saldo' && c.scelta) s.saldi[c.saldo_id] = c.scelta;
         if (c.chiave === 'inquilino') {
-            s.inquilini[chiaveDellInquilino(c)] = { scelta: c.scelta, importo: c.importo_inquilino === null ? '' : (c.importo_inquilino / 100).toFixed(2).replace('.', ','), nota: c.nota ?? '' };
+            s.inquilini[chiaveDellInquilino(c)] = { scelta: c.scelta, importo: c.importo_inquilino === null ? '' : inEuro(c.importo_inquilino), nota: c.nota ?? '' };
+        }
+        // Il server rimanda la scelta che ha letto (quelle rifatte con «Rifai le scelte»): «Per unità» è di serie e non si scrive.
+        if (c.chiave === 'compensa') {
+            for (const p of c.persone) {
+                if (p.scelta !== 'unita') s.compensa[p.anagrafica_id] = { scelta: p.scelta, importi: p.importi ? Object.fromEntries(Object.entries(p.importi).map(([k, v]) => [k, inEuro(v)])) : null };
+            }
         }
     }
 
     return s;
+}
+
+/** I centesimi come si scrivono in un campo: «50,00». */
+const inEuro = (centesimi: number): string => (centesimi / 100).toFixed(2).replace('.', ',');
+
+/* -------------------------------------------------
+ * Le unità della stessa persona (Coda 1057)
+ * ------------------------------------------------- */
+
+/** La scelta che vale per la persona: la casella dove non cambia niente vale «Compensa», «Compensa» senza unità nella stessa gestione vale «Per unità» (come il server). */
+export function modoDelCompenso(p: PersonaDaCompensare, s: Scelte): SceltaDelCompenso {
+    const voluta = s.compensa[p.anagrafica_id]?.scelta ?? 'unita';
+    if (voluta === 'anche_fra_gestioni' && p.ha_fra) return 'anche_fra_gestioni';
+    if (voluta !== 'unita' && p.ha_stessa) return 'compensa';
+
+    return 'unita';
+}
+
+/** Cambia la scelta di una persona: le cifre scritte a mano si perdono, e si riparte dalla proposta. */
+export function scegliIlCompenso(s: Scelte, p: Pick<PersonaDaCompensare, 'anagrafica_id'>, scelta: SceltaDelCompenso): void {
+    if (scelta === 'unita') delete s.compensa[p.anagrafica_id];
+    else s.compensa[p.anagrafica_id] = { scelta, importi: null };
+}
+
+/** Le cifre che ogni unità a debito prende, in centesimi: quelle scritte a mano, o la proposta. Con «Per unità», nessuna. */
+export function cifreDelCompenso(p: PersonaDaCompensare, s: Scelte): Record<string, number> {
+    const modo = modoDelCompenso(p, s);
+    const proposta = modo === 'unita' ? null : p.proposte[modo];
+    if (!proposta) return {};
+    const scritte = modo === 'compensa' ? s.compensa[p.anagrafica_id]?.importi : null;
+    if (!scritte) return { ...proposta.importi };
+    // Le cifre scritte contano solo nei gruppi con i campi: gli altri seguono la proposta, come sul server.
+    const daiCampi = new Set(proposta.gruppi.filter((g) => g.campi).flatMap((g) => g.chiavi));
+
+    return Object.fromEntries(Object.entries(proposta.importi).map(([k, v]) => [k, daiCampi.has(k) ? centesimiDaImporto(scritte[k] ?? '') : v]));
+}
+
+/** Le cifre sono diverse dalla proposta in proporzione? */
+export function scrittoAMano(p: PersonaDaCompensare, s: Scelte): boolean {
+    const modo = modoDelCompenso(p, s);
+    if (modo !== 'compensa' || !s.compensa[p.anagrafica_id]?.importi || !p.proposte.compensa) return false;
+    const cifre = cifreDelCompenso(p, s);
+
+    return Object.entries(p.proposte.compensa.importi).some(([k, v]) => cifre[k] !== v);
+}
+
+/** Che cosa non va in un gruppo di campi: la somma che non fa il totale, e le unità che prendono più del loro debito. */
+export interface TotaleDelGruppo { somma: number; totale: number; torna: boolean; troppe: string[] }
+
+/** I gruppi dei campi della scelta che vale, con la somma di adesso. */
+export function gruppiDelCompenso(p: PersonaDaCompensare, s: Scelte): Array<PropostaDelCompenso['gruppi'][number] & TotaleDelGruppo> {
+    const modo = modoDelCompenso(p, s);
+    const proposta = modo === 'unita' ? null : p.proposte[modo];
+    if (!proposta) return [];
+    const cifre = cifreDelCompenso(p, s);
+    const debito = Object.fromEntries(p.righe.map((r) => [r.chiave, r.importo]));
+
+    return proposta.gruppi.map((g) => {
+        const somma = g.chiavi.reduce((x, k) => x + (cifre[k] ?? 0), 0);
+        const troppe = g.chiavi.filter((k) => (cifre[k] ?? 0) < 0 || (cifre[k] ?? 0) > (debito[k] ?? 0));
+
+        return { ...g, somma, torna: somma === g.totale && troppe.length === 0, troppe };
+    });
+}
+
+/** La divisione di una persona torna? Con «Per unità» o con la proposta, sempre. */
+export const divisioneCheTorna = (p: PersonaDaCompensare, s: Scelte): boolean => gruppiDelCompenso(p, s).every((g) => g.torna);
+
+/** «La divisione del credito di Mario Rossi non torna»: per la riga in fondo alla pagina, la prima persona con le cifre sbagliate; `null` se tornano tutte. */
+export function divisioneCheNonTorna(carte: Carta[], s: Scelte): string | null {
+    for (const c of carte) {
+        if (c.chiave !== 'compensa') continue;
+        const p = c.persone.find((x) => !divisioneCheTorna(x, s));
+        if (p) return `La divisione del credito di ${p.nome} non torna`;
+    }
+
+    return null;
 }
 
 /** Il campo di «Due importi» è un importo? Vuoto o «abc» no: la scelta resta da fare, e non vale «€ 0,00». «0,00» scritto davvero sì. */
@@ -259,6 +383,8 @@ export function haLaScelta(c: Carta, s: Scelte): boolean {
         case 'accordo': return s.accordi[c.accordo_id] !== undefined;
         case 'saldo': return s.saldi[c.saldo_id] !== undefined;
         case 'acconti': return c.persone.every((a) => s.acconti[chiaveDellAcconto(a)] !== undefined);
+        // Facoltativa: «Per unità» è già una scelta; manca solo se le cifre scritte a mano non tornano.
+        case 'compensa': return c.persone.every((p) => divisioneCheTorna(p, s));
         case 'inquilino': {
             const x = s.inquilini[chiaveDellInquilino(c)];
 
@@ -291,6 +417,15 @@ export function scelteDaMandare(carte: Carta[], s: Scelte): Record<string, unkno
         return [{ gestione_id: c.gestione_id, immobile_id: c.immobile_id, anagrafica_id: c.anagrafica_id, scelta: x.scelta, importo_inquilino: x.scelta === 'due_importi' && eUnImporto(x.importo) ? x.importo : null, nota: x.nota }];
     });
     if (inquilini.length) fuori.inquilini = inquilini;
+    // Le unità della stessa persona: solo chi non è «Per unità», con le cifre in euro come si scrivono (il server le fa centesimi una volta sola).
+    const compensa = carte.flatMap((c) => (c.chiave === 'compensa' ? c.persone : [])).flatMap((p) => {
+        const modo = modoDelCompenso(p, s);
+        if (modo === 'unita') return [];
+        const importi = modo === 'compensa' ? s.compensa[p.anagrafica_id]?.importi : null;
+
+        return [{ anagrafica_id: p.anagrafica_id, scelta: modo, ...(importi ? { importi } : {}) }];
+    });
+    if (compensa.length) fuori.compensa = compensa;
 
     return fuori;
 }

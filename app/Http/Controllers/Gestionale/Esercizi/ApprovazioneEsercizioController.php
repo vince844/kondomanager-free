@@ -218,6 +218,22 @@ class ApprovazioneEsercizioController extends Controller
             }
             $scelte['acconti'][] = ['gestione_id' => (int) $a['gestione_id'], 'anagrafica_id' => (int) $a['anagrafica_id'], 'scelta' => (string) $a['scelta']];
         }
+        // Le unità della stessa persona compensate (Coda 1057): una scelta per persona; le cifre scritte, per unità a debito, in euro come si scrivono, diventano
+        // centesimi qui, una volta sola. Un campo vuoto vale zero: la divisione non torna, e la carta lo dice.
+        foreach ((array) ($mandate['compensa'] ?? []) as $c) {
+            if (! is_array($c) || ! isset($c['anagrafica_id'], $c['scelta']) || ! in_array($c['scelta'], \App\Services\Gestionale\Esercizi\CompensazioneDelleUnita::SCELTE, true)) {
+                continue;
+            }
+            $voce = ['anagrafica_id' => (int) $c['anagrafica_id'], 'scelta' => (string) $c['scelta']];
+            if (is_array($c['importi'] ?? null)) {
+                foreach ($c['importi'] as $chiave => $euro) {
+                    if (is_string($chiave) && preg_match('/^\d+\|\d+\|\d+$/', $chiave) === 1) {
+                        $voce['importi'][$chiave] = self::importoScritto($euro) ?? 0;
+                    }
+                }
+            }
+            $scelte['compensa'][] = $voce;
+        }
         foreach ((array) ($mandate['inquilini'] ?? []) as $i) {
             if (! is_array($i) || ! isset($i['gestione_id'], $i['immobile_id'], $i['anagrafica_id'], $i['scelta'])) {
                 continue;

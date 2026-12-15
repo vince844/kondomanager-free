@@ -34,9 +34,12 @@ const scegli = (v: SceltaSpeseDopoIlDecesso) => emit('update:modelValue', v);
                     <span class="text-xs text-slate-500 dark:text-slate-400">{{ riquadro.frase_restano }}</span>
                 </span>
             </label>
-            <label class="flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-all" data-testid="scelta-agli-eredi"
-                :class="modelValue === 'agli_eredi' ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-400 dark:bg-emerald-900/20' : 'bg-white border-slate-200 hover:bg-slate-50 dark:bg-slate-950 dark:border-slate-700'">
-                <input type="radio" name="spese-dopo-il-decesso" value="agli_eredi" :checked="modelValue === 'agli_eredi'" class="w-4 h-4 mt-0.5 text-emerald-600 border-slate-300 focus:ring-emerald-600"
+            <!-- Decisione 1407: senza un esercizio in corso il conguaglio non ha dove andare, e la scelta è spenta; la frase dice di aprirlo. -->
+            <label class="flex items-start gap-3 rounded-lg border p-3 transition-all" data-testid="scelta-agli-eredi"
+                :class="[riquadro.agli_eredi_possibile === false ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
+                    modelValue === 'agli_eredi' ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-400 dark:bg-emerald-900/20' : 'bg-white border-slate-200 hover:bg-slate-50 dark:bg-slate-950 dark:border-slate-700']">
+                <input type="radio" name="spese-dopo-il-decesso" value="agli_eredi" :checked="modelValue === 'agli_eredi'" :disabled="riquadro.agli_eredi_possibile === false"
+                    class="w-4 h-4 mt-0.5 text-emerald-600 border-slate-300 focus:ring-emerald-600"
                     @change="scegli('agli_eredi')" />
                 <span class="flex flex-col">
                     <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ riquadro.etichetta_agli_eredi }}</span>

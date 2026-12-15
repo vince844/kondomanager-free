@@ -153,8 +153,23 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             <tr>
                 <td style="padding: 8px 10px; border: 1.5px solid #c53030; background: #fff5f5; color: #9b2c2c; font-size: 10pt;">
                     @php $dello = !empty($r['storno']) ? ' il ' . $giorno($r['storno']['data']) . ' con lo storno n. ' . $r['storno']['protocollo'] : ''; @endphp
-                    <strong>INCASSO ANNULLATO</strong>
-                    Questo incasso è stato annullato{{ $dello }}: le quote qui sotto non risultano più pagate con questo incasso.
+                    @if(!empty($r['sostituita_da']))
+                        <strong>RICEVUTA SOSTITUITA</strong>
+                        Questo versamento è stato registrato di nuovo nell'ordine delle date{{ $dello }}, con la ricevuta n. {{ $r['sostituita_da']['numero'] }}: è cambiata solo la rata pagata.
+                    @else
+                        <strong>INCASSO ANNULLATO</strong>
+                        Questo incasso è stato annullato{{ $dello }}: le quote qui sotto non risultano più pagate con questo incasso.
+                    @endif
+                </td>
+            </tr>
+        </table>
+    @endif
+
+    @if(!empty($r['sostituisce']))
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
+            <tr>
+                <td style="padding: 6px 10px; border: 1px solid #bee3f8; background: #ebf8ff; color: #2c5282; font-size: 9pt;">
+                    Sostituisce la ricevuta {{ $r['sostituisce']['numero'] }}@if(!empty($r['sostituisce']['data'])) del {{ $giorno($r['sostituisce']['data']) }}@endif: è cambiata solo la rata pagata.
                 </td>
             </tr>
         </table>

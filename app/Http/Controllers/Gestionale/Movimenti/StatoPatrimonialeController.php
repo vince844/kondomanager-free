@@ -94,7 +94,10 @@ class StatoPatrimonialeController extends Controller
 
         $pagina = $this->pagina->costruisci($condominio, $esercizio, conLaChiusura: true);
         $fatture = in_array($parte, [null, 'situazione'], true) ? count($pagina['debiti']['fatture']) : 0;
-        if ($fatture > self::fattureStampabiliCon(self::$limiteMemoria ?? ini_get('memory_limit'))) {
+        // Con una chiusura i controlli leggono una seconda pagina, senza (Coda 1105, `perIControlli`), e le due stanno in memoria insieme: ogni fattura
+        // pesa due volte. Il tetto è misurato con una pagina sola (scettico della Coda 1105).
+        $peso = $fatture > 0 && $this->pagina->haUnaChiusura($esercizio) ? 2 : 1;
+        if ($fatture * $peso > self::fattureStampabiliCon(self::$limiteMemoria ?? ini_get('memory_limit'))) {
             return redirect()->route('admin.gestionale.esercizi.stato-patrimoniale.index', [$condominio->id, $esercizio->id])->with($this->flashError(
                 'La situazione ha '.$fatture.' fatture aperte: più di quante il server riesce a stampare con la memoria che ha. Chiedi a chi gestisce il server di alzare il limite di memoria di PHP.'
             ));
@@ -103,7 +106,8 @@ class StatoPatrimonialeController extends Controller
         // I quattro controlli del conguaglio leggono il consuntivo per persona: la stampa dei controlli lo legge sempre, come la scheda; la stampa intera e
         // la situazione sotto la soglia della Sintesi, e sopra li dicono da leggere nella scheda «Controlli».
         $letto = $parte === 'controlli' || ($parte !== 'cassa' && $conguaglio->peso($esercizio) <= ConguaglioDelRendiconto::soglia()) ? $conguaglio->leggi($esercizio) : null;
-        $c = $parte === 'cassa' ? null : $controlli->perEsercizio($condominio, $esercizio, null, [], $pagina, null, [], $letto);
+        // I controlli leggono la situazione senza la chiusura, come la scheda «Controlli» (Coda 1105); i § 1–4 la mostrano con la chiusura, come la pagina.
+        $c = $parte === 'cassa' ? null : $controlli->perEsercizio($condominio, $esercizio, null, [], $this->pagina->perIControlli($condominio, $esercizio, $pagina), null, [], $letto);
         $mpdf = $pdfService->generate('pdf.gestionale.stato_patrimoniale', [
             'gruppo_carta' => GruppoCarta::RENDICONTO_E_ASSEMBLEA,
             'condominio' => $condominio,

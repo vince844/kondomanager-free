@@ -11,9 +11,16 @@ namespace App\Exceptions\Gestionale;
  */
 class AccontoConRateException extends IncassoNonRegistrabileException
 {
-    public function __construct(string $nome, string $gestione)
+    /**
+     * La frase dice il gesto (Coda 1088): la pagina offre l'acconto solo a chi non ha rate nella gestione, quindi le rate sono nate dopo che si è aperta.
+     * Sull'ordinaria dell'esercizio della data dice anche «In anticipo», per un versamento che è per le rate dell'anno dopo (`$annoDopo`, come lo scrive la
+     * pagina); sulle altre gestioni no, perché «In anticipo» vale solo per l'ordinaria.
+     */
+    public function __construct(string $nome, string $gestione, ?string $annoDopo = null)
     {
-        parent::__construct(sprintf('%s ha delle rate nella gestione «%s»: il versamento va sulle sue rate, non si registra come acconto.', $nome, $gestione));
+        parent::__construct(sprintf('%s ha delle rate nella gestione «%s»: il versamento va sulle sue rate. Ricarica la pagina e registra l\'incasso sulle sue rate.%s',
+            $nome, $gestione, $annoDopo !== null && $annoDopo !== ''
+                ? sprintf(' Se è per le rate del %s, accendi «In anticipo, per le rate del %s».', $annoDopo, $annoDopo) : ''));
     }
 
     public function campo(): string

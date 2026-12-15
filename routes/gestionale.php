@@ -514,6 +514,10 @@ Route::prefix('/gestionale/{condominio}')
     Route::post('/anagrafiche/{anagrafica}/acconti/{gestione}/sposta', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'sposta'])
         ->withoutScopedBindings()->whereNumber('gestione')
         ->name('anagrafiche.acconti.sposta');
+    // Coda 1092 (decisione 1381): con una data prima di versamenti già registrati, che cosa cambia se lo spostamento paga le rate di quel giorno. Sola lettura.
+    Route::post('/anagrafiche/{anagrafica}/acconti/{gestione}/ordine', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'ordine'])
+        ->withoutScopedBindings()->whereNumber('gestione')
+        ->name('anagrafiche.acconti.ordine');
     Route::post('/anagrafiche/{anagrafica}/acconti/{gestione}/rimborsa', [\App\Http\Controllers\Gestionale\Incassi\AccontoDellaPersonaController::class, 'rimborsa'])
         ->withoutScopedBindings()->whereNumber('gestione')
         ->name('anagrafiche.acconti.rimborsa');
@@ -679,6 +683,17 @@ Route::prefix('/gestionale/{condominio}')
     // 1.12.0-beta.3 (decisioni 217 e 218): prima di salvare, il modulo chiede se la distribuzione segue l'ordine delle scadenze. Sola lettura.
     Route::post('movimenti-rate/ordine', \App\Http\Controllers\Gestionale\Movimenti\OrdineImputazioneController::class)
         ->name('movimenti-rate.ordine');
+
+    // 1.13.0-beta.4 (Coda 1092, decisione 1377): «Rimetti in ordine». La finestra del modulo dell'incasso e quella del controllo (sola lettura), la scrittura
+    // dal controllo e «Chiudi» sul suo riquadro. Il modulo e lo storno scrivono dalle loro rotte.
+    Route::post('movimenti-rate/rimetti-in-ordine/anteprima-incasso', [\App\Http\Controllers\Gestionale\Movimenti\RimettiInOrdineController::class, 'anteprimaIncasso'])
+        ->name('movimenti-rate.rimetti-in-ordine.anteprima-incasso');
+    Route::get('movimenti-rate/rimetti-in-ordine/anteprima', [\App\Http\Controllers\Gestionale\Movimenti\RimettiInOrdineController::class, 'anteprima'])
+        ->name('movimenti-rate.rimetti-in-ordine.anteprima');
+    Route::post('movimenti-rate/rimetti-in-ordine', [\App\Http\Controllers\Gestionale\Movimenti\RimettiInOrdineController::class, 'store'])
+        ->name('movimenti-rate.rimetti-in-ordine');
+    Route::post('movimenti-rate/rimetti-in-ordine/chiudi', [\App\Http\Controllers\Gestionale\Movimenti\RimettiInOrdineController::class, 'chiudi'])
+        ->name('movimenti-rate.rimetti-in-ordine.chiudi');
 
     Route::post('movimenti-rate/{scrittura}/storno', StornoIncassoController::class)
         ->name('movimenti-rate.storno');

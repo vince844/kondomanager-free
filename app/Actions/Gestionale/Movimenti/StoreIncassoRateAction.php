@@ -81,6 +81,7 @@ class StoreIncassoRateAction
                 continue; // Rata inesistente: la segnala il ciclo che scrive, con il suo errore.
             }
 
+
             $paganteHaDebito = RataQuote::where('rata_id', $quotaFaro->rata_id)
                 ->where('anagrafica_id', $paganteId)
                 ->where('importo', '>', 0)
@@ -88,6 +89,15 @@ class StoreIncassoRateAction
 
             if ($paganteHaDebito) {
                 continue;
+            }
+
+            // Coda 1088: il pagante non ha un debito sulla rata e la quota della riga è proprio sua, a € 0,00. Un piano non crea quote a zero
+            // (`GenerateRateQuotesAction` le salta): ci è arrivata dopo, con il piano cambiato mentre la pagina era aperta (ridiviso, per esempio). La frase
+            // lo dice, invece di mandare a cambiare il pagante come quella del debito di un altro. Una quota a credito (sotto zero) resta alla frase di prima:
+            // l'id della riga è quello della prima quota del gruppo, e può essere un credito (scettico della tappa).
+            if ((int) $quotaFaro->anagrafica_id === $paganteId && (int) $quotaFaro->importo === 0) {
+                throw new \App\Exceptions\Gestionale\QuotaNonPiuDaPagareException((string) ($quotaFaro->rata?->numero_rata ?? '?'),
+                    (string) ($quotaFaro->anagrafica?->nome ?? ''));
             }
 
             // Il messaggio nomina chi ha davvero il debito: senza, l'amministratore vede un
@@ -357,6 +367,7 @@ class StoreIncassoRateAction
                 throw new \App\Exceptions\Gestionale\PianoDaRicalcolareException($frase);
             }
         }
+        $nomeScelto = fn (int $id): string => (string) (\App\Models\Gestione::find($id)?->nome ?? "gestione #{$id}");
         $nomiGestioni = fn ($ids) => collect($ids)->map(fn ($g) => $quoteRighe->first(fn ($q) => $q->rata?->pianoRate?->gestione_id === $g)?->rata?->pianoRate?->gestione?->nome ?? "gestione #{$g}")->unique()->values()->all();
 
         // La gestione dell'incasso, che intesta la scrittura dell'incasso e la compensazione. Con il filtro «Gestione» il modulo la manda, e deve essere una
@@ -395,7 +406,7 @@ class StoreIncassoRateAction
         $gestioniRighe = collect($pagamentiOrdinari)->map($gestioneDi)->merge(array_map(fn ($x) => (int) $x[0]['gestione_id'], $ereditatoDaScrivere))->filter()->unique()->values();
         $gestioneId = ! empty($validated['gestione_id']) ? (int) $validated['gestione_id'] : null;
         if ($gestioneId !== null && $gestioniRighe->isNotEmpty() && ! $gestioniRighe->contains($gestioneId)) {
-            throw new GestioneIncassoDaScegliereException($nomiGestioni($gestioniRighe));
+            throw new GestioneIncassoDaScegliereException($nomiGestioni($gestioniRighe), $nomeScelto($gestioneId));
         }
         // La parte in più senza «Versato da»: la gestione su cui va, se l'amministratore l'ha scelta. Resta credito del pagante su una sua quota che l'incasso
         // ha pagato, quindi vale solo una gestione delle sue rate pagate: quella del debito ereditato (che non ha una sua rata dove far nascere il credito) e una
@@ -403,7 +414,7 @@ class StoreIncassoRateAction
         $gestioneParteInPiuId = ! empty($validated['gestione_parte_in_piu_id']) ? (int) $validated['gestione_parte_in_piu_id'] : null;
         $gestioniRatePagante = collect($pagamentiOrdinari)->map($gestioneDi)->filter()->unique()->values();
         if ($gestioneParteInPiuId !== null && ! $gestioniRatePagante->contains($gestioneParteInPiuId)) {
-            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante));
+            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante), $nomeScelto($gestioneParteInPiuId));
         }
         if ($gestioneId === null && $gestioniRighe->isNotEmpty()) {
             $centesimiPerGestione = [];
@@ -467,20 +478,33 @@ class StoreIncassoRateAction
                 $nomiGestioni($gestioniRighe->diff($gestioniCredito)),
             );
         }
+        // Coda 1088: un versamento di € 0,00 che nessun credito rende utile non paga niente. Passava la quadratura e lasciava due scritture vuote; dal modulo
+        // non si raggiunge (senza righe «Conferma incasso» è spento), quindi è una difesa in profondità, come la quadratura. Prima dell'imputazione e della
+        // transazione: non resta scritto niente.
+        if (MoneyHelper::toCents($validated['importo_totale']) === 0 && (int) $piano['usato'] === 0) {
+            $gestioniCredito = collect($pagamentiCredito)->map($gestioneDi)->filter()->unique()->values();
+            throw new \App\Exceptions\Gestionale\IncassoAVuotoException(
+                $fraGestioni === false ? $nomiGestioni($gestioniCredito) : [],
+                $fraGestioni === false ? $nomiGestioni($gestioniRighe->diff($gestioniCredito)) : [],
+            );
+        }
 
         // L'imputazione (decisioni 217 e 218): il server rifà il calcolo dell'ordine sulle quote di prima dell'incasso e scrive che cosa
         // ha visto, con la dichiarazione del modulo se la distribuzione si discosta. Non rifiuta: un incasso fuori ordine senza una
         // dichiarazione resta «fuori ordine, non dichiarata». Qui, nell'azione, perché è l'unica porta del motore: anche chi la chiama senza la richiesta lo vede.
         // Coda 713: il contante senza la parte sul debito ereditato, come lo manda il modulo alla rotta dell'ordine; con dentro, quella parte era «in più» e
         // l'incasso dell'erede con una sua rata aperta finiva «fuori ordine». Un incasso tutto sul debito ereditato ha il suo esito.
+        // Coda 1092 (decisione 1377): l'ordine è quello del giorno del versamento, non di oggi: le rate aperte quel giorno, con ciò che hanno pagato i
+        // versamenti della persona registrati prima ma con una data dopo (`OrdineDelleDate::pagatoDopo`).
         [$imputazione, $imputazioneNota] = OrdineImputazione::daScrivere(
             app(OrdineImputazione::class)->esito($condominio->id, $paganteId, $pagamentiOrdinari, $piano['contante'], $importoTotaleCents - $ereditatoCents,
-                filter_var($validated['versamento_accordo'] ?? false, FILTER_VALIDATE_BOOLEAN), $ereditatoCents),
+                filter_var($validated['versamento_accordo'] ?? false, FILTER_VALIDATE_BOOLEAN), $ereditatoCents, (string) $validated['data_pagamento']),
             $validated['imputazione_scelta'] ?? null,
             $validated['imputazione_nota'] ?? null,
         );
 
         return DB::transaction(function () use (
+            $nomeScelto,
             $giornoNelGiornale,
             $versamentoDegliEredi,
             $ereditatoDaScrivere,
@@ -558,6 +582,9 @@ class StoreIncassoRateAction
                 'imputazione_nota'   => $imputazioneNota,
                 // Chi l'ha registrato: «Registrato da» sulla pagina dell'incasso.
                 'created_by'         => auth()->id(),
+                // Coda 1092 (decisione 1380 (3)): l'incasso che questo sostituisce, quando lo registra di nuovo «Rimetti in ordine» (`OrdineDelleDate`). Non
+                // arriva dal modulo: la richiesta non ha la regola, e solo il servizio lo mette.
+                'sostituisce_id'     => isset($validated['sostituisce_id']) ? (int) $validated['sostituisce_id'] : null,
             ]);
 
             $rigaCassa = null;
@@ -725,7 +752,7 @@ class StoreIncassoRateAction
 
                         // Se del denaro avanza, ogni riga ne ha ricevuto: una gestione scelta senza una quota toccata non si presenta, e se succedesse l'incasso si ferma.
                         if (! $quotaAccredito) {
-                            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante));
+                            throw new GestioneParteInPiuNonValidaException($nomiGestioni($gestioniRatePagante), $nomeScelto($gestioneParteInPiuId), fraLePagate: true);
                         }
                     } else {
                         // Con le rate di più gestioni la gestione della parte in più la sceglie l'amministratore (decisione 1317 (2)): la pagina
@@ -797,7 +824,8 @@ class StoreIncassoRateAction
                     'scrittura_padre_id' => $scritturaIncasso->id, // 🟢 IL LINK DI SANGUE!
                     'data_registrazione' => DateHelper::oggiUtente(),
                     'data_competenza'    => $giornoNelGiornale, // la figlia segue l'incasso (G08)
-                    'causale'            => 'Compensazione con il credito - ' . ($validated['descrizione'] ?: 'Incasso rate'),
+                    // Nei 255 della causale del giornale, come lo storno (lente sicurezza della chiusura della 1.13.0-beta.4, R1).
+                    'causale'            => mb_substr('Compensazione con il credito - ' . ($validated['descrizione'] ?: 'Incasso rate'), 0, 255),
                     'tipo_movimento'     => 'storno_credito',
                     'stato'              => 'registrata',
                     'created_by'         => auth()->id(),

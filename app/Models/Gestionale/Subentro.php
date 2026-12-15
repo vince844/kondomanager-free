@@ -88,7 +88,7 @@ class Subentro extends Model
 
     protected $casts = [
         'decorrenza' => 'date:Y-m-d',
-        // Decisione 1113: la data dell'atto quando la titolarità cambia dopo, dal primo giorno dell'esercizio in corso; vuota, è la decorrenza.
+        // Decisione 1113: la data dell'atto quando la titolarità cambia dopo, dal primo giorno del primo esercizio dopo che non è chiuso (1407); vuota, è la decorrenza.
         'data_atto' => 'date:Y-m-d',
         'copia_autentica_il' => 'date:Y-m-d',
         'data_fine_locazione' => 'date:Y-m-d',

@@ -103,6 +103,10 @@ function rotteSenzaVincoloEPerche(): array
         'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}/sposta' =>
             "La stessa regola della finestra: la guardia è in SpostaAccontoRequest::authorize e nel controller; la gestione d'arrivo\n".
             "e la cassa si cercano fra quelle del condominio in SpostaAccontoAction.",
+        // Coda 1092 (1.13.0-beta.4): «Rimetti in ordine» nella finestra «Sposta l'acconto», l'anteprima dei versamenti da rimettere in ordine.
+        'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}/ordine' =>
+            "La stessa regola di «sposta»: la guardia è in SpostaAccontoRequest::authorize e nel controller (la persona del condominio,\n".
+            "la gestione fra quelle del condominio, o 404); l'anteprima prova lo spostamento e non lo tiene.",
         'admin/gestionale/{condominio}/anagrafiche/{anagrafica}/acconti/{gestione}/rimborsa' =>
             "La stessa regola della finestra: la guardia è in RimborsaAccontoRequest::authorize e nel controller; la cassa\n".
             "dev'essere del condominio, attiva, banca o contanti (RimborsaAccontoAction).",

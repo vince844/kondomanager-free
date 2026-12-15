@@ -181,7 +181,9 @@ class StornoIncassoRateAction
                     // Con la natura (1.12.0-beta.3, decisione 217): così vale per un versamento tornato indietro; un errore di
                     // registrazione ha invece la data della scrittura che storna, se il suo esercizio è aperto (`valeDal`).
                     'data_competenza'    => $dataRettifica,
-                    'causale'            => self::CAUSALE . $scr->causale,
+                    // La causale del giornale tiene 255 caratteri, e quella dell'incasso può già averne 255 (lente sicurezza della chiusura della
+                    // 1.13.0-beta.4, R1): su MySQL una più lunga fermava lo storno e «Rimetti in ordine» con un errore del database.
+                    'causale'            => mb_substr(self::CAUSALE . $scr->causale, 0, 255),
                     'tipo_movimento'     => 'rettifica',
                     'stato'              => 'registrata',
                     'note'               => 'Annullamento prot. ' . $scr->numero_protocollo,
@@ -499,7 +501,7 @@ class StornoIncassoRateAction
                 'scrittura_padre_id' => $emissione->id,
                 'data_registrazione' => DateHelper::oggiUtente(),
                 'data_competenza'    => $dataDellaFiglia,
-                'causale'            => 'Credito riportato restituito da uno storno — ' . $emissione->causale,
+                'causale'            => mb_substr('Credito riportato restituito da uno storno — ' . $emissione->causale, 0, 255),
                 'tipo_movimento'     => 'emissione_rata',
                 'stato'              => 'registrata',
                 'note'               => 'Il credito riportato usato prima dell\'emissione della rata è tornato con lo storno: si porta fra i crediti verso condomini, come avrebbe fatto l\'emissione.',
@@ -588,7 +590,7 @@ class StornoIncassoRateAction
             'scrittura_padre_id' => $emissione->id,
             'data_registrazione' => DateHelper::oggiUtente(),
             'data_competenza'    => $dataDellaFiglia,
-            'causale'            => 'Credito riportato restituito da uno storno — ' . $emissione->causale,
+            'causale'            => mb_substr('Credito riportato restituito da uno storno — ' . $emissione->causale, 0, 255),
             'tipo_movimento'     => 'emissione_rata',
             'stato'              => 'registrata',
             'note'               => 'La quota era rimasta fuori dall\'emissione della rata: il credito tornato con lo storno va a giornale con lei, come l\'avrebbe scritta l\'emissione.',

@@ -210,6 +210,10 @@ class RicevutaIncasso
             // B9 (1.13.0-beta.2): stornato anche quando l'originale sta in un anno approvato o bloccato e resta «registrata» (decisione 1081).
             'annullato'       => StornoIncassoRateAction::giaStornata((int) $incasso->id),
             'storno'          => StornoIncassoRateAction::giaStornata((int) $incasso->id) ? $this->storno($incasso) : null,
+            // Coda 1092 (decisione 1380 (3)): l'incasso registrato di nuovo nell'ordine delle date dice quale ricevuta sostituisce; quello annullato per
+            // essere registrato di nuovo dice da quale è sostituito.
+            'sostituisce'     => $this->sostituisce($incasso),
+            'sostituita_da'   => $this->sostituitaDa($incasso),
             'condominio'      => [
                 'nome'           => $condominio?->nome,
                 'indirizzo'      => trim(implode(' ', array_filter([
@@ -297,6 +301,7 @@ class RicevutaIncasso
     {
         $istantanea['annullato'] = StornoIncassoRateAction::giaStornata((int) $incasso->id);
         $istantanea['storno'] = $istantanea['annullato'] ? $this->storno($incasso) : null;
+        $istantanea['sostituita_da'] = $this->sostituitaDa($incasso);
         if (! empty($istantanea['posizione']['id']) && ($persona = Anagrafica::find($istantanea['posizione']['id'])) !== null) {
             $istantanea['posizione']['indirizzo'] = $persona->indirizzo;
         }
@@ -527,6 +532,25 @@ class RicevutaIncasso
             collect($persone['piu_persone'])->map(fn (int $id) => $trovate->get($id))->filter()->map(fn (Anagrafica $a) => ['id' => $a->id, 'nome' => $a->nome])->values()->all(),
             $persone['eredita'] ?? null,
         ];
+    }
+
+    /** La ricevuta che questo incasso sostituisce (Coda 1092): il protocollo e la data del versamento, o null. */
+    private function sostituisce(ScritturaContabile $incasso): ?array
+    {
+        if ($incasso->sostituisce_id === null) {
+            return null;
+        }
+        $vecchio = ScritturaContabile::find($incasso->sostituisce_id, ['id', 'numero_protocollo', 'data_competenza']);
+
+        return $vecchio === null ? null : ['numero' => $vecchio->numero_protocollo, 'data' => $vecchio->data_competenza?->format('Y-m-d')];
+    }
+
+    /** L'incasso che ha sostituito questo, registrato di nuovo nell'ordine delle date (Coda 1092): il protocollo, o null. */
+    private function sostituitaDa(ScritturaContabile $incasso): ?array
+    {
+        $numero = ScritturaContabile::where('sostituisce_id', $incasso->id)->orderByDesc('id')->value('numero_protocollo');
+
+        return $numero === null ? null : ['numero' => $numero];
     }
 
     /** La rettifica che ha annullato l'incasso: il suo protocollo e il giorno in cui è stata scritta, nel calendario dell'amministratore. */

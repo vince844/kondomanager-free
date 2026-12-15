@@ -63,7 +63,12 @@ class RegistraAccontoAction
                 throw new AccontoAnnoDopoFuoriDallEsercizioException((string) $gestione->nome, (string) $esercizio->nome);
             }
         } elseif (app(AccontiDellePersone::class)->haRate((int) $condominio->id, $personaId, $gestioneId, (string) $validated['data_pagamento'])) {
-            throw new AccontoConRateException((string) $persona->nome, (string) $gestione->nome);
+            // L'anno dopo come lo scrive la pagina (`anniDelleFrasi`): il nome breve dell'esercizio dopo, se c'è già, o l'anno dopo la fine.
+            $sulLOrdinaria = $gestione->tipo === 'ordinaria' && $esercizio->gestioni()->where('gestioni.id', $gestioneId)->exists();
+            $dopo = $sulLOrdinaria ? \App\Models\Esercizio::where('condominio_id', $condominio->id)->where('data_inizio', '>', $esercizio->data_fine->toDateString())
+                ->orderBy('data_inizio')->first() : null;
+            throw new AccontoConRateException((string) $persona->nome, (string) $gestione->nome, ! $sulLOrdinaria ? null
+                : ($dopo !== null ? \App\Services\Gestionale\ConguaglioDelRendiconto::annoBreve((string) $dopo->nome) : (string) ((int) $esercizio->data_fine->format('Y') + 1)));
         }
 
         return DB::transaction(function () use ($validated, $annoDopo, $condominio, $esercizio, $dove, $personaId, $gestioneId, $centesimi, $persona, $gestione) {
