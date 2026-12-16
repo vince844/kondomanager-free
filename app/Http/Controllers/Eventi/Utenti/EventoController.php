@@ -348,6 +348,9 @@ class EventoController extends Controller
             );
         }
 
+        // La data della ripetizione si valida come in `edit()`: una stringa che non è una data faceva fallire `new \DateTime()`
+        // («Da questa in poi») o il cast `datetime` dell'eccezione («Solo questa data») con un errore 500.
+        $request->validate(['occurrence_date' => 'nullable|date']);
         $occurrenceDate = $request->input('occurrence_date');
 
         if (in_array($mode, ['only_this', 'this_and_future']) && !$occurrenceDate) {
