@@ -243,8 +243,9 @@ it('il registro dei link rifiutati non scrive la firma nemmeno se il client di p
     $link = linkDelPrimoAccesso($this->nuovo);
     parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
 
-    // Il client di posta che riscrive «&» come «&amp;»: la firma arriva sotto la chiave «amp;signature».
-    $this->get(str_replace('&', '&amp;', $link))->assertForbidden();
+    // Il client di posta che riscrive «&» come «&amp;»: la firma arriva sotto la chiave «amp;signature». Il «;» si scrive
+    // «%3B» perché `Request::create()` (Symfony 8.2) decodifica le entità HTML della query, mentre un server vero non lo fa.
+    $this->get(str_replace('&', '&amp%3B', $link))->assertForbidden();
 
     Log::shouldHaveReceived('error')
         ->withArgs(fn ($messaggio, $contesto = []) => $messaggio === '403 Invalid Signature'
